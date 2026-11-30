@@ -33,7 +33,7 @@ async function copyImage(name: string, url: string | undefined): Promise<Reorder
     // รูปเดียวกันที่แสดงในหน้างานถูกแคชไว้แบบไม่มีหัว CORS · อ่านซ้ำจากแคชแล้วเบราว์เซอร์บล็อก
     const res = await fetch(url, { cache: 'no-store' })
     if (!res.ok) return { name, src: '' }
-    return { name, src: await blobDataUrl(await shrinkImage(await res.blob(), 1000, 0.8)) }
+    return { name, src: await blobDataUrl(await shrinkImage(await res.blob(), 1000, 0.92)) }
   } catch {
     return { name, src: '' }
   }
@@ -47,6 +47,6 @@ export async function loadReorderData(jobId: string): Promise<FormLoad> {
   const list = specMockups(row.spec, row.mockup_path)
   const urls = await signedUrls(list.map(m => m.path))
   const images = await Promise.all(list.map(m => copyImage(m.name, urls.get(m.path))))
-  const form = reorderFormData(row.spec, { no: row.confirmation_no, route: row.route_code }, images)
+  const form = reorderFormData(row.spec, { no: row.confirmation_no, id: jobId, route: row.route_code }, images)
   return form ? { ok: true, data: form } : { ok: false, reason: NOT_FROM_FORM }
 }

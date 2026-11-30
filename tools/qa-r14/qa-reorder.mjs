@@ -92,7 +92,7 @@ try {
     assert.equal(s.h.customer, 'ร้านสั่งซ้ำจำลอง')
     assert.match(s.h.issue_date, /^\d{4}-\d{2}-\d{2}$/)
     assert.equal(s.revising, false)
-    assert.deepEqual(s.reorder, { no: 'SC-RO-1', route: 'print_dtf' })
+    assert.deepEqual(s.reorder, { no: 'SC-RO-1', id: oldId, route: 'print_dtf' })
     assert.deepEqual(s.imgs, [{ name: 'ด้านหน้า', data: true, path: null }])
     assert.equal(s.callouts, 1)
     assert.equal(s.product, 'tshirt')
@@ -142,12 +142,15 @@ try {
     assert.equal(n.route_code, 'print_dtf')
     assert.equal(n.needs_sample, false)
     assert.equal(n.qty, 60)
-    assert.deepEqual(n.spec.reorder, { no: 'SC-RO-1', route: 'print_dtf' })
+    assert.deepEqual(n.spec.reorder, { no: 'SC-RO-1', id: oldId, route: 'print_dtf' })
     assert.match(n.mockup_path ?? '', /^SC-RO-2\//)
     assert.match(n.spec.mockups?.[0]?.path ?? '', /^SC-RO-2\//)
     assert.equal(n.spec.mockups[0].name, 'ด้านหน้า')
     assert.ok(stack.r2Store.has(`mockups/${n.spec.mockups[0].path}`), 'รูปใหม่อยู่ในที่เก็บไฟล์')
     assert.deepEqual(n.spec.callouts, spec.callouts)
+    const sheets = await sql('select count(*)::int n from public.mockup_sheets where job_id = $1', [newId])
+    assert.equal(sheets[0].n, 1, 'ร่างม็อคอัพกำกับสเปกจากจุดในใบ')
+    assert.equal(await t.ev(() => document.body.innerText.includes('สร้างร่างม็อคอัพจากจุดในใบยืนยันไม่สำเร็จ')), false)
     const ev = await sql('select count(*)::int n from public.events where job_id = $1', [newId])
     assert.ok(ev[0].n >= 1)
     const [after] = await sql('select spec, phase, route_code, mockup_path from public.jobs where id = $1', [oldId])
@@ -163,6 +166,25 @@ try {
     await t.waitText('ลูกค้าสั่งซ้ำแล้ว')
     const fwd = await t.ev(() => [...document.querySelectorAll('a')].find(a => a.textContent === 'SC-RO-2')?.getAttribute('href'))
     assert.equal(fwd, `#/board?job=${newId}`)
+  })
+
+  await step('links-survive-cancel-and-number-reuse', async () => {
+    const c = await client.rpc('manager', 'cancel_job', { p_job: oldId, p_reason: 'ทดสอบนำเลขกลับมาใช้' })
+    assert.ok(c.ok, JSON.stringify(c.body))
+    const reuse = await client.rpc('admin1', 'receive_job', {
+      p_confirmation_no: 'SC-RO-1', p_customer_name: 'ลูกค้าอื่น', p_job_name: 'งานอื่น', p_product_type_code: 'tshirt',
+      p_qty: 5, p_unit: 'ตัว', p_due_date: '2099-01-20', p_route_code: 'normal', p_confirmation_pdf_path: null,
+      p_spare_qty: 0, p_confirmation_rev: 0, p_spec: {}, p_needs_sample: false,
+    })
+    assert.ok(reuse.ok, JSON.stringify(reuse.body))
+    await t.goto('admin1', `#/board?job=${newId}`, 1440)
+    await t.waitText('สั่งซ้ำจากงาน')
+    const back = await t.ev(() => [...document.querySelectorAll('a')].find(a => a.textContent.startsWith('SC-RO-1'))?.getAttribute('href'))
+    assert.equal(back, `#/board?job=${oldId}`)
+    await t.goto('admin1', `#/board?job=${reuse.body}`, 1440)
+    await t.waitText('ลูกค้าอื่น')
+    await new Promise(r => setTimeout(r, 1200))
+    assert.equal(await t.ev(() => document.body.innerText.includes('ลูกค้าสั่งซ้ำแล้ว')), false)
   })
 
   await step('drawer-fits-every-width', async () => {

@@ -1911,6 +1911,7 @@ document.addEventListener('click',e=>{
   if(act==='na'){ const sc=scope(b.dataset.s), k=b.dataset.nk+'__na'; if(sc[k]) delete sc[k]; else sc[k]=true; rerender(); }
   if(act==='new'){ if(confirm('ล้างข้อมูลในฟอร์มทั้งหมดและเริ่มใบใหม่?\n(ใบที่ยังไม่ได้กด "บันทึกเข้าระบบ" หรือ "บันทึกไฟล์" จะหาย)')) startOver(false); }
   if(act==='restoreprev'){ restorePrev(); }
+  if(act==='dropreorder'){ delete state.reorder; save(); $('#afterSave').innerHTML=''; toast('ใบนี้ไม่ผูกกับงานเดิมแล้ว · หน้ารับงานต้องเลือกเส้นทางเอง'); }
   if(act==='dropprev'){ $('#afterSave').innerHTML=''; try{ localStorage.removeItem(PREV); }catch(e){} }
   if(act==='next'){ startOver(true); }
   if(act==='clearall'){ startOver(false); }
@@ -1929,7 +1930,13 @@ document.addEventListener('click',e=>{
 });
 
 // ใบสั่งซ้ำจำเลขงานเดิมไว้ในสเปก (หน้ารับงานเลือกเส้นทางเดิมให้ · รายละเอียดงานลิงก์ไปงานเดิม)
-const reorderOf=d=>{ const r=d&&d.reorder; return r&&typeof r==='object'&&typeof r.no==='string'&&r.no.trim()?{ no:r.no.trim(), route:typeof r.route==='string'?r.route:'' }:null; };
+const reorderOf=d=>{ const r=d&&d.reorder; return r&&typeof r==='object'&&typeof r.no==='string'&&r.no.trim()?{ no:r.no.trim(), id:typeof r.id==='string'?r.id:'', route:typeof r.route==='string'?r.route:'' }:null; };
+function reorderBanner(){
+  const ro=state.reorder; if(!ro||revising()) return;
+  const lost=state.imgs.map((m,i)=>!m.src&&!sysPath(m,i)?i+1:0).filter(Boolean);
+  $('#afterSave').innerHTML=`<div class="after-save" role="status"><b>ใบสั่งซ้ำจากงาน ${esc(ro.no)}</b> · สเปก จำนวน และรูปม็อคอัพมาจากงานเดิม · ใส่เลขที่ใบใหม่ กำหนดส่ง · ตรวจจำนวน ข้อมูลลูกค้า และวันที่ของที่ลูกค้าส่งมา แล้วกด "บันทึกเข้าระบบ"${lost.length?`<br><b>รูปที่ ${lost.join(', ')} ดึงจากงานเดิมไม่ได้</b> · ลบรูปนั้นแล้วเลือกไฟล์รูปใหม่`:''}
+    <div class="row"><button class="btn" data-act="dropreorder">ไม่ใช่ใบสั่งซ้ำ (ไม่ผูกกับงาน ${esc(ro.no)})</button></div></div>`;
+}
 const imgSnap=()=>JSON.stringify(state.imgs.map(m=>[m.path||m.src, String(m.name||'').trim()]));
 function loadData(d, label){
   if(!d||!d.h||!d.p||!PRODUCTS[d.product]) return false;
@@ -2070,12 +2077,13 @@ function saveToSystem(){
   }
   // รูปที่เพิ่งเลือกยังอ่าน/ย่อไม่เสร็จ = ไม่ส่ง ไม่อย่างนั้นใบไปถึงระบบโดยไม่มีรูป · ใบแก้ที่ใช้รูปเดิมของงานไม่ต้องรอ
   refreshThumb();
-  if(readingImgs||state.imgs.some((m,i)=>!sysPath(m,i)&&shrunk.get(m.src)===undefined)){ alert('กำลังเตรียมรูปม็อคอัพ รอ 1–2 วินาที แล้วกด "'+btn+'" อีกครั้ง'); return; }
-  const broken=state.imgs.map((m,i)=>!sysPath(m,i)&&!shrunk.get(m.src)?i+1:0).filter(Boolean);
+  if(readingImgs||state.imgs.some((m,i)=>m.src&&!sysPath(m,i)&&shrunk.get(m.src)===undefined)){ alert('กำลังเตรียมรูปม็อคอัพ รอ 1–2 วินาที แล้วกด "'+btn+'" อีกครั้ง'); return; }
+  const broken=state.imgs.map((m,i)=>!sysPath(m,i)&&(!m.src||!shrunk.get(m.src))?i+1:0).filter(Boolean);
   if(broken.length){ alert('เปิดรูปที่ '+broken.join(', ')+' ไม่ได้ ลบรูปนั้นแล้วเลือกไฟล์รูปใหม่'); return; }
   // รูปของใบเลขอื่นส่งไปกับใบเลขใหม่ไม่ได้ · ถ้าตัดทิ้งเงียบๆ เลขรูปของแต่ละแบบและจุดกำกับจะชี้ผิดรูป
   const foreign=String(state.mockup_no||'')!==String(state.h.doc_no||'').trim()?state.imgs.map((m,i)=>sysPath(m,i)?i+1:0).filter(Boolean):[];
   if(foreign.length){ alert('รูปที่ '+foreign.join(', ')+' เป็นรูปของใบ '+(state.mockup_no||'เลขเดิม')+' ใช้กับใบเลขที่ใหม่ไม่ได้\nลบรูปนั้นแล้วแนบไฟล์รูปใหม่ หรือเปลี่ยนเลขที่ใบกลับเป็นเลขเดิม'); return; }
+  if(!revise&&state.reorder&&!confirm('บันทึกใบสั่งซ้ำ '+String(state.h.doc_no).trim()+' (จากงาน '+state.reorder.no+')\n\nจำนวนรวม '+totalQty().toLocaleString('th-TH')+' · กำหนดส่ง '+(state.h.due_date?thDate(state.h.due_date):'—')+'\nจำนวนและรายการในใบมาจากงานเดิม ตรวจแล้วถูกต้อง?')) return;
   const payload={ app:'phappim-confirm', v:1, ...state, imgs:[], summary:{ qty:totalQty() }, ...systemCopy() };
   payload.mockups=state.imgs.map((m,i)=>{ const path=sysPath(m,i); return path?{ name:m.name||'', path }:{ name:m.name||'', data:shrunk.get(m.src) }; });
   if(revise){ payload.revise_job=true; payload.changes=changes; payload.base_rev=num(jobBase()?.h?.rev); }
@@ -2141,15 +2149,16 @@ function takeInbox(){
   let d=null; try{ d=JSON.parse(localStorage.getItem(INBOX)); localStorage.removeItem(INBOX); }catch(e){}
   if(!d) return;
   if(d.view) return openView(d);
-  const busy=String(state.h.doc_no||state.h.customer||'').trim() && state.h.doc_no!==d.h?.doc_no;
-  if(busy && !confirm('เปิดใบ '+(d.h?.doc_no||'')+' จากระบบ ข้อมูลที่กรอกอยู่ในฟอร์มจะถูกแทนที่ ดำเนินการต่อ?')) return;
   const ro=!d.from_job&&!String(d.h?.doc_no||'').trim()&&reorderOf(d);
+  // ใบสั่งซ้ำไม่มีเลขที่ใบ เทียบเลขแบบใบอื่นไม่ได้ · ใบที่กรอกค้างและยังไม่ได้บันทึกต้องถามก่อนทับ
+  const busy=ro ? hasWork(state)&&state.sent_sig!==formSig(state) : String(state.h.doc_no||state.h.customer||'').trim() && state.h.doc_no!==d.h?.doc_no;
+  if(busy && !confirm((ro?'เปิดใบสั่งซ้ำจากงาน '+ro.no:'เปิดใบ '+(d.h?.doc_no||'')+' จากระบบ')+' ข้อมูลที่กรอกอยู่ในฟอร์มจะถูกแทนที่ ดำเนินการต่อ?')) return;
   const label=d.from_job ? 'เปิดใบ '+(d.h?.doc_no||'')+' ของงานที่รับแล้ว · ลูกค้าขอแก้: แก้ข้อมูล ใส่ "แก้ไขครั้งที่" กด "บันทึกการแก้เข้างาน" แล้ว "ส่งออก PDF"'
     : ro ? 'ใบสั่งซ้ำจากงาน '+ro.no+' · ใส่เลขที่ใบใหม่ จำนวน และกำหนดส่ง แล้วกด "บันทึกเข้าระบบ"'
     : 'เปิดใบ '+(d.h?.doc_no||'')+' จากระบบแล้ว · แก้แล้วกด "บันทึกเข้าระบบ" อีกครั้ง';
   if(!loadData(d, label)){ alert('ข้อมูลจากระบบไม่ใช่ใบยืนยันการผลิต'); return; }
   if(ro){
-    $('#afterSave').innerHTML=`<div class="after-save" role="status"><b>ใบสั่งซ้ำจากงาน ${esc(ro.no)}</b> · สเปกและรูปม็อคอัพมาจากงานเดิม · ใส่เลขที่ใบใหม่ จำนวน และกำหนดส่ง · ตรวจข้อมูลลูกค้าและวันที่ของที่ลูกค้าส่งมา แล้วกด "บันทึกเข้าระบบ"</div>`;
+    reorderBanner();
     setTimeout(()=>$('[data-k="doc_no"]')?.focus(),0);
     return;
   }
@@ -2680,6 +2689,7 @@ refreshThumb();
 takeNew();
 takeNext();
 takeInbox();
+if(!$('#afterSave').innerHTML) reorderBanner();
 if(typeof setInterval==='function'){ setInterval(()=>{ void keepLinks(); }, 60e3); setTimeout(()=>{ void keepLinks(); }, 1500); }
 </script>
 </body>

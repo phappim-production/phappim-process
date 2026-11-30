@@ -292,7 +292,11 @@ function ReorderJob({ job }: { job: Job }) {
     const r = await loadReorderData(job.id)
     setBusy(false)
     if (!r.ok) { win?.close(); setError(r.reason); return }
-    try { window.localStorage.setItem(INBOX_KEY, JSON.stringify(r.data)) } catch { win?.close(); setError('เปิดในฟอร์มไม่ได้ (พื้นที่เบราว์เซอร์เต็ม)'); return }
+    try { window.localStorage.setItem(INBOX_KEY, JSON.stringify(r.data)) } catch {
+      win?.close()
+      setError('เปิดในฟอร์มไม่ได้ (พื้นที่เบราว์เซอร์เต็มเพราะรูปม็อคอัพ) · เปิดฟอร์มใบยืนยัน กด "ล้างฟอร์ม" (ใบที่บันทึกเข้าระบบแล้วไม่หาย) แล้วกดสั่งซ้ำอีกครั้ง')
+      return
+    }
     if (win) win.location.href = CONFIRMATION_FORM
     else window.location.href = CONFIRMATION_FORM
   }
@@ -322,19 +326,21 @@ function ReorderLinksLine({ job }: { job: Job }) {
       if (!supabase) return
       const [self, again] = await Promise.all([
         supabase.from('jobs').select('spec->reorder').eq('id', job.id).single(),
-        supabase.from('jobs').select('id, confirmation_no').eq('spec->reorder->>no', job.no).neq('phase', 'cancelled').order('created_at').limit(10),
+        supabase.from('jobs').select('id, confirmation_no').eq('spec->reorder->>id', job.id).neq('phase', 'cancelled').order('created_at').limit(20),
       ])
       const from = reorderOf({ reorder: (self.data as { reorder?: unknown } | null)?.reorder })
-      let fromId: string | null = null
-      if (from) {
-        const r = await supabase.from('jobs').select('id').eq('confirmation_no', from.no).limit(1)
-        fromId = (r.data as { id: string }[] | null)?.[0]?.id ?? null
-      }
+      // อ้างด้วย id ไม่ใช่เลขที่ใบ เพราะเลขของงานที่ยกเลิกถูกนำไปใช้กับงานอื่นได้ (งานเดิมเปลี่ยนเป็น "(ยกเลิก)")
+      let fromLink: ReorderLinks['from'] = null
+      if (from?.id) {
+        const r = await supabase.from('jobs').select('id, confirmation_no').eq('id', from.id).maybeSingle()
+        const row = r.data as { id: string; confirmation_no: string } | null
+        fromLink = row ? { no: row.confirmation_no, id: row.id } : { no: from.no, id: null }
+      } else if (from) fromLink = { no: from.no, id: null }
       const rows = (again.data ?? []) as { id: string; confirmation_no: string }[]
-      if (alive) setLinks({ from: from ? { no: from.no, id: fromId } : null, again: rows.map(r => ({ no: r.confirmation_no, id: r.id })) })
+      if (alive) setLinks({ from: fromLink, again: rows.map(r => ({ no: r.confirmation_no, id: r.id })) })
     })()
     return () => { alive = false }
-  }, [job.id, job.no])
+  }, [job.id])
   if (!links || (!links.from && !links.again.length)) return null
   const link = (no: string, id: string | null) => id
     ? <a key={id} href={`#/board?job=${encodeURIComponent(id)}`} className="font-bold text-brand underline">{no}</a>
