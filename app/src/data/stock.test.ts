@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest'
+import { fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, rollsText, signedQty, sortItems, stockLevel, toStockItem, toStockMove, voidBlocker, type StockItem, type StockMove } from './stock'
+
+const item = (over: Partial<StockItem> = {}): StockItem => ({
+  id: 1, kind: 'fabric', name: 'ไมโครเรียบ', variant: 'ขาว', roll_m: null, reorder_at: 50, on_hand: 100, counted_at: '2026-11-30T03:00:00Z', moved_at: '2026-11-30T03:00:00Z', active: true, ...over,
+})
+const move = (over: Partial<StockMove> = {}): StockMove => ({
+  id: 10, item_id: 1, type: 'issue', qty: -10, balance: 90, rolls: null, job_id: null, reason: 'ทดสอบเครื่อง', supplier_id: null,
+  note: null, void_of: null, by: null, at: '2026-11-30T04:00:00Z', ...over,
+})
+
+describe('ระดับสต็อก', () => {
+  it('หมด = 0 · ใกล้หมด = ไม่เกินจุดสั่งซื้อ · พอใช้ = เกินจุดสั่งซื้อ', () => {
+    expect(stockLevel(item({ on_hand: 0 }))).toBe('out')
+    expect(stockLevel(item({ on_hand: 50 }))).toBe('low')
+    expect(stockLevel(item({ on_hand: 50.01 }))).toBe('ok')
+  })
+  it('จุดสั่งซื้อ 0 = ไม่เตือนใกล้หมด แต่ยังบอกว่าหมด', () => {
+    expect(stockLevel(item({ reorder_at: 0, on_hand: 1 }))).toBe('ok')
+    expect(stockLevel(item({ reorder_at: 0, on_hand: 0 }))).toBe('out')
+  })
+  it('ยังไม่เคยมีรายการ = ยังไม่ได้นับ · รับเข้าแล้วเบิกหมดโดยไม่เคยนับ = หมด', () => {
+    expect(stockLevel(item({ counted_at: null, moved_at: null, on_hand: 0 }))).toBe('uncounted')
+    expect(stockLevel(item({ counted_at: null, on_hand: 0 }))).toBe('out')
+    expect(stockLevel(item({ counted_at: null, on_hand: 20 }))).toBe('low')
+  })
+  it('เรียงของหมด → ใกล้หมด → ยังไม่นับ → พอใช้ · รายการที่ปิดใช้ไว้ท้าย', () => {
+    const list = sortItems([
+      item({ id: 1, name: 'ข', on_hand: 100 }), item({ id: 2, name: 'ก', on_hand: 100, active: false, }), item({ id: 3, on_hand: 0 }),
+      item({ id: 4, on_hand: 10 }), item({ id: 5, counted_at: null, moved_at: null, on_hand: 0 }),
+    ])
+    expect(list.map(i => i.id)).toEqual([3, 4, 5, 1, 2])
+  })
+})
+
+describe('ตัวเลข', () => {
+  it('แสดงทศนิยมไม่เกิน 2 ตำแหน่ง มีจุลภาค', () => {
+    expect(fmtQty(1234.5)).toBe('1,234.5')
+    expect(fmtQty(120)).toBe('120')
+    expect(signedQty(30.25)).toBe('+30.25')
+    expect(signedQty(-5)).toBe('−5')
+  })
+  it('อ่านตัวเลขที่พิมพ์ (มีจุลภาค/ช่องว่างได้) · ติดลบหรือมีตัวอักษร = ไม่ใช่ตัวเลข', () => {
+    expect(parseQty(' 1,234.5 ')).toBe(1234.5)
+    expect(parseQty('-3')).toBeNull()
+    expect(parseQty('12หลา')).toBeNull()
+    expect(parseQty('')).toBeNull()
+  })
+  it('ตรวจจำนวนก่อนส่ง: ว่าง · 0 · ทศนิยม 3 ตำแหน่ง · ม้วนต้องเป็นจำนวนเต็ม · มากเกิน', () => {
+    expect(qtyProblem('', 'จำนวนหลา')).toBe('ใส่จำนวนหลา')
+    expect(qtyProblem('0', 'จำนวนหลา')).toBe('จำนวนหลาต้องมากกว่า 0')
+    expect(qtyProblem('0', 'ยอดที่นับได้', { zero: true })).toBeNull()
+    expect(qtyProblem('1.234', 'จำนวนหลา')).toBe('จำนวนหลาใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง')
+    expect(qtyProblem('1.5', 'จำนวนม้วน', { whole: true })).toBe('จำนวนม้วนต้องเป็นจำนวนเต็ม')
+    expect(qtyProblem('10000000', 'จำนวนหลา')).toBe('จำนวนหลามากเกินไป · ตรวจตัวเลขอีกครั้ง')
+    expect(qtyProblem('10001', 'จำนวนม้วน', { whole: true, max: 10_000 })).toBe('จำนวนม้วนมากเกินไป · ตรวจตัวเลขอีกครั้ง')
+    expect(qtyProblem('abc', 'จำนวนหลา')).toBe('จำนวนหลาต้องเป็นตัวเลข เช่น 12.5')
+  })
+  it('กระดาษ: ม้วนเต็ม × เมตรต่อม้วน + เมตรเศษ ไม่มีทศนิยมลอย', () => {
+    expect(paperTotal(3, 12.3, 100)).toBe(312.3)
+    expect(paperTotal(0, 0.1 + 0.2, 100)).toBe(0.3)
+    expect(rollsText(item({ kind: 'paper', roll_m: 100, on_hand: 250 }))).toBe('ประมาณ 2.5 ม้วน')
+    expect(rollsText(item())).toBeNull()
+  })
+  it('ชื่อรายการ = ชื่อ · สี/หน้ากว้าง', () => {
+    expect(itemLabel(item())).toBe('ไมโครเรียบ · ขาว')
+    expect(itemLabel(item({ variant: '' }))).toBe('ไมโครเรียบ')
+  })
+})
+
+describe('แปลงแถวจากฐานข้อมูล', () => {
+  it('numeric ที่มาเป็นข้อความกลายเป็นตัวเลข · กระดาษเก็บเมตรต่อม้วน', () => {
+    const i = toStockItem({ id: 3, kind: 'paper', name: 'กระดาษ', variant: '44 นิ้ว', roll_m: '100.00', reorder_at: '150', on_hand: '287.50', counted_at: null, moved_at: 'x', active: true })
+    expect(i).toEqual({ id: 3, kind: 'paper', name: 'กระดาษ', variant: '44 นิ้ว', roll_m: 100, reorder_at: 150, on_hand: 287.5, counted_at: null, moved_at: 'x', active: true })
+    const m = toStockMove({ id: 9, item_id: 3, type: 'receive', qty: '300', balance: '300', rolls: 3, job_id: null, reason: null, supplier_id: 4, note: '', void_of: null, by: 'u', at: 'x' })
+    expect(m.qty).toBe(300)
+    expect(m.note).toBeNull()
+    expect(m.supplier_id).toBe(4)
+  })
+})
+
+describe('ยกเลิกรายการได้ไหม (ตรงกับฐานข้อมูล)', () => {
+  const it1 = item({ on_hand: 90 })
+  it('การนับ / รายการยกเลิก / ยกเลิกแล้ว ยกเลิกไม่ได้', () => {
+    expect(voidBlocker(move({ type: 'count' }), [], it1, true)).toMatch(/นับใหม่อีกครั้งแทน/)
+    expect(voidBlocker(move({ type: 'void' }), [], it1, true)).toMatch(/เป็นการยกเลิกอยู่แล้ว/)
+    expect(voidBlocker(move(), [move({ id: 11, type: 'void', void_of: 10 })], it1, true)).toBe('ยกเลิกไปแล้ว')
+  })
+  it('รับเข้ายกเลิกได้เฉพาะแอดมิน · ของถูกเบิกไปแล้วยกเลิกรับเข้าไม่ได้', () => {
+    const recv = move({ type: 'receive', qty: 100 })
+    expect(voidBlocker(recv, [], it1, false)).toMatch(/เฉพาะแอดมิน/)
+    expect(voidBlocker(recv, [], it1, true)).toMatch(/ของถูกเบิกไปแล้ว เหลือ 90 หลา/)
+    expect(voidBlocker(recv, [], item({ on_hand: 100 }), true)).toBeNull()
+  })
+  it('มีการนับหลังรายการนี้ = ยกเลิกไม่ได้', () => {
+    expect(voidBlocker(move(), [move({ id: 12, type: 'count' })], it1, true)).toMatch(/นับสต็อกหลังรายการนี้แล้ว/)
+    expect(voidBlocker(move(), [move({ id: 9, type: 'count' })], it1, true)).toBeNull()
+  })
+})

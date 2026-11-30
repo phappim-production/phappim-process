@@ -21,6 +21,12 @@ export const RPC_POLICY = {
   remove_material_photo: { gate: ['admin'] },
   release_job: { gate: ['admin'] },
 
+  save_stock_item: { gate: ['admin', 'production'] },
+  count_stock: { gate: ['admin', 'production'] },
+  receive_stock: { gate: ['admin'] },
+  issue_stock: { gate: ['admin', 'production'] },
+  void_stock_move: { gate: ['admin', 'production'] },
+
   move_job_ahead: { gate: ['supervisor', 'manager'] },
   start_in_queue: { gate: ['supervisor', 'qc'], station: true },
   note_queue_skip: { gate: ['supervisor', 'qc'], station: true },

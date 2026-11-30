@@ -41,6 +41,7 @@ const date = (v: unknown): When | string => {
 }
 
 const free = (text: string): Word | undefined => (text ? { th: text } : undefined)
+const stockUnit = (unit: unknown): Word => (unit === 'เมตร' ? { th: 'เมตร' } : { th: 'หลา' })
 const joined = (...parts: (Word | false | '' | undefined)[]): Word | undefined => {
   const kept = parts.filter((x): x is Word => !!x)
   return kept.length ? { th: '{parts}', vars: { parts: kept } } : undefined
@@ -87,6 +88,10 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
         detail: word('{from} น. → {at} น.', { from: date(p.from), at: date(p.eta) }) }
     case 'material_photos': return { title: word('ถ่ายรูปวัตถุดิบ {n} รูป', { n: num(p.added) }), tone: 'info' }
     case 'material_photo_removed': return { title: word('ลบรูปวัตถุดิบ 1 รูป'), tone: 'warn' }
+    case 'stock_issued': return { title: word('เบิกวัตถุดิบ: {item}', { item: str(p.item) }), detail: word('{qty} {unit}', { qty: num(p.qty), unit: stockUnit(p.unit) }), tone: 'neutral' }
+    case 'stock_issue_voided':
+      return { title: word('ยกเลิกเบิกวัตถุดิบ: {item}', { item: str(p.item) }), tone: 'warn',
+        detail: joined(word('{qty} {unit}', { qty: num(p.qty), unit: stockUnit(p.unit) }), reason) }
     case 'released':
       if (p.manual === true && p.outsource === true) return {
         title: word('ปล่อยเข้าไลน์การผลิต'), tone: 'ok',

@@ -60,6 +60,9 @@ async function load(jobId: string): Promise<Omit<History, 'unit'>> {
   }
 }
 
+// เบิกวัตถุดิบแก้ที่หน้าสต็อก (ยกเลิกรายการ) · แจ้งว่ากดผิดตรงนี้ยอดสต็อกไม่กลับ
+const NOT_CORRECTABLE = new Set(['correction', 'stock_issued', 'stock_issue_voided'])
+
 export function JobHistory({ jobId, unit, role, version, now, onChanged }: {
   jobId: string; unit: string; role: EmployeeRole; version: string; now: Date; onChanged: () => Promise<void>
 }) {
@@ -184,7 +187,7 @@ function HistoryView({ data: h, role, now, jobId, onChanged }: { data: History; 
           <ol className="grid gap-1">
             {shown.map(e => (
               <TimelineItem key={e.id} e={e} line={eventWords(e, names, h.unit)} at={at(e.at)} who={who(e.by)} fixedReason={fixed.get(e.id)}
-                canCorrect={canCorrect && e.type !== 'correction'} jobId={jobId} onChanged={onChanged} />
+                canCorrect={canCorrect && !NOT_CORRECTABLE.has(e.type)} jobId={jobId} onChanged={onChanged} />
             ))}
           </ol>
         )}

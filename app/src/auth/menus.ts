@@ -39,13 +39,14 @@ export const ROUTES: Record<string, Route> = {
   '#/mockup': { page: 'mockup' },
   '#/artwork': { page: 'artwork' },
   '#/words': { page: 'words' },
+  '#/stock': { page: 'stock' },
 }
 
 export function routeOf(path: string): Route {
   return ROUTES[path] ?? ROUTES['#/']
 }
 
-export type MenuIcon = 'gauge' | 'list' | 'columns' | 'chart' | 'queue' | 'users' | 'sliders' | 'inbox' | 'flag' | 'clock' | 'shield' | 'pin' | 'log' | 'truck'
+export type MenuIcon = 'gauge' | 'list' | 'columns' | 'chart' | 'queue' | 'users' | 'sliders' | 'inbox' | 'flag' | 'clock' | 'shield' | 'pin' | 'log' | 'truck' | 'box'
 
 export type MenuItem = { hash: string; name: string; short: string; icon: MenuIcon }
 export type MenuGroup = { title: string; items: MenuItem[] }
@@ -53,6 +54,7 @@ export type MenuGroup = { title: string; items: MenuItem[] }
 const item = (hash: string, name: string, icon: MenuIcon, short = name): MenuItem => ({ hash, name, short, icon })
 const INBOX = item('#/inbox', 'กล่องจดหมาย', 'inbox')
 const DELIVERIES = item('#/deliveries', 'กำหนดส่งลูกค้า', 'truck', 'กำหนดส่ง')
+const STOCK = item('#/stock', 'สต็อกวัตถุดิบ', 'box', 'สต็อก')
 
 export function roleMenu(role: EmployeeRole): MenuGroup[] {
   switch (role) {
@@ -64,6 +66,7 @@ export function roleMenu(role: EmployeeRole): MenuGroup[] {
         item('#/reviews', 'รายการรออนุมัติ', 'flag', 'รออนุมัติ'),
         item('#/reports', 'รายงาน', 'chart'),
         DELIVERIES,
+        STOCK,
         INBOX,
       ] }]
     case 'owner':
@@ -81,6 +84,7 @@ export function roleMenu(role: EmployeeRole): MenuGroup[] {
           DELIVERIES,
           item('#/board', 'ทุกสถานี', 'columns', 'สถานี'),
           item('#/reports', 'รายงาน', 'chart'),
+          STOCK,
           INBOX,
         ] },
       ]
@@ -92,6 +96,7 @@ export function roleMenu(role: EmployeeRole): MenuGroup[] {
         item('#/board', 'ติดตามสถานี', 'columns', 'สถานี'),
         item('#/production-queue', 'คิวการผลิต', 'queue', 'คิว'),
         item('#/reports', 'รายงาน', 'chart'),
+        STOCK,
         INBOX,
       ] }]
     case 'production':
@@ -103,6 +108,7 @@ export function roleMenu(role: EmployeeRole): MenuGroup[] {
         item('#/issues', 'ปัญหา / งานแก้', 'flag', 'ปัญหา'),
         item('#/reports', 'รายงานแผนก', 'chart', 'รายงาน'),
         DELIVERIES,
+        STOCK,
         INBOX,
       ] }]
     case 'qc':
