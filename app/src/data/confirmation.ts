@@ -74,6 +74,12 @@ const SAMPLE_TEXT = {
   no: 'ไม่ขึ้นตัวอย่าง',
 }
 
+function reorderRoute(spec: Record<string, unknown>): RouteCode | null {
+  const r = spec.reorder
+  const route = isRecord(r) ? r.route : undefined
+  return typeof route === 'string' && Object.hasOwn(ROUTES, route) ? route as RouteCode : null
+}
+
 /** null = ไม่ใช่ไฟล์จากฟอร์มใบยืนยัน */
 export function draftFromConfirmation(raw: unknown): ReceiveDraft | null {
   if (!raw || typeof raw !== 'object') return null
@@ -104,7 +110,7 @@ export function draftFromConfirmation(raw: unknown): ReceiveDraft | null {
     qty: sumQty > 0 ? sumQty : totalQty(ans),
     spare: num(ans.spare),
     due: /^\d{4}-\d{2}-\d{2}$/.test(text(d.h.due_date)) ? text(d.h.due_date) : '',
-    route: serviceRoute(spec),
+    route: serviceRoute(spec) ?? reorderRoute(spec),
     needsSample: sampleChoice(d.h),
     develop: developChoice(d.h),
     spec,

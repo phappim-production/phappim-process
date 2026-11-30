@@ -751,3 +751,80 @@ test('ฟอร์มใบยืนยัน: ชุดไซซ์ "อื่�
     assert.ok(api.validate().some(m => m.id === 'fld_p_size_sets'), `${product}: ติ๊กอื่นๆ แต่ไม่พิมพ์ไซซ์ = ฟอร์มเตือน`)
   }
 })
+
+test('ฟอร์มใบยืนยัน: ใบสั่งซ้ำจากงานเดิม ต้องใส่เลขที่ใบใหม่ · ส่งเข้าระบบเป็นใบใหม่พร้อมเลขงานเดิมและรูปเดิม', () => {
+  const store = new Map()
+  const img = 'data:image/jpeg;base64,AAAA'
+  store.set('pp142.confirmation.inbox', JSON.stringify({
+    h: { doc_no: '', rev: '', customer: 'ลูกค้า', job_name: 'เสื้อทีม', due_date: '', sample: 'ไม่ขึ้นตัวอย่าง' },
+    product: 'tshirt', p: { tshirt: { size_sets: ['ไซซ์ผู้ใหญ่'], sizes: [{ label: 'ขาว', q: { M: '10' } }] } },
+    imgs: [{ name: 'หน้า', src: img }], reorder: { no: 'SC-OLD', id: 'job-old', route: 'print_dtf' },
+  }))
+  const { api, g } = boot('', { store })
+  api.takeInbox()
+  assert.deepEqual(api.state.reorder, { no: 'SC-OLD', id: 'job-old', route: 'print_dtf' })
+  assert.equal(api.revising(), false)
+  assert.match(api.state.h.issue_date, /^\d{4}-\d{2}-\d{2}$/)
+  api.shrunk.set(img, img)
+  Object.assign(api.state.h, { doc_no: 'SC-OLD', due_date: '2026-12-20', admin: 'แอด', contact: 'ก', phone: '1', delivery: 'ลูกค้ารับเองที่โรงงาน' })
+  api.saveToSystem()
+  assert.equal(store.has(OUTBOX), false)
+  assert.match(g.alerts.at(-1), /ใบสั่งซ้ำต้องใช้เลขที่ใบใหม่/)
+  api.state.h.doc_no = 'SC-NEW'
+  g.confirmRet = false
+  api.saveToSystem()
+  assert.equal(store.has(OUTBOX), false)
+  g.confirmRet = true
+  api.saveToSystem()
+  const out = sent(store)
+  assert.equal(out.h.doc_no, 'SC-NEW')
+  assert.deepEqual(out.reorder, { no: 'SC-OLD', id: 'job-old', route: 'print_dtf' })
+  assert.equal(out.revise_job, undefined)
+  assert.deepEqual(out.mockups, [{ name: 'หน้า', data: img }])
+})
+
+test('ฟอร์มใบยืนยัน: แก้ใบของงานสั่งซ้ำ ยังจำเลขงานเดิม · ใบใหม่ / ล้างฟอร์ม ไม่ติดเลขงานเดิม', () => {
+  const { api } = boot()
+  api.loadData({ h: { doc_no: 'SC-NEW', customer: 'x' }, p: { tshirt: {} }, product: 'tshirt', from_job: true, reorder: { no: 'SC-OLD', id: 'job-old', route: 'plain' } }, 'x')
+  assert.deepEqual(api.state.reorder, { no: 'SC-OLD', id: 'job-old', route: 'plain' })
+  assert.equal(api.revising(), true)
+  api.startOver(false)
+  assert.equal(api.state.reorder, undefined)
+})
+
+const reorderInbox = (extra = {}) => JSON.stringify({
+  h: { doc_no: '', customer: 'ลูกค้า', job_name: 'เสื้อทีม', due_date: '', sample: 'ไม่ขึ้นตัวอย่าง', admin: 'แอด', contact: 'ก', phone: '1', delivery: 'ลูกค้ารับเองที่โรงงาน' },
+  product: 'tshirt', p: { tshirt: { size_sets: ['ไซซ์ผู้ใหญ่'], sizes: [{ label: 'ขาว', q: { M: '10' } }] } },
+  reorder: { no: 'SC-OLD', id: 'job-old', route: 'plain' }, ...extra,
+})
+
+test('ฟอร์มใบยืนยัน: ใบสั่งซ้ำที่ดึงรูปเดิมไม่ได้ บอกเลขรูป · กดบันทึกแล้วบอกให้ลบรูป ไม่ค้างที่ "กำลังเตรียมรูป"', () => {
+  const store = new Map([['pp142.confirmation.inbox', reorderInbox({ imgs: [{ name: 'หน้า', src: '' }] })]])
+  const { api, g, els } = boot('', { store })
+  api.takeInbox()
+  assert.match(els.get('#afterSave').innerHTML, /รูปที่ 1 ดึงจากงานเดิมไม่ได้/)
+  Object.assign(api.state.h, { doc_no: 'SC-NEW', due_date: '2026-12-20' })
+  api.saveToSystem()
+  assert.equal(store.has(OUTBOX), false)
+  assert.match(g.alerts.at(-1), /เปิดรูปที่ 1 ไม่ได้ ลบรูปนั้น/)
+})
+
+test('ฟอร์มใบยืนยัน: เปิดใบสั่งซ้ำทับใบที่กรอกค้างยังไม่บันทึก ต้องถามก่อน · ตอบไม่ = ใบเดิมอยู่ครบ', () => {
+  const store = new Map()
+  const { api, g } = boot('', { store })
+  Object.assign(api.state.h, { doc_no: '', customer: 'ลูกค้าที่กรอกค้าง' })
+  store.set('pp142.confirmation.inbox', reorderInbox())
+  g.confirmRet = false
+  api.takeInbox()
+  assert.equal(api.state.h.customer, 'ลูกค้าที่กรอกค้าง')
+  assert.equal(api.state.reorder, undefined)
+})
+
+test('ฟอร์มใบยืนยัน: ใบสั่งซ้ำที่ค้างในเครื่อง เปิดฟอร์มใหม่ยังขึ้นแถบสั่งซ้ำ (มีปุ่ม "ไม่ใช่ใบสั่งซ้ำ")', () => {
+  const store = new Map([['pp142.confirmation.inbox', reorderInbox()]])
+  const first = boot('', { store })
+  first.api.takeInbox()
+  const again = boot('', { store })
+  assert.match(again.els.get('#afterSave').innerHTML, /ใบสั่งซ้ำจากงาน SC-OLD[\s\S]*data-act="dropreorder"/)
+  assert.deepEqual(again.api.state.reorder, { no: 'SC-OLD', id: 'job-old', route: 'plain' })
+})

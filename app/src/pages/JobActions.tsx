@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { rpc } from '../data/useFactoryData'
 import { thaiError } from '../data/live'
 import { confirmationPath, isSignedImage, SIGNED_ACCEPT, SIGNED_TYPES, signedExt, signedFileProblem } from '../data/confirmation'
-import { INBOX_KEY } from '../data/confirmationDrafts'
+import { INBOX_KEY, reorderOf } from '../data/confirmationDrafts'
 import { openFormWindow } from '../lib/install'
 import { contentKey, mockupProblem, shrinkImage, uploadMockup } from '../data/mockups'
 import { signFiles, uploadFile } from '../data/files'
@@ -27,7 +27,7 @@ import { QueueReasonPrompt } from './QueueReason'
 import { SKIP_QUEUE_PLACEHOLDER, skipQueueHead } from './queueSkip'
 import { StationPhotoPanel } from './StationPhotos'
 import { photoBlock } from '../data/stationPhotos'
-import { loadFormData } from '../data/jobForm'
+import { loadFormData, loadReorderData } from '../data/jobForm'
 import { needsRevisionAck } from '../data/revisions'
 import { LineSummaryButton, RevisionBanner, ViewConfirmation } from './Revision'
 import { MaterialsCheck } from './MaterialsCheck'
@@ -121,12 +121,14 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
   return (
     // แผงนี้อยู่ในรายละเอียดงานที่ตั้งตัวอักษรเล็ก แต่ข้อความหลักต้อง ≥ 16 px
     <div className="grid gap-4 text-base">
+      <ReorderLinksLine job={j} />
       {j.revision ? <RevisionBanner job={j} canAck={canStation && inStation} busy={busy} act={act} /> : <ViewConfirmation job={j} />}
       {(admin || floor) && <LineSummaryButton job={j} />}
       {d.pdfPath ? <OpenPdf path={d.pdfPath} /> : admin && <AttachPdf job={j} refresh={refresh} />}
       {admin && <CustomerSignaturePanel key={j.id} job={j} attached={d.pdfPath} />}
       {admin && <SetMockup job={j} refresh={refresh} />}
       {admin && <ReviseConfirmation job={j} hasPdf={!!d.pdfPath} refresh={refresh} />}
+      {admin && <ReorderJob job={j} />}
       {notice && <NoticeBox notice={notice} />}
       <OutsourcePanel job={j} vendors={vendors} admin={admin} now={now} refresh={refresh} />
       {j.phase === 'done' && <Delivery job={j} admin={admin} busy={busy} now={now} act={act} />}
@@ -276,6 +278,79 @@ function ReviseConfirmation({ job, hasPdf, refresh }: { job: Job; hasPdf: boolea
         )}
       </ol>
     </details>
+  )
+}
+
+function ReorderJob({ job }: { job: Job }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function open() {
+    setError('')
+    // เปิดหน้าต่างก่อนรอข้อมูล ไม่อย่างนั้นเบราว์เซอร์บนมือถือจะบล็อกป๊อปอัป
+    const win = openFormWindow()
+    setBusy(true)
+    const r = await loadReorderData(job.id)
+    setBusy(false)
+    if (!r.ok) { win?.close(); setError(r.reason); return }
+    try { window.localStorage.setItem(INBOX_KEY, JSON.stringify(r.data)) } catch {
+      win?.close()
+      setError('เปิดในฟอร์มไม่ได้ (พื้นที่เบราว์เซอร์เต็มเพราะรูปม็อคอัพ) · เปิดฟอร์มใบยืนยัน กด "ล้างฟอร์ม" (ใบที่บันทึกเข้าระบบแล้วไม่หาย) แล้วกดสั่งซ้ำอีกครั้ง')
+      return
+    }
+    if (win) win.location.href = CONFIRMATION_FORM
+    else window.location.href = CONFIRMATION_FORM
+  }
+  return (
+    <details className="rounded-xl border border-line p-3">
+      <summary className="min-h-12 cursor-pointer content-center font-medium">สั่งซ้ำ (ลูกค้าสั่งงานเดิมอีกครั้ง)</summary>
+      <div className="mt-2 grid gap-2">
+        <p>เปิดใบใหม่ในฟอร์มโดยใช้สเปกและรูปม็อคอัพของงานนี้ · ใส่เลขที่ใบใหม่ จำนวน และกำหนดส่ง แล้วกด &quot;บันทึกเข้าระบบ&quot; → รับงานใหม่ (เลือกเส้นทางเดิมไว้ให้ เปลี่ยนได้)</p>
+        <button type="button" className={secondaryBtn} disabled={busy} onClick={() => void open()}>
+          {busy ? 'กำลังเตรียมใบสั่งซ้ำ…' : 'สั่งซ้ำจากใบนี้'}
+        </button>
+        <p className="text-sm text-muted">งานใหม่เริ่มจากรอผลิตและเดินทุกสถานีตามเส้นทางที่เลือก · เวลาผลิตนับใหม่ · งานนี้ไม่เปลี่ยน</p>
+        {error && <p role="alert" className="text-danger">{error}</p>}
+      </div>
+    </details>
+  )
+}
+
+type ReorderLinks = { from: { no: string; id: string | null } | null; again: { no: string; id: string }[] }
+
+// งานสั่งซ้ำอ้างงานเดิมด้วยเลขที่ใบในสเปก · ให้หน้างานเปิดดูรูปจากสถานีและปัญหาของรอบก่อนได้
+function ReorderLinksLine({ job }: { job: Job }) {
+  const [links, setLinks] = useState<ReorderLinks | null>(null)
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      if (!supabase) return
+      const [self, again] = await Promise.all([
+        supabase.from('jobs').select('spec->reorder').eq('id', job.id).single(),
+        supabase.from('jobs').select('id, confirmation_no').eq('spec->reorder->>id', job.id).neq('phase', 'cancelled').order('created_at').limit(20),
+      ])
+      const from = reorderOf({ reorder: (self.data as { reorder?: unknown } | null)?.reorder })
+      // อ้างด้วย id ไม่ใช่เลขที่ใบ เพราะเลขของงานที่ยกเลิกถูกนำไปใช้กับงานอื่นได้ (งานเดิมเปลี่ยนเป็น "(ยกเลิก)")
+      let fromLink: ReorderLinks['from'] = null
+      if (from?.id) {
+        const r = await supabase.from('jobs').select('id, confirmation_no').eq('id', from.id).maybeSingle()
+        const row = r.data as { id: string; confirmation_no: string } | null
+        fromLink = row ? { no: row.confirmation_no, id: row.id } : { no: from.no, id: null }
+      } else if (from) fromLink = { no: from.no, id: null }
+      const rows = (again.data ?? []) as { id: string; confirmation_no: string }[]
+      if (alive) setLinks({ from: fromLink, again: rows.map(r => ({ no: r.confirmation_no, id: r.id })) })
+    })()
+    return () => { alive = false }
+  }, [job.id])
+  if (!links || (!links.from && !links.again.length)) return null
+  const link = (no: string, id: string | null) => id
+    ? <a key={id} href={`#/board?job=${encodeURIComponent(id)}`} className="font-bold text-brand underline">{no}</a>
+    : <b key={no}>{no}</b>
+  return (
+    <p className="rounded-xl bg-info-soft px-3 py-2 text-info">
+      {links.from && <span><Tr th="สั่งซ้ำจากงาน" /> {link(links.from.no, links.from.id)}</span>}
+      {links.from && links.again.length > 0 && ' · '}
+      {links.again.length > 0 && <span><Tr th="ลูกค้าสั่งซ้ำแล้ว" /> {links.again.map((a, i) => <span key={a.id}>{i ? ', ' : ''}{link(a.no, a.id)}</span>)}</span>}
+    </p>
   )
 }
 

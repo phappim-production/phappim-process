@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest'
+import { reorderFormData, reorderOf } from './confirmationDrafts'
+import { draftFromConfirmation, syncConfirmationSpec } from './confirmation'
+
+const oldSpec = {
+  h: {
+    doc_no: 'SC690100', rev: 2, job_name: 'เสื้อทีม', customer: 'ร้าน ก', issue_date: '2026-11-02',
+    due_date: '2026-11-20', sample: 'ขึ้นตัวอย่าง (ลูกค้าจ่ายค่าตัวอย่าง)', sample_date: '2026-11-08',
+  },
+  product: 'tshirt',
+  p: { tshirt: { sizes: [{ label: 'แบบ 1', q: { M: 30, L: 20 }, img: 1 }], spare: 3 } },
+  callouts: [{ img: 0, x: 0.5, y: 0.5, text: 'โลโก้' }],
+  mockups: [{ name: 'หน้า', path: 'SC690100/a.jpg' }],
+  mockup_path: 'SC690100/a.jpg',
+  rev_token: 'tok',
+}
+
+describe('สั่งซ้ำจากงานเดิม', () => {
+  const data = reorderFormData(oldSpec, { no: 'SC690100', id: 'job-old', route: 'print_dtf' }, [{ name: 'หน้า', src: 'data:image/jpeg;base64,AAAA' }])
+
+  it('ล้างเลขที่ใบ แก้ไขครั้งที่ วันที่ และตั้งไม่ขึ้นตัวอย่าง', () => {
+    const h = data?.h as Record<string, unknown>
+    expect(h.doc_no).toBe('')
+    expect(h.rev).toBe('')
+    expect(h.due_date).toBe('')
+    expect(h.sample).toBe('ไม่ขึ้นตัวอย่าง')
+    expect('issue_date' in h).toBe(false)
+    expect('sample_date' in h).toBe(false)
+    expect(h.customer).toBe('ร้าน ก')
+  })
+
+  it('เก็บสเปกสินค้าและจุดกำกับเดิม', () => {
+    expect(data?.p).toEqual(oldSpec.p)
+    expect(data?.callouts).toEqual(oldSpec.callouts)
+    expect(data?.product).toBe('tshirt')
+  })
+
+  it('รูปเดิมส่งเป็นรูปใหม่ ไม่มี path ของใบเดิม', () => {
+    expect(data?.imgs).toEqual([{ name: 'หน้า', src: 'data:image/jpeg;base64,AAAA' }])
+    for (const k of ['mockups', 'mockup_path', 'rev_token', 'from_job']) expect(data && k in data).toBe(false)
+  })
+
+  it('จำเลขงานเดิมและเส้นทางเดิม', () => {
+    expect(reorderOf(data)).toEqual({ no: 'SC690100', id: 'job-old', route: 'print_dtf' })
+  })
+
+  it('สเปกที่ไม่ได้มาจากฟอร์ม = null', () => {
+    expect(reorderFormData({}, { no: 'X', id: 'x', route: 'plain' }, [])).toBeNull()
+    expect(reorderFormData(null, { no: 'X', id: 'x', route: 'plain' }, [])).toBeNull()
+  })
+
+  it('หน้ารับงานเลือกเส้นทางเดิมไว้ให้ และขึ้นตัวอย่าง = ไม่ขึ้น', () => {
+    const d = draftFromConfirmation({ ...data, h: { ...(data?.h as object), doc_no: 'SC690200', due_date: '2026-12-20' } })
+    expect(d?.route).toBe('print_dtf')
+    expect(d?.needsSample).toBe(false)
+    expect(d?.no).toBe('SC690200')
+    expect(d?.qty).toBe(50)
+  })
+
+  it('เส้นทางเดิมที่ไม่มีแล้ว = ให้แอดมินเลือกเอง', () => {
+    const d = draftFromConfirmation({ ...data, reorder: { no: 'SC690100', route: 'gone' } })
+    expect(d?.route).toBeNull()
+  })
+
+  it('สเปกของงานใหม่ยังจำงานเดิม', () => {
+    const d = draftFromConfirmation({ ...data, h: { ...(data?.h as object), doc_no: 'SC690200', due_date: '2026-12-20' } })
+    expect(d && reorderOf(syncConfirmationSpec(d, 'เสื้อยืด'))).toEqual({ no: 'SC690100', id: 'job-old', route: 'print_dtf' })
+  })
+
+  it('ใบงานบริการ: วันที่ของลูกค้าจะถึงโรงงานของรอบเดิมไม่ติดมา · รายการของยังอยู่', () => {
+    const svc = { h: { doc_no: 'SC1' }, product: 'svc_sew', p: { svc_sew: { garment: 'เสื้อโปโล', supply_date: '2026-11-03', supplied: [{ item: 'ผ้าลูกค้า', qty: 20, unit: 'หลา' }] } } }
+    const d = reorderFormData(svc, { no: 'SC1', id: 'j1', route: 'sew_only' }, [])
+    expect(d).not.toBeNull()
+    const part = (d as { p: Record<string, Record<string, unknown>> }).p.svc_sew
+    expect('supply_date' in part).toBe(false)
+    expect(part.supplied).toEqual(svc.p.svc_sew.supplied)
+    expect(svc.p.svc_sew.supply_date).toBe('2026-11-03')
+  })
+
+  it('reorderOf อ่านเฉพาะค่าที่ถูกต้อง', () => {
+    expect(reorderOf({ reorder: { no: '  ' } })).toBeNull()
+    expect(reorderOf({ reorder: 'SC1' })).toBeNull()
+    expect(reorderOf({ reorder: { no: 'SC1' } })).toEqual({ no: 'SC1', id: '', route: '' })
+  })
+})
