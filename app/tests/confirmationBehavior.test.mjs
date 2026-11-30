@@ -758,11 +758,11 @@ test('ฟอร์มใบยืนยัน: ใบสั่งซ้ำจา
   store.set('pp142.confirmation.inbox', JSON.stringify({
     h: { doc_no: '', rev: '', customer: 'ลูกค้า', job_name: 'เสื้อทีม', due_date: '', sample: 'ไม่ขึ้นตัวอย่าง' },
     product: 'tshirt', p: { tshirt: { size_sets: ['ไซซ์ผู้ใหญ่'], sizes: [{ label: 'ขาว', q: { M: '10' } }] } },
-    imgs: [{ name: 'หน้า', src: img }], reorder: { no: 'SC-OLD', id: 'job-old', route: 'print_dtf' },
+    imgs: [{ name: 'หน้า', src: img }], reorder: { no: 'SC-OLD', id: 'job-old', route: 'print_dtf', develop: false },
   }))
   const { api, g } = boot('', { store })
   api.takeInbox()
-  assert.deepEqual(api.state.reorder, { no: 'SC-OLD', id: 'job-old', route: 'print_dtf' })
+  assert.deepEqual(api.state.reorder, { no: 'SC-OLD', id: 'job-old', route: 'print_dtf', develop: false })
   assert.equal(api.revising(), false)
   assert.match(api.state.h.issue_date, /^\d{4}-\d{2}-\d{2}$/)
   api.shrunk.set(img, img)
@@ -778,15 +778,15 @@ test('ฟอร์มใบยืนยัน: ใบสั่งซ้ำจา
   api.saveToSystem()
   const out = sent(store)
   assert.equal(out.h.doc_no, 'SC-NEW')
-  assert.deepEqual(out.reorder, { no: 'SC-OLD', id: 'job-old', route: 'print_dtf' })
+  assert.deepEqual(out.reorder, { no: 'SC-OLD', id: 'job-old', route: 'print_dtf', develop: false })
   assert.equal(out.revise_job, undefined)
   assert.deepEqual(out.mockups, [{ name: 'หน้า', data: img }])
 })
 
 test('ฟอร์มใบยืนยัน: แก้ใบของงานสั่งซ้ำ ยังจำเลขงานเดิม · ใบใหม่ / ล้างฟอร์ม ไม่ติดเลขงานเดิม', () => {
   const { api } = boot()
-  api.loadData({ h: { doc_no: 'SC-NEW', customer: 'x' }, p: { tshirt: {} }, product: 'tshirt', from_job: true, reorder: { no: 'SC-OLD', id: 'job-old', route: 'plain' } }, 'x')
-  assert.deepEqual(api.state.reorder, { no: 'SC-OLD', id: 'job-old', route: 'plain' })
+  api.loadData({ h: { doc_no: 'SC-NEW', customer: 'x' }, p: { tshirt: {} }, product: 'tshirt', from_job: true, reorder: { no: 'SC-OLD', id: 'job-old', route: 'plain', develop: false } }, 'x')
+  assert.deepEqual(api.state.reorder, { no: 'SC-OLD', id: 'job-old', route: 'plain', develop: false })
   assert.equal(api.revising(), true)
   api.startOver(false)
   assert.equal(api.state.reorder, undefined)
@@ -795,7 +795,7 @@ test('ฟอร์มใบยืนยัน: แก้ใบของงาน
 const reorderInbox = (extra = {}) => JSON.stringify({
   h: { doc_no: '', customer: 'ลูกค้า', job_name: 'เสื้อทีม', due_date: '', sample: 'ไม่ขึ้นตัวอย่าง', admin: 'แอด', contact: 'ก', phone: '1', delivery: 'ลูกค้ารับเองที่โรงงาน' },
   product: 'tshirt', p: { tshirt: { size_sets: ['ไซซ์ผู้ใหญ่'], sizes: [{ label: 'ขาว', q: { M: '10' } }] } },
-  reorder: { no: 'SC-OLD', id: 'job-old', route: 'plain' }, ...extra,
+  reorder: { no: 'SC-OLD', id: 'job-old', route: 'plain', develop: false }, ...extra,
 })
 
 test('ฟอร์มใบยืนยัน: ใบสั่งซ้ำที่ดึงรูปเดิมไม่ได้ บอกเลขรูป · กดบันทึกแล้วบอกให้ลบรูป ไม่ค้างที่ "กำลังเตรียมรูป"', () => {
@@ -826,7 +826,7 @@ test('ฟอร์มใบยืนยัน: ใบสั่งซ้ำที
   first.api.takeInbox()
   const again = boot('', { store })
   assert.match(again.els.get('#afterSave').innerHTML, /ใบสั่งซ้ำจากงาน SC-OLD[\s\S]*data-act="dropreorder"/)
-  assert.deepEqual(again.api.state.reorder, { no: 'SC-OLD', id: 'job-old', route: 'plain' })
+  assert.deepEqual(again.api.state.reorder, { no: 'SC-OLD', id: 'job-old', route: 'plain', develop: false })
 })
 
 test('ฟอร์มใบยืนยัน: กางเกงมวยไทย เลือกรูปทรงผ่าข้างแล้วต้องบอกความสูงและการเก็บขอบผ่า · ขลิบต้องมีสี · ไม่ผ่าข้างไม่ถาม', () => {
@@ -868,4 +868,35 @@ test('ฟอร์มใบยืนยัน: รูปทรงผ่าข้
   Object.assign(v, { side_slit: 'อื่นๆ', side_slit__other: 'ผ่าหยัก' })
   const ids = api.validate().map(m => m.id.replace(/^fld_p_/, '')).filter(id => /^slit_|^side_slit/.test(id))
   assert.deepEqual(ids.sort(), ['slit_edge', 'slit_height'])
+})
+
+test('ฟอร์มใบยืนยัน: ใบยืนยันผลิตจริงจากตัวอย่าง (งาน Develop) บอกให้แก้จำนวน · จำนวนยังเท่าตัวอย่างถามแยก · ยืนยันว่าชิ้นตัวอย่างไม่นับรวม', () => {
+  const store = new Map([['pp142.confirmation.inbox', JSON.stringify({
+    h: { doc_no: '', customer: 'ลูกค้า', job_name: 'เสื้อทีม', due_date: '', sample: 'ไม่ขึ้นตัวอย่าง', admin: 'แอด', contact: 'ก', phone: '1', delivery: 'ลูกค้ารับเองที่โรงงาน' },
+    product: 'tshirt', p: { tshirt: { size_sets: ['ไซซ์ผู้ใหญ่'], sizes: [{ label: 'ขาว', q: { M: '2' } }] } },
+    reorder: { no: 'SC-DEV', id: 'job-dev', route: 'plain', develop: true, qty: 2 },
+  })]])
+  const { api, g, els, confirms } = boot('', { store })
+  api.takeInbox()
+  assert.match(els.get('#afterSave').innerHTML, /ใบยืนยันผลิตจริงจากตัวอย่าง SC-DEV/)
+  assert.match(els.get('#afterSave').innerHTML, /แก้จำนวนเป็นจำนวนผลิตจริง/)
+  assert.match(els.get('#afterSave').innerHTML, />ไม่ผูกกับตัวอย่าง SC-DEV</)
+  Object.assign(api.state.h, { doc_no: 'SC-DEV' })
+  api.saveToSystem()
+  assert.match(g.alerts.at(-1), /ใบยืนยันผลิตจริงต้องใช้เลขที่ใบใหม่/)
+  Object.assign(api.state.h, { doc_no: 'SC-PROD', due_date: '2026-12-20' })
+  g.confirmRet = false
+  api.saveToSystem()
+  assert.equal(store.has(OUTBOX), false)
+  assert.match(confirms.at(-1), /จำนวนรวม 2 ยังเท่าจำนวนตัวอย่าง/)
+  api.scope('p').sizes = [{ label: 'ขาว', q: { M: '300' } }]
+  g.confirmRet = true
+  confirms.length = 0
+  api.saveToSystem()
+  assert.equal(confirms.length, 1)
+  assert.match(confirms[0], /บันทึกใบยืนยันผลิตจริง SC-PROD \(จากตัวอย่าง SC-DEV\)/)
+  assert.match(confirms[0], /ชิ้นตัวอย่างไม่นับรวม/)
+  const out = sent(store)
+  assert.equal(out.summary.qty, 300)
+  assert.equal(out.reorder.develop, true)
 })

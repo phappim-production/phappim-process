@@ -16,7 +16,7 @@ const oldSpec = {
 }
 
 describe('สั่งซ้ำจากงานเดิม', () => {
-  const data = reorderFormData(oldSpec, { no: 'SC690100', id: 'job-old', route: 'print_dtf' }, [{ name: 'หน้า', src: 'data:image/jpeg;base64,AAAA' }])
+  const data = reorderFormData(oldSpec, { no: 'SC690100', id: 'job-old', route: 'print_dtf', develop: false }, [{ name: 'หน้า', src: 'data:image/jpeg;base64,AAAA' }])
 
   it('ล้างเลขที่ใบ แก้ไขครั้งที่ วันที่ และตั้งไม่ขึ้นตัวอย่าง', () => {
     const h = data?.h as Record<string, unknown>
@@ -41,12 +41,12 @@ describe('สั่งซ้ำจากงานเดิม', () => {
   })
 
   it('จำเลขงานเดิมและเส้นทางเดิม', () => {
-    expect(reorderOf(data)).toEqual({ no: 'SC690100', id: 'job-old', route: 'print_dtf' })
+    expect(reorderOf(data)).toEqual({ no: 'SC690100', id: 'job-old', route: 'print_dtf', develop: false })
   })
 
   it('สเปกที่ไม่ได้มาจากฟอร์ม = null', () => {
-    expect(reorderFormData({}, { no: 'X', id: 'x', route: 'plain' }, [])).toBeNull()
-    expect(reorderFormData(null, { no: 'X', id: 'x', route: 'plain' }, [])).toBeNull()
+    expect(reorderFormData({}, { no: 'X', id: 'x', route: 'plain', develop: false }, [])).toBeNull()
+    expect(reorderFormData(null, { no: 'X', id: 'x', route: 'plain', develop: false }, [])).toBeNull()
   })
 
   it('หน้ารับงานเลือกเส้นทางเดิมไว้ให้ และขึ้นตัวอย่าง = ไม่ขึ้น', () => {
@@ -58,18 +58,18 @@ describe('สั่งซ้ำจากงานเดิม', () => {
   })
 
   it('เส้นทางเดิมที่ไม่มีแล้ว = ให้แอดมินเลือกเอง', () => {
-    const d = draftFromConfirmation({ ...data, reorder: { no: 'SC690100', route: 'gone' } })
+    const d = draftFromConfirmation({ ...data, reorder: { no: 'SC690100', route: 'gone', develop: false } })
     expect(d?.route).toBeNull()
   })
 
   it('สเปกของงานใหม่ยังจำงานเดิม', () => {
     const d = draftFromConfirmation({ ...data, h: { ...(data?.h as object), doc_no: 'SC690200', due_date: '2026-12-20' } })
-    expect(d && reorderOf(syncConfirmationSpec(d, 'เสื้อยืด'))).toEqual({ no: 'SC690100', id: 'job-old', route: 'print_dtf' })
+    expect(d && reorderOf(syncConfirmationSpec(d, 'เสื้อยืด'))).toEqual({ no: 'SC690100', id: 'job-old', route: 'print_dtf', develop: false })
   })
 
   it('ใบงานบริการ: วันที่ของลูกค้าจะถึงโรงงานของรอบเดิมไม่ติดมา · รายการของยังอยู่', () => {
     const svc = { h: { doc_no: 'SC1' }, product: 'svc_sew', p: { svc_sew: { garment: 'เสื้อโปโล', supply_date: '2026-11-03', supplied: [{ item: 'ผ้าลูกค้า', qty: 20, unit: 'หลา' }] } } }
-    const d = reorderFormData(svc, { no: 'SC1', id: 'j1', route: 'sew_only' }, [])
+    const d = reorderFormData(svc, { no: 'SC1', id: 'j1', route: 'sew_only', develop: false }, [])
     expect(d).not.toBeNull()
     const part = (d as { p: Record<string, Record<string, unknown>> }).p.svc_sew
     expect('supply_date' in part).toBe(false)
@@ -80,6 +80,27 @@ describe('สั่งซ้ำจากงานเดิม', () => {
   it('reorderOf อ่านเฉพาะค่าที่ถูกต้อง', () => {
     expect(reorderOf({ reorder: { no: '  ' } })).toBeNull()
     expect(reorderOf({ reorder: 'SC1' })).toBeNull()
-    expect(reorderOf({ reorder: { no: 'SC1' } })).toEqual({ no: 'SC1', id: '', route: '' })
+    expect(reorderOf({ reorder: { no: 'SC1' } })).toEqual({ no: 'SC1', id: '', route: '', develop: false })
+  })
+})
+
+describe('ผลิตจริงจากตัวอย่าง (งาน Develop)', () => {
+  const dev = {
+    h: { doc_no: 'SC690300', customer: 'ร้าน ข', sample: 'ขึ้นตัวอย่าง (งาน Develop · จบที่ตัวอย่าง ไม่ผลิตจริง)', sample_date: '2026-11-10', due_date: '2026-11-15' },
+    product: 'tshirt', p: { tshirt: { sizes: [{ label: 'ตัวอย่าง', q: { M: 2 } }] } },
+  }
+  const data = reorderFormData(dev, { no: 'SC690300', id: 'job-dev', route: 'normal', develop: true }, [])
+
+  it('ใบใหม่เป็นผลิตจริง ไม่ขึ้นตัวอย่าง · จำงานตัวอย่างไว้', () => {
+    expect(data).not.toBeNull()
+    expect((data as { h: Record<string, unknown> }).h.sample).toBe('ไม่ขึ้นตัวอย่าง')
+    expect(reorderOf(data)).toEqual({ no: 'SC690300', id: 'job-dev', route: 'normal', develop: true })
+  })
+
+  it('หน้ารับงาน: ผลิตจริงทันที ไม่ใช่งาน Develop · เส้นทางเดิม', () => {
+    const d = draftFromConfirmation({ ...data, h: { ...(data?.h as object), doc_no: 'SC690301', due_date: '2026-12-30' } })
+    expect(d?.needsSample).toBe(false)
+    expect(d?.develop).toBe(false)
+    expect(d?.route).toBe('normal')
   })
 })
