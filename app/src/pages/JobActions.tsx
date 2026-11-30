@@ -157,7 +157,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
         </Section>
       </>)}
       {inStation && st !== 'sew' && (
-        <Station job={j} queueHead={queueHead} detail={d} canPress={canStation} canResume={canCloseIssue(role, st)} role={role} busy={busy} now={now} act={act} />
+        <Station key={j.id} job={j} queueHead={queueHead} detail={d} canPress={canStation} canResume={canCloseIssue(role, st)} role={role} busy={busy} now={now} act={act} />
       )}
       {canCancelJob(role) && j.phase !== 'done' && <CancelJob job={j} busy={busy} act={act} onCancelled={onCancelled} />}
       {!d.pdfPath && !admin && <p className="text-muted"><Tr th="ยังไม่มีใบยืนยันที่ลูกค้าเซ็น (แอดมินแนบทีหลัง)" /></p>}
@@ -645,6 +645,7 @@ function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy
   const st = j.station!
   const t = useT()
   const [confirmFinish, setConfirmFinish] = useState(false)
+  const [finishNote, setFinishNote] = useState('')
   const [holdText, setHoldText] = useState<string | null>(null)
   const [skipping, setSkipping] = useState(false)
   const ctx = {
@@ -713,9 +714,18 @@ function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy
                 send={async (fn, args) => (await act(fn, args, fn === 'submit_first_piece' ? 'ส่งรูปชิ้นแรกแล้ว · รอแอดมินอนุมัติ' : 'ส่งรูปงานเสร็จแล้ว'))
                   ? { ok: true } : { ok: false, reason: '' }} />
             )}
+            {canPress && confirmFinish && st === 'qc_pack' && (
+              <label className="grid gap-1 font-medium"><Tr th="หมายเหตุ (ไม่บังคับ)" />
+                <textarea rows={2} maxLength={500} disabled={busy} value={finishNote} onChange={e => setFinishNote(e.target.value)} placeholder={t('เช่น แพ็คกี่กล่อง · ของที่ฝากส่งพร้อมกัน · สิ่งที่ต้องบอกแอดมิน')}
+                  className="w-full rounded-xl border border-line px-3 py-2 text-base" />
+              </label>
+            )}
             {canPress && (confirmFinish
               ? <Confirm text={{ th: 'ยืนยัน{station}เสร็จทั้งก้อน? งานจะส่งต่ออัตโนมัติ', vars: { station: { th: spaced(name) } } }} busy={busy}
-                  onYes={async () => { if (await act('finish_station', { p_station: st }, { th: '{station}เสร็จ · ส่งต่อแล้ว', vars: { station: after } })) setConfirmFinish(false) }} onNo={() => setConfirmFinish(false)} />
+                  onYes={async () => {
+                    const note = st === 'qc_pack' ? finishNote.trim() : ''
+                    if (await act('finish_station', note ? { p_station: st, p_note: note } : { p_station: st }, { th: '{station}เสร็จ · ส่งต่อแล้ว', vars: { station: after } })) { setConfirmFinish(false); setFinishNote('') }
+                  }} onNo={() => setConfirmFinish(false)} />
               : <button type="button" disabled={busy || !!finishBlock} className={okBtn} onClick={() => setConfirmFinish(true)}>
                   <IconCheck className="size-5 shrink-0" />{finishBlock ? <Tr th="ยังกดเสร็จไม่ได้" /> : <Tr th="{station}เสร็จ" vars={{ station: after }} />}
                 </button>)}

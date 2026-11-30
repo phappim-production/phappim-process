@@ -196,6 +196,7 @@ function HoldActions({ job: j, station, canResume, busy, run }: { job: Job; stat
 function WorkingActions({ job: j, station, busy, run, onOpen }: { job: Job; station: StationCode; busy: boolean; run: Run; onOpen: () => void }) {
   const [mode, setMode] = useState<'finish' | 'hold' | null>(null)
   const [reason, setReason] = useState('')
+  const [note, setNote] = useState('')
   const t = useT()
   // ชื่อสถานีที่ลงท้ายอังกฤษ (QC + Packing) ต้องเว้นวรรคก่อนคำไทย
   const name = spaced(STATION_NAME[station]).trimStart()
@@ -235,9 +236,18 @@ function WorkingActions({ job: j, station, busy, run, onOpen }: { job: Job; stat
   return mode === 'finish' ? (
     <div className="grid gap-2 rounded-xl bg-paper p-3">
       <p className="font-semibold"><Tr th="ยืนยัน {no} {station}เสร็จทั้งก้อน? งานจะส่งต่อสถานีถัดไป" vars={{ no: j.no, station: { th: name } }} /></p>
+      {station === 'qc_pack' && (
+        <label className="grid gap-1 font-medium"><Tr th="หมายเหตุ (ไม่บังคับ)" />
+          <textarea rows={2} maxLength={500} disabled={busy} value={note} onChange={e => setNote(e.target.value)} placeholder={t('เช่น แพ็คกี่กล่อง · ของที่ฝากส่งพร้อมกัน · สิ่งที่ต้องบอกแอดมิน')}
+            className="w-full rounded-xl border border-line px-3 py-2 text-base" />
+        </label>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <button type="button" disabled={busy} className={okBtn}
-          onClick={async () => { if (await run(j, [[finishFn, finishFn === 'finish_station' ? { p_station: station } : {}]], w('{no} {station}เสร็จ · ส่งต่อแล้ว', { no: j.no, station: { th: name } }))) setMode(null) }}><Tr th={busy ? 'กำลังบันทึก…' : 'ยืนยัน'} /></button>
+          onClick={async () => {
+            const args = finishFn === 'finish_station' ? (station === 'qc_pack' && note.trim() ? { p_station: station, p_note: note.trim() } : { p_station: station }) : {}
+            if (await run(j, [[finishFn, args]], w('{no} {station}เสร็จ · ส่งต่อแล้ว', { no: j.no, station: { th: name } }))) { setMode(null); setNote('') }
+          }}><Tr th={busy ? 'กำลังบันทึก…' : 'ยืนยัน'} /></button>
         <button type="button" disabled={busy} className={secondaryBtn} onClick={() => setMode(null)}><Tr th="ยกเลิก" /></button>
       </div>
     </div>
