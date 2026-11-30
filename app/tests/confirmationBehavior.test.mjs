@@ -888,7 +888,12 @@ test('ฟอร์มใบยืนยัน: ใบยืนยันผลิ
   g.confirmRet = false
   api.saveToSystem()
   assert.equal(store.has(OUTBOX), false)
-  assert.match(confirms.at(-1), /จำนวนรวม 2 ยังเท่าจำนวนตัวอย่าง/)
+  assert.match(confirms.at(-1), /จำนวนรวม 2 ตัว ยังเท่าจำนวนตัวอย่าง/)
+  confirms.length = 0
+  g.confirmRet = m => /ยังเท่าจำนวนตัวอย่าง/.test(m)
+  api.saveToSystem()
+  assert.equal(confirms.length, 2)
+  assert.equal(store.has(OUTBOX), false)
   api.scope('p').sizes = [{ label: 'ขาว', q: { M: '300' } }]
   g.confirmRet = true
   confirms.length = 0

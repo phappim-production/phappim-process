@@ -121,15 +121,15 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
   return (
     // แผงนี้อยู่ในรายละเอียดงานที่ตั้งตัวอักษรเล็ก แต่ข้อความหลักต้อง ≥ 16 px
     <div className="grid gap-4 text-base">
-      <ReorderLinksLine job={j} />
-      {admin && j.develop && j.phase === 'done' && <ReorderJob job={j} fromSample />}
+      <ReorderLinksLine job={j} version={version} />
+      {admin && j.develop && j.phase === 'done' && <ReorderJob job={j} fromSample version={version} />}
       {j.revision ? <RevisionBanner job={j} canAck={canStation && inStation} busy={busy} act={act} /> : <ViewConfirmation job={j} />}
       {(admin || floor) && <LineSummaryButton job={j} />}
       {d.pdfPath ? <OpenPdf path={d.pdfPath} /> : admin && <AttachPdf job={j} refresh={refresh} />}
       {admin && <CustomerSignaturePanel key={j.id} job={j} attached={d.pdfPath} />}
       {admin && <SetMockup job={j} refresh={refresh} />}
       {admin && <ReviseConfirmation job={j} hasPdf={!!d.pdfPath} refresh={refresh} />}
-      {admin && !(j.develop && j.phase === 'done') && <ReorderJob job={j} />}
+      {admin && !j.develop && <ReorderJob job={j} />}
       {notice && <NoticeBox notice={notice} />}
       <OutsourcePanel job={j} vendors={vendors} admin={admin} now={now} refresh={refresh} />
       {j.phase === 'done' && <Delivery job={j} admin={admin} busy={busy} now={now} act={act} />}
@@ -283,10 +283,11 @@ function ReviseConfirmation({ job, hasPdf, refresh }: { job: Job; hasPdf: boolea
 }
 
 // งาน Develop จบที่ตัวอย่าง · ลูกค้าจะผลิตจริงต้องเป็นงานใหม่ (ชิ้นตัวอย่างไม่นับในจำนวนผลิต)
-function ReorderJob({ job, fromSample = false }: { job: Job; fromSample?: boolean }) {
+function ReorderJob({ job, fromSample = false, version = 0 }: { job: Job; fromSample?: boolean; version?: string | number }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const opened = useOpenedFromSample(fromSample ? job.id : null)
+  const opened = useOpenedFromSample(fromSample ? job.id : null, version)
+  const already = opened ? opened.jobs.length + opened.drafts.length > 0 : false
   async function open() {
     setError('')
     // เปิดหน้าต่างก่อนรอข้อมูล ไม่อย่างนั้นเบราว์เซอร์บนมือถือจะบล็อกป๊อปอัป
@@ -306,14 +307,15 @@ function ReorderJob({ job, fromSample = false }: { job: Job; fromSample?: boolea
   if (fromSample) return (
     <div className="grid gap-2 rounded-xl border border-ok/30 bg-ok-soft p-3">
       <p className="font-semibold text-ok">ตัวอย่างผ่านแล้ว · ลูกค้าจะผลิตจริงต่อ?</p>
-      {opened.length > 0 && (
+      {opened?.error && <p role="alert" className="text-danger">ตรวจไม่ได้ว่าเปิดใบยืนยันผลิตจริงจากตัวอย่างนี้ไปแล้วหรือยัง · ดูรายการใบยืนยันในหน้ารับงานก่อนเปิดใบใหม่</p>}
+      {already && (
         <p role="status" className="rounded-xl bg-paper px-3 py-2 font-medium">
-          เปิดใบยืนยันผลิตจริงจากตัวอย่างนี้แล้ว: {opened.join(', ')} · ไม่ต้องเปิดซ้ำ (ใบที่ยังไม่ส่งงานเข้า อยู่ในรายการใบยืนยันของหน้ารับงาน)
+          เปิดใบยืนยันผลิตจริงจากตัวอย่างนี้แล้ว · ไม่ต้องเปิดซ้ำ{opened?.drafts.length ? ` · ใบที่ยังไม่ส่งงานเข้า: ${opened.drafts.join(', ')} (อยู่ในรายการใบยืนยันของหน้ารับงาน)` : ''}
         </p>
       )}
       <p>เปิดใบยืนยันผลิตจริงในฟอร์มจากสเปกและรูปม็อคอัพของตัวอย่างนี้ (ไม่ขึ้นตัวอย่างอีก) · ใส่เลขที่ใบใหม่ จำนวนผลิตจริง และกำหนดส่ง แล้วกด &quot;บันทึกเข้าระบบ&quot; → รับงานใหม่ (เลือกเส้นทางเดิมไว้ให้ เปลี่ยนได้)</p>
       <button type="button" className={secondaryBtn} disabled={busy} onClick={() => void open()}>
-        {busy ? 'กำลังเตรียมใบยืนยันผลิตจริง…' : opened.length ? 'เปิดใบยืนยันผลิตจริงอีกใบ (ลูกค้าสั่งเพิ่ม)' : 'เปิดใบยืนยันผลิตจริงจากตัวอย่างนี้'}
+        {busy ? 'กำลังเตรียมใบยืนยันผลิตจริง…' : already ? 'เปิดใบยืนยันผลิตจริงอีกใบ (ลูกค้าสั่งเพิ่ม)' : 'เปิดใบยืนยันผลิตจริงจากตัวอย่างนี้'}
       </button>
       <p className="text-sm text-muted">ชิ้นตัวอย่างไม่นับในจำนวนผลิตจริง · งานใหม่เริ่มจากรอผลิต · เวลาผลิตนับใหม่ · งานตัวอย่างนี้ไม่เปลี่ยน</p>
       {error && <p role="alert" className="text-danger">{error}</p>}
@@ -334,9 +336,24 @@ function ReorderJob({ job, fromSample = false }: { job: Job; fromSample?: boolea
   )
 }
 
+// กลับมาจากแท็บฟอร์มแล้วต้องเห็นใบที่เพิ่งบันทึก · ข้อมูลนี้ไม่มี realtime จึงโหลดใหม่เมื่อหน้ากลับมาแสดง
+function useShownAgainTick(): number {
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === 'visible') setTick(n => n + 1) }
+    window.addEventListener('focus', again)
+    document.addEventListener('visibilitychange', again)
+    return () => { window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again) }
+  }, [])
+  return tick
+}
+
+type Opened = { jobs: string[]; drafts: string[]; error: boolean }
+
 // ใบยืนยันผลิตจริงที่เปิดจากตัวอย่างนี้แล้ว ทั้งที่รับงานแล้วและที่ยังเป็นใบร่าง · กันแอดมิน 2 คนเปิดใบซ้ำ
-function useOpenedFromSample(jobId: string | null): string[] {
-  const [nos, setNos] = useState<string[]>([])
+function useOpenedFromSample(jobId: string | null, version: string | number): Opened | null {
+  const [state, setState] = useState<{ jobId: string; opened: Opened } | null>(null)
+  const tick = useShownAgainTick()
   useEffect(() => {
     let alive = true
     if (!jobId || !supabase) return
@@ -344,19 +361,20 @@ function useOpenedFromSample(jobId: string | null): string[] {
       supabase.from('jobs').select('confirmation_no').eq('spec->reorder->>id', jobId).neq('phase', 'cancelled').limit(20),
       supabase.from('confirmation_drafts').select('confirmation_no').eq('status', 'draft').eq('data->reorder->>id', jobId).limit(20),
     ]).then(([jobs, drafts]) => {
-      const rows = [...((jobs.data ?? []) as { confirmation_no: string }[]), ...((drafts.data ?? []) as { confirmation_no: string }[])]
-      if (alive) setNos([...new Set(rows.map(r => r.confirmation_no))])
+      const nos = (r: { data: unknown }) => [...new Set(((r.data ?? []) as { confirmation_no: string }[]).map(x => x.confirmation_no))]
+      if (alive) setState({ jobId, opened: { jobs: nos(jobs), drafts: nos(drafts), error: !!(jobs.error || drafts.error) } })
     })
     return () => { alive = false }
-  }, [jobId])
-  return nos
+  }, [jobId, version, tick])
+  return state && state.jobId === jobId ? state.opened : null
 }
 
 type ReorderLinks = { from: { no: string; id: string | null; develop: boolean } | null; again: { no: string; id: string }[] }
 
 // งานสั่งซ้ำอ้างงานเดิมด้วยเลขที่ใบในสเปก · ให้หน้างานเปิดดูรูปจากสถานีและปัญหาของรอบก่อนได้
-function ReorderLinksLine({ job }: { job: Job }) {
-  const [links, setLinks] = useState<ReorderLinks | null>(null)
+function ReorderLinksLine({ job, version }: { job: Job; version: string | number }) {
+  const [state, setState] = useState<{ jobId: string; links: ReorderLinks } | null>(null)
+  const tick = useShownAgainTick()
   useEffect(() => {
     let alive = true
     void (async () => {
@@ -374,10 +392,11 @@ function ReorderLinksLine({ job }: { job: Job }) {
         fromLink = row ? { no: row.confirmation_no, id: row.id, develop: from.develop } : { no: from.no, id: null, develop: from.develop }
       } else if (from) fromLink = { no: from.no, id: null, develop: from.develop }
       const rows = (again.data ?? []) as { id: string; confirmation_no: string }[]
-      if (alive) setLinks({ from: fromLink, again: rows.map(r => ({ no: r.confirmation_no, id: r.id })) })
+      if (alive) setState({ jobId: job.id, links: { from: fromLink, again: rows.map(r => ({ no: r.confirmation_no, id: r.id })) } })
     })()
     return () => { alive = false }
-  }, [job.id])
+  }, [job.id, version, tick])
+  const links = state && state.jobId === job.id ? state.links : null
   if (!links || (!links.from && !links.again.length)) return null
   const link = (no: string, id: string | null) => id
     ? <a key={id} href={`#/board?job=${encodeURIComponent(id)}`} className="font-bold text-brand underline">{no}</a>

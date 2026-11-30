@@ -87,9 +87,22 @@ describe('สั่งซ้ำจากงานเดิม', () => {
 describe('ผลิตจริงจากตัวอย่าง (งาน Develop)', () => {
   const dev = {
     h: { doc_no: 'SC690300', customer: 'ร้าน ข', sample: 'ขึ้นตัวอย่าง (งาน Develop · จบที่ตัวอย่าง ไม่ผลิตจริง)', sample_date: '2026-11-10', due_date: '2026-11-15' },
-    product: 'tshirt', p: { tshirt: { sizes: [{ label: 'ตัวอย่าง', q: { M: 2 } }] } },
+    product: 'tshirt', p: { tshirt: { sizes: [{ label: 'ตัวอย่าง', q: { M: 2 } }], spare: 1 } },
   }
-  const data = reorderFormData(dev, { no: 'SC690300', id: 'job-dev', route: 'normal', develop: true }, [])
+  const data = reorderFormData(dev, { no: 'SC690300', id: 'job-dev', route: 'normal', develop: true, qty: 2 }, [])
+
+  it('เผื่อเสียของตัวอย่างไม่ติดมา · จำจำนวนตัวอย่างไว้เตือนตอนบันทึก', () => {
+    expect(data).not.toBeNull()
+    const d = data as { p: { tshirt: Record<string, unknown> }; reorder: Record<string, unknown> }
+    expect(d.p.tshirt.spare).toBeUndefined()
+    expect(d.reorder.qty).toBe(2)
+  })
+
+  it('สั่งซ้ำงานปกติยังเก็บเผื่อเสีย และไม่มีจำนวนตัวอย่าง', () => {
+    const r = reorderFormData(dev, { no: 'SC690300', id: 'job-dev', route: 'normal', develop: false }, []) as { p: { tshirt: Record<string, unknown> }; reorder: Record<string, unknown> }
+    expect(r.p.tshirt.spare).toBe(1)
+    expect('qty' in r.reorder).toBe(false)
+  })
 
   it('ใบใหม่เป็นผลิตจริง ไม่ขึ้นตัวอย่าง · จำงานตัวอย่างไว้', () => {
     expect(data).not.toBeNull()
