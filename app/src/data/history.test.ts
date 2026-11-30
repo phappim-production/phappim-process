@@ -137,3 +137,17 @@ describe('ไทม์ไลน์: วันที่คาดว่าได�
       .toEqual({ title: 'ใส่วันที่คาดว่าได้รับ: ผ้า', detail: 'คาดว่าได้รับ 30 พ.ย. 10:00 น.', tone: 'neutral' })
   })
 })
+
+describe('ไทม์ไลน์: QC + Packing เสร็จพร้อมหมายเหตุ', () => {
+  const done = (payload: Record<string, unknown>): EventRow => ({ id: 9, type: 'station_done', phase: 'production', station_code: 'qc_pack', payload, by: null, at: '2026-11-30T03:00:00Z' })
+  it('มีหมายเหตุ = แสดงใต้หัวข้อ', () => {
+    expect(eventLine(done({ visit: 1, rework: false, note: 'แพ็ค 2 กล่อง' }), names).detail).toBe('หมายเหตุ: แพ็ค 2 กล่อง')
+  })
+  it('งานแก้ + หมายเหตุ = บอกทั้งสองอย่าง', () => {
+    expect(eventLine(done({ visit: 2, rework: true, note: 'แก้ตะเข็บแล้ว' }), names).detail).toBe('งานแก้ · หมายเหตุ: แก้ตะเข็บแล้ว')
+  })
+  it('ไม่มีหมายเหตุ = เหมือนเดิม', () => {
+    expect(eventLine(done({ visit: 1, rework: false }), names).detail).toBeUndefined()
+    expect(eventLine(done({ visit: 2, rework: true }), names).detail).toBe('งานแก้')
+  })
+})

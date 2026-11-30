@@ -112,8 +112,11 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
       }
     }
     case 'sew_count': return { title: word('กรอกยอดเย็บ {count} จาก {qty}', { count: num(p.count), qty: num(p.qty) }), tone: 'neutral' }
-    case 'station_done':
-      return { title: word('{station}เสร็จ{sample}', { station: { th: spaced(st).trimStart() }, sample }), detail: p.rework === true ? word('งานแก้') : undefined, tone: 'ok' }
+    case 'station_done': {
+      const note = str(p.note)
+      const detail = note ? word(p.rework === true ? 'งานแก้ · หมายเหตุ: {note}' : 'หมายเหตุ: {note}', { note }) : p.rework === true ? word('งานแก้') : undefined
+      return { title: word('{station}เสร็จ{sample}', { station: { th: spaced(st).trimStart() }, sample }), detail, tone: 'ok' }
+    }
     case 'sample_sent': return { title: word('ส่งตัวอย่างให้แอดมิน{round}', { round }), tone: 'info' }
     case 'sample_result':
       return p.pass === true
