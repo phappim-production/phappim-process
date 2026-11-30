@@ -41,12 +41,12 @@ async function copyImage(name: string, url: string | undefined): Promise<Reorder
 
 export async function loadReorderData(jobId: string): Promise<FormLoad> {
   if (!supabase) return { ok: false, reason: 'ยังไม่ได้ตั้งค่า Supabase' }
-  const { data, error } = await supabase.from('jobs').select('spec, mockup_path, confirmation_no, route_code').eq('id', jobId).single()
+  const { data, error } = await supabase.from('jobs').select('spec, mockup_path, confirmation_no, route_code, develop, phase, qty').eq('id', jobId).single()
   if (error) return { ok: false, reason: thaiError(error.message) }
-  const row = data as { spec: unknown; mockup_path: string | null; confirmation_no: string; route_code: string }
+  const row = data as { spec: unknown; mockup_path: string | null; confirmation_no: string; route_code: string; develop: boolean | null; phase: string; qty: number }
   const list = specMockups(row.spec, row.mockup_path)
   const urls = await signedUrls(list.map(m => m.path))
   const images = await Promise.all(list.map(m => copyImage(m.name, urls.get(m.path))))
-  const form = reorderFormData(row.spec, { no: row.confirmation_no, id: jobId, route: row.route_code }, images)
+  const form = reorderFormData(row.spec, { no: row.confirmation_no, id: jobId, route: row.route_code, develop: row.develop === true && row.phase === 'done', qty: row.qty }, images)
   return form ? { ok: true, data: form } : { ok: false, reason: NOT_FROM_FORM }
 }

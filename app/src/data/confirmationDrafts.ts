@@ -66,7 +66,8 @@ export function formDataFromJob(spec: unknown, mockupPath: string | null, urls: 
   return out
 }
 
-export type Reorder = { no: string; id: string; route: string }
+// develop = งานเดิมเป็นงาน Develop (ตัวอย่างอย่างเดียว) · ใบนี้คือผลิตจริงจากตัวอย่างที่ผ่าน
+export type Reorder = { no: string; id: string; route: string; develop: boolean; qty?: number }
 export type ReorderImage = { name: string; src: string }
 
 // ต้องตรงกับตัวเลือกช่อง "ขึ้นตัวอย่าง" ในฟอร์ม · ลูกค้าเคยอนุมัติแบบแล้ว เปลี่ยนเป็นขึ้นตัวอย่างได้ในฟอร์ม
@@ -75,10 +76,12 @@ const REORDER_DROP_KEYS = ['mockup', 'mockups', 'mockup_path', 'rev_token', 'bas
 
 // วันที่ของลูกค้าจะถึงโรงงานเป็นของรอบเดิม · ติดไปแล้วรายการรอผลิตของงานใหม่เลยกำหนดทันที
 const PER_ORDER_PART_KEYS = ['supply_date']
-function withoutPerOrderDates(part: unknown): unknown {
+// เผื่อเสียของตัวอย่างไม่ใช่เผื่อเสียของงานผลิตจริง
+function withoutPerOrderDates(part: unknown, fromSample = false): unknown {
   if (!part || typeof part !== 'object' || Array.isArray(part)) return part
   const out = { ...(part as Record<string, unknown>) }
   for (const k of PER_ORDER_PART_KEYS) delete out[k]
+  if (fromSample) delete out.spare
   return out
 }
 
@@ -93,9 +96,9 @@ export function reorderFormData(spec: unknown, from: Reorder, images: readonly R
   delete h.issue_date
   delete h.sample_date
   out.h = h
-  out.p = Object.fromEntries(Object.entries(s.p as Record<string, unknown>).map(([k, v]) => [k, withoutPerOrderDates(v)]))
+  out.p = Object.fromEntries(Object.entries(s.p as Record<string, unknown>).map(([k, v]) => [k, withoutPerOrderDates(v, from.develop)]))
   out.imgs = images.map(m => ({ name: m.name, src: m.src }))
-  out.reorder = { no: from.no, id: from.id, route: from.route }
+  out.reorder = from.develop ? { no: from.no, id: from.id, route: from.route, develop: true, qty: from.qty ?? 0 } : { no: from.no, id: from.id, route: from.route, develop: false }
   return out
 }
 
@@ -103,9 +106,9 @@ export function reorderOf(spec: unknown): Reorder | null {
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return null
   const r = (spec as { reorder?: unknown }).reorder
   if (!r || typeof r !== 'object' || Array.isArray(r)) return null
-  const { no, id, route } = r as { no?: unknown; id?: unknown; route?: unknown }
+  const { no, id, route, develop } = r as { no?: unknown; id?: unknown; route?: unknown; develop?: unknown }
   if (typeof no !== 'string' || !no.trim()) return null
-  return { no: no.trim(), id: typeof id === 'string' ? id : '', route: typeof route === 'string' ? route : '' }
+  return { no: no.trim(), id: typeof id === 'string' ? id : '', route: typeof route === 'string' ? route : '', develop: develop === true }
 }
 
 // ฟอร์มที่เปิดใบของงานไว้ยังส่งมาเป็นใบแก้ แม้งานนั้นถูกยกเลิกไปแล้ว · บันทึกเป็นใบใหม่เลขเดิมแทน (รับงานแล้วงานเก่าเปลี่ยนเป็น "(ยกเลิก)")

@@ -92,7 +92,7 @@ try {
     assert.equal(s.h.customer, 'ร้านสั่งซ้ำจำลอง')
     assert.match(s.h.issue_date, /^\d{4}-\d{2}-\d{2}$/)
     assert.equal(s.revising, false)
-    assert.deepEqual(s.reorder, { no: 'SC-RO-1', id: oldId, route: 'print_dtf' })
+    assert.deepEqual(s.reorder, { no: 'SC-RO-1', id: oldId, route: 'print_dtf', develop: false })
     assert.deepEqual(s.imgs, [{ name: 'ด้านหน้า', data: true, path: null }])
     assert.equal(s.callouts, 1)
     assert.equal(s.product, 'tshirt')
@@ -142,7 +142,7 @@ try {
     assert.equal(n.route_code, 'print_dtf')
     assert.equal(n.needs_sample, false)
     assert.equal(n.qty, 60)
-    assert.deepEqual(n.spec.reorder, { no: 'SC-RO-1', id: oldId, route: 'print_dtf' })
+    assert.deepEqual(n.spec.reorder, { no: 'SC-RO-1', id: oldId, route: 'print_dtf', develop: false })
     assert.match(n.mockup_path ?? '', /^SC-RO-2\//)
     assert.match(n.spec.mockups?.[0]?.path ?? '', /^SC-RO-2\//)
     assert.equal(n.spec.mockups[0].name, 'ด้านหน้า')
@@ -166,6 +166,92 @@ try {
     await t.waitText('ลูกค้าสั่งซ้ำแล้ว')
     const fwd = await t.ev(() => [...document.querySelectorAll('a')].find(a => a.textContent === 'SC-RO-2')?.getAttribute('href'))
     assert.equal(fwd, `#/board?job=${newId}`)
+  })
+
+  await step('develop-sample-passed-opens-production-sheet', async () => {
+    const devSpec = { ...spec, h: { ...spec.h, doc_no: 'SC-DEV-1', sample: 'ขึ้นตัวอย่าง (งาน Develop · จบที่ตัวอย่าง ไม่ผลิตจริง)' }, mockups: [] }
+    const got = await client.rpc('admin1', 'receive_job', {
+      p_confirmation_no: 'SC-DEV-1', p_customer_name: 'ร้านสั่งซ้ำจำลอง', p_job_name: 'ตัวอย่างเสื้อทีม', p_product_type_code: 'tshirt',
+      p_qty: 2, p_unit: 'ตัว', p_due_date: '2099-01-20', p_route_code: 'cut_only', p_confirmation_pdf_path: null,
+      p_spare_qty: 0, p_confirmation_rev: 0, p_spec: devSpec, p_needs_sample: true, p_develop: true,
+    })
+    assert.ok(got.ok, JSON.stringify(got.body))
+    const devId = got.body
+    await sql("update public.jobs set phase = 'sample_review', station_seq = null, station_status = null where id = $1", [devId])
+    await t.goto('admin1', `#/board?job=${devId}`, 1440)
+    await t.waitText('บันทึกผลตัวอย่าง')
+    assert.equal(await t.ev(() => document.body.innerText.includes('ตัวอย่างผ่านแล้ว · ลูกค้าจะผลิตจริงต่อ?')), false)
+    assert.equal(await t.ev(() => document.body.innerText.includes('สั่งซ้ำ (ลูกค้าสั่งงานเดิมอีกครั้ง)')), false)
+    const pass = await client.rpc('admin1', 'record_sample_result', { p_job: devId, p_pass: true, p_note: null })
+    assert.ok(pass.ok, JSON.stringify(pass.body))
+    const [done] = await sql('select phase, develop from public.jobs where id = $1', [devId])
+    assert.deepEqual(done, { phase: 'done', develop: true })
+
+    await t.goto('admin1', `#/board?job=${devId}`, 1440)
+    await t.waitText('ตัวอย่างผ่านแล้ว · ลูกค้าจะผลิตจริงต่อ?')
+    assert.equal(await t.ev(() => document.body.innerText.includes('สั่งซ้ำ (ลูกค้าสั่งงานเดิมอีกครั้ง)')), false)
+    await tab.ev(() => { window.open = () => null })
+    const other = chrome.wrap(await chrome.newTab({ isolated: true }))
+    await other.goto('admin2', `#/board?job=${devId}`, 1440)
+    await other.waitText('เปิดใบยืนยันผลิตจริงจากตัวอย่างนี้')
+    assert.equal(await other.ev(() => document.body.innerText.includes('ไม่ต้องเปิดซ้ำ')), false)
+    await tab.send('Page.bringToFront')
+    await t.clickButton('เปิดใบยืนยันผลิตจริงจากตัวอย่างนี้', { exact: true })
+    await waitFor(() => tab.ev(() => location.pathname.startsWith('/confirmation') && document.body.innerText.includes('ใบยืนยันผลิตจริงจากตัวอย่าง SC-DEV-1')), 'ฟอร์มเปิดใบยืนยันผลิตจริงจากตัวอย่าง', 15000)
+    const s = await t.ev(() => ({ reorder: state.reorder, sample: state.h.sample }))
+    assert.deepEqual(s.reorder, { no: 'SC-DEV-1', id: devId, route: 'cut_only', develop: true, qty: 2 })
+    assert.equal(s.sample, 'ไม่ขึ้นตัวอย่าง')
+    await catchAlerts()
+    await t.fillInput('[data-s="h"][data-k="doc_no"]', 'SC-DEV-P')
+    await t.fillInput('[data-s="h"][data-k="due_date"]', '2099-03-20')
+    await t.fillInput('input[data-t="sizes"][data-r="0"][data-c="q:M"]', '300')
+    await t.clickButton('บันทึกเข้าระบบ')
+    await t.waitText('ส่งใบ SC-DEV-P แล้ว')
+
+    await t.goto('admin1', '#/board?confirmation=save', 1440)
+    await t.waitText('บันทึกใบยืนยัน SC-DEV-P เข้าระบบแล้ว', 15000)
+    await t.clickButton('ส่งงานเข้าโรงงานเลย')
+    await waitFor(() => t.ev(() => [...(document.querySelector('[role="dialog"]')?.querySelectorAll('input') ?? [])].some(i => i.value === 'SC-DEV-P')), 'โหลดใบ SC-DEV-P ในรับงาน')
+    await other.ev(() => window.dispatchEvent(new Event('focus')))
+    await other.waitText('ใบที่ยังไม่ส่งงานเข้า: SC-DEV-P')
+    await other.waitText('เปิดใบยืนยันผลิตจริงอีกใบ (ลูกค้าสั่งเพิ่ม)')
+    const form = await t.ev(() => {
+      const dlg = document.querySelector('[role="dialog"]')
+      const route = [...dlg.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === 'cut_only'))
+      return { route: route.value, radios: [...dlg.querySelectorAll('input[name="needs-sample"]')].map(r => r.checked) }
+    })
+    assert.deepEqual(form, { route: 'cut_only', radios: [false, false, true] })
+    await t.clickButton(/^รับงาน$/, { exact: true, inside: '[role="dialog"]' })
+    await t.waitText('ส่งงาน SC-DEV-P เข้าโรงงานแล้ว', 15000)
+    const [p] = await sql("select id, phase, develop, needs_sample, qty from public.jobs where confirmation_no = 'SC-DEV-P'")
+    assert.deepEqual({ phase: p.phase, develop: p.develop, needs_sample: p.needs_sample, qty: p.qty }, { phase: 'materials', develop: false, needs_sample: false, qty: 300 })
+    const [still] = await sql('select phase, develop, qty from public.jobs where id = $1', [devId])
+    assert.deepEqual(still, { phase: 'done', develop: true, qty: 2 })
+
+    const [row] = await sql('select spec from public.jobs where id = $1', [p.id])
+    const revSpec = { ...row.spec, h: { ...row.spec.h, rev: 1, address: 'ที่อยู่ใหม่' } }
+    const rev = await client.rpc('admin1', 'revise_job_spec', {
+      p_job: p.id, p_spec: revSpec, p_rev: 1, p_customer_name: 'ร้านสั่งซ้ำจำลอง', p_job_name: 'เสื้อทีมรุ่นแรก',
+      p_qty: 300, p_spare_qty: 0, p_due_date: '2099-03-20', p_needs_sample: false, p_changes: ['ที่อยู่จัดส่ง'],
+    })
+    assert.ok(rev.ok, JSON.stringify(rev.body))
+    const [afterRev] = await sql("select spec->'reorder' r, confirmation_rev from public.jobs where id = $1", [p.id])
+    assert.equal(afterRev.confirmation_rev, 1)
+    assert.equal(afterRev.r.id, devId)
+
+    await t.goto('prod1', `#/board?job=${p.id}`, 1440)
+    await t.waitText('ผลิตจริงจากตัวอย่าง')
+    await t.goto('admin1', `#/board?job=${devId}`, 1440)
+    await t.waitText('เปิดใบยืนยันผลิตจริงแล้ว')
+    await t.waitText('เปิดใบยืนยันผลิตจริงจากตัวอย่างนี้แล้ว · ไม่ต้องเปิดซ้ำ')
+    assert.equal(await t.ev(() => document.body.innerText.includes('ใบที่ยังไม่ส่งงานเข้า')), false)
+    const fwd = await t.ev(() => [...document.querySelectorAll('a')].find(a => a.textContent === 'SC-DEV-P')?.getAttribute('href'))
+    assert.equal(fwd, `#/board?job=${p.id}`)
+    await t.goto('admin1', `#/board?job=${devId}`, 375)
+    await t.waitText('ตัวอย่างผ่านแล้ว · ลูกค้าจะผลิตจริงต่อ?')
+    await new Promise(r => setTimeout(r, 700))
+    assert.ok(await t.ev(() => document.documentElement.scrollWidth <= window.innerWidth), '375px กว้างเกินจอ')
+    await t.screenshot('develop-to-production-375')
   })
 
   await step('links-survive-cancel-and-number-reuse', async () => {
