@@ -828,3 +828,31 @@ test('ฟอร์มใบยืนยัน: ใบสั่งซ้ำที
   assert.match(again.els.get('#afterSave').innerHTML, /ใบสั่งซ้ำจากงาน SC-OLD[\s\S]*data-act="dropreorder"/)
   assert.deepEqual(again.api.state.reorder, { no: 'SC-OLD', id: 'job-old', route: 'plain' })
 })
+
+test('ฟอร์มใบยืนยัน: กางเกงมวยไทย เลือกรูปทรงผ่าข้างแล้วต้องบอกความสูงและการเก็บขอบผ่า · ขลิบต้องมีสี · ไม่ผ่าข้างไม่ถาม', () => {
+  const { api } = boot()
+  api.state.product = 'muaythai'
+  api.state.pickOpen = false
+  const v = api.scope('p')
+  const slitIssues = () => api.validate().map(m => m.id.replace(/^fld_p_/, '')).filter(id => /^slit_/.test(id))
+  assert.equal(v.drawstring, 'ไม่มี')
+  v.side_slit = 'ไม่ผ่าข้าง'
+  assert.deepEqual(slitIssues(), [])
+  v.side_slit = 'ผ่าโค้งตัวยู'
+  assert.deepEqual(slitIssues().sort(), ['slit_edge', 'slit_height'])
+  Object.assign(v, { slit_height: 'ผ่าสูง', slit_edge: 'ขลิบสีตัดกัน' })
+  assert.deepEqual(slitIssues(), ['slit_edge_color'])
+  v.slit_edge_color = 'ทอง'
+  assert.deepEqual(slitIssues(), [])
+})
+
+test('ฟอร์มใบยืนยัน: ใบกางเกงมวยไทยรุ่นก่อน ("ทรงมวยไทยมาตรฐาน" · "ผ่าข้าง") เปิดได้ ทรงเปลี่ยนชื่อเอง ไม่บังคับกรอกช่องผ่าข้างใหม่', () => {
+  const { api } = boot()
+  api.loadData({ h: { doc_no: 'SC-MT', customer: 'x' }, product: 'muaythai', p: { muaythai: { cut: 'ทรงมวยไทยมาตรฐาน', side_slit: 'ผ่าข้าง', waist: 'ยางยืดกว้างมาตรฐาน' } }, from_job: true }, 'x')
+  const v = api.scope('p')
+  assert.equal(v.cut, 'ทรงมาตรฐาน (ดั้งเดิม)')
+  assert.equal(v.side_slit, 'ผ่าข้าง')
+  const ids = api.validate().map(m => m.id.replace(/^fld_p_/, ''))
+  assert.deepEqual(ids.filter(id => /slit|cut|drawstring|waist$/.test(id)), [])
+  assert.match(api.valText(api.allFields().find(f => f.id === 'side_slit'), v), /ผ่าข้าง/)
+})

@@ -9,7 +9,8 @@ const form = readFileSync(new URL('production-confirmation.html', root), 'utf8')
 const start = form.indexOf("const OTHER = ")
 const end = form.indexOf("const LS = 'phappim-confirm-v1'")
 if (start < 0 || end < start) throw new Error('หา PRODUCTS ในฟอร์มไม่เจอ · โครงฟอร์มเปลี่ยน ต้องแก้สคริปต์นี้')
-const ctx = { state: { h: {}, p: {} } }
+// ช่องที่ตัวเลือกขึ้นกับค่าในฟอร์ม (เช่น ชนิดเสื้อที่เย็บ) อ่านผ่าน scope() · หน้าเก็บสเปกไม่มีค่า จึงคืนว่าง
+const ctx = { state: { h: {}, p: {} }, scope: () => ({}) }
 runInNewContext(`${form.slice(start, end)}\n;this.CATS = CATS; this.PRODUCTS = PRODUCTS;`, ctx)
 
 const data = {
