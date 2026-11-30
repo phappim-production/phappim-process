@@ -66,6 +66,37 @@ export function formDataFromJob(spec: unknown, mockupPath: string | null, urls: 
   return out
 }
 
+export type Reorder = { no: string; route: string }
+export type ReorderImage = { name: string; src: string }
+
+// ต้องตรงกับตัวเลือกช่อง "ขึ้นตัวอย่าง" ในฟอร์ม · ลูกค้าเคยอนุมัติแบบแล้ว เปลี่ยนเป็นขึ้นตัวอย่างได้ในฟอร์ม
+const NO_SAMPLE = 'ไม่ขึ้นตัวอย่าง'
+const REORDER_DROP_KEYS = ['mockup', 'mockups', 'mockup_path', 'rev_token', 'base_token', 'base_rev', 'revise_job', 'changes', 'from_job', 'job_img', 'job_imgs', 'job_no', 'mockup_no', 'sent_sig', 'customer_sig', 'approver_sig']
+
+// รูปของใบเดิมอยู่ในโฟลเดอร์เลขเดิม ใบเลขใหม่ใช้ไม่ได้ จึงส่งเป็นรูปใหม่ (data URL) ให้ฟอร์มอัปโหลดใต้เลขใหม่
+export function reorderFormData(spec: unknown, from: Reorder, images: readonly ReorderImage[]): Record<string, unknown> | null {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return null
+  const s = spec as Record<string, unknown>
+  if (!s.h || typeof s.h !== 'object' || Array.isArray(s.h) || !s.p || typeof s.p !== 'object' || typeof s.product !== 'string') return null
+  const out: Record<string, unknown> = { ...s }
+  for (const k of REORDER_DROP_KEYS) delete out[k]
+  const h: Record<string, unknown> = { ...(s.h as Record<string, unknown>), doc_no: '', rev: '', due_date: '', sample: NO_SAMPLE }
+  delete h.issue_date
+  delete h.sample_date
+  out.h = h
+  out.imgs = images.map(m => ({ name: m.name, src: m.src }))
+  out.reorder = { no: from.no, route: from.route }
+  return out
+}
+
+export function reorderOf(spec: unknown): Reorder | null {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return null
+  const r = (spec as { reorder?: unknown }).reorder
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return null
+  const { no, route } = r as { no?: unknown; route?: unknown }
+  return typeof no === 'string' && no.trim() ? { no: no.trim(), route: typeof route === 'string' ? route : '' } : null
+}
+
 // ฟอร์มที่เปิดใบของงานไว้ยังส่งมาเป็นใบแก้ แม้งานนั้นถูกยกเลิกไปแล้ว · บันทึกเป็นใบใหม่เลขเดิมแทน (รับงานแล้วงานเก่าเปลี่ยนเป็น "(ยกเลิก)")
 const REVISE_ONLY_KEYS = ['revise_job', 'changes', 'base_rev', 'base_token', 'from_job']
 

@@ -751,3 +751,39 @@ test('ฟอร์มใบยืนยัน: ชุดไซซ์ "อื่�
     assert.ok(api.validate().some(m => m.id === 'fld_p_size_sets'), `${product}: ติ๊กอื่นๆ แต่ไม่พิมพ์ไซซ์ = ฟอร์มเตือน`)
   }
 })
+
+test('ฟอร์มใบยืนยัน: ใบสั่งซ้ำจากงานเดิม ต้องใส่เลขที่ใบใหม่ · ส่งเข้าระบบเป็นใบใหม่พร้อมเลขงานเดิมและรูปเดิม', () => {
+  const store = new Map()
+  const img = 'data:image/jpeg;base64,AAAA'
+  store.set('pp142.confirmation.inbox', JSON.stringify({
+    h: { doc_no: '', rev: '', customer: 'ลูกค้า', job_name: 'เสื้อทีม', due_date: '', sample: 'ไม่ขึ้นตัวอย่าง' },
+    product: 'tshirt', p: { tshirt: { size_sets: ['ไซซ์ผู้ใหญ่'], sizes: [{ label: 'ขาว', q: { M: '10' } }] } },
+    imgs: [{ name: 'หน้า', src: img }], reorder: { no: 'SC-OLD', route: 'print_dtf' },
+  }))
+  const { api, g } = boot('', { store })
+  api.takeInbox()
+  assert.deepEqual(api.state.reorder, { no: 'SC-OLD', route: 'print_dtf' })
+  assert.equal(api.revising(), false)
+  assert.match(api.state.h.issue_date, /^\d{4}-\d{2}-\d{2}$/)
+  api.shrunk.set(img, img)
+  Object.assign(api.state.h, { doc_no: 'SC-OLD', due_date: '2026-12-20', admin: 'แอด', contact: 'ก', phone: '1', delivery: 'ลูกค้ารับเองที่โรงงาน' })
+  api.saveToSystem()
+  assert.equal(store.has(OUTBOX), false)
+  assert.match(g.alerts.at(-1), /ใบสั่งซ้ำต้องใช้เลขที่ใบใหม่/)
+  api.state.h.doc_no = 'SC-NEW'
+  api.saveToSystem()
+  const out = sent(store)
+  assert.equal(out.h.doc_no, 'SC-NEW')
+  assert.deepEqual(out.reorder, { no: 'SC-OLD', route: 'print_dtf' })
+  assert.equal(out.revise_job, undefined)
+  assert.deepEqual(out.mockups, [{ name: 'หน้า', data: img }])
+})
+
+test('ฟอร์มใบยืนยัน: แก้ใบของงานสั่งซ้ำ ยังจำเลขงานเดิม · ใบใหม่ / ล้างฟอร์ม ไม่ติดเลขงานเดิม', () => {
+  const { api } = boot()
+  api.loadData({ h: { doc_no: 'SC-NEW', customer: 'x' }, p: { tshirt: {} }, product: 'tshirt', from_job: true, reorder: { no: 'SC-OLD', route: 'plain' } }, 'x')
+  assert.deepEqual(api.state.reorder, { no: 'SC-OLD', route: 'plain' })
+  assert.equal(api.revising(), true)
+  api.startOver(false)
+  assert.equal(api.state.reorder, undefined)
+})

@@ -1928,11 +1928,15 @@ document.addEventListener('click',e=>{
   if(act==='export'){ exportPdf(); }
 });
 
+// ใบสั่งซ้ำจำเลขงานเดิมไว้ในสเปก (หน้ารับงานเลือกเส้นทางเดิมให้ · รายละเอียดงานลิงก์ไปงานเดิม)
+const reorderOf=d=>{ const r=d&&d.reorder; return r&&typeof r==='object'&&typeof r.no==='string'&&r.no.trim()?{ no:r.no.trim(), route:typeof r.route==='string'?r.route:'' }:null; };
 const imgSnap=()=>JSON.stringify(state.imgs.map(m=>[m.path||m.src, String(m.name||'').trim()]));
 function loadData(d, label){
   if(!d||!d.h||!d.p||!PRODUCTS[d.product]) return false;
   upgradeOpts(d.p);
   state={ h:d.h, product:d.product, pickOpen:false, p:d.p, imgs:Array.isArray(d.imgs)?d.imgs:[], callouts:Array.isArray(d.callouts)?d.callouts:[], co_size:d.co_size||null, co_sizes:Array.isArray(d.co_sizes)?d.co_sizes:[] }; coTab=0; missing=[];
+  const ro=reorderOf(d); if(ro) state.reorder=ro;
+  if(ro&&!d.from_job&&!d.h.issue_date) state.h.issue_date=today();
   if(typeof d.mockup_path==='string'&&d.mockup_path) state.mockup_path=d.mockup_path;
   if((typeof d.mockup_path==='string'&&d.mockup_path)||state.imgs.some(m=>m.path)) state.mockup_no=String(d.h.doc_no||'').trim();
   $('#alert').innerHTML='';
@@ -2059,6 +2063,7 @@ function saveToSystem(){
     if(!changes.length&&num(state.h.rev)===num(jobBase()?.h?.rev)){ alert('ใบนี้ยังไม่ได้แก้อะไร\nถ้าจะพิมพ์ใบซ้ำ กด "ส่งออก PDF" ได้เลย ไม่ต้องบันทึก'); return; }
     if(!confirm('บันทึกการแก้ใบ '+state.job_no+' (แก้ไขครั้งที่ '+num(state.h.rev)+') เข้างานในระบบ?\n\nช่องที่แก้: '+(changes.join(', ')||'—')+'\n\nสเปกงานในระบบจะเปลี่ยนตามใบนี้ และแจ้งทุกฝ่ายในกล่องจดหมาย')) return;
   }
+  if(!revise&&state.reorder&&String(state.h.doc_no||'').trim()===state.reorder.no){ alert('ใบสั่งซ้ำต้องใช้เลขที่ใบใหม่ (เลข '+state.reorder.no+' เป็นของงานเดิม)'); $('[data-k="doc_no"]')?.focus(); return; }
   if(!revise){
     const bad=validate().filter(m=>m.hard);
     if(bad.length){ missing=bad; showAlert(); rerender(); scrollTo(0,0); alert('ต้องแก้ '+bad.length+' รายการก่อนบันทึกเข้าระบบ (ดูกล่องแดงด้านบน)'); return; }
@@ -2138,9 +2143,16 @@ function takeInbox(){
   if(d.view) return openView(d);
   const busy=String(state.h.doc_no||state.h.customer||'').trim() && state.h.doc_no!==d.h?.doc_no;
   if(busy && !confirm('เปิดใบ '+(d.h?.doc_no||'')+' จากระบบ ข้อมูลที่กรอกอยู่ในฟอร์มจะถูกแทนที่ ดำเนินการต่อ?')) return;
+  const ro=!d.from_job&&!String(d.h?.doc_no||'').trim()&&reorderOf(d);
   const label=d.from_job ? 'เปิดใบ '+(d.h?.doc_no||'')+' ของงานที่รับแล้ว · ลูกค้าขอแก้: แก้ข้อมูล ใส่ "แก้ไขครั้งที่" กด "บันทึกการแก้เข้างาน" แล้ว "ส่งออก PDF"'
+    : ro ? 'ใบสั่งซ้ำจากงาน '+ro.no+' · ใส่เลขที่ใบใหม่ จำนวน และกำหนดส่ง แล้วกด "บันทึกเข้าระบบ"'
     : 'เปิดใบ '+(d.h?.doc_no||'')+' จากระบบแล้ว · แก้แล้วกด "บันทึกเข้าระบบ" อีกครั้ง';
   if(!loadData(d, label)){ alert('ข้อมูลจากระบบไม่ใช่ใบยืนยันการผลิต'); return; }
+  if(ro){
+    $('#afterSave').innerHTML=`<div class="after-save" role="status"><b>ใบสั่งซ้ำจากงาน ${esc(ro.no)}</b> · สเปกและรูปม็อคอัพมาจากงานเดิม · ใส่เลขที่ใบใหม่ จำนวน และกำหนดส่ง · ตรวจข้อมูลลูกค้าและวันที่ของที่ลูกค้าส่งมา แล้วกด "บันทึกเข้าระบบ"</div>`;
+    setTimeout(()=>$('[data-k="doc_no"]')?.focus(),0);
+    return;
+  }
   state.sent_sig=formSig(state); save();
 }
 

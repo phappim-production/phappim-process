@@ -81,10 +81,29 @@ function parseInList(raw) {
   })
 }
 
+// คอลัมน์ jsonb แบบ PostgREST: spec->reorder (ได้ jsonb) · spec->reorder->>no (ได้ text) · ชื่อผลลัพธ์ = คีย์สุดท้าย
+function jsonRef(item, tMeta, alias) {
+  const parts = item.split(/(->>|->)/)
+  const base = parts[0]
+  const col = tMeta.columns.get(base)
+  if (!col) throw httpError(400, 'PGRST204', `Unknown column ${base}`)
+  if (col.udt !== 'jsonb' && col.udt !== 'json') throw httpError(400, 'PGRST100', `Column ${base} is not json`)
+  let sql = `${alias}.${ident(base)}`
+  let op = '->'
+  let key = base
+  for (let i = 1; i < parts.length; i += 2) {
+    op = parts[i]
+    key = parts[i + 1]
+    sql += /^\d+$/.test(key) ? ` ${op} ${key}` : ` ${op} '${ident(key, 'json key').slice(1, -1)}'`
+  }
+  return { sql: `(${sql})`, name: key, text: op === '->>' }
+}
+
 function parseFilterExpr(colName, expr, tMeta, params, alias = 't') {
-  const col = tMeta.columns.get(colName)
+  const json = colName.includes('->') ? jsonRef(colName, tMeta, alias) : null
+  const col = json ? { udt: json.text ? 'text' : 'jsonb', baseType: json.text ? 'text' : 'jsonb', isArray: false } : tMeta.columns.get(colName)
   if (!col) throw httpError(400, 'PGRST204', `Unknown column ${colName}`)
-  const lhs = `${alias}.${ident(colName)}`
+  const lhs = json ? json.sql : `${alias}.${ident(colName)}`
 
   let negate = false
   let rest = expr
@@ -207,6 +226,11 @@ function buildSelect(selectStr, tableName, schema, searchParams, alias = 't') {
         continue
       }
       throw httpError(400, 'PGRST200', `No foreign key between ${tableName} and ${rel}`)
+    }
+    if (item.includes('->')) {
+      const json = jsonRef(item, tMeta, alias)
+      cols.push(`${json.sql} AS ${ident(json.name)}`)
+      continue
     }
     if (!tMeta.columns.has(item)) throw httpError(400, 'PGRST204', `Unknown column ${tableName}.${item}`)
     cols.push(`${alias}.${ident(item)}`)
