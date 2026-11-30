@@ -453,7 +453,6 @@ const RENAMED_OPTS = {
   'อะคริลิค หนา 5 มม. (พิมพ์สี)': 'อะคริลิค หนา 0.5 ซม. (พิมพ์สี)',
   'ไม้ยางพารา หนา 10 มม. (สลักเลเซอร์)': 'ไม้ยางพารา หนา 1 ซม. (สลักเลเซอร์)',
   'ถุงผ้าทั่วไป / ถุงช้อปปิ้ง': 'ถุงผ้า',
-  'ทรงมวยไทยมาตรฐาน': 'ทรงมาตรฐาน (ดั้งเดิม)',
 };
 function upgradeOpts(p){
   Object.values(p&&typeof p==='object'?p:{}).forEach(part=>{ if(!part||typeof part!=='object') return;
@@ -469,11 +468,11 @@ const OPT_IMG = { 'พับริมเย็บ':HEM_FOLD, 'พับริม
 const optImg=o=>typeof o==='string'&&Object.prototype.hasOwnProperty.call(OPT_IMG,o)?OPT_IMG[o]:'';
 // ใบก่อนมีรูปทรงผ่าข้างบันทึกแค่ "ผ่าข้าง" · ไม่บังคับกรอกความสูง/ขอบผ่าย้อนหลัง
 const SLIT_SHAPES=['ไม่ผ่าข้าง','ผ่าตัววี (สามเหลี่ยม)','ผ่าโค้งตัวยู','ผ่าโค้งกว้าง (Arch)'];
-const slitShaped=v=>SLIT_SHAPES.includes(v.side_slit)&&v.side_slit!=='ไม่ผ่าข้าง';
+const slitShaped=v=>v.side_slit===OTHER||(SLIT_SHAPES.includes(v.side_slit)&&v.side_slit!=='ไม่ผ่าข้าง');
 const HEM_SIZED = new Set(['พับริมเย็บ','พับริมเย็บ 4 ด้าน','ม้วนริม (ประมาณ 0.4–0.6 ซม.)']);
 const HEM_SIZE = key => R('edge_size','ขนาดพับ / ม้วนริม',['0.3 ซม.','0.6 ซม.','1 ซม.'],{ other:true, req:true, otherPh:'เช่น 1.5 ซม.', hint:'ความกว้างของริมที่พับหรือม้วนแล้วเย็บ', when:v=>HEM_SIZED.has(typeof key==='function'?key(v):v[key]) });
 const OPT_DESC = {
-  'ทรงมาตรฐาน (ดั้งเดิม)': 'ขาบาน ยาวกลางต้นขา แบบกางเกงมวยไทยทั่วไป',
+  'ทรงมวยไทยมาตรฐาน': 'ทรงดั้งเดิม ขาบาน ยาวกลางต้นขา',
   'ทรงสลิม': 'ขาไม่บาน แนบขากว่า ข้างสั้นกว่าทรงมาตรฐาน',
   'ผ่าตัววี (สามเหลี่ยม)': 'ช่องผ่าข้างขาปลายแหลม แบบดั้งเดิม',
   'ผ่าโค้งตัวยู': 'ช่องผ่าข้างขาปลายโค้งมน',
@@ -889,7 +888,7 @@ const PRODUCTS = {
   }),
   muaythai: garment({ name:'กางเกงมวยไทย',
     fabrics:['ผ้าซาติน'], fabricHint:'ขั้นต่ำ 100 ตัว',
-    style:[ R('cut','ทรง',['ทรงมาตรฐาน (ดั้งเดิม)','ทรงสลิม','ทรงสั้นพิเศษ'],{ other:true }),
+    style:[ R('cut','ทรง',['ทรงมวยไทยมาตรฐาน','ทรงสลิม','ทรงสั้นพิเศษ'],{ other:true }),
       T('waist_color','สีขอบเอว',{ req:true }),
       R('side_slit','รูปทรงผ่าข้าง',SLIT_SHAPES,{ other:true }),
       R('slit_height','ความสูงผ่าข้าง',['ผ่ามาตรฐาน','ผ่าสูง'],{ other:true, otherPh:'เช่น สูง 12 ซม. จากปลายขา', when:slitShaped }),
@@ -1530,10 +1529,13 @@ function fieldHTML(f,s,v){
     case 'textarea':
       b=`<textarea rows="3" ${a}>${esc(val)}</textarea>`; break;
     case 'radio': case 'check': {
-      const opts=f.options.concat(f.other?[OTHER]:[]);
+      // ใบเก่าที่เลือกตัวเลือกซึ่งเลิกใช้แล้ว ต้องเห็นว่าเลือกอะไรไว้ ไม่อย่างนั้นดูเหมือนยังไม่ได้กรอก
+      const legacy=f.type==='radio'&&typeof val==='string'&&val&&val!==OTHER&&!f.options.includes(val)?[val]:[];
+      const opts=legacy.concat(f.options, f.other?[OTHER]:[]);
+      const descOf=o=>OPT_DESC[o]||(legacy.includes(o)?'ค่าจากใบเดิม · ตัวเลือกนี้ไม่มีในฟอร์มแล้ว เลือกใหม่ได้':'');
       const on=o=>f.type==='radio'?val===o:(val||[]).includes(o);
       const lock=sampleLocked(f,s)||serviceLocked(f,s);
-      b=`<div class="opts${opts.some(o=>OPT_DESC[o])?' has-desc':''}">`+opts.map(o=>`<label class="opt"><input type="${f.type==='radio'?'radio':'checkbox'}" name="${s}_${f.id}" ${a} value="${esc(o)}" ${on(o)?'checked':''} ${lock?'disabled':''}><span>${esc(o)}${OPT_DESC[o]?`<small class="desc">${esc(OPT_DESC[o])}</small>`:''}${optImg(o)?`<img class="optimg" src="${optImg(o)}" alt="ตัวอย่าง ${esc(o)}">`:''}</span></label>`).join('')+`</div>`;
+      b=`<div class="opts${opts.some(o=>descOf(o))?' has-desc':''}">`+opts.map(o=>`<label class="opt"><input type="${f.type==='radio'?'radio':'checkbox'}" name="${s}_${f.id}" ${a} value="${esc(o)}" ${on(o)?'checked':''} ${lock?'disabled':''}><span>${esc(o)}${descOf(o)?`<small class="desc">${esc(descOf(o))}</small>`:''}${optImg(o)?`<img class="optimg" src="${optImg(o)}" alt="ตัวอย่าง ${esc(o)}">`:''}</span></label>`).join('')+`</div>`;
       if(lock) b+=`<div class="hint">รับงานแบบนี้แล้ว เปลี่ยนในใบแก้ไม่ได้ · ถ้าต้องเปลี่ยน ให้ผู้บริหารยกเลิกงานแล้วรับใบใหม่</div>`;
       if(f.other&&on(OTHER)) b+=`<input type="text" class="other" data-s="${s}" data-k="${f.id}__other" value="${esc(v[f.id+'__other'])}" placeholder="${esc(f.otherPh||`ระบุ ${f.label}...`)}">`;
       break; }
