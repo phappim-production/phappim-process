@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Dialog, dangerBtn, fieldClass, primaryBtn, secondaryBtn } from '../../components/Dialog'
-import { IconPackage } from '../../components/icons'
+import { IconCircleX, IconClipboardCheck, IconIssue, IconMinus, IconPackage, IconPlus, IconReturn, IconTruck } from '../../components/icons'
+import { KIND_ICON } from './stockVisuals'
 import {
-  ISSUE_REASONS, KIND_SHORT, MAX_QTY, MAX_ROLL_M, MAX_ROLLS, MOVE_NAME, RECEIVE_UNIT, STOCK_KINDS, UNIT, VARIANT_LABEL, fmtQty, isPacked, isWhole,
+  ISSUE_REASONS, KIND_SHORT, amountText, packParts, MAX_QTY, MAX_ROLL_M, MAX_ROLLS, MOVE_NAME, RECEIVE_UNIT, STOCK_KINDS, UNIT, VARIANT_LABEL, fmtQty, isPacked, isWhole,
   itemLabel, packSizeText, paperTotal, parseQty, qtyProblem, signedQty, type StockItem, type StockKind, type StockMove,
 } from '../../data/stock'
 import { findJobs, type StockJob, type Supplier } from './useStock'
@@ -38,10 +39,16 @@ function Actions({ busy, label, onClose, disabled, busyLabel = 'กำลัง�
 }
 
 function Current({ item }: { item: StockItem }) {
+  const Kind = KIND_ICON[item.kind]
   return (
-    <p className="rounded-xl bg-paper px-3 py-2">
-      <span className="font-semibold">{itemLabel(item)}</span> · เหลือในระบบ <span className="font-bold tabular-nums">{fmtQty(item.on_hand)} {UNIT[item.kind]}</span>
-    </p>
+    <div className="flex items-center gap-3 rounded-xl bg-paper px-3 py-2">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-card text-brand"><Kind className="size-6" /></span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold break-words">{itemLabel(item)}</p>
+        <p className="text-sm text-muted">เหลือในระบบ <span className="font-bold text-ink tabular-nums">{amountText(item, item.on_hand)}</span>
+          {(packParts(item, item.on_hand)?.full ?? 0) > 0 && ` (${fmtQty(item.on_hand)} ${UNIT[item.kind]})`}</p>
+      </div>
+    </div>
   )
 }
 
@@ -49,6 +56,35 @@ const numberInput = (id: string, value: string, set: (v: string) => void, decima
   <input id={id} value={value} onChange={e => set(e.target.value)} inputMode={decimal ? 'decimal' : 'numeric'} autoComplete="off"
     placeholder={placeholder} className={`${fieldClass} tabular-nums`} />
 )
+
+// ม้วน/แพ็คนับทีละ 1 · กด − / + ได้โดยไม่ต้องเปิดแป้นพิมพ์
+const stepInput = (id: string, value: string, set: (v: string) => void, what: string, min = 0, max = MAX_ROLLS) => {
+  const n = parseQty(value) ?? 0
+  const step = (d: number) => set(String(Math.min(max, Math.max(min, Math.floor(n) + d))))
+  return (
+    <div className="grid grid-cols-[3rem_1fr_3rem] gap-2">
+      <button type="button" aria-label={`ลด${what} 1`} onClick={() => step(-1)} className="grid min-h-12 place-items-center rounded-xl border border-line bg-card text-brand hover:bg-brand-soft"><IconMinus className="size-6" /></button>
+      <input id={id} value={value} onChange={e => set(e.target.value)} inputMode="numeric" autoComplete="off" placeholder="0" className={`${fieldClass} text-center text-lg font-bold tabular-nums`} />
+      <button type="button" aria-label={`เพิ่ม${what} 1`} onClick={() => step(1)} className="grid min-h-12 place-items-center rounded-xl border border-line bg-card text-brand hover:bg-brand-soft"><IconPlus className="size-6" /></button>
+    </div>
+  )
+}
+
+function QuickPacks({ item, max, onPick }: { item: StockItem; max: number; onPick: (qty: number) => void }) {
+  if (!isPacked(item.kind) || !item.roll_m) return null
+  const roll = item.roll_m
+  const picks = [1, 2, 5, 10].map(n => Math.round(n * roll * 100) / 100).filter(q => q <= max)
+  if (!picks.length) return null
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label="เลือกจำนวนเร็ว">
+      {picks.map(q => (
+        <button key={q} type="button" onClick={() => onPick(q)} className="min-h-12 rounded-full border border-line bg-card px-3 text-sm font-semibold text-brand hover:bg-brand-soft">
+          {amountText(item, q)} ({fmtQty(q)} {UNIT[item.kind]})
+        </button>
+      ))}
+    </div>
+  )
+}
 
 const ITEM_TEXT: Record<StockKind, { name: string; nameHint: string; variantHint: string; pack: string }> = {
   fabric: { name: 'ชื่อผ้า', nameHint: 'เช่น ไมโครเรียบ ไมโครสปอร์ต (ใช้ชื่อเดียวกับในใบยืนยัน)', variantHint: 'สีเดียวกันรวมเป็นรายการเดียว เช่น ขาว ดำ', pack: '' },
@@ -150,13 +186,13 @@ export function CountDialog({ item, busy, run, onClose }: { item: StockItem; bus
   }
 
   return (
-    <Dialog title="นับสต็อก" icon={IconPackage} onClose={onClose}>
+    <Dialog title="นับสต็อก" icon={IconClipboardCheck} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <p className="text-muted">ใส่ยอดที่นับได้จริง · ระบบจะตั้งยอดคงเหลือเป็นตัวเลขนี้</p>
         {packed ? (
           <div className="grid grid-cols-2 gap-2">
-            <Field label={fullLabel}>{id => numberInput(id, rolls, setRolls, false, '0')}</Field>
+            <Field label={fullLabel}>{id => stepInput(id, rolls, setRolls, pack)}</Field>
             <Field label={looseLabel}>{id => numberInput(id, meters, setMeters, !whole, '0')}</Field>
           </div>
         ) : (
@@ -225,11 +261,11 @@ export function ReceiveDialog({ item, suppliers, busy, run, onClose, onWarn }: {
 
   return (
     // ปิดกล่องระหว่างอัปโหลด/บันทึกไม่ได้ ไม่งั้นรับเข้าเกิดขึ้นหลังปิด แล้วกดซ้ำได้ของเข้า 2 รอบ
-    <Dialog title="รับของเข้า" icon={IconPackage} onClose={() => { if (!busy && !uploading) onClose() }}>
+    <Dialog title="รับของเข้า" icon={IconTruck} onClose={() => { if (!busy && !uploading) onClose() }}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <Field label={`จำนวนที่รับ (${unit})`} hint={paper && item.roll_m ? `${packSizeText(item)}${meters !== null ? ` · รวม ${fmtQty(meters)} ${UNIT[item.kind]}` : ''}` : undefined}>
-          {id => numberInput(id, qty, setQty, !paper)}
+          {id => paper ? stepInput(id, qty, setQty, unit, 1) : numberInput(id, qty, setQty)}
         </Field>
         <Field label="ร้านที่ซื้อ" hint="เลือกร้านเดิม หรือพิมพ์ชื่อร้านใหม่ (ระบบเพิ่มให้)">
           {id => (
@@ -331,12 +367,13 @@ export function IssueDialog({ item, busy, run, onClose }: { item: StockItem; bus
   }
 
   return (
-    <Dialog title="เบิกของ" icon={IconPackage} onClose={onClose}>
+    <Dialog title="เบิกของ" icon={IconIssue} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <Field label={`จำนวนที่เบิก (${unit})`} hint={after !== null && after >= 0 ? `เหลือหลังเบิก ${fmtQty(after)} ${unit}` : packSizeText(item) ?? undefined}>
           {id => numberInput(id, qty, setQty, !isWhole(item.kind))}
         </Field>
+        <QuickPacks item={item} max={item.on_hand} onPick={q => setQty(String(q))} />
         <div role="group" aria-label="เบิกให้" className="grid grid-cols-2 gap-2">
           {([[true, 'ระบุงาน'], [false, 'ไม่ระบุงาน']] as const).map(([v, label]) => (
             <button key={label} type="button" aria-pressed={forJob === v} onClick={() => { setForJob(v); setProblem('') }}
@@ -378,7 +415,7 @@ export function VoidDialog({ move, item, busy, run, onClose }: { move: StockMove
     if (await run('void_stock_move', { p_move: move.id, p_reason: reason }, 'ยกเลิกรายการแล้ว · ยอดคงเหลือกลับคืน', setProblem)) onClose()
   }
   return (
-    <Dialog title="ยกเลิกรายการ" onClose={onClose}>
+    <Dialog title="ยกเลิกรายการ" icon={IconCircleX} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn">
           ยกเลิก{MOVE_NAME[move.type].label} {item ? itemLabel(item) : ''} · ยอดคงเหลือจะเปลี่ยน {signedQty(-move.qty)} {unit}
@@ -415,7 +452,7 @@ export function ReturnDialog({ move, item, job, left, busy, run, onClose }: {
   }
 
   return (
-    <Dialog title="คืนของเข้าสต็อก" icon={IconPackage} onClose={onClose}>
+    <Dialog title="คืนของเข้าสต็อก" icon={IconReturn} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <p className="text-muted">
@@ -425,6 +462,7 @@ export function ReturnDialog({ move, item, job, left, busy, run, onClose }: {
         <Field label={`จำนวนที่คืน (${unit})`} hint={n !== null && n <= left ? `เหลือในระบบหลังคืน ${fmtQty(Math.round((item.on_hand + n) * 100) / 100)} ${unit}` : undefined}>
           {id => numberInput(id, qty, setQty, !whole)}
         </Field>
+        <QuickPacks item={item} max={left} onPick={q => setQty(String(q))} />
         <Field label="หมายเหตุ (ไม่บังคับ)" hint="เช่น ใช้ไม่หมด เหลือครึ่งม้วน">{id => <input id={id} value={note} onChange={e => setNote(e.target.value)} maxLength={300} className={fieldClass} />}</Field>
         <Problem text={problem} />
         <Actions busy={busy} label="บันทึกคืนของ" onClose={onClose} />

@@ -1,33 +1,35 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState, type ComponentType } from 'react'
 import { canIssueStock, canReceiveStock, canSeeStockPrice, canUseStock, type EmployeeRole } from '../../auth/access'
-import { Card, Pill, StatTile, ViewSwitch } from '../../components/ui'
-import { fieldClass, primaryBtn, secondaryBtn } from '../../components/Dialog'
-import { IconAlert, IconCheck, IconClock, IconPackage } from '../../components/icons'
+import { Card, Pill } from '../../components/ui'
+import { TONE } from '../../components/tone'
+import { primaryBtn, secondaryBtn } from '../../components/Dialog'
+import {
+  IconAlert, IconAlertCircle, IconChart, IconCheck, IconClipboardCheck, IconHistory, IconIssue, IconPackage, IconPencil, IconPlus, IconTruck,
+} from '../../components/icons'
 import { rpc } from '../../data/useFactoryData'
 import {
-  KIND_SHORT, LEVEL, MOVE_NAME, RECEIVE_UNIT, STOCK_KINDS, UNIT, fmtQty, itemLabel, packSizeText, returnable, rollsText, signedQty, sortItems,
-  stockLevel, voidBlocker, type StockItem, type StockKind, type StockLevel, type StockMove, type StockPhoto,
+  KIND_SHORT, LEVEL, STOCK_KINDS, amountText, bangkokDate, gauge, itemLabel, levelText, needsOrder, packSizeText, qtyView, returnable, sortItems, stockLevel,
+  type StockItem, type StockKind, type StockMove,
 } from '../../data/stock'
-import { BillPhotos } from './BillPhotos'
 import { CountDialog, IssueDialog, ItemDialog, ReceiveDialog, ReturnDialog, VoidDialog, type Run } from './StockDialogs'
+import { StockHistory } from './StockHistory'
 import { StockReport } from './StockReport'
-import { HISTORY_LIMIT, useStock, type StockData } from './useStock'
+import { useStock } from './useStock'
+import { KIND_ICON, LEVEL_BAR, LEVEL_EDGE, LEVEL_NUMBER } from './stockVisuals'
 
 type View = StockKind | 'history' | 'report'
-type Filter = 'all' | StockLevel
+type Filter = 'all' | 'need' | 'ok' | 'uncounted'
 type Open =
   | { kind: 'item'; item: StockItem | null } | { kind: 'count' | 'receive' | 'issue'; item: StockItem }
   | { kind: 'void' | 'return'; move: StockMove } | null
+type Icon = ComponentType<{ className?: string }>
 
 const isKind = (v: View): v is StockKind => STOCK_KINDS.some(k => k === v)
-const KIND_VIEWS: ReadonlyArray<readonly [View, string]> = STOCK_KINDS.map(k => [k, KIND_SHORT[k]] as const)
-const VIEWS: ReadonlyArray<readonly [View, string]> = [...KIND_VIEWS, ['history', 'ประวัติ']]
-const VIEWS_WITH_REPORT: ReadonlyArray<readonly [View, string]> = [...VIEWS, ['report', 'ใช้ต่องาน']]
+const ALERT_ROWS = 3
 
-const when = (iso: string) => new Date(iso).toLocaleString('th-TH', {
-  timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-})
+const stamp = (d: Date) => d.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const day = (iso: string) => new Date(iso).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short' })
+const needs = (i: StockItem) => stockLevel(i) === 'out' || stockLevel(i) === 'low'
 
 export default function StockPage({ role }: { role: EmployeeRole }) {
   const prices = canSeeStockPrice(role)
@@ -62,7 +64,7 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
   if (state.status === 'error') {
     return (
       <main className="mx-auto grid max-w-3xl gap-3 p-4 sm:p-6">
-        <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 font-medium text-danger">{state.message}</p>
+        <p role="alert" className="flex items-center gap-2 rounded-xl bg-danger-soft px-3 py-2 font-medium text-danger"><IconAlert className="size-5 shrink-0" />{state.message}</p>
         <button type="button" className={`${primaryBtn} justify-self-start`} onClick={() => void refresh()}>ลองอีกครั้ง</button>
       </main>
     )
@@ -72,34 +74,42 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
   const close = () => { if (!busy) setOpen(null) }
   const itemOf = (id: number) => data.items.find(i => i.id === id)
   const returnItem = open?.kind === 'return' ? itemOf(open.move.item_id) : undefined
+  const goTo = (kind: StockKind, f: Filter) => { setView(kind); setFilter(f) }
 
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-ink">สต็อกวัตถุดิบ</h1>
-          <p className="text-muted">ผ้านับเป็นหลา · กระดาษนับเป็นเมตร (รับเข้าเป็นม้วน) · ถุงแพ็คนับเป็นใบ (รับเข้าเป็นแพ็ค) · อัปเดต {when(loadedAt.toISOString())} น.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><IconPackage className="size-7" /></span>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl font-bold whitespace-nowrap text-ink sm:text-2xl">สต็อกวัตถุดิบ</h1>
+          <p className="text-sm text-muted">อัปเดต {stamp(loadedAt)} น.</p>
         </div>
-        {edit && <button type="button" className={primaryBtn} onClick={() => setOpen({ kind: 'item', item: null })}>+ เพิ่มรายการ</button>}
+        {edit && (
+          <button type="button" className={`${secondaryBtn} px-4`} onClick={() => setOpen({ kind: 'item', item: null })} aria-label="เพิ่มรายการ">
+            <IconPlus className="size-5" /><span className="sm:hidden">เพิ่ม</span><span className="hidden sm:inline">เพิ่มรายการ</span>
+          </button>
+        )}
       </div>
 
       {notice && (
-        <p role={notice.ok ? 'status' : 'alert'} className={`rounded-xl px-3 py-2 font-medium ${notice.ok ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger'}`}>{notice.text}</p>
+        <p role={notice.ok ? 'status' : 'alert'} className={`flex items-center gap-2 rounded-xl px-3 py-2 font-medium ${notice.ok ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger'}`}>
+          {notice.ok ? <IconCheck className="size-5 shrink-0" /> : <IconAlert className="size-5 shrink-0" />}{notice.text}
+        </p>
       )}
 
-      {isKind(view) && <Summary items={data.items.filter(i => i.active && i.kind === view)} filter={filter} onFilter={setFilter} />}
+      <OrderAlert items={data.items} onPick={item => goTo(item.kind, 'need')} />
 
-      <ViewSwitch label="ชนิดของ" value={view} onChange={setView} options={prices ? VIEWS_WITH_REPORT : VIEWS} variant="sub" />
+      <ViewTabs view={view} onView={v => { setView(v); setFilter('all') }} items={data.items} report={prices} />
 
       {view === 'report' ? (
         <StockReport />
       ) : view === 'history' ? (
-        <History data={data} itemId={historyItem} onItem={setHistoryItem} prices={prices} canVoid={edit} can={{ receive, issue }}
+        <StockHistory data={data} today={bangkokDate(loadedAt)} itemId={historyItem} onItem={setHistoryItem} prices={prices} canVoid={edit} can={{ receive, issue }}
           onVoid={move => setOpen({ kind: 'void', move })} onReturn={move => setOpen({ kind: 'return', move })} busy={busy}
           onAttach={(move, paths) => run('add_stock_photos', { p_move: move, p_paths: paths }, `แนบรูปบิล ${paths.length} รูปแล้ว`, warn).then(Boolean)}
           onRemove={photo => run('remove_stock_photo', { p_id: photo.id }, 'ลบรูปบิลแล้ว', warn).then(Boolean)} />
       ) : (
-        <ItemList items={data.items.filter(i => i.kind === view)} kind={view} filter={filter} showInactive={showInactive}
+        <ItemList items={data.items.filter(i => i.kind === view)} kind={view} filter={filter} onFilter={setFilter} showInactive={showInactive}
           onShowInactive={setShowInactive} edit={edit} issue={issue} receive={receive}
           onOpen={(kind, item) => setOpen(kind === 'item' ? { kind, item } : { kind, item })}
           onHistory={item => { setHistoryItem(item.id); setView('history') }}
@@ -119,37 +129,128 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
   )
 }
 
-function Summary({ items, filter, onFilter }: { items: StockItem[]; filter: Filter; onFilter: (f: Filter) => void }) {
-  const count = (level: StockLevel) => items.filter(i => stockLevel(i) === level).length
-  const toggle = (f: Filter) => onFilter(filter === f ? 'all' : f)
+function OrderAlert({ items, onPick }: { items: StockItem[]; onPick: (item: StockItem) => void }) {
+  const [all, setAll] = useState(false)
+  const list = needsOrder(items)
+  const active = items.filter(i => i.active)
+  if (list.length === 0) {
+    if (active.length === 0 || active.some(i => stockLevel(i) === 'uncounted')) return null
+    return (
+      <p role="status" className="flex items-center gap-2 rounded-2xl border border-ok/30 bg-ok-soft px-4 py-3 font-semibold text-ok">
+        <IconCheck className="size-5 shrink-0" />ของทุกรายการยังพอใช้ ไม่มีรายการที่ต้องสั่งซื้อ
+      </p>
+    )
+  }
+  const out = list.some(i => stockLevel(i) === 'out')
+  const shown = all ? list : list.slice(0, ALERT_ROWS)
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-      <StatTile icon={IconAlert} label="หมด" value={count('out')} tone="danger" active={filter === 'out'} onClick={() => toggle('out')} />
-      <StatTile icon={IconClock} label="ใกล้หมด" value={count('low')} tone="warn" active={filter === 'low'} onClick={() => toggle('low')} />
-      <StatTile icon={IconPackage} label="ยังไม่ได้นับ" value={count('uncounted')} tone="neutral" active={filter === 'uncounted'} onClick={() => toggle('uncounted')} />
-      <StatTile icon={IconCheck} label="รายการทั้งหมด" value={items.length} tone="brand" active={filter === 'all'} onClick={() => onFilter('all')} />
+    <section aria-label="รายการที่ต้องสั่งซื้อ" className={`grid gap-2 rounded-2xl border-2 p-3 sm:p-4 ${out ? 'border-danger bg-danger-soft' : 'border-warn bg-warn-soft'}`}>
+      <h2 className={`flex items-center gap-2 text-lg font-bold ${out ? 'text-danger' : 'text-warn'}`}>
+        <IconAlert className="size-6 shrink-0" />ต้องสั่งซื้อ {list.length} รายการ
+      </h2>
+      <ul className="grid gap-1.5">
+        {shown.map(i => {
+          const level = stockLevel(i)
+          const Kind = KIND_ICON[i.kind]
+          return (
+            <li key={i.id}>
+              <button type="button" onClick={() => onPick(i)}
+                className="flex min-h-12 w-full items-center gap-3 rounded-xl bg-card/80 px-3 py-2 text-left hover:bg-card">
+                <Kind className={`size-6 shrink-0 ${level === 'out' ? 'text-danger' : 'text-warn'}`} />
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold text-white ${level === 'out' ? 'bg-danger' : 'bg-warn'}`}>{LEVEL[level].label}</span>
+                    <span className="font-semibold break-words">{itemLabel(i)}</span>
+                  </span>
+                  <span className={`text-sm font-semibold tabular-nums ${level === 'out' ? 'text-danger' : 'text-warn'}`}>
+                    เหลือ {amountText(i, i.on_hand)} · ขั้นต่ำ {amountText(i, i.reorder_at)}
+                  </span>
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {list.length > ALERT_ROWS && (
+        <button type="button" onClick={() => setAll(v => !v)} className="min-h-12 justify-self-start rounded-lg px-2 text-sm font-semibold text-ink underline">
+          {all ? 'ย่อรายการ' : `ดูอีก ${list.length - ALERT_ROWS} รายการ`}
+        </button>
+      )}
+    </section>
+  )
+}
+
+function ViewTabs({ view, onView, items, report }: { view: View; onView: (v: View) => void; items: StockItem[]; report: boolean }) {
+  const tabs: [View, string, Icon][] = [
+    ...STOCK_KINDS.map((k): [View, string, Icon] => [k, KIND_SHORT[k], KIND_ICON[k]]),
+    ['history', 'ประวัติ', IconHistory],
+    ...(report ? [['report', 'ใช้ต่องาน', IconChart] as [View, string, Icon]] : []),
+  ]
+  return (
+    <div role="group" aria-label="หมวด" className={`grid gap-1 rounded-2xl border border-line bg-card p-1 ${report ? 'grid-cols-5' : 'grid-cols-4'}`}>
+      {tabs.map(([key, label, Tab]) => {
+        const need = isKind(key) ? items.filter(i => i.kind === key && i.active && needs(i)) : []
+        const out = need.some(i => stockLevel(i) === 'out')
+        const on = key === view
+        return (
+          // ตัวเลขบนแท็บอยู่ใน ::after เพื่อให้ชื่อแท็บเป็นข้อความเดียว · โปรแกรมอ่านหน้าจออ่านจาก aria-label
+          <button key={key} type="button" onClick={() => onView(key)} aria-pressed={on}
+            aria-label={need.length ? `${label} · ต้องสั่ง ${need.length} รายการ` : label} data-count={need.length || undefined}
+            className={`relative grid min-h-14 place-items-center content-center gap-0.5 rounded-xl px-1 text-sm font-semibold
+              ${on ? 'bg-brand text-white' : 'text-muted hover:bg-paper hover:text-ink'}
+              ${need.length ? `after:absolute after:top-1 after:right-1 after:min-w-5 after:rounded-full after:px-1 after:text-xs after:leading-5 after:font-bold after:text-white after:content-[attr(data-count)] ${out ? 'after:bg-danger' : 'after:bg-warn'}` : ''}`}>
+            <Tab className="size-6" />
+            {label}
+          </button>
+        )
+      })}
     </div>
   )
 }
 
-function ItemList({ items, kind, filter, showInactive, onShowInactive, edit, issue, receive, onOpen, onHistory, onAdd }: {
-  items: StockItem[]; kind: StockKind; filter: Filter; showInactive: boolean; onShowInactive: (v: boolean) => void
+function ItemList({ items, kind, filter, onFilter, showInactive, onShowInactive, edit, issue, receive, onOpen, onHistory, onAdd }: {
+  items: StockItem[]; kind: StockKind; filter: Filter; onFilter: (f: Filter) => void; showInactive: boolean; onShowInactive: (v: boolean) => void
   edit: boolean; issue: boolean; receive: boolean; onOpen: (kind: 'item' | 'count' | 'receive' | 'issue', item: StockItem) => void
   onHistory: (item: StockItem) => void; onAdd: () => void
 }) {
-  const inactive = items.filter(i => !i.active).length
-  const shown = sortItems(items).filter(i => (showInactive || i.active) && (filter === 'all' || (i.active && stockLevel(i) === filter)))
+  const active = items.filter(i => i.active)
+  const inactive = items.length - active.length
+  const count = (f: Filter) => active.filter(i => matches(i, f)).length
+  // นับรายการสุดท้ายที่ยังไม่ได้นับแล้ว ปุ่มกรองนั้นหายไป จึงกลับไปแสดงทั้งหมด
+  const current: Filter = filter === 'uncounted' && count('uncounted') === 0 ? 'all' : filter
+  const shown = sortItems(items).filter(i => (showInactive || i.active) && (current === 'all' || (i.active && matches(i, current))))
+  const chips: [Filter, string, Icon | null, string][] = [
+    ['all', `ทั้งหมด ${active.length}`, null, ''],
+    ['need', `ต้องสั่ง ${count('need')}`, IconAlertCircle, 'text-warn'],
+    ['ok', `พอใช้ ${count('ok')}`, IconCheck, 'text-ok'],
+    ...(count('uncounted') ? [['uncounted', `ยังไม่ได้นับ ${count('uncounted')}`, IconClipboardCheck, 'text-muted'] as [Filter, string, Icon, string]] : []),
+  ]
+  const Kind = KIND_ICON[kind]
+  if (items.length === 0) {
+    return (
+      <Card className="grid justify-items-center gap-3 p-6 text-center">
+        <span className="grid size-14 place-items-center rounded-2xl bg-paper text-muted"><Kind className="size-8" /></span>
+        <p className="font-semibold">ยังไม่มี{KIND_SHORT[kind]}ในสต็อก</p>
+        {edit && <p className="text-sm text-muted">เพิ่มรายการ แล้วกด "นับ" ใส่ยอดที่นับได้จริง</p>}
+        {edit && <button type="button" className={primaryBtn} onClick={onAdd}><IconPlus className="size-5" />เพิ่มรายการ</button>}
+      </Card>
+    )
+  }
   return (
     <div className="grid gap-3">
-      {items.length === 0 ? (
-        <Card className="grid justify-items-start gap-3 p-5">
-          <p className="text-muted">ยังไม่มี{KIND_SHORT[kind]}ในสต็อก{edit ? ' · เพิ่มรายการ แล้วกด "นับ" เพื่อใส่ยอดตั้งต้นที่นับได้จริง' : ''}</p>
-          {edit && <button type="button" className={primaryBtn} onClick={onAdd}>+ เพิ่มรายการ</button>}
-        </Card>
-      ) : shown.length === 0 ? (
-        <Card className="p-5"><p className="text-muted">ไม่มีรายการ{filter !== 'all' ? `ที่${LEVEL[filter].label}` : ''}</p></Card>
+      <div role="group" aria-label="กรอง" className="flex flex-wrap gap-2">
+        {chips.map(([key, label, Chip, tone]) => (
+          <button key={key} type="button" aria-pressed={current === key} onClick={() => onFilter(key)}
+            className={`inline-flex min-h-12 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold
+              ${current === key ? 'border-brand bg-brand text-white' : 'border-line bg-card text-ink hover:bg-paper'}`}>
+            {Chip && <Chip className={`size-4 ${current === key ? '' : tone}`} />}{label}
+          </button>
+        ))}
+      </div>
+      {shown.length === 0 ? (
+        <Card className="p-5"><p className="text-muted">ไม่มีรายการในกลุ่มนี้</p></Card>
       ) : (
-        <ul className="grid gap-3">
+        <ul className="grid gap-3 lg:grid-cols-2">
           {shown.map(item => <ItemCard key={item.id} item={item} edit={edit} issue={issue} receive={receive} onOpen={onOpen} onHistory={onHistory} />)}
         </ul>
       )}
@@ -163,124 +264,92 @@ function ItemList({ items, kind, filter, showInactive, onShowInactive, edit, iss
   )
 }
 
+function matches(i: StockItem, f: Filter): boolean {
+  const level = stockLevel(i)
+  return f === 'all' || (f === 'need' ? needs(i) : level === f)
+}
+
+function IconButton({ label, icon: Btn, onClick }: { label: string; icon: Icon; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick}
+      className="grid min-h-12 min-w-12 place-items-center rounded-xl border border-line bg-card text-brand hover:bg-brand-soft">
+      <Btn className="size-6" />
+    </button>
+  )
+}
+
 function ItemCard({ item, edit, issue, receive, onOpen, onHistory }: {
   item: StockItem; edit: boolean; issue: boolean; receive: boolean
   onOpen: (kind: 'item' | 'count' | 'receive' | 'issue', item: StockItem) => void; onHistory: (item: StockItem) => void
 }) {
   const level = stockLevel(item)
-  const unit = UNIT[item.kind]
-  const rolls = rollsText(item)
-  const pack = packSizeText(item)
+  const view = qtyView(item)
+  const bar = gauge(item)
   const empty = item.on_hand <= 0
+  const Kind = KIND_ICON[item.kind]
+  const pack = packSizeText(item)
+  const tone = LEVEL[level].tone
+  const primary = item.active && (issue ? 'issue' : receive ? 'receive' : null)
   return (
     <li>
-      <Card className={`grid gap-3 p-4 ${item.active ? '' : 'opacity-70'}`}>
-        <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+      <Card className={`grid h-full content-start gap-3 border-l-[6px] p-4 ${item.active ? LEVEL_EDGE[level] : 'border-l-line opacity-70'}`}>
+        <div className="flex items-start gap-3">
+          <span className={`grid size-12 shrink-0 place-items-center rounded-2xl ${item.active ? TONE[tone].soft : TONE.neutral.soft}`}>
+            <Kind className="size-7" />
+          </span>
           <div className="min-w-0 flex-1">
-            <p className="text-lg font-bold break-words">{itemLabel(item)}</p>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
-              {item.active ? <Pill tone={LEVEL[level].tone} dot>{LEVEL[level].label}</Pill> : <Pill tone="neutral">ปิดใช้</Pill>}
-              <span>จุดสั่งซื้อ {item.reorder_at > 0 ? `${fmtQty(item.reorder_at)} ${unit}` : 'ไม่ได้ตั้ง'}</span>
-              {pack && <span>{pack}</span>}
-              <span>{item.counted_at ? `นับล่าสุด ${day(item.counted_at)}` : 'ยังไม่เคยนับ'}</span>
+            <p className="text-lg leading-snug font-bold break-words">{item.name}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              {item.variant && <><span className="sr-only"> · </span><span className="rounded-full bg-paper px-2.5 py-0.5 text-sm font-semibold text-muted">{item.variant}</span></>}
+              {!item.active && <Pill tone="neutral">ปิดใช้</Pill>}
             </div>
           </div>
-          <div className="text-right">
-            <p className={`text-3xl leading-none font-bold tabular-nums ${level === 'out' ? 'text-danger' : level === 'low' ? 'text-warn' : 'text-ink'}`}>
-              {fmtQty(item.on_hand)} <span className="text-base font-semibold">{unit}</span>
+          <div className="max-w-[45%] shrink-0 text-right">
+            <p className={`text-3xl leading-none font-bold tabular-nums ${LEVEL_NUMBER[level]}`}>
+              {view.main} <span className="text-base font-semibold">{view.unit}</span>
             </p>
-            {rolls && <p className="mt-1 text-sm text-muted">{rolls}</p>}
+            {view.sub && <p className="mt-1 text-sm break-words text-muted">{view.sub}</p>}
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          {issue && item.active && (
-            <button type="button" className={primaryBtn} disabled={empty} onClick={() => onOpen('issue', item)}
-              title={empty ? 'ไม่มีของเหลือในระบบ · รับเข้าหรือนับก่อน' : undefined}>เบิก</button>
+
+        {item.active && (
+          <div className="grid gap-1">
+            <div className="relative h-3 rounded-full bg-paper" role="img"
+              aria-label={`มี ${amountText(item, item.on_hand)}${item.reorder_at > 0 ? ` · ขั้นต่ำ ${amountText(item, item.reorder_at)}` : ''}`}>
+              <div className={`h-full rounded-full ${LEVEL_BAR[level]}`} style={{ width: `${bar.fill}%` }} />
+              {bar.marker !== null && <div className="absolute -top-1 h-5 w-0.5 rounded bg-ink" style={{ left: `${bar.marker}%` }} />}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
+              <span className={`inline-flex items-center gap-1 font-semibold ${TONE[tone].text}`}>
+                {level === 'ok' ? <IconCheck className="size-4" /> : level === 'out' ? <IconAlert className="size-4" /> : <IconAlertCircle className="size-4" />}
+                {levelText(item)}
+              </span>
+              <span className="text-muted">{item.reorder_at > 0 ? `ขั้นต่ำ ${amountText(item, item.reorder_at)}` : 'ไม่ได้ตั้งขั้นต่ำ'}</span>
+            </div>
+          </div>
+        )}
+
+        <p className="text-sm text-muted">{[pack, item.counted_at ? `นับล่าสุด ${day(item.counted_at)}` : 'ยังไม่เคยนับ'].filter(Boolean).join(' · ')}</p>
+
+        <div className="flex flex-wrap gap-2">
+          {primary === 'issue' && (
+            <button type="button" className={`${primaryBtn} min-w-28 flex-1`} disabled={empty} onClick={() => onOpen('issue', item)}>
+              <IconIssue className="size-5" />เบิก
+            </button>
           )}
-          {receive && item.active && <button type="button" className={secondaryBtn} onClick={() => onOpen('receive', item)}>รับเข้า ({RECEIVE_UNIT[item.kind]})</button>}
-          {edit && item.active && <button type="button" className={secondaryBtn} onClick={() => onOpen('count', item)}>นับ</button>}
-          {edit && <button type="button" className={secondaryBtn} onClick={() => onOpen('item', item)}>แก้ไข</button>}
-          <button type="button" className={secondaryBtn} onClick={() => onHistory(item)}>ประวัติ</button>
+          {primary === 'receive' && (
+            <button type="button" className={`${primaryBtn} min-w-28 flex-1`} onClick={() => onOpen('receive', item)}>
+              <IconTruck className="size-5" />รับเข้า
+            </button>
+          )}
+          {!primary && <span className="flex-1" />}
+          {receive && primary === 'issue' && <IconButton label="รับเข้า" icon={IconTruck} onClick={() => onOpen('receive', item)} />}
+          {edit && item.active && <IconButton label="นับ" icon={IconClipboardCheck} onClick={() => onOpen('count', item)} />}
+          <IconButton label="ประวัติ" icon={IconHistory} onClick={() => onHistory(item)} />
+          {edit && <IconButton label="แก้ไข" icon={IconPencil} onClick={() => onOpen('item', item)} />}
         </div>
-        {issue && item.active && empty && <p className="text-sm text-muted">เบิกไม่ได้ เพราะไม่มีของเหลือในระบบ · รับเข้า หรือกด "นับ" ถ้ามีของจริง</p>}
+        {primary === 'issue' && empty && <p className="text-sm text-muted">ไม่มีของเหลือในระบบ · รับเข้า หรือกด "นับ" ถ้ามีของจริง</p>}
       </Card>
     </li>
-  )
-}
-
-function History({ data, itemId, onItem, prices, canVoid, can, onVoid, onReturn, busy, onAttach, onRemove }: {
-  data: StockData; itemId: number | 'all'; onItem: (id: number | 'all') => void; prices: boolean
-  canVoid: boolean; can: { receive: boolean; issue: boolean }; onVoid: (m: StockMove) => void; onReturn: (m: StockMove) => void; busy: boolean
-  onAttach: (move: number, paths: string[]) => Promise<boolean>; onRemove: (photo: StockPhoto) => Promise<boolean>
-}) {
-  const items = useMemo(() => sortItems(data.items), [data.items])
-  const moves = itemId === 'all' ? data.moves : data.moves.filter(m => m.item_id === itemId)
-  const voided = new Set(data.moves.map(m => m.void_of).filter((id): id is number => id !== null))
-  const supplierName = (id: number | null) => data.suppliers.find(s => s.id === id)?.name
-  return (
-    <div className="grid gap-3">
-      <label className="grid gap-1 sm:max-w-sm">
-        <span className="font-medium">ดูประวัติของ</span>
-        <select value={itemId} onChange={e => onItem(e.target.value === 'all' ? 'all' : Number(e.target.value))} className={fieldClass}>
-          <option value="all">ทุกรายการ</option>
-          {items.map(i => <option key={i.id} value={i.id}>{itemLabel(i)}{i.active ? '' : ' (ปิดใช้)'}</option>)}
-        </select>
-      </label>
-      {moves.length === 0 ? (
-        <Card className="p-5"><p className="text-muted">ยังไม่มีรายการ</p></Card>
-      ) : (
-        <ul className="grid gap-2">
-          {moves.map(m => {
-            const item = data.items.find(i => i.id === m.item_id)
-            const unit = item ? UNIT[item.kind] : ''
-            const job = m.job_id ? data.jobs.get(m.job_id) : undefined
-            const price = data.prices.get(m.id)
-            const blocker = canVoid ? voidBlocker(m, data.moves, item, can) : null
-            const isVoided = voided.has(m.id)
-            const origin = m.void_of ? data.moves.find(x => x.id === m.void_of) : undefined
-            const issued = m.return_of ? data.moves.find(x => x.id === m.return_of) : undefined
-            const left = can.issue && item?.active ? returnable(m, data.moves) : 0
-            return (
-              <li key={m.id}>
-                <Card className={`grid gap-1 p-3 sm:p-4 ${isVoided ? 'opacity-60' : ''}`}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Pill tone={MOVE_NAME[m.type].tone}>{MOVE_NAME[m.type].label}</Pill>
-                    {isVoided && <Pill tone="neutral">ยกเลิกแล้ว</Pill>}
-                    <span className="min-w-0 flex-1 font-semibold break-words">{item ? itemLabel(item) : 'รายการที่ถูกลบ'}</span>
-                    <span className={`font-bold tabular-nums ${m.qty < 0 ? 'text-danger' : m.qty > 0 ? 'text-ok' : 'text-muted'}`}>{signedQty(m.qty)} {unit}</span>
-                  </div>
-                  <p className="text-sm text-muted">
-                    {when(m.at)} น. · {m.by ? data.names.get(m.by) ?? 'ไม่ทราบชื่อ' : 'ระบบ'} · เหลือ {fmtQty(m.balance)} {unit}
-                  </p>
-                  {m.type === 'receive' && (
-                    <p className="text-sm">
-                      {m.rolls && item ? `${fmtQty(m.rolls)} ${RECEIVE_UNIT[item.kind]} · ` : ''}ร้าน {supplierName(m.supplier_id) ?? '-'}
-                      {prices && price !== undefined && item && ` · ราคา ${fmtQty(price)} บาท/${RECEIVE_UNIT[item.kind]} · รวม ${fmtQty(Math.round(price * (m.rolls ?? m.qty) * 100) / 100)} บาท`}
-                    </p>
-                  )}
-                  {m.type === 'receive' && prices && (
-                    <BillPhotos photos={data.photos.get(m.id) ?? []} canEdit={can.receive && !isVoided} busy={busy}
-                      onAttach={paths => onAttach(m.id, paths)} onRemove={onRemove} />
-                  )}
-                  {job && <p className="text-sm">งาน <a className="font-semibold text-brand underline" href={`#/board?job=${encodeURIComponent(job.id)}`}>{job.no}</a> · {job.customer}</p>}
-                  {m.type === 'void' && origin && <p className="text-sm">ยกเลิก{MOVE_NAME[origin.type].label} {when(origin.at)} น.</p>}
-                  {m.type === 'return' && issued && <p className="text-sm">คืนจากการเบิก {fmtQty(-issued.qty)} {unit} เมื่อ {when(issued.at)} น.</p>}
-                  {m.reason && <p className="text-sm">{m.type === 'void' ? 'เหตุผลที่ยกเลิก' : 'เหตุผล'}: {m.reason}</p>}
-                  {m.note && <p className="text-sm text-muted">หมายเหตุ: {m.note}</p>}
-                  {canVoid && (m.type === 'receive' || m.type === 'issue' || m.type === 'return') && !isVoided && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {left > 0 && <button type="button" className={secondaryBtn} onClick={() => onReturn(m)}>คืนของ</button>}
-                      {blocker ? <p className="text-sm text-muted">ยกเลิกไม่ได้: {blocker}</p>
-                        : <button type="button" className={secondaryBtn} onClick={() => onVoid(m)}>ยกเลิกรายการ</button>}
-                    </div>
-                  )}
-                </Card>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      {data.moves.length >= HISTORY_LIMIT && <p className="text-sm text-muted">แสดง {HISTORY_LIMIT} รายการล่าสุด</p>}
-    </div>
   )
 }

@@ -25,7 +25,7 @@ async function fill(label, value) {
 }
 const cardButton = (cardText, label) => waitFor(() => t.ev((card, lbl) => {
   const li = [...document.querySelectorAll('li')].find(el => el.textContent.includes(card) && el.querySelector('button'))
-  const btn = li && [...li.querySelectorAll('button')].find(b => b.textContent.trim().startsWith(lbl) && !b.disabled)
+  const btn = li && [...li.querySelectorAll('button')].find(b => (b.textContent.trim().startsWith(lbl) || b.getAttribute('aria-label') === lbl) && !b.disabled)
   if (!btn) return false
   btn.scrollIntoView({ block: 'center' })
   btn.click()
@@ -33,6 +33,12 @@ const cardButton = (cardText, label) => waitFor(() => t.ev((card, lbl) => {
 }, cardText, label), `ปุ่ม "${label}" ของ ${cardText}`)
 const dialogAlert = () => waitFor(() => t.ev(() => document.querySelector('[role="dialog"] [role="alert"]')?.textContent || false), 'ข้อความเตือนในกล่อง')
 const save = label => t.clickButton(label, { exact: true, inside: '[role="dialog"]' })
+const clickAria = label => waitFor(() => t.ev(l => {
+  const b = document.querySelector(`button[aria-label="${l}"]`)
+  if (!b || b.disabled) return false
+  b.click()
+  return true
+}, label), `ปุ่ม "${label}"`)
 const overflow = () => t.ev(() => document.documentElement.scrollWidth - window.innerWidth)
 const onHand = async id => (await sql('select on_hand::float8 v from public.stock_items where id = $1', [id]))[0].v
 const BAG = 'ถุงแพ็ค 1:1 · 17×25 ซม.'
@@ -56,7 +62,7 @@ try {
     await t.goto('admin1', '#/stock', 1440)
     await t.clickButton('ถุงแพ็ค', { exact: true })
     await t.waitText('ยังไม่มีถุงแพ็คในสต็อก')
-    await t.clickButton('+ เพิ่มรายการ', { exact: true })
+    await clickAria('เพิ่มรายการ')
     await t.waitText('จำนวนใบต่อแพ็ค')
     await fill('ชื่อถุง', 'ถุงแพ็ค 1:1')
     await fill('ขนาด', '17×25 ซม.')
@@ -74,7 +80,7 @@ try {
   })
 
   await step('admin-receives-bags-in-packs', async () => {
-    await cardButton(BAG, 'รับเข้า (แพ็ค)')
+    await cardButton(BAG, 'รับเข้า')
     await fill('จำนวนที่รับ (แพ็ค)', '3')
     await t.waitText('แพ็คละ 100 ใบ · รวม 300 ใบ')
     await fill('ร้านที่ซื้อ', 'ร้านถุงจำลอง')
@@ -82,7 +88,7 @@ try {
     await save('บันทึกรับเข้า')
     await t.waitText(`รับ ${BAG} 3 แพ็ค (300 ใบ) เข้าสต็อกแล้ว`)
     assert.equal(await onHand(bag), 300)
-    await t.waitText('ประมาณ 3 แพ็ค')
+    await t.waitText('300 ใบ')
   })
 
   await step('production-counts-bags-whole-only', async () => {
@@ -144,7 +150,7 @@ try {
     await save('ยืนยันยกเลิก')
     await t.waitText('ยกเลิกรายการแล้ว')
     assert.equal(await onHand(fabric), 170)
-    await cardButton(`เบิก${FABRIC}`, 'คืนของ')
+    await cardButton(`เบิก · ${FABRIC}`, 'คืนของ')
     await t.waitText('คืนได้อีก 30 หลา')
     await fill('จำนวนที่คืน', '10')
     await save('บันทึกคืนของ')
@@ -201,7 +207,7 @@ try {
       await t.clickButton('ยกเลิก', { exact: true, inside: '[role="dialog"]' })
       await t.clickButton('ผ้า', { exact: true })
       await cardButton(FABRIC, 'ประวัติ')
-      await cardButton(`เบิก${FABRIC}`, 'คืนของ')
+      await cardButton(`เบิก · ${FABRIC}`, 'คืนของ')
       await t.waitText('คืนได้อีก')
       out.push([width, 'return', await overflow()])
       if (width === 375) await t.screenshot('qa-stock3-return-375')

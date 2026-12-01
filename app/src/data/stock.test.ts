@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bangkokDate, groupUsage, packSizeText, returnable, toUsageRow, usedByItem, fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, rollsText, signedQty, sortItems, stockLevel, toStockItem, toStockMove, voidBlocker, type StockItem, type StockMove } from './stock'
+import { amountText, gauge, levelText, needsOrder, packParts, qtyView, bangkokDate, groupUsage, packSizeText, returnable, toUsageRow, usedByItem, fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, rollsText, signedQty, sortItems, stockLevel, toStockItem, toStockMove, voidBlocker, type StockItem, type StockMove } from './stock'
 
 const item = (over: Partial<StockItem> = {}): StockItem => ({
   id: 1, kind: 'fabric', name: 'ไมโครเรียบ', variant: 'ขาว', roll_m: null, reorder_at: 50, on_hand: 100, counted_at: '2026-11-30T03:00:00Z', moved_at: '2026-11-30T03:00:00Z', active: true, ...over,
@@ -162,5 +162,46 @@ describe('รายงานใช้ต่องาน', () => {
   it('วันที่ไทย: 17:30 UTC = วันถัดไปในไทย', () => {
     expect(bangkokDate(new Date('2026-11-30T17:30:00Z'))).toBe('2026-12-01')
     expect(bangkokDate(new Date('2026-11-30T16:59:00Z'))).toBe('2026-11-30')
+  })
+})
+
+describe('แสดงยอดเป็นแพ็ค/ม้วน', () => {
+  const bag = (on_hand: number, reorder_at = 1000) => item({ kind: 'bag', roll_m: 100, on_hand, reorder_at })
+  const paper = (on_hand: number) => item({ kind: 'paper', roll_m: 500, on_hand, reorder_at: 500 })
+  it('แพ็คเต็ม + เศษ', () => {
+    expect(packParts(bag(2350), 2350)).toEqual({ full: 23, loose: 50 })
+    expect(packParts(item(), 30)).toBeNull()
+    expect(amountText(bag(0), 1000)).toBe('10 แพ็ค')
+    expect(amountText(bag(0), 950)).toBe('9 แพ็ค + 50 ใบ')
+    expect(amountText(bag(0), 80)).toBe('80 ใบ')
+    expect(amountText(item(), 12.5)).toBe('12.5 หลา')
+    expect(amountText(paper(0), 0)).toBe('0 ม้วน')
+    expect(amountText(item(), 0)).toBe('0 หลา')
+  })
+  it('ยอดตัวใหญ่ใช้หน่วยที่หน้างานนับ', () => {
+    expect(qtyView(bag(2300))).toEqual({ main: '23', unit: 'แพ็ค', sub: '2,300 ใบ' })
+    expect(qtyView(bag(2350)).sub).toBe('+ 50 ใบ · รวม 2,350 ใบ')
+    expect(qtyView(bag(80))).toEqual({ main: '80', unit: 'ใบ', sub: 'ไม่ถึง 1 แพ็ค' })
+    expect(qtyView(paper(0))).toEqual({ main: '0', unit: 'ม้วน', sub: '0 เมตร' })
+    expect(qtyView(item({ on_hand: 30 }))).toEqual({ main: '30', unit: 'หลา', sub: null })
+  })
+  it('หลอดระดับ: ขั้นต่ำกลางหลอดเมื่อของน้อย · ของมากหลอดเต็ม', () => {
+    expect(gauge(bag(100))).toEqual({ fill: 5, marker: 50 })
+    expect(gauge(bag(2300))).toEqual({ fill: 100, marker: 43.5 })
+    expect(gauge(bag(0))).toEqual({ fill: 0, marker: 50 })
+    expect(gauge(item({ reorder_at: 0, on_hand: 5 }))).toEqual({ fill: 100, marker: null })
+  })
+  it('ข้อความสถานะบอกว่าขาดอีกเท่าไร', () => {
+    expect(levelText(bag(100))).toBe('ขาดอีก 9 แพ็ค ถึงขั้นต่ำ')
+    expect(levelText(paper(500))).toBe('เหลือเท่าขั้นต่ำ · ควรสั่ง')
+    expect(levelText(paper(0))).toBe('หมด · ต้องสั่งด่วน')
+    expect(levelText(bag(2300))).toBe('พอใช้')
+    expect(levelText(item({ moved_at: null }))).toMatch(/ยังไม่ได้นับ/)
+  })
+  it('รายการต้องสั่งซื้อ: หมดก่อน ใกล้หมดตาม · ไม่รวมที่ปิดใช้และยังไม่นับ', () => {
+    const list = needsOrder([
+      bag(2300), { ...bag(100), id: 2 }, { ...paper(0), id: 3 }, { ...bag(0), id: 4, active: false }, { ...bag(0), id: 5, moved_at: null },
+    ])
+    expect(list.map(i => i.id)).toEqual([3, 2])
   })
 })
