@@ -202,3 +202,53 @@ export function fmtBaht(n: number): string {
 export function bangkokDate(at: Date): string {
   return new Date(at.getTime() + 7 * 3600_000).toISOString().slice(0, 10)
 }
+
+// กระดาษ/ถุงแบ่งเป็นม้วน/แพ็คเต็ม + เศษ · ผ้าไม่แบ่ง
+export function packParts(i: Pick<StockItem, 'kind' | 'roll_m'>, qty: number): { full: number; loose: number } | null {
+  if (!isPacked(i.kind) || !i.roll_m) return null
+  const full = Math.floor(qty / i.roll_m + 1e-9)
+  return { full, loose: Math.round((qty - full * i.roll_m) * 100) / 100 }
+}
+
+export function amountText(i: Pick<StockItem, 'kind' | 'roll_m'>, qty: number): string {
+  const parts = packParts(i, qty)
+  const unit = UNIT[i.kind]
+  if (parts && qty <= 0) return `0 ${RECEIVE_UNIT[i.kind]}`
+  if (!parts || parts.full === 0) return `${fmtQty(qty)} ${unit}`
+  const packs = `${fmtQty(parts.full)} ${RECEIVE_UNIT[i.kind]}`
+  return parts.loose ? `${packs} + ${fmtQty(parts.loose)} ${unit}` : packs
+}
+
+export type QtyView = { main: string; unit: string; sub: string | null }
+
+export function qtyView(i: Pick<StockItem, 'kind' | 'roll_m' | 'on_hand'>): QtyView {
+  const unit = UNIT[i.kind]
+  const parts = packParts(i, i.on_hand)
+  if (!parts) return { main: fmtQty(i.on_hand), unit, sub: null }
+  const pack = RECEIVE_UNIT[i.kind]
+  if (i.on_hand <= 0) return { main: '0', unit: pack, sub: `0 ${unit}` }
+  if (parts.full === 0) return { main: fmtQty(i.on_hand), unit, sub: `ไม่ถึง 1 ${pack}` }
+  const total = `${fmtQty(i.on_hand)} ${unit}`
+  return { main: fmtQty(parts.full), unit: pack, sub: parts.loose ? `+ ${fmtQty(parts.loose)} ${unit} · รวม ${total}` : total }
+}
+
+// หลอดระดับ: ขั้นต่ำอยู่กลางหลอดเมื่อของน้อย · ของมากหลอดเต็มและเส้นขั้นต่ำเลื่อนซ้าย
+export function gauge(i: Pick<StockItem, 'on_hand' | 'reorder_at'>): { fill: number; marker: number | null } {
+  const qty = Math.max(0, i.on_hand)
+  if (i.reorder_at <= 0) return { fill: qty > 0 ? 100 : 0, marker: null }
+  const max = Math.max(i.reorder_at * 2, qty)
+  return { fill: Math.round((qty / max) * 1000) / 10, marker: Math.round((i.reorder_at / max) * 1000) / 10 }
+}
+
+export function levelText(i: StockItem): string {
+  const level = stockLevel(i)
+  if (level === 'uncounted') return 'ยังไม่ได้นับ · กด "นับ" ใส่ยอดจริง'
+  if (level === 'out') return 'หมด · ต้องสั่งด่วน'
+  if (level === 'ok') return 'พอใช้'
+  const short = Math.round((i.reorder_at - i.on_hand) * 100) / 100
+  return short > 0 ? `ขาดอีก ${amountText(i, short)} ถึงขั้นต่ำ` : 'เหลือเท่าขั้นต่ำ · ควรสั่ง'
+}
+
+export function needsOrder(items: readonly StockItem[]): StockItem[] {
+  return sortItems(items.filter(i => i.active && (stockLevel(i) === 'out' || stockLevel(i) === 'low')))
+}

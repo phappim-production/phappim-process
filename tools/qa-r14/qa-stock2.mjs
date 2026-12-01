@@ -28,7 +28,7 @@ async function fill(label, value) {
 }
 const cardButton = (cardText, label) => waitFor(() => t.ev((card, lbl) => {
   const li = [...document.querySelectorAll('li')].find(el => el.textContent.includes(card) && el.querySelector('button'))
-  const btn = li && [...li.querySelectorAll('button')].find(b => b.textContent.trim().startsWith(lbl) && !b.disabled)
+  const btn = li && [...li.querySelectorAll('button')].find(b => (b.textContent.trim().startsWith(lbl) || b.getAttribute('aria-label') === lbl) && !b.disabled)
   if (!btn) return false
   btn.scrollIntoView({ block: 'center' })
   btn.click()
@@ -40,7 +40,7 @@ const clickLabel = label => waitFor(() => t.ev(l => {
   b.click()
   return true
 }, label), `ปุ่ม "${label}"`)
-const buttons = () => t.ev(() => [...document.querySelectorAll('button')].filter(b => b.getClientRects().length).map(b => b.textContent.trim()))
+const buttons = () => t.ev(() => [...document.querySelectorAll('button')].filter(b => b.getClientRects().length).map(b => b.getAttribute('aria-label') || b.textContent.trim()))
 const overflow = () => t.ev(() => document.documentElement.scrollWidth - window.innerWidth)
 
 let item = 0

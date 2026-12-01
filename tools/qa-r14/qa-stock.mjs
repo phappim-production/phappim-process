@@ -30,7 +30,7 @@ const save = async label => {
 const cardButton = async (cardText, label) => {
   const ok = await waitFor(() => t.ev((card, lbl) => {
     const li = [...document.querySelectorAll('main li, li')].find(el => el.textContent.includes(card) && el.querySelector('button'))
-    const btn = li && [...li.querySelectorAll('button')].find(b => b.textContent.trim().startsWith(lbl) && !b.disabled)
+    const btn = li && [...li.querySelectorAll('button')].find(b => (b.textContent.trim().startsWith(lbl) || b.getAttribute('aria-label') === lbl) && !b.disabled)
     if (!btn) return false
     btn.scrollIntoView({ block: 'center' })
     btn.click()
@@ -38,6 +38,12 @@ const cardButton = async (cardText, label) => {
   }, cardText, label), `ปุ่ม "${label}" ของ ${cardText}`)
   return ok
 }
+const clickAria = label => waitFor(() => t.ev(l => {
+  const b = document.querySelector(`button[aria-label="${l}"]`)
+  if (!b || b.disabled) return false
+  b.click()
+  return true
+}, label), `ปุ่ม "${label}"`)
 const overflow = () => t.ev(() => document.documentElement.scrollWidth - window.innerWidth)
 let jobId = ''
 
@@ -54,7 +60,7 @@ try {
   await step('empty-state-and-add-fabric', async () => {
     await t.goto('admin1', '#/stock', 1440)
     await t.waitText('ยังไม่มีผ้าในสต็อก')
-    await t.clickButton('+ เพิ่มรายการ', { exact: true })
+    await clickAria('เพิ่มรายการ')
     await fill('ชื่อผ้า', 'ไมโครเรียบ')
     await fill('สี', 'ขาว')
     await fill('จุดสั่งซื้อ', '50')
@@ -87,7 +93,7 @@ try {
 
   await step('paper-roll-receive', async () => {
     await t.clickButton('กระดาษ', { exact: true })
-    await t.clickButton('+ เพิ่มรายการ', { exact: true })
+    await clickAria('เพิ่มรายการ')
     await t.clickButton('กระดาษ', { exact: true, inside: '[role="dialog"]' })
     await fill('ชื่อกระดาษ', 'กระดาษซับ 100 แกรม')
     await fill('หน้ากว้าง', '44 นิ้ว')
@@ -100,7 +106,7 @@ try {
     await fill('ร้านที่ซื้อ', 'ร้านกระดาษจำลอง')
     await fill('ราคาต่อม้วน', '2500')
     await save('บันทึกรับเข้า')
-    await t.waitText('ประมาณ 3 ม้วน')
+    await t.waitText('3 ม้วน')
     assert.equal((await item('กระดาษซับ 100 แกรม', '44 นิ้ว')).on_hand, 300)
   })
 
@@ -152,7 +158,7 @@ try {
   await step('admin-sees-price-in-history', async () => {
     await t.goto('admin1', '#/stock', 1440)
     await t.clickButton('ประวัติ', { exact: true })
-    await t.waitText('ราคา 85 บาท/หลา · รวม 8,500 บาท')
+    await t.waitText('85 บาท/หลา · รวม 8,500 บาท')
     await t.waitText('ยกเลิกการเบิกได้เฉพาะฝ่ายผลิต')
   })
 
@@ -197,10 +203,10 @@ try {
   await step('manager-read-only-with-price', async () => {
     await t.goto('manager', '#/stock', 1440)
     await t.waitText('ไมโครเรียบ · ขาว')
-    const buttons = await t.ev(() => [...document.querySelectorAll('main button, button')].map(b => b.textContent.trim()))
-    assert.ok(!buttons.some(b => ['เบิก', 'นับ', 'แก้ไข', '+ เพิ่มรายการ'].includes(b)), JSON.stringify(buttons))
+    const buttons = await t.ev(() => [...document.querySelectorAll('main button, button')].map(b => b.getAttribute('aria-label') || b.textContent.trim()))
+    assert.ok(!buttons.some(b => ['เบิก', 'นับ', 'แก้ไข', 'เพิ่มรายการ'].includes(b)), JSON.stringify(buttons))
     await t.clickButton('ประวัติ', { exact: true })
-    await t.waitText('ราคา 85 บาท/หลา')
+    await t.waitText('85 บาท/หลา')
   })
 
   await step('staff-and-qc-cannot-open', async () => {
@@ -228,7 +234,7 @@ try {
     }
     const bad = out.filter(([, , o]) => o > 0)
     assert.deepEqual(bad, [], JSON.stringify(out))
-    const small = await t.ev(() => [...document.querySelectorAll('main button')].filter(b => b.getClientRects().length && b.getBoundingClientRect().height < 48).map(b => b.textContent.trim()))
+    const small = await t.ev(() => [...document.querySelectorAll('main button')].filter(b => b.getClientRects().length && b.getBoundingClientRect().height < 48).map(b => b.getAttribute('aria-label') || b.textContent.trim()))
     assert.deepEqual(small, [])
   })
 
