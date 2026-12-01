@@ -1,0 +1,99 @@
+/* พื้นแผ่นรองตัด (cutting mat) ใช้สีแบรนด์ · 1 ช่อง = 1 ซม. */
+.pl-stage {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 76vh;
+  touch-action: none;
+  user-select: none;
+  font-family: "Sarabun", sans-serif;
+}
+.pl-bg { fill: var(--color-brand); }
+.pl-g1 { stroke: color-mix(in srgb, white 7%, transparent); stroke-width: 1; }
+.pl-g5 { stroke: color-mix(in srgb, white 16%, transparent); stroke-width: 1; }
+.pl-g10 { stroke: color-mix(in srgb, white 28%, transparent); stroke-width: 1; }
+.pl-axis { fill: color-mix(in srgb, white 60%, transparent); font-variant-numeric: tabular-nums; }
+.pl-center { stroke: color-mix(in srgb, white 60%, transparent); stroke-dasharray: 6 5; stroke-width: 1; }
+.pl-ghost { fill: none; stroke: color-mix(in srgb, white 35%, transparent); stroke-dasharray: 4 4; stroke-width: 1; }
+.pl-ghost-logo { fill: none; stroke: var(--color-gold); stroke-opacity: .7; stroke-width: 1; }
+.pl-sleeve-label { fill: color-mix(in srgb, white 80%, transparent); font-weight: 600; }
+
+.pl-edge { stroke-width: 1.5; }
+.pl-seam { stroke-width: 1; }
+.pl-dash { stroke-dasharray: 3 3; }
+.pl-light .pl-edge { stroke: color-mix(in srgb, var(--color-ink) 50%, transparent); }
+.pl-light .pl-seam { stroke: color-mix(in srgb, var(--color-ink) 28%, transparent); }
+.pl-light .pl-shade { fill: color-mix(in srgb, var(--color-ink) 9%, transparent); }
+.pl-darkshirt .pl-edge { stroke: color-mix(in srgb, white 55%, transparent); }
+.pl-darkshirt .pl-seam { stroke: color-mix(in srgb, white 30%, transparent); }
+.pl-darkshirt .pl-shade { fill: color-mix(in srgb, white 12%, transparent); }
+
+.pl-film { stroke: var(--color-st-print); stroke-dasharray: 5 3; stroke-width: 1.2; }
+.pl-logo.is-selected .pl-film { stroke-dasharray: none; stroke-width: 2; }
+.pl-logo.is-editable { cursor: grab; }
+.pl-placeholder { fill: color-mix(in srgb, var(--color-st-print) 18%, transparent); }
+.pl-placeholder-text { fill: var(--color-st-print); font-weight: 700; }
+.pl-darkshirt .pl-placeholder-text { fill: white; }
+.pl-badge { fill: var(--color-st-print); }
+.pl-badge-text { fill: white; font-weight: 700; }
+.pl-handle { fill: var(--color-st-print); stroke: white; stroke-width: 1.2; cursor: nwse-resize; }
+.pl-dim { fill: none; stroke: var(--color-gold); stroke-width: 1.6; }
+.pl-guide { stroke: var(--color-gold); stroke-dasharray: 3 3; stroke-width: 1.2; }
+.pl-pill { fill: var(--color-gold); }
+.pl-pill-text { fill: var(--color-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.pl-ref { fill: var(--color-gold); stroke: var(--color-ink); stroke-width: 1; }
+
+/* ภาพบนใบพิมพ์: พื้นกระดาษขาว ตารางจาง ประหยัดหมึก */
+.pl-print-stage { max-height: none; }
+.pl-print-stage .pl-bg { fill: white; }
+.pl-print-stage .pl-axis { fill: var(--color-muted); }
+.pl-print-stage .pl-center { stroke: var(--color-muted); }
+.pl-print-stage .pl-sleeve-label { fill: var(--color-muted); }
+.pl-print-stage .pl-dim, .pl-print-stage .pl-guide { stroke: var(--color-gold-ink); }
+.pl-print-stage .pl-pill { fill: var(--color-gold-soft); stroke: var(--color-gold-ink); stroke-width: .08; }
+.pl-print-stage .pl-ref { fill: var(--color-gold-ink); }
+.pl-print-stage .pl-scale { fill: var(--color-ink); }
+.pl-print-stage.pl-light .pl-edge { stroke: var(--color-ink); }
+
+.pl-sheet {
+  font-family: "Noto Sans Thai", "Sarabun", sans-serif;
+  color: var(--color-ink);
+  background: white;
+  width: 194mm;
+  display: grid;
+  gap: 4mm;
+  padding: 6mm;
+  font-size: 10pt;
+}
+.pl-sheet h1 { font-size: 16pt; font-weight: 700; line-height: 1.35; }
+.pl-sheet h2 { font-size: 11.5pt; font-weight: 700; }
+.pl-sheet-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4mm; border-bottom: 2px solid var(--color-brand); padding-bottom: 2mm; }
+.pl-sheet-brand { color: var(--color-brand); font-weight: 700; font-size: 9pt; }
+.pl-sheet-meta { display: grid; grid-template-columns: auto auto; gap: .5mm 4mm; font-size: 9pt; }
+.pl-sheet-meta dt { color: var(--color-muted); }
+.pl-sheet-meta dd { font-weight: 600; text-align: right; }
+.pl-sheet-views { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+.pl-sheet-views figure { margin: 0; border: 1px solid var(--color-line); break-inside: avoid; }
+.pl-sheet-views figure.wide { grid-column: 1 / -1; }
+.pl-sheet-views figcaption { font-weight: 700; padding: 1mm 2mm; border-bottom: 1px solid var(--color-line); }
+.pl-sheet table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.pl-sheet th, .pl-sheet td { border-bottom: 1px solid var(--color-line); padding: .8mm 1.5mm; text-align: right; }
+.pl-sheet th { font-weight: 600; color: var(--color-muted); font-size: 8.5pt; }
+.pl-sheet th:first-child, .pl-sheet td:first-child { text-align: left; }
+.pl-sheet tr.zero td { color: var(--color-muted); }
+.pl-sheet tr.has td { background: var(--color-brand-soft); font-weight: 600; }
+.pl-sheet section { break-inside: avoid; }
+.pl-sheet-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 5mm; }
+.pl-sheet-no { display: inline-grid; place-items: center; width: 6mm; height: 6mm; border-radius: 50%; background: var(--color-st-print); color: white; font-weight: 700; margin-right: 1.5mm; }
+.pl-sheet-note { font-size: 8.5pt; color: var(--color-muted); }
+.pl-sheet-warn { color: var(--color-danger); font-weight: 700; }
+.pl-sheet-foot { display: flex; justify-content: space-between; gap: 4mm; font-size: 9pt; border-top: 1px solid var(--color-line); padding-top: 2mm; }
+
+.placement-print { display: none; }
+@media print {
+  body:has(> .placement-print) { background: white; }
+  body:has(> .placement-print) > :not(.placement-print) { display: none !important; }
+  .placement-print { display: block; }
+  .placement-print .pl-sheet { padding: 0; width: auto; }
+  .placement-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

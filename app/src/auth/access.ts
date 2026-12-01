@@ -10,7 +10,7 @@ export const ROLE_LABELS = {
 
 export type EmployeeRole = keyof typeof ROLE_LABELS
 export type PageKey = 'overview' | 'board' | 'reports' | 'settings' | 'system' | 'inbox' | 'label'
-  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words' | 'stock'
+  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words' | 'stock' | 'placement'
 
 export type FactoryView = 'overview' | 'board' | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries'
 export const FACTORY_VIEWS: readonly PageKey[] = ['overview', 'board', 'issues', 'report', 'history', 'queueAll', 'dept', 'reviews', 'deliveries']
@@ -86,6 +86,8 @@ export function canOpenPage(role: EmployeeRole, page: PageKey): boolean {
 }
 
 // ตรงกับ start/save/approve/ack_mockup_sheet ในฐานข้อมูล · แอดมินทำร่างและอนุมัติใช้ผลิตเองได้
+// ตรงกับ save_job_placement / save_placement_standard · ทุกบทบาทเปิดดูและพิมพ์ใบสั่งผลิตได้
+export const canEditPlacement = (role: EmployeeRole) => role === 'admin' || role === 'owner'
 export const canEditMockup = (role: EmployeeRole) => role === 'admin' || role === 'owner'
 export const canApproveMockup = (role: EmployeeRole) => ['owner', 'admin', 'manager', 'production'].includes(role)
 // ตรงกับ return_mockup_sheet: แอดมินเป็นคนทำม็อคอัพ จึงส่งกลับให้ตัวเองแก้ไม่ได้

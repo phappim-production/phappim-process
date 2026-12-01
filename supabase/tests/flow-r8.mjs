@@ -155,6 +155,8 @@ export async function flowR8Tests({ db, ok }) {
         set_customer_signature: [id, photo, day], set_approver_signature: [id, photo, day], job_customer_signature: [id],
         save_stock_item: [null, 'fabric', 'ผ้ารอบ 8'], count_stock: [0, 1], receive_stock: [0, 1, null, 'ร้านรอบ 8', 1], issue_stock: [0, 1, id], void_stock_move: [0, reason],
         add_stock_photos: [0, ['stock-bills/r8.jpg']], remove_stock_photo: [0], link_material_stock: [(await one('select min(id) id from public.job_materials where job_id=$1', [id])).id ?? 0, null],
+        save_placement_standard: [{ sizes: [{ id: 'M' }], rules: {} }, (await one('select version from public.placement_standard')).version],
+        save_job_placement: [id, 0, 'tee', '#ffffff', { placements: [], logos: {}, standard: {} }],
       }
       assert.deepEqual(functions.filter(name => !Object.hasOwn(args, name)), [])
       for (const name of functions) {

@@ -9,9 +9,9 @@ export const TABLE_LABEL: Record<string, string> = {
   profiles: 'ผู้ใช้', staff_stations: 'จับคู่พนักงานกับสถานี', stations: 'สถานี', route_stations: 'เส้นทางผลิต',
   sla_segments: 'เวลามาตรฐานของช่วง', material_templates: 'แม่แบบวัตถุดิบ', reason_codes: 'รหัสสาเหตุ',
   sewing_machines: 'จักรเย็บ', machine_types: 'ชนิดจักร', product_machine_needs: 'สูตรจักรต่อสินค้า',
-  inbox_settings: 'การแจ้งเตือน', product_types: 'สินค้า', routes: 'เส้นทาง', station_photo_settings: 'ระบบรูปยืนยันงาน',
+  inbox_settings: 'การแจ้งเตือน', product_types: 'สินค้า', routes: 'เส้นทาง', station_photo_settings: 'ระบบรูปยืนยันงาน', placement_standard: 'มาตรฐานวางโลโก้ DTF',
 }
-const SINGLE_ROW_TABLES = new Set(['station_photo_settings'])
+const SINGLE_ROW_TABLES = new Set(['station_photo_settings', 'placement_standard'])
 const FIELD_LABEL: Record<string, string> = {
   name: 'ชื่อ', role: 'บทบาท', active: 'ใช้งาน', section: 'เฟส', code: 'รหัส', sort: 'ลำดับ',
   enabled: 'เปิดแจ้งเตือน', enabled_at: 'เปิดใช้เมื่อ', remind_minutes: 'เตือนเมื่อรอเกิน (นาที)',

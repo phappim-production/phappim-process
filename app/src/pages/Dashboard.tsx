@@ -720,6 +720,10 @@ export function JobDrawer({ job: j, now, finish, onClose, actions, history }: { 
               className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-line px-3 font-semibold text-brand hover:bg-brand-soft">
               <IconImage className="size-5 shrink-0" /><Tr th="ม็อคอัพกำกับสเปก" />
             </a>
+            <a href={'#/placement?id=' + encodeURIComponent(j.id)}
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-line px-3 font-semibold text-brand hover:bg-brand-soft">
+              <IconFilm className="size-5 shrink-0" /><Tr th="ผังวางโลโก้ DTF" />
+            </a>
           </div>
           {finish && (
             <div className={`mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl px-3 py-2 text-sm ${late > 0 ? 'bg-danger-soft text-danger' : 'bg-ok-soft text-ok'}`}>

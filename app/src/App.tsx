@@ -31,6 +31,7 @@ const InboxPage = lazy(() => import('./pages/inbox'))
 const AccountPage = lazy(() => import('./pages/AccountPage'))
 const WordsPage = lazy(() => import('./pages/WordsPage'))
 const StockPage = lazy(() => import('./pages/stock/StockPage'))
+const PlacementPage = lazy(() => import('./pages/placement/PlacementPage'))
 const AuditPage = lazy(() => import('./pages/admin').then(m => ({ default: m.AuditPage })))
 const RolesPage = lazy(() => import('./pages/admin').then(m => ({ default: m.RolesPage })))
 const SystemOverviewPage = lazy(() => import('./pages/admin').then(m => ({ default: m.SystemOverviewPage })))
@@ -229,6 +230,7 @@ function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile
                 {page === 'stock' && <StockPage role={profile.role} />}
                 {page === 'mockup' && <MockupPage key={labelId} jobId={labelId} role={profile.role} myStations={profile.stations} />}
                 {page === 'artwork' && <ArtworkSheet key={labelId} jobId={labelId} role={profile.role} />}
+                {page === 'placement' && <PlacementPage key={labelId} jobId={labelId} role={profile.role} />}
               </Suspense>
             </main>
           )}

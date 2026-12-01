@@ -64,6 +64,8 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 | `add_stock_photos` | `p_move, p_paths text[]` | admin · owner | แนบรูปบิลกับรายการรับเข้า (`20261223000000`) · path `stock-bills/<ชื่อ>.jpg/png/webp` ใน bucket `mockups` (ต้องอัปโหลดแล้ว) · ≤ 6 รูป · บิลใบเดียวแนบหลายรายการได้ · ปฏิเสธ: ไม่ใช่รายการรับเข้า · รายการที่ยกเลิกแล้ว · แนบซ้ำ |
 | `remove_stock_photo` | `p_id` | admin · owner | ลบรูปบิล 1 รูป (ซ่อน · เก็บ `removed_at` / `removed_by`) |
 | `link_material_stock` | `p_material_id, p_item (null = ยกเลิก)` | admin · owner | ผูกรายการเช็ควัตถุดิบรอผลิตกับของในสต็อก (`job_materials.stock_item_id`) ไว้ดูยอด **ไม่ตัดสต็อก** · event `material_stock_linked` · ปฏิเสธ: ปล่อยแล้ว · ยกเลิกแล้ว · รายการปิดใช้ |
+| `save_placement_standard` | `p_data jsonb {sizes[], rules{}, groups{}}, p_version` → ฉบับใหม่ | admin · owner | มาตรฐานวางโลโก้ DTF (ตารางไซซ์ SS–8XL + กฎวาง + กลุ่มไซซ์) แถวเดียวใน `placement_standard` · บันทึก `audit_log` · ปฏิเสธ: ฉบับไม่ตรง (มีคนบันทึกก่อน) · ไม่มีตารางไซซ์/กฎ |
+| `save_job_placement` | `p_job, p_version (0 = สร้าง), p_shirt_type tee/polo, p_shirt_color #rrggbb, p_data jsonb {placements[], logos{}, standard{}}` → ฉบับใหม่ | admin · owner | ผังวางโลโก้ DTF ของงาน (`job_placements`) เก็บมาตรฐานฉบับที่ใช้ไว้ใน `data.standard` · ปฏิเสธ: ฉบับไม่ตรง · งานยกเลิก · รูปโลโก้นอกโฟลเดอร์งาน · เกิน 12 จุด |
 
 `stock_move_photos` (RLS: owner · manager · admin เพราะบิลมีราคา) · `file_read_allowed` เปิดรูปบิลได้ตาม RLS นี้ · ที่เก็บสำรอง Supabase (`mockups_read`) กันโฟลเดอร์ `stock-bills/` แบบเดียวกัน
 
