@@ -59,8 +59,8 @@ export function ShirtStage({ layout, color, view, size, selected, overlay, urls,
   const svgRef = useRef<SVGSVGElement>(null)
   const drag = useRef<Drag | null>(null)
   const std = layout.std
-  const B = viewBox(std, view)
-  const g = geom(sizeRow(std, size))
+  const B = viewBox(std, view, layout.sleeves)
+  const g = geom(sizeRow(std, size), layout.sleeves)
   const fs = Math.max(1.3, B.w / (print ? 34 : 62))
   const light = isLightColor(color)
   const inView = layout.placements.filter(p => PRESETS[p.preset].view === view)
@@ -94,7 +94,7 @@ export function ShirtStage({ layout, color, view, size, selected, overlay, urls,
     const dx = pt.x - d.x0, dy = pt.y - d.y0
     if (d.mode === 'resize') { onChange(setWidth(layout, p, size, d.w0 + 2 * dx)); return }
     const r1 = (v: number) => Math.round(v * 10) / 10
-    const sleeve = PRESETS[p.preset].view === 'sleeve'
+    const sleeve = PRESETS[p.preset].view === 'sleeve' && PRESETS[p.preset].from !== 'top'
     onChange(setOverride(p, size, { pos: r1(sleeve ? d.pos0 - dy : d.pos0 + dy), cx: Math.abs(d.cx0 + dx) < 0.5 ? 0 : r1(d.cx0 + dx) }))
   }
   const up = () => { drag.current = null }
@@ -114,13 +114,13 @@ export function ShirtStage({ layout, color, view, size, selected, overlay, urls,
       {grid}
       {view !== 'sleeve' ? (
         <>
-          {overlay && std.sizes.filter(s => s.id !== size).map(s => <path key={s.id} className="pl-ghost" d={shirtLayers(geom(s), view, layout.type)[0].d} vectorEffect="non-scaling-stroke" />)}
+          {overlay && std.sizes.filter(s => s.id !== size).map(s => <path key={s.id} className="pl-ghost" d={shirtLayers(geom(s, layout.sleeves), view, layout.type)[0].d} vectorEffect="non-scaling-stroke" />)}
           <LayerPaths layers={shirtLayers(g, view, layout.type)} color={color} />
           <line className="pl-center" x1={0} y1={B.y + (print ? 0 : fs * 1.6)} x2={0} y2={B.y + B.h} vectorEffect="non-scaling-stroke" />
         </>
       ) : ([-1, 1] as const).map(k => (
         <g key={k}>
-          {overlay && std.sizes.filter(s => s.id !== size).map(s => <path key={s.id} className="pl-ghost" d={sleeveLayers(geom(s), k * off)[0].d} vectorEffect="non-scaling-stroke" />)}
+          {overlay && std.sizes.filter(s => s.id !== size).map(s => <path key={s.id} className="pl-ghost" d={sleeveLayers(geom(s, layout.sleeves), k * off)[0].d} vectorEffect="non-scaling-stroke" />)}
           <LayerPaths layers={sleeveLayers(g, k * off)} color={color} />
           <line className="pl-center" x1={k * off} y1={-3} x2={k * off} y2={g.SL + 1} vectorEffect="non-scaling-stroke" />
           <text className="pl-sleeve-label" x={k * off} y={g.SL + fs * 2.2} fontSize={fs} textAnchor="middle">{k > 0 ? 'แขนซ้าย (ผู้สวม)' : 'แขนขวา (ผู้สวม)'}</text>

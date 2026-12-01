@@ -126,7 +126,19 @@ export function flatFilmSummary(pieces: Piece[], list: FlatLogo[], logos: Record
 export const pieceLabel = (p: Piece, all: Piece[]) => p.name || `ผืน ${all.indexOf(p) + 1}`
 
 // ขนาดชิ้นจากตาราง "รายการ" ของใบยืนยัน (ขนาดสำเร็จ) · ขอบพับจากช่องเก็บขอบของป้ายผ้า
+// กระเป๋า / ถุง: ขนาดอยู่ในช่อง "ขนาดสำเร็จ" (dims_0 กว้าง · dims_1 สูง) · 1 แบบ (ลาย/สี) = 1 ผืน (หน้ากระเป๋า)
+function bagPieces(part: Record<string, unknown>): Piece[] {
+  const k = text(part.dims__unit) === 'นิ้ว' ? IN : 1
+  const w = posNum(part.dims_0, 0), h = posNum(part.dims_1, 0)
+  if (!w || !h) return []
+  const rows = Array.isArray(part.items) ? part.items.filter(isObj) : []
+  const variants = rows.map((row, i) => ({ i, name: [text(row.name), text(row.color)].filter(Boolean).join(' '), qty: Math.floor(posNum(row.qty, 0)) })).filter(v => v.qty > 0)
+  const list = variants.length ? variants : [{ i: 0, name: '', qty: Math.floor(posNum(part.qty, 0)) }]
+  return list.map(v => ({ ...newPiece(`pc${v.i + 1}`, r1(w * k), r1(h * k), v.qty, v.name ? `หน้ากระเป๋า ${v.name}` : 'หน้ากระเป๋า'), hem: 1.5 }))
+}
+
 export function piecesFromSpec(part: Record<string, unknown>): Piece[] {
+  if (part.dims_0 !== undefined && part.dims_1 !== undefined) return bagPieces(part)
   if (!Array.isArray(part.items)) return []
   const unit = text(part.items__unit)
   const k = unit === 'นิ้ว' ? IN : 1

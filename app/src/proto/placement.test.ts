@@ -4,7 +4,7 @@ import {
   placementFromSpec, readJobSpec, rectOf, setOverride, setWidth, sizeRow, toSizeId, warnings, IN, type Layout, type Placement,
 } from './placement'
 
-const layout = (placements: Placement[], type: Layout['type'] = 'tee'): Layout => ({ type, std: defaultStandard(), logos: {}, placements })
+const layout = (placements: Placement[], type: Layout['type'] = 'tee', sleeves: Layout['sleeves'] = 'short'): Layout => ({ type, sleeves, std: defaultStandard(), logos: {}, placements })
 const chest = (aspect = 1.6) => ({ ...newPlacement('leftChest', 'p1'), aspect })
 
 describe('มาตรฐานเริ่มต้น', () => {
@@ -117,19 +117,20 @@ describe('อ่านใบยืนยันของงาน', () => {
     expect(j.placements[1]).toMatchObject({ widthCm: 30, heightCm: 35 })
     expect(j.skipped).toEqual(['ปกเสื้อ'])
     const p = placementFromSpec(j.placements[0], 'x')
-    expect(p).toMatchObject({ mode: 'one', note: 'DTF · โลโก้บริษัท' })
+    expect(p).toMatchObject({ mode: 'one', note: 'ใบยืนยัน: หน้าอกซ้าย · DTF · โลโก้บริษัท' })
     expect(effective(layout([p]), p, '6XL').w).toBe(8.9)
   })
   it('อ่านขนาดหลายรูปแบบ', () => {
-    expect(parseSize('9 × 5', 'ซม.')).toEqual({ w: 9, h: 5 })
-    expect(parseSize('3.5" x 2"', 'ซม.')).toEqual({ w: Math.round(3.5 * IN * 10) / 10, h: 5.1 })
-    expect(parseSize('90x50 มม.', 'นิ้ว')).toEqual({ w: 9, h: 5 })
-    expect(parseSize('', 'ซม.')).toEqual({ w: null, h: null })
+    expect(parseSize('9 × 5', 'ซม.')).toEqual({ w: 9, h: 5, ambiguous: false })
+    expect(parseSize('3.5" x 2"', 'ซม.')).toEqual({ w: Math.round(3.5 * IN * 10) / 10, h: 5.1, ambiguous: false })
+    expect(parseSize('90x50 มม.', 'นิ้ว')).toEqual({ w: 9, h: 5, ambiguous: false })
+    expect(parseSize('18X4.35 ซม.', 'ซม.')).toEqual({ w: 18, h: 4.4, ambiguous: false })
+    expect(parseSize('', 'ซม.')).toEqual({ w: null, h: null, ambiguous: false })
     expect(toSizeId(' xxl ')).toBe('2XL')
     expect(toSizeId('Free size')).toBeNull()
   })
   it('ใบที่ไม่ใช่รูปแบบฟอร์มไม่ทำให้พัง', () => {
-    expect(readJobSpec(null)).toEqual({ type: 'tee', pieces: [], fabric: '', qty: {}, otherSizes: [], placements: [], skipped: [] })
+    expect(readJobSpec(null)).toEqual({ type: 'tee', sleeves: 'short', pieces: [], fabric: '', qty: {}, mappedSizes: [], otherSizes: [], placements: [], skipped: [] })
   })
 })
 
@@ -146,5 +147,69 @@ describe('สรุปฟิล์มและเส้นวัด', () => {
     const p = chest(), l = layout([p])
     const dim = annotations(l, p, 'M').find(a => a.t === 'dimV')
     expect(dim && dim.t === 'dimV' ? dim.y2 - dim.y1 : 0).toBeCloseTo(effective(l, p, 'M').pos, 5)
+  })
+})
+
+describe('เสื้อแขนยาว / เสื้อคนงาน (ข้อมูลจริงในระบบ: ไซซ์ FS อก 42 · ตำแหน่งกลางหลัง หน้าอกซ้าย)', () => {
+  const worker = {
+    product: 'worker',
+    p: { worker: {
+      cut: 'คอปก', sleeve: 'แขนยาว',
+      sizes: [{ q: { 'FS อก 42': 30, 'อก 46': 2, 'อก 30': 1, 'Free size': 4 } }],
+      placements: {
+        'หน้าอกซ้าย': { on: true, tech: 'DTF', size: '7*7 ซม.' },
+        'กลางหลัง': { on: true, tech: 'DTF', size: '25x20.9 ซม. (ช้าง) / 25x26.7 ซม. (หมู))' },
+        'แขนซ้าย': { on: true, tech: 'DTF', size: '' },
+      },
+    } },
+  }
+  it('คอปก + แขนยาว = โปโลแขนยาว · FS อก 42 → XL และ อก 46 → 3XL (รอบอกตรงตารางไซซ์) · อก 30 / Free size ไม่เดา', () => {
+    const j = readJobSpec(worker)
+    expect([j.type, j.sleeves]).toEqual(['polo', 'long'])
+    expect(j.qty).toEqual({ XL: 30, '3XL': 2 })
+    expect(j.mappedSizes).toEqual([{ name: 'FS อก 42', to: 'XL', qty: 30 }, { name: 'อก 46', to: '3XL', qty: 2 }])
+    expect(j.otherSizes).toEqual([{ name: 'อก 30', qty: 1 }, { name: 'Free size', qty: 4 }])
+  })
+  it('ขนาดลายหลายแบบในช่องเดียว ไม่เดาความกว้าง และใส่หมายเหตุให้ตรวจ', () => {
+    const j = readJobSpec(worker)
+    const back = j.placements.find(p => p.position === 'กลางหลัง')
+    expect(back).toMatchObject({ preset: 'upperBack', ambiguous: true, widthCm: null })
+    expect(placementFromSpec(back!, 'b').note).toContain('มีหลายแบบ ตรวจเอง')
+    expect(j.placements.find(p => p.position === 'หน้าอกซ้าย')).toMatchObject({ widthCm: 7, heightCm: 7, ambiguous: false })
+  })
+  it('แขนซ้ายในใบยืนยันของเสื้อแขนยาว = ต้นแขนซ้าย', () => {
+    expect(readJobSpec(worker).placements.find(p => p.position === 'แขนซ้าย')?.preset).toBe('leftUpperArm')
+  })
+  it('ต้นแขนอยู่ที่เดียวกับโลโก้แขนสั้น: ระยะจากไหล่ + ความสูงโลโก้ + 1" = ความยาวแขนสั้น', () => {
+    const arm = { ...newPlacement('leftUpperArm', 'a'), aspect: 2 }
+    const l = layout([arm], 'polo', 'long')
+    const e = effective(l, arm, 'M')
+    expect(e.pos + e.h + 2.5).toBeCloseTo(sizeRow(l.std, 'M').sleeve, 0)
+    expect(warnings(l, arm, 'M')).toEqual([])
+  })
+  it('ลายไล่ตามแขน: ปลายลายห่างข้อมือ 9 ซม. (3.5") · ยาวเกิน 14" เตือน · ใกล้ข้อมือเตือน', () => {
+    const down = { ...newPlacement('leftSleeveLong', 'd'), aspect: 0.2 }
+    const l = layout([down], 'tee', 'long')
+    expect(effective(l, down, 'L')).toMatchObject({ w: 6.5, pos: 9 })
+    expect(warnings(l, down, 'L')).toEqual([])
+    expect(warnings(l, { ...down, aspect: 0.15 }, 'L').some(w => w.startsWith('ยาวเกิน 14"'))).toBe(true)
+    expect(warnings(l, setOverride(down, 'L', { pos: 3 }), 'L')).toContain('ทับข้อมือ / จั๊มปลายแขน (ควรห่างปลายแขน ≥ 5 ซม.)')
+  })
+  it('ตำแหน่งแขนที่ไม่ตรงชนิดแขนมีคำเตือน', () => {
+    const short = newPlacement('leftSleeve', 's')
+    expect(warnings(layout([short], 'tee', 'long'), short, 'M')[0]).toBe('ตำแหน่งนี้ใช้กับเสื้อแขนสั้น แต่งานนี้เป็นแขนยาว')
+  })
+  it('แขนยาวค่าเริ่มต้น XL = 23" (เสื้อแขนยาว FS ของโรงงาน) และยาวกว่าแขนสั้นทุกไซซ์', () => {
+    const s = defaultStandard()
+    expect(sizeRow(s, 'XL').longSleeve).toBe(58.4)
+    expect(s.sizes.every(x => x.longSleeve > x.sleeve * 2)).toBe(true)
+    expect(s.measured.longSleeve).toBe(false)
+  })
+  it('ค่าเริ่มต้นทุกตำแหน่งของเสื้อแขนยาวไม่มีคำเตือนทุกไซซ์', () => {
+    for (const preset of ['leftChest', 'fullFront', 'upperBack', 'fullBack', 'leftUpperArm', 'rightSleeveLong'] as const) {
+      const p = { ...newPlacement(preset, preset), aspect: preset === 'rightSleeveLong' ? 0.25 : 1.2 }
+      const l = layout([p], 'tee', 'long')
+      for (const id of defaultStandard().sizes.map(s => s.id)) expect(warnings(l, p, id), `${preset} ${id}`).toEqual([])
+    }
   })
 })

@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase'
 import {
   normalizeLogos, normalizePlacement, normalizeStandard, readJobSpec,
-  type JobSpec, type Logo, type Placement, type ShirtType, type SizeId, type Standard, SIZE_IDS,
+  type JobSpec, type Logo, type Placement, type ShirtType, type Sleeves, type SizeId, type Standard, SIZE_IDS,
 } from '../proto/placement'
 import { normalizeFlatLogos, normalizePieces, type FlatLogo, type Piece } from '../proto/flatPiece'
 import { uploadFile } from './files'
@@ -14,7 +14,7 @@ export type PlacementJob = {
   phase: string; confirmationRev: number; spec: JobSpec
 }
 export type SavedLayout = {
-  version: number; type: ShirtType; color: string; placements: Placement[]; logos: Record<string, Logo>
+  version: number; type: ShirtType; sleeves: Sleeves; color: string; placements: Placement[]; logos: Record<string, Logo>
   pieces: Piece[]; flatLogos: FlatLogo[]
   standard: Standard; refSize: SizeId; confirmationRev: number; updatedAt: string
 }
@@ -35,6 +35,7 @@ export function toSavedLayout(row: {
   const refSize = SIZE_IDS.find(s => s === d.refSize) ?? 'M'
   return {
     version: row.version, type: row.shirt_type === 'polo' || row.shirt_type === 'flat' ? row.shirt_type : 'tee', color: row.shirt_color,
+    sleeves: d.sleeves === 'long' ? 'long' : 'short',
     pieces: normalizePieces(d.pieces), flatLogos: normalizeFlatLogos(d.flatLogos),
     placements: (Array.isArray(d.placements) ? d.placements : []).map(normalizePlacement).filter((p): p is Placement => p !== null),
     logos: normalizeLogos(d.logos), standard: normalizeStandard(d.standard), refSize,
@@ -70,14 +71,14 @@ export function saveStandard(data: Standard, version: number): Promise<RpcResult
 }
 
 export function saveJobPlacement(jobId: string, version: number, layout: {
-  type: ShirtType; color: string; placements: Placement[]; logos: Record<string, Logo>; standard: Standard; refSize: SizeId
+  type: ShirtType; sleeves: Sleeves; color: string; placements: Placement[]; logos: Record<string, Logo>; standard: Standard; refSize: SizeId
   pieces: Piece[]; flatLogos: FlatLogo[]
 }): Promise<RpcResult<number>> {
   const used = new Set([...layout.placements.map(p => p.logoId), ...layout.flatLogos.map(l => l.logoId)])
   const logos = Object.fromEntries(Object.entries(layout.logos).filter(([id]) => used.has(id)))
   return rpc<number>('save_job_placement', {
     p_job: jobId, p_version: version, p_shirt_type: layout.type, p_shirt_color: layout.color,
-    p_data: { placements: layout.placements, logos, standard: layout.standard, refSize: layout.refSize, pieces: layout.pieces, flatLogos: layout.flatLogos },
+    p_data: { placements: layout.placements, logos, standard: layout.standard, refSize: layout.refSize, sleeves: layout.sleeves, pieces: layout.pieces, flatLogos: layout.flatLogos },
   })
 }
 

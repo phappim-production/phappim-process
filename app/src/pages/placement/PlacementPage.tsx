@@ -9,9 +9,9 @@ import { isJobId } from '../../data/useFactoryData'
 import { thaiError } from '../../data/live'
 import { loadPlacement, saveJobPlacement, signLogos, uploadLogo, type PlacementData, type PlacementJob } from '../../data/placement'
 import {
-  applyToAll, cxText, effective, geom, MODE_LABEL, newPlacement, placementFromSpec, posLabel, PRESET_ORDER, PRESETS, refText,
-  setOverride, setWidth, SIZE_IDS, sizeRow, TYPE_LABEL, VIEW_LABEL, warnings,
-  type Layout, type Logo, type Mode, type Placement, type ShirtType, type SizeId, type Standard, type View,
+  applyToAll, cxText, effective, geom, mainSize, MODE_LABEL, newPlacement, placementFromSpec, PRESET_ORDER, PRESETS, presetFits, presetPosLabel, presetRefText,
+  setOverride, setWidth, SIZE_IDS, sizeRow, SLEEVE_SWAP, SLEEVES_LABEL, TYPE_LABEL, VIEW_LABEL, warnings,
+  type Layout, type Logo, type Mode, type Placement, type ShirtType, type Sleeves, type SizeId, type Standard, type View,
 } from '../../proto/placement'
 import { ShirtStage } from './ShirtStage'
 import { cm, SHIRT_COLORS } from './format'
@@ -22,7 +22,7 @@ import { newPiece, type FlatLogo, type Piece } from '../../proto/flatPiece'
 import './placement.css'
 
 type Tab = 'layout' | 'sheet' | 'standard'
-type Work = { type: ShirtType; color: string; placements: Placement[]; logos: Record<string, Logo>; std: Standard; refSize: SizeId; pieces: Piece[]; flatLogos: FlatLogo[] }
+type Work = { type: ShirtType; sleeves: Sleeves; color: string; placements: Placement[]; logos: Record<string, Logo>; std: Standard; refSize: SizeId; pieces: Piece[]; flatLogos: FlatLogo[] }
 type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: PlacementData }
 const uid = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const f1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1)
@@ -33,10 +33,10 @@ function startWork(data: PlacementData): Work | null {
   if (!job) return null
   if (saved) {
     const pieces = saved.pieces.length ? saved.pieces : job.spec.pieces
-    return { type: saved.type, color: saved.color, placements: saved.placements, logos: saved.logos, std: saved.standard, refSize: saved.refSize, pieces, flatLogos: saved.flatLogos }
+    return { type: saved.type, sleeves: saved.sleeves, color: saved.color, placements: saved.placements, logos: saved.logos, std: saved.standard, refSize: saved.refSize, pieces, flatLogos: saved.flatLogos }
   }
   return {
-    type: job.spec.type, color: '#ffffff', logos: {}, std: standard.data, refSize: 'M',
+    type: job.spec.type, sleeves: job.spec.sleeves, color: '#ffffff', logos: {}, std: standard.data, refSize: mainSize(job.spec.qty),
     placements: job.spec.type === 'flat' ? [] : job.spec.placements.map((sp, i) => placementFromSpec(sp, `p${i + 1}`)),
     pieces: job.spec.pieces, flatLogos: [],
   }
@@ -112,7 +112,7 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [printedOn, setPrintedOn] = useState(() => new Date().toISOString())
 
-  const layout: Layout = useMemo(() => ({ type: work.type, std: work.std, logos: work.logos, placements: work.placements }), [work])
+  const layout: Layout = useMemo(() => ({ type: work.type, sleeves: work.sleeves, std: work.std, logos: work.logos, placements: work.placements }), [work])
   const p = work.placements.find(x => x.id === sel) ?? null
   const flat = work.type === 'flat'
   const total = flat ? work.pieces.reduce((a, pc) => a + pc.qty, 0) : SIZE_IDS.reduce((a, s) => a + (job.spec.qty[s] ?? 0), 0)
@@ -164,6 +164,14 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
     const id = await addLogo(file)
     if (id) setWork(w => ({ ...w, placements: w.placements.map(x => (x.id === p.id ? { ...x, logoId: id } : x)) }))
   }
+  const setSleeves = (sl: Sleeves) => {
+    if (sl === work.sleeves) return
+    const placements = work.placements.map(q => {
+      const to = SLEEVE_SWAP[q.preset]
+      return to && PRESETS[to].sleeves === sl ? { ...q, preset: to, ov: Object.fromEntries(Object.entries(q.ov).map(([k, o]) => [k, { w: o?.w }])) } : q
+    })
+    edit({ sleeves: sl, placements })
+  }
   const setType = (t: ShirtType) => {
     if (t === 'flat' && !work.pieces.length) edit({ type: t, pieces: [newPiece('pc1', 100, 60, job.qty)] })
     else edit({ type: t })
@@ -188,6 +196,9 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
       )}
       {!data.standard.saved && <Banner tone="info">โรงงานยังไม่ได้บันทึกมาตรฐานวางโลโก้ ผังนี้ใช้ค่าเริ่มต้น (ตรวจได้ที่แท็บ "มาตรฐานโรงงาน")</Banner>}
       {!flat && job.spec.otherSizes.length > 0 && <Banner tone="warn">ไซซ์ที่ไม่มีในมาตรฐาน SS–8XL ต้องวางเอง: {job.spec.otherSizes.map(s => `${s.name} ${s.qty} ตัว`).join(' · ')}</Banner>}
+      {!flat && job.spec.mappedSizes.length > 0 && <Banner tone="info">ไซซ์ตามรอบอกเทียบกับตารางไซซ์: {job.spec.mappedSizes.map(m => `${m.name} → ${m.to} (${m.qty} ตัว)`).join(' · ')}</Banner>}
+      {!flat && job.spec.placements.some(sp => sp.ambiguous) && <Banner tone="warn">ขนาดลายในใบยืนยันเขียนหลายแบบในช่องเดียว ระบบไม่เดาให้ ใส่ความกว้างเอง: {job.spec.placements.filter(sp => sp.ambiguous).map(sp => `${sp.position} "${sp.sizeText}"`).join(' · ')}</Banner>}
+      {!flat && work.sleeves === 'long' && !work.std.measured.longSleeve && <Banner tone="info">ความยาวแขนยาวในภาพเป็นค่าประมาณ (ฐาน 23" ที่อก 42) · ระยะที่วัดจากปลายแขนและตะเข็บไหล่ไม่ขึ้นกับค่านี้</Banner>}
       {!flat && job.spec.skipped.length > 0 && <Banner tone="info">ตำแหน่งในใบยืนยันที่ผังนี้ไม่รองรับ: {job.spec.skipped.join(', ')}</Banner>}
       {!flat && !savedAt && job.spec.placements.length > 0 && <Banner tone="info">ดึงตำแหน่งและขนาดลายจากใบยืนยันฉบับ {job.confirmationRev} มาให้แล้ว · ตรวจแล้วกด "บันทึกผัง"</Banner>}
       {flat && !savedAt && job.spec.pieces.length > 0 && <Banner tone="info">ดึงขนาดผืนและจำนวนจากใบยืนยันฉบับ {job.confirmationRev} มาให้แล้ว · ตั้งค่าผ้าต่อ แล้วเพิ่มโลโก้</Banner>}
@@ -215,6 +226,14 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
         ))}
         <input type="color" aria-label="เลือกสีเสื้ออื่น" disabled={!canEdit} value={work.color} onChange={e => edit({ color: e.target.value.toLowerCase() })} className="size-10 cursor-pointer" />
       </span>
+      {!flat && (
+        <span className={`${pillGroup} w-full sm:w-auto`} role="radiogroup" aria-label="แขนเสื้อ">
+          {(['short', 'long'] as const).map(sl => (
+            <button key={sl} type="button" role="radio" aria-checked={work.sleeves === sl} disabled={!canEdit}
+              className={`${pillItem} ${work.sleeves === sl ? pillOn : pillOff}`} onClick={() => setSleeves(sl)}>{SLEEVES_LABEL[sl]}</button>
+          ))}
+        </span>
+      )}
       {canEdit && (
         <button type="button" className={primaryBtn} disabled={busy !== null || !dirty} onClick={() => void save()}>
           {busy === 'save' ? 'กำลังบันทึก…' : dirty ? 'บันทึกผัง' : 'บันทึกแล้ว'}
@@ -345,7 +364,7 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
             </div>
             {canEdit && (
               <div className="flex flex-wrap gap-2">
-                {PRESET_ORDER.map(k => <button key={k} type="button" className={`${secondaryBtn} min-h-11 px-3 text-sm`} onClick={() => add(k)}>+ {PRESETS[k].label}</button>)}
+                {PRESET_ORDER.filter(k => presetFits(k, work.sleeves)).map(k => <button key={k} type="button" className={`${secondaryBtn} min-h-11 px-3 text-sm`} onClick={() => add(k)}>+ {PRESETS[k].label}</button>)}
               </div>
             )}
           </Card>
@@ -377,7 +396,7 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
               <div className="grid grid-cols-2 gap-2">
                 {numField('w', 'กว้าง', e.w, e.manual.w)}
                 {numField('h', 'สูง', e.h)}
-                {numField('pos', posLabel(pv), e.pos, e.manual.pos)}
+                {numField('pos', presetPosLabel(p.preset), e.pos, e.manual.pos)}
                 {numField('cx', 'จากกึ่งกลาง', e.cx, e.manual.cx)}
               </div>
               <p className="text-sm text-muted">{pv === 'front' ? 'จากกึ่งกลาง: ค่าบวก = ไปทางซ้ายผู้สวม (ขวาของภาพ)' : pv === 'back' ? 'จากกึ่งกลาง: ค่าบวก = ไปทางขวาผู้สวม (ขวาของภาพ)' : 'จากกึ่งกลาง: ค่าบวก = เยื้องไปด้านหลังแขน'}</p>
@@ -399,10 +418,10 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
               )}
               <dl className="grid gap-1 rounded-xl bg-paper p-3 text-sm">
                 <div className="flex justify-between gap-3"><dt className="text-muted">ฟิล์ม DTF</dt><dd className="font-semibold tabular-nums">{cm(e.w)} × {cm(e.h)}</dd></div>
-                <div className="flex justify-between gap-3"><dt className="text-muted">{posLabel(pv)}</dt><dd className="font-semibold tabular-nums">{cm(e.pos)}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-muted">{presetPosLabel(p.preset)}</dt><dd className="font-semibold tabular-nums">{cm(e.pos)}</dd></div>
                 <div className="flex justify-between gap-3"><dt className="text-muted">แนวนอน</dt><dd className="text-right font-semibold">{cxText(pv, e.cx, cm)}</dd></div>
-                {pv !== 'sleeve' && <div className="flex justify-between gap-3"><dt className="text-muted">จากยอดไหล่ (HPS)</dt><dd className="font-semibold tabular-nums">{cm(e.pos + (pv === 'back' ? geom(R).BND : work.type === 'polo' ? geom(R).FNDp : geom(R).FND))}</dd></div>}
-                <div className="flex justify-between gap-3"><dt className="text-muted">จุดวัด</dt><dd className="text-right">{refText(pv, work.type)}</dd></div>
+                {pv !== 'sleeve' && <div className="flex justify-between gap-3"><dt className="text-muted">จากยอดไหล่ (HPS)</dt><dd className="font-semibold tabular-nums">{cm(e.pos + (pv === 'back' ? geom(R, work.sleeves).BND : work.type === 'polo' ? geom(R, work.sleeves).FNDp : geom(R, work.sleeves).FND))}</dd></div>}
+                <div className="flex justify-between gap-3"><dt className="text-muted">จุดวัด</dt><dd className="text-right">{presetRefText(p.preset, work.type)}</dd></div>
               </dl>
               <div className="grid gap-1" aria-live="polite">
                 {w.length ? w.map(x => <p key={x} className="rounded-lg bg-warn-soft px-3 py-1.5 text-sm text-warn">⚠ {x}</p>)
@@ -422,7 +441,6 @@ function Banner({ tone, children }: { tone: 'warn' | 'info' | 'danger'; children
 }
 
 function SizeRun({ layout, p, size, onPick, qty }: { layout: Layout; p: Placement; size: SizeId; onPick: (s: SizeId) => void; qty: Partial<Record<SizeId, number>> }) {
-  const pv = PRESETS[p.preset].view
   const cells = SIZE_IDS.map(id => ({ id, e: effective(layout, p, id), w: warnings(layout, p, id) }))
   const row = (label: string, fn: (c: typeof cells[number]) => ReactNode, manual?: 'w' | 'pos' | 'cx') => (
     <tr className="border-t border-line">
@@ -445,7 +463,7 @@ function SizeRun({ layout, p, size, onPick, qty }: { layout: Layout; p: Placemen
             {row('จำนวน', c => qty[c.id] ?? 0)}
             {row('กว้าง', c => f1(c.e.w), 'w')}
             {row('สูง', c => f1(c.e.h))}
-            {row(posLabel(pv), c => f1(c.e.pos), 'pos')}
+            {row(presetPosLabel(p.preset), c => f1(c.e.pos), 'pos')}
             {row('จากกึ่งกลาง', c => f1(Math.abs(c.e.cx)), 'cx')}
             {row('กลุ่ม', c => sizeRow(layout.std, c.id).group)}
             {row('คำเตือน', c => (c.w.length ? <span className="font-bold text-warn" title={c.w.join(' · ')}>⚠ {c.w.length}</span> : '–'))}
