@@ -28,6 +28,8 @@ export const RPC_POLICY = {
   add_stock_photos: { gate: ['admin'] },
   remove_stock_photo: { gate: ['admin'] },
   link_material_stock: { gate: ['admin'] },
+  return_stock: { gate: ['production'] },
+  stock_usage: { gate: ['admin', 'manager'] },
 
   save_placement_standard: { gate: ['admin'] },
   save_job_placement: { gate: ['admin'] },

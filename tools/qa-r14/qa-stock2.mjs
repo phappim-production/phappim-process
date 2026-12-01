@@ -119,7 +119,7 @@ try {
   await step('job-drawer-shows-issued-materials', async () => {
     for (const role of ['prod1', 'admin1']) {
       await t.goto(role, `#/board?job=${jobId}`, 1440)
-      await t.waitText('วัตถุดิบที่เบิกให้งานนี้', 10000)
+      await t.waitText('วัตถุดิบที่ใช้กับงานนี้', 10000)
       await t.waitText('ไมโครสปอร์ต · ดำ')
       await t.waitText('12.5 หลา')
     }

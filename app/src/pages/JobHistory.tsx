@@ -61,7 +61,7 @@ async function load(jobId: string): Promise<Omit<History, 'unit'>> {
 }
 
 // เบิกวัตถุดิบแก้ที่หน้าสต็อก (ยกเลิกรายการ) · แจ้งว่ากดผิดตรงนี้ยอดสต็อกไม่กลับ
-const NOT_CORRECTABLE = new Set(['correction', 'stock_issued', 'stock_issue_voided'])
+const NOT_CORRECTABLE = new Set(['correction', 'stock_issued', 'stock_issue_voided', 'stock_returned', 'stock_return_voided'])
 
 export function JobHistory({ jobId, unit, role, version, now, onChanged }: {
   jobId: string; unit: string; role: EmployeeRole; version: string; now: Date; onChanged: () => Promise<void>

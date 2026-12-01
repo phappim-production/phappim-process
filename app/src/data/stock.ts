@@ -1,25 +1,29 @@
 import type { Tone } from '../components/tone'
 
-export type StockKind = 'paper' | 'fabric'
+export type StockKind = 'paper' | 'fabric' | 'bag'
 export type StockItem = {
   id: number; kind: StockKind; name: string; variant: string; roll_m: number | null
   reorder_at: number; on_hand: number; counted_at: string | null; moved_at: string | null; active: boolean
 }
-export type StockMoveType = 'count' | 'receive' | 'issue' | 'void'
+export type StockMoveType = 'count' | 'receive' | 'issue' | 'return' | 'void'
 export type StockMove = {
   id: number; item_id: number; type: StockMoveType; qty: number; balance: number; rolls: number | null
   job_id: string | null; reason: string | null; supplier_id: number | null; note: string | null
-  void_of: number | null; by: string | null; at: string
+  void_of: number | null; return_of: number | null; by: string | null; at: string
 }
 export type StockLevel = 'out' | 'low' | 'ok' | 'uncounted'
 export type StockPhoto = { id: number; move_id: number; path: string }
 export const MAX_BILL_PHOTOS = 6
 export const BILL_FOLDER = 'stock-bills'
 
-export const KIND_NAME: Record<StockKind, string> = { fabric: 'ผ้า', paper: 'กระดาษซับลิเมชั่น' }
-export const UNIT: Record<StockKind, string> = { fabric: 'หลา', paper: 'เมตร' }
-export const RECEIVE_UNIT: Record<StockKind, string> = { fabric: 'หลา', paper: 'ม้วน' }
-export const VARIANT_LABEL: Record<StockKind, string> = { fabric: 'สี', paper: 'หน้ากว้าง' }
+export const STOCK_KINDS: readonly StockKind[] = ['fabric', 'paper', 'bag']
+export const KIND_NAME: Record<StockKind, string> = { fabric: 'ผ้า', paper: 'กระดาษซับลิเมชั่น', bag: 'ถุงแพ็ค' }
+export const KIND_SHORT: Record<StockKind, string> = { fabric: 'ผ้า', paper: 'กระดาษ', bag: 'ถุงแพ็ค' }
+export const UNIT: Record<StockKind, string> = { fabric: 'หลา', paper: 'เมตร', bag: 'ใบ' }
+export const RECEIVE_UNIT: Record<StockKind, string> = { fabric: 'หลา', paper: 'ม้วน', bag: 'แพ็ค' }
+export const VARIANT_LABEL: Record<StockKind, string> = { fabric: 'สี', paper: 'หน้ากว้าง', bag: 'ขนาด' }
+export const isPacked = (kind: StockKind) => kind !== 'fabric'
+export const isWhole = (kind: StockKind) => kind === 'bag'
 export const MAX_QTY = 9_999_999
 export const MAX_ROLL_M = 100_000
 export const MAX_ROLLS = 10_000
@@ -36,6 +40,7 @@ export const MOVE_NAME: Record<StockMoveType, { label: string; tone: Tone }> = {
   count: { label: 'นับสต็อก', tone: 'info' },
   receive: { label: 'รับเข้า', tone: 'ok' },
   issue: { label: 'เบิก', tone: 'brand' },
+  return: { label: 'คืนของ', tone: 'info' },
   void: { label: 'ยกเลิกรายการ', tone: 'warn' },
 }
 
@@ -47,21 +52,21 @@ export function toNumber(v: unknown): number {
 
 export function toStockItem(r: Record<string, unknown>): StockItem {
   return {
-    id: toNumber(r.id), kind: r.kind === 'paper' ? 'paper' : 'fabric', name: String(r.name ?? ''), variant: String(r.variant ?? ''),
+    id: toNumber(r.id), kind: STOCK_KINDS.find(k => k === r.kind) ?? 'fabric', name: String(r.name ?? ''), variant: String(r.variant ?? ''),
     roll_m: r.roll_m === null || r.roll_m === undefined ? null : toNumber(r.roll_m), reorder_at: toNumber(r.reorder_at),
     on_hand: toNumber(r.on_hand), counted_at: typeof r.counted_at === 'string' ? r.counted_at : null,
     moved_at: typeof r.moved_at === 'string' ? r.moved_at : null, active: r.active !== false,
   }
 }
 
-const MOVE_TYPES: readonly StockMoveType[] = ['count', 'receive', 'issue', 'void']
+const MOVE_TYPES: readonly StockMoveType[] = ['count', 'receive', 'issue', 'return', 'void']
 export function toStockMove(r: Record<string, unknown>): StockMove {
   const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null)
   const id = (v: unknown) => (v === null || v === undefined ? null : toNumber(v))
   return {
     id: toNumber(r.id), item_id: toNumber(r.item_id), type: MOVE_TYPES.find(t => t === r.type) ?? 'count',
     qty: toNumber(r.qty), balance: toNumber(r.balance), rolls: id(r.rolls), job_id: text(r.job_id), reason: text(r.reason),
-    supplier_id: id(r.supplier_id), note: text(r.note), void_of: id(r.void_of), by: text(r.by), at: String(r.at ?? ''),
+    supplier_id: id(r.supplier_id), note: text(r.note), void_of: id(r.void_of), return_of: id(r.return_of), by: text(r.by), at: String(r.at ?? ''),
   }
 }
 
@@ -69,11 +74,11 @@ export function fmtQty(n: number): string {
   return n.toLocaleString('th-TH', { maximumFractionDigits: 2 })
 }
 
-// สุทธิที่เบิกให้งาน (เบิก − ยกเลิก) ต่อรายการ · รายการยกเลิกเก็บเลขงานเดิมไว้
+// สุทธิที่ใช้กับงาน (เบิก − คืน ± ยกเลิก) ต่อรายการ · รายการคืน/ยกเลิกเก็บเลขงานเดิมไว้
 export function usedByItem(moves: readonly Pick<StockMove, 'item_id' | 'type' | 'qty'>[]): Map<number, number> {
   const out = new Map<number, number>()
   for (const m of moves) {
-    if (m.type !== 'issue' && m.type !== 'void') continue
+    if (m.type !== 'issue' && m.type !== 'return' && m.type !== 'void') continue
     out.set(m.item_id, Math.round(((out.get(m.item_id) ?? 0) - m.qty) * 100) / 100)
   }
   for (const [id, qty] of out) if (qty === 0) out.delete(id)
@@ -96,9 +101,14 @@ export function stockLevel(i: Pick<StockItem, 'on_hand' | 'reorder_at' | 'moved_
 }
 
 export function rollsText(i: Pick<StockItem, 'kind' | 'roll_m' | 'on_hand'>): string | null {
-  if (i.kind !== 'paper' || !i.roll_m) return null
-  const rolls = i.on_hand / i.roll_m
-  return `ประมาณ ${rolls.toLocaleString('th-TH', { maximumFractionDigits: 1 })} ม้วน`
+  if (!isPacked(i.kind) || !i.roll_m) return null
+  const packs = i.on_hand / i.roll_m
+  return `ประมาณ ${packs.toLocaleString('th-TH', { maximumFractionDigits: 1 })} ${RECEIVE_UNIT[i.kind]}`
+}
+
+export function packSizeText(i: Pick<StockItem, 'kind' | 'roll_m'>): string | null {
+  if (!isPacked(i.kind) || !i.roll_m) return null
+  return `${RECEIVE_UNIT[i.kind]}ละ ${fmtQty(i.roll_m)} ${UNIT[i.kind]}`
 }
 
 const LEVEL_ORDER: Record<StockLevel, number> = { out: 0, low: 1, uncounted: 2, ok: 3 }
@@ -126,7 +136,7 @@ export function qtyProblem(text: string, what: string, { zero = false, whole = f
   return null
 }
 
-// กระดาษนับเป็นม้วนเต็ม + เมตรที่เหลือในม้วนที่เปิดใช้ · ปัดเศษทศนิยมลอยของ JS ให้เหลือ 2 ตำแหน่ง
+// กระดาษ/ถุงนับเป็นม้วน/แพ็คเต็ม + ที่เหลือในม้วน/แพ็คที่เปิด · ปัดเศษทศนิยมลอยของ JS ให้เหลือ 2 ตำแหน่ง
 export function paperTotal(rolls: number, meters: number, rollM: number): number {
   return Math.round((rolls * rollM + meters) * 100) / 100
 }
@@ -138,7 +148,57 @@ export function voidBlocker(m: StockMove, moves: readonly StockMove[], item: Sto
   if (moves.some(x => x.void_of === m.id)) return 'ยกเลิกไปแล้ว'
   if (m.type === 'receive' && !can.receive) return 'ยกเลิกรับเข้าได้เฉพาะแอดมิน'
   if (m.type === 'issue' && !can.issue) return 'ยกเลิกการเบิกได้เฉพาะฝ่ายผลิต'
+  if (m.type === 'return' && !can.issue) return 'ยกเลิกการคืนได้เฉพาะฝ่ายผลิต'
+  if (m.type === 'issue' && activeReturns(m.id, moves) > 0) return 'มีการคืนของแล้ว · ยกเลิกรายการคืนก่อน'
   if (moves.some(x => x.item_id === m.item_id && x.type === 'count' && x.id > m.id)) return 'นับสต็อกหลังรายการนี้แล้ว · ถ้ายอดไม่ตรงให้นับใหม่'
   if (item && item.on_hand - m.qty < 0) return `ของถูกเบิกไปแล้ว เหลือ ${fmtQty(item.on_hand)} ${UNIT[item.kind]} · นับใหม่แทน`
   return null
+}
+
+function activeReturns(issueId: number, moves: readonly StockMove[]): number {
+  const voided = new Set(moves.map(x => x.void_of))
+  return Math.round(moves.filter(x => x.return_of === issueId && !voided.has(x.id)).reduce((sum, x) => sum + x.qty, 0) * 100) / 100
+}
+
+// ตรงกับเพดานใน return_stock (เบิก − คืนแล้วที่ไม่ยกเลิก) · ฐานข้อมูลตรวจซ้ำ
+export function returnable(m: StockMove, moves: readonly StockMove[]): number {
+  if (m.type !== 'issue' || moves.some(x => x.void_of === m.id)) return 0
+  return Math.max(0, Math.round((-m.qty - activeReturns(m.id, moves)) * 100) / 100)
+}
+
+export type UsageRow = {
+  job_id: string; no: string; customer: string; job: string; item_id: number; item: string; kind: StockKind
+  unit: string; qty: number; unit_cost: number | null; cost: number | null
+}
+
+export function toUsageRow(r: Record<string, unknown>): UsageRow {
+  const maybe = (v: unknown) => (v === null || v === undefined ? null : toNumber(v))
+  return {
+    job_id: String(r.job_id ?? ''), no: String(r.confirmation_no ?? ''), customer: String(r.customer_name ?? ''), job: String(r.job_name ?? ''),
+    item_id: toNumber(r.item_id), item: String(r.item ?? ''), kind: STOCK_KINDS.find(k => k === r.kind) ?? 'fabric',
+    unit: String(r.unit ?? ''), qty: toNumber(r.qty), unit_cost: maybe(r.unit_cost), cost: maybe(r.cost),
+  }
+}
+
+export type UsageJob = { job_id: string; no: string; customer: string; job: string; rows: UsageRow[]; cost: number; missingCost: boolean }
+
+export function groupUsage(rows: readonly UsageRow[]): UsageJob[] {
+  const jobs = new Map<string, UsageJob>()
+  for (const r of rows) {
+    const j = jobs.get(r.job_id) ?? { job_id: r.job_id, no: r.no, customer: r.customer, job: r.job, rows: [], cost: 0, missingCost: false }
+    j.rows.push(r)
+    j.cost = Math.round((j.cost + (r.cost ?? 0)) * 100) / 100
+    if (r.cost === null) j.missingCost = true
+    jobs.set(r.job_id, j)
+  }
+  return [...jobs.values()]
+}
+
+export function fmtBaht(n: number): string {
+  return n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+// วันที่ปฏิทินไทย (YYYY-MM-DD) · เครื่องผู้ใช้อาจตั้งเขตเวลาอื่น
+export function bangkokDate(at: Date): string {
+  return new Date(at.getTime() + 7 * 3600_000).toISOString().slice(0, 10)
 }

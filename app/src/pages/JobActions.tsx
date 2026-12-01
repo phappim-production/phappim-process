@@ -20,7 +20,7 @@ import { requestSlot } from '../data/requestId'
 import { reasonCodes, stationInfo } from '../data/lookups'
 import { touchJob } from '../data/jobKey'
 import { bookingDay } from '../proto/sewing'
-import { canCancelJob, canCloseIssue, canOpenPage, canReportDelay, type EmployeeRole } from '../auth/access'
+import { canCancelJob, canCloseIssue, canOpenPage, canReportDelay, canSeeStockPrice, type EmployeeRole } from '../auth/access'
 import { dangerBtn, fieldClass, okBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
 import { IconAlert, IconCheck, IconFilm, IconPackage, IconPause, IconPlay } from '../components/icons'
 import { Tr } from '../i18n/Tr'
@@ -139,7 +139,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
       <OutsourcePanel job={j} vendors={vendors} admin={admin} now={now} refresh={refresh} />
       {j.phase === 'done' && <Delivery job={j} admin={admin} busy={busy} now={now} act={act} />}
       {j.phase === 'materials' && <MaterialsCheck job={j} items={d.materials} photos={d.photos} stock={d.stock} admin={admin} busy={busy} now={now} act={act} />}
-      {canOpenPage(role, 'stock') && <JobStockUse jobId={j.id} version={version} />}
+      {canOpenPage(role, 'stock') && <JobStockUse jobId={j.id} version={version} prices={canSeeStockPrice(role)} />}
       {needsFilm(j) && (
         <Film job={j} ordered={d.filmOrdered} admin={admin} busy={busy} now={now}
           onOrder={eta => act('order_film', { p_eta: eta }, `บันทึกสั่ง${filmLabel(j.route)} · คาดว่าได้รับ ${thaiFullDate(eta)}`)}

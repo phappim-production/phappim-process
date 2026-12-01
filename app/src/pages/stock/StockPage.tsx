@@ -5,20 +5,24 @@ import { fieldClass, primaryBtn, secondaryBtn } from '../../components/Dialog'
 import { IconAlert, IconCheck, IconClock, IconPackage } from '../../components/icons'
 import { rpc } from '../../data/useFactoryData'
 import {
-  LEVEL, MOVE_NAME, RECEIVE_UNIT, UNIT, fmtQty, itemLabel, rollsText, signedQty, sortItems, stockLevel, voidBlocker,
-  type StockItem, type StockKind, type StockLevel, type StockMove, type StockPhoto,
+  KIND_SHORT, LEVEL, MOVE_NAME, RECEIVE_UNIT, STOCK_KINDS, UNIT, fmtQty, itemLabel, packSizeText, returnable, rollsText, signedQty, sortItems,
+  stockLevel, voidBlocker, type StockItem, type StockKind, type StockLevel, type StockMove, type StockPhoto,
 } from '../../data/stock'
 import { BillPhotos } from './BillPhotos'
-import { CountDialog, IssueDialog, ItemDialog, ReceiveDialog, VoidDialog, type Run } from './StockDialogs'
+import { CountDialog, IssueDialog, ItemDialog, ReceiveDialog, ReturnDialog, VoidDialog, type Run } from './StockDialogs'
+import { StockReport } from './StockReport'
 import { HISTORY_LIMIT, useStock, type StockData } from './useStock'
 
-type View = StockKind | 'history'
+type View = StockKind | 'history' | 'report'
 type Filter = 'all' | StockLevel
 type Open =
   | { kind: 'item'; item: StockItem | null } | { kind: 'count' | 'receive' | 'issue'; item: StockItem }
-  | { kind: 'void'; move: StockMove } | null
+  | { kind: 'void' | 'return'; move: StockMove } | null
 
-const VIEWS: ReadonlyArray<readonly [View, string]> = [['fabric', 'ผ้า'], ['paper', 'กระดาษ'], ['history', 'ประวัติ']]
+const isKind = (v: View): v is StockKind => STOCK_KINDS.some(k => k === v)
+const KIND_VIEWS: ReadonlyArray<readonly [View, string]> = STOCK_KINDS.map(k => [k, KIND_SHORT[k]] as const)
+const VIEWS: ReadonlyArray<readonly [View, string]> = [...KIND_VIEWS, ['history', 'ประวัติ']]
+const VIEWS_WITH_REPORT: ReadonlyArray<readonly [View, string]> = [...VIEWS, ['report', 'ใช้ต่องาน']]
 
 const when = (iso: string) => new Date(iso).toLocaleString('th-TH', {
   timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
@@ -67,13 +71,14 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
   // กำลังบันทึกอยู่ = ปิดกล่องไม่ได้ (ผลลัพธ์ต้องขึ้นในกล่องที่กด)
   const close = () => { if (!busy) setOpen(null) }
   const itemOf = (id: number) => data.items.find(i => i.id === id)
+  const returnItem = open?.kind === 'return' ? itemOf(open.move.item_id) : undefined
 
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-ink">สต็อกวัตถุดิบ</h1>
-          <p className="text-muted">ผ้านับเป็นหลา · กระดาษซับลิเมชั่นนับเป็นเมตร (รับเข้าเป็นม้วน) · อัปเดต {when(loadedAt.toISOString())} น.</p>
+          <p className="text-muted">ผ้านับเป็นหลา · กระดาษนับเป็นเมตร (รับเข้าเป็นม้วน) · ถุงแพ็คนับเป็นใบ (รับเข้าเป็นแพ็ค) · อัปเดต {when(loadedAt.toISOString())} น.</p>
         </div>
         {edit && <button type="button" className={primaryBtn} onClick={() => setOpen({ kind: 'item', item: null })}>+ เพิ่มรายการ</button>}
       </div>
@@ -82,13 +87,15 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
         <p role={notice.ok ? 'status' : 'alert'} className={`rounded-xl px-3 py-2 font-medium ${notice.ok ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger'}`}>{notice.text}</p>
       )}
 
-      {view !== 'history' && <Summary items={data.items.filter(i => i.active && i.kind === view)} filter={filter} onFilter={setFilter} />}
+      {isKind(view) && <Summary items={data.items.filter(i => i.active && i.kind === view)} filter={filter} onFilter={setFilter} />}
 
-      <ViewSwitch label="ชนิดของ" value={view} onChange={setView} options={VIEWS} variant="sub" />
+      <ViewSwitch label="ชนิดของ" value={view} onChange={setView} options={prices ? VIEWS_WITH_REPORT : VIEWS} variant="sub" />
 
-      {view === 'history' ? (
+      {view === 'report' ? (
+        <StockReport />
+      ) : view === 'history' ? (
         <History data={data} itemId={historyItem} onItem={setHistoryItem} prices={prices} canVoid={edit} can={{ receive, issue }}
-          onVoid={move => setOpen({ kind: 'void', move })} busy={busy}
+          onVoid={move => setOpen({ kind: 'void', move })} onReturn={move => setOpen({ kind: 'return', move })} busy={busy}
           onAttach={(move, paths) => run('add_stock_photos', { p_move: move, p_paths: paths }, `แนบรูปบิล ${paths.length} รูปแล้ว`, warn).then(Boolean)}
           onRemove={photo => run('remove_stock_photo', { p_id: photo.id }, 'ลบรูปบิลแล้ว', warn).then(Boolean)} />
       ) : (
@@ -99,11 +106,15 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
           onAdd={() => setOpen({ kind: 'item', item: null })} />
       )}
 
-      {open?.kind === 'item' && <ItemDialog item={open.item} kind={view === 'paper' ? 'paper' : 'fabric'} busy={busy} run={run} onClose={close} />}
+      {open?.kind === 'item' && <ItemDialog item={open.item} kind={isKind(view) ? view : 'fabric'} busy={busy} run={run} onClose={close} />}
       {open?.kind === 'count' && <CountDialog item={open.item} busy={busy} run={run} onClose={close} />}
       {open?.kind === 'receive' && <ReceiveDialog item={open.item} suppliers={data.suppliers} busy={busy} run={run} onClose={close} onWarn={warn} />}
       {open?.kind === 'issue' && <IssueDialog item={open.item} busy={busy} run={run} onClose={close} />}
       {open?.kind === 'void' && <VoidDialog move={open.move} item={itemOf(open.move.item_id)} busy={busy} run={run} onClose={close} />}
+      {open?.kind === 'return' && returnItem && (
+        <ReturnDialog move={open.move} item={returnItem} job={open.move.job_id ? data.jobs.get(open.move.job_id) : undefined}
+          left={returnable(open.move, data.moves)} busy={busy} run={run} onClose={close} />
+      )}
     </div>
   )
 }
@@ -132,7 +143,7 @@ function ItemList({ items, kind, filter, showInactive, onShowInactive, edit, iss
     <div className="grid gap-3">
       {items.length === 0 ? (
         <Card className="grid justify-items-start gap-3 p-5">
-          <p className="text-muted">ยังไม่มี{kind === 'fabric' ? 'ผ้า' : 'กระดาษ'}ในสต็อก{edit ? ' · เพิ่มรายการ แล้วกด "นับ" เพื่อใส่ยอดตั้งต้นที่นับได้จริง' : ''}</p>
+          <p className="text-muted">ยังไม่มี{KIND_SHORT[kind]}ในสต็อก{edit ? ' · เพิ่มรายการ แล้วกด "นับ" เพื่อใส่ยอดตั้งต้นที่นับได้จริง' : ''}</p>
           {edit && <button type="button" className={primaryBtn} onClick={onAdd}>+ เพิ่มรายการ</button>}
         </Card>
       ) : shown.length === 0 ? (
@@ -159,6 +170,7 @@ function ItemCard({ item, edit, issue, receive, onOpen, onHistory }: {
   const level = stockLevel(item)
   const unit = UNIT[item.kind]
   const rolls = rollsText(item)
+  const pack = packSizeText(item)
   const empty = item.on_hand <= 0
   return (
     <li>
@@ -169,7 +181,7 @@ function ItemCard({ item, edit, issue, receive, onOpen, onHistory }: {
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
               {item.active ? <Pill tone={LEVEL[level].tone} dot>{LEVEL[level].label}</Pill> : <Pill tone="neutral">ปิดใช้</Pill>}
               <span>จุดสั่งซื้อ {item.reorder_at > 0 ? `${fmtQty(item.reorder_at)} ${unit}` : 'ไม่ได้ตั้ง'}</span>
-              {item.kind === 'paper' && item.roll_m && <span>ม้วนละ {fmtQty(item.roll_m)} เมตร</span>}
+              {pack && <span>{pack}</span>}
               <span>{item.counted_at ? `นับล่าสุด ${day(item.counted_at)}` : 'ยังไม่เคยนับ'}</span>
             </div>
           </div>
@@ -196,9 +208,9 @@ function ItemCard({ item, edit, issue, receive, onOpen, onHistory }: {
   )
 }
 
-function History({ data, itemId, onItem, prices, canVoid, can, onVoid, busy, onAttach, onRemove }: {
+function History({ data, itemId, onItem, prices, canVoid, can, onVoid, onReturn, busy, onAttach, onRemove }: {
   data: StockData; itemId: number | 'all'; onItem: (id: number | 'all') => void; prices: boolean
-  canVoid: boolean; can: { receive: boolean; issue: boolean }; onVoid: (m: StockMove) => void; busy: boolean
+  canVoid: boolean; can: { receive: boolean; issue: boolean }; onVoid: (m: StockMove) => void; onReturn: (m: StockMove) => void; busy: boolean
   onAttach: (move: number, paths: string[]) => Promise<boolean>; onRemove: (photo: StockPhoto) => Promise<boolean>
 }) {
   const items = useMemo(() => sortItems(data.items), [data.items])
@@ -226,6 +238,8 @@ function History({ data, itemId, onItem, prices, canVoid, can, onVoid, busy, onA
             const blocker = canVoid ? voidBlocker(m, data.moves, item, can) : null
             const isVoided = voided.has(m.id)
             const origin = m.void_of ? data.moves.find(x => x.id === m.void_of) : undefined
+            const issued = m.return_of ? data.moves.find(x => x.id === m.return_of) : undefined
+            const left = can.issue && item?.active ? returnable(m, data.moves) : 0
             return (
               <li key={m.id}>
                 <Card className={`grid gap-1 p-3 sm:p-4 ${isVoided ? 'opacity-60' : ''}`}>
@@ -240,7 +254,7 @@ function History({ data, itemId, onItem, prices, canVoid, can, onVoid, busy, onA
                   </p>
                   {m.type === 'receive' && (
                     <p className="text-sm">
-                      {m.rolls ? `${fmtQty(m.rolls)} ม้วน · ` : ''}ร้าน {supplierName(m.supplier_id) ?? '-'}
+                      {m.rolls && item ? `${fmtQty(m.rolls)} ${RECEIVE_UNIT[item.kind]} · ` : ''}ร้าน {supplierName(m.supplier_id) ?? '-'}
                       {prices && price !== undefined && item && ` · ราคา ${fmtQty(price)} บาท/${RECEIVE_UNIT[item.kind]} · รวม ${fmtQty(Math.round(price * (m.rolls ?? m.qty) * 100) / 100)} บาท`}
                     </p>
                   )}
@@ -250,11 +264,15 @@ function History({ data, itemId, onItem, prices, canVoid, can, onVoid, busy, onA
                   )}
                   {job && <p className="text-sm">งาน <a className="font-semibold text-brand underline" href={`#/board?job=${encodeURIComponent(job.id)}`}>{job.no}</a> · {job.customer}</p>}
                   {m.type === 'void' && origin && <p className="text-sm">ยกเลิก{MOVE_NAME[origin.type].label} {when(origin.at)} น.</p>}
+                  {m.type === 'return' && issued && <p className="text-sm">คืนจากการเบิก {fmtQty(-issued.qty)} {unit} เมื่อ {when(issued.at)} น.</p>}
                   {m.reason && <p className="text-sm">{m.type === 'void' ? 'เหตุผลที่ยกเลิก' : 'เหตุผล'}: {m.reason}</p>}
                   {m.note && <p className="text-sm text-muted">หมายเหตุ: {m.note}</p>}
-                  {canVoid && (m.type === 'receive' || m.type === 'issue') && !isVoided && (
-                    blocker ? <p className="text-sm text-muted">ยกเลิกไม่ได้: {blocker}</p>
-                      : <button type="button" className={`${secondaryBtn} justify-self-start`} onClick={() => onVoid(m)}>ยกเลิกรายการ</button>
+                  {canVoid && (m.type === 'receive' || m.type === 'issue' || m.type === 'return') && !isVoided && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {left > 0 && <button type="button" className={secondaryBtn} onClick={() => onReturn(m)}>คืนของ</button>}
+                      {blocker ? <p className="text-sm text-muted">ยกเลิกไม่ได้: {blocker}</p>
+                        : <button type="button" className={secondaryBtn} onClick={() => onVoid(m)}>ยกเลิกรายการ</button>}
+                    </div>
                   )}
                 </Card>
               </li>

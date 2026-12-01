@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { Dialog, dangerBtn, fieldClass, primaryBtn, secondaryBtn } from '../../components/Dialog'
 import { IconPackage } from '../../components/icons'
 import {
-  ISSUE_REASONS, KIND_NAME, MAX_QTY, MAX_ROLL_M, MAX_ROLLS, RECEIVE_UNIT, UNIT, VARIANT_LABEL, fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, signedQty,
-  type StockItem, type StockKind, type StockMove,
+  ISSUE_REASONS, KIND_SHORT, MAX_QTY, MAX_ROLL_M, MAX_ROLLS, MOVE_NAME, RECEIVE_UNIT, STOCK_KINDS, UNIT, VARIANT_LABEL, fmtQty, isPacked, isWhole,
+  itemLabel, packSizeText, paperTotal, parseQty, qtyProblem, signedQty, type StockItem, type StockKind, type StockMove,
 } from '../../data/stock'
 import { findJobs, type StockJob, type Supplier } from './useStock'
 import { PickBills } from './BillPhotos'
@@ -50,6 +50,12 @@ const numberInput = (id: string, value: string, set: (v: string) => void, decima
     placeholder={placeholder} className={`${fieldClass} tabular-nums`} />
 )
 
+const ITEM_TEXT: Record<StockKind, { name: string; nameHint: string; variantHint: string; pack: string }> = {
+  fabric: { name: 'ชื่อผ้า', nameHint: 'เช่น ไมโครเรียบ ไมโครสปอร์ต (ใช้ชื่อเดียวกับในใบยืนยัน)', variantHint: 'สีเดียวกันรวมเป็นรายการเดียว เช่น ขาว ดำ', pack: '' },
+  paper: { name: 'ชื่อกระดาษ', nameHint: 'เช่น กระดาษซับลิเมชั่น 100 แกรม', variantHint: 'เช่น 44 นิ้ว · 64 นิ้ว', pack: 'ความยาวต่อม้วน (เมตร)' },
+  bag: { name: 'ชื่อถุง', nameHint: 'เช่น ถุงแพ็ค 1:1', variantHint: 'ขนาดละรายการ เช่น 17×25 ซม.', pack: 'จำนวนใบต่อแพ็ค' },
+}
+
 export function ItemDialog({ item, kind: initialKind, busy, run, onClose }: {
   item: StockItem | null; kind: StockKind; busy: boolean; run: Run; onClose: () => void
 }) {
@@ -61,17 +67,18 @@ export function ItemDialog({ item, kind: initialKind, busy, run, onClose }: {
   const [active, setActive] = useState(item?.active ?? true)
   const [problem, setProblem] = useState('')
   const unit = UNIT[kind]
+  const text = ITEM_TEXT[kind]
 
   async function save(e: FormEvent) {
     e.preventDefault()
-    const bad = !name.trim() ? (kind === 'fabric' ? 'ใส่ชื่อผ้า เช่น ไมโครเรียบ' : 'ใส่ชื่อกระดาษ เช่น กระดาษซับลิเมชั่น 100 แกรม')
-      : kind === 'paper' ? qtyProblem(roll, 'ความยาวต่อม้วน (เมตร)', { max: MAX_ROLL_M }) : null
-    const badReorder = reorder.trim() ? qtyProblem(reorder, 'จุดสั่งซื้อ', { zero: true }) : null
+    const bad = !name.trim() ? `ใส่${text.name} ${text.nameHint}`
+      : isPacked(kind) ? qtyProblem(roll, text.pack, { max: MAX_ROLL_M, whole: isWhole(kind) }) : null
+    const badReorder = reorder.trim() ? qtyProblem(reorder, 'จุดสั่งซื้อ', { zero: true, whole: isWhole(kind) }) : null
     if (bad || badReorder) { setProblem(bad ?? badReorder ?? ''); return }
     const label = itemLabel({ name: name.trim(), variant: variant.trim() })
     if (await run('save_stock_item', {
       p_id: item?.id ?? null, p_kind: kind, p_name: name, p_variant: variant,
-      p_roll_m: kind === 'paper' ? parseQty(roll) : null, p_reorder_at: parseQty(reorder) ?? 0, p_active: active,
+      p_roll_m: isPacked(kind) ? parseQty(roll) : null, p_reorder_at: parseQty(reorder) ?? 0, p_active: active,
     }, item ? `บันทึก "${label}" แล้ว` : `เพิ่ม "${label}" แล้ว · กด "นับ" เพื่อใส่ยอดตั้งต้น`, setProblem)) onClose()
   }
 
@@ -79,28 +86,28 @@ export function ItemDialog({ item, kind: initialKind, busy, run, onClose }: {
     <Dialog title={item ? `แก้ไข ${itemLabel(item)}` : 'เพิ่มรายการสต็อก'} icon={IconPackage} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         {!item && (
-          <div role="group" aria-label="ชนิดของ" className="grid grid-cols-2 gap-2">
-            {(['fabric', 'paper'] as const).map(k => (
+          <div role="group" aria-label="ชนิดของ" className="grid grid-cols-3 gap-2">
+            {STOCK_KINDS.map(k => (
               <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setProblem('') }}
                 className={`min-h-12 rounded-xl border px-3 font-semibold ${kind === k ? 'border-brand bg-brand text-white' : 'border-line bg-card text-ink hover:bg-paper'}`}>
-                {KIND_NAME[k]}
+                {KIND_SHORT[k]}
               </button>
             ))}
           </div>
         )}
-        <Field label={kind === 'fabric' ? 'ชื่อผ้า' : 'ชื่อกระดาษ'} hint={kind === 'fabric' ? 'ใช้ชื่อเดียวกับในใบยืนยัน เช่น ไมโครเรียบ ไมโครสปอร์ต' : 'เช่น กระดาษซับลิเมชั่น 100 แกรม'}>
+        <Field label={text.name} hint={text.nameHint}>
           {id => <input id={id} value={name} onChange={e => setName(e.target.value)} maxLength={80} className={fieldClass} />}
         </Field>
-        <Field label={`${VARIANT_LABEL[kind]} (ไม่บังคับ)`} hint={kind === 'fabric' ? 'สีเดียวกันรวมเป็นรายการเดียว เช่น ขาว ดำ' : 'เช่น 44 นิ้ว · 64 นิ้ว'}>
+        <Field label={`${VARIANT_LABEL[kind]} (ไม่บังคับ)`} hint={text.variantHint}>
           {id => <input id={id} value={variant} onChange={e => setVariant(e.target.value)} maxLength={40} className={fieldClass} />}
         </Field>
-        {kind === 'paper' && (
-          <Field label="ความยาวต่อม้วน (เมตร)" hint="ใช้คำนวณตอนรับเข้าเป็นม้วน">
-            {id => numberInput(id, roll, setRoll, true, 'เช่น 100')}
+        {isPacked(kind) && (
+          <Field label={text.pack} hint={`ใช้คำนวณตอนรับเข้าเป็น${RECEIVE_UNIT[kind]}`}>
+            {id => numberInput(id, roll, setRoll, !isWhole(kind), 'เช่น 100')}
           </Field>
         )}
         <Field label={`จุดสั่งซื้อ (${unit})`} hint="เหลือเท่านี้หรือน้อยกว่า = ขึ้นสีส้ม และแจ้งแอดมิน ฝ่ายผลิต ผู้บริหาร · 0 = แจ้งเฉพาะตอนหมด">
-          {id => numberInput(id, reorder, setReorder, true, '0')}
+          {id => numberInput(id, reorder, setReorder, !isWhole(kind), '0')}
         </Field>
         {item && (
           <label className="flex min-h-12 items-center gap-3 rounded-xl border border-line px-3">
@@ -121,16 +128,22 @@ export function CountDialog({ item, busy, run, onClose }: { item: StockItem; bus
   const [meters, setMeters] = useState('')
   const [note, setNote] = useState('')
   const [problem, setProblem] = useState('')
-  const paper = item.kind === 'paper' && !!item.roll_m
-  const total = paper ? paperTotal(parseQty(rolls) ?? 0, parseQty(meters) ?? 0, item.roll_m ?? 0) : parseQty(qty)
+  const packed = isPacked(item.kind) && !!item.roll_m
+  const whole = isWhole(item.kind)
+  const pack = RECEIVE_UNIT[item.kind]
+  const unit = UNIT[item.kind]
+  const total = packed ? paperTotal(parseQty(rolls) ?? 0, parseQty(meters) ?? 0, item.roll_m ?? 0) : parseQty(qty)
   const diff = total === null ? null : Math.round((total - item.on_hand) * 100) / 100
+  const fullLabel = item.kind === 'bag' ? 'แพ็คเต็ม (ยังไม่แกะ)' : 'ม้วนเต็ม (ยังไม่เปิด)'
+  const looseLabel = item.kind === 'bag' ? 'ใบที่เหลือในแพ็คที่แกะ' : 'เมตรที่เหลือในม้วนที่เปิด'
 
   async function save(e: FormEvent) {
     e.preventDefault()
-    const bad = paper
-      ? (!rolls.trim() && !meters.trim() ? 'ใส่จำนวนม้วนเต็ม หรือเมตรที่เหลือ (ไม่มีของ = ใส่ 0)'
-        : (rolls.trim() ? qtyProblem(rolls, 'จำนวนม้วนเต็ม', { zero: true, whole: true, max: MAX_ROLLS }) : null) ?? (meters.trim() ? qtyProblem(meters, 'เมตรที่เหลือ', { zero: true }) : null))
-      : qtyProblem(qty, 'ยอดที่นับได้', { zero: true })
+    const bad = packed
+      ? (!rolls.trim() && !meters.trim() ? `ใส่จำนวน${pack}เต็ม หรือ${unit}ที่เหลือ (ไม่มีของ = ใส่ 0)`
+        : (rolls.trim() ? qtyProblem(rolls, `จำนวน${pack}เต็ม`, { zero: true, whole: true, max: MAX_ROLLS }) : null)
+          ?? (meters.trim() ? qtyProblem(meters, `${unit}ที่เหลือ`, { zero: true, whole }) : null))
+      : qtyProblem(qty, 'ยอดที่นับได้', { zero: true, whole })
     if (bad || total === null) { setProblem(bad ?? 'ใส่ยอดที่นับได้'); return }
     if (total > MAX_QTY) { setProblem('ยอดรวมมากเกินไป · ตรวจตัวเลขอีกครั้ง'); return }
     if (await run('count_stock', { p_item: item.id, p_qty: total, p_note: note }, `บันทึกการนับ ${itemLabel(item)} = ${fmtQty(total)} ${UNIT[item.kind]} แล้ว`, setProblem)) onClose()
@@ -141,13 +154,13 @@ export function CountDialog({ item, busy, run, onClose }: { item: StockItem; bus
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <p className="text-muted">ใส่ยอดที่นับได้จริง · ระบบจะตั้งยอดคงเหลือเป็นตัวเลขนี้</p>
-        {paper ? (
+        {packed ? (
           <div className="grid grid-cols-2 gap-2">
-            <Field label="ม้วนเต็ม (ยังไม่เปิด)">{id => numberInput(id, rolls, setRolls, false, '0')}</Field>
-            <Field label="เมตรที่เหลือในม้วนที่เปิด">{id => numberInput(id, meters, setMeters, true, '0')}</Field>
+            <Field label={fullLabel}>{id => numberInput(id, rolls, setRolls, false, '0')}</Field>
+            <Field label={looseLabel}>{id => numberInput(id, meters, setMeters, !whole, '0')}</Field>
           </div>
         ) : (
-          <Field label="ยอดที่นับได้ (หลา)">{id => numberInput(id, qty, setQty, true)}</Field>
+          <Field label={`ยอดที่นับได้ (${unit})`}>{id => numberInput(id, qty, setQty, !whole)}</Field>
         )}
         {total !== null && diff !== null && (
           <p className="font-medium" role="status">
@@ -174,7 +187,7 @@ export function ReceiveDialog({ item, suppliers, busy, run, onClose, onWarn }: {
   const [note, setNote] = useState('')
   const [problem, setProblem] = useState('')
   const listId = useId()
-  const paper = item.kind === 'paper'
+  const paper = isPacked(item.kind)
   const unit = RECEIVE_UNIT[item.kind]
   const n = parseQty(qty)
   const meters = paper && n !== null && item.roll_m ? paperTotal(n, 0, item.roll_m) : null
@@ -187,7 +200,7 @@ export function ReceiveDialog({ item, suppliers, busy, run, onClose, onWarn }: {
       ?? (!supplier.trim() ? 'ใส่ชื่อร้านที่ซื้อ' : null)
       ?? qtyProblem(price, `ราคาต่อ${unit} (บาท)`, { zero: true })
     if (bad || n === null) { setProblem(bad ?? ''); return }
-    const got = paper ? `${fmtQty(n)} ม้วน (${fmtQty(meters ?? 0)} เมตร)` : `${fmtQty(n)} หลา`
+    const got = paper ? `${fmtQty(n)} ${unit} (${fmtQty(meters ?? 0)} ${UNIT[item.kind]})` : `${fmtQty(n)} ${unit}`
     setProblem('')
     // อัปโหลดรูปก่อน: อัปโหลดไม่ผ่าน = ยังไม่บันทึกรับเข้า ลองใหม่ได้ทั้งชุด
     let paths: string[] = []
@@ -215,7 +228,7 @@ export function ReceiveDialog({ item, suppliers, busy, run, onClose, onWarn }: {
     <Dialog title="รับของเข้า" icon={IconPackage} onClose={() => { if (!busy && !uploading) onClose() }}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
-        <Field label={`จำนวนที่รับ (${unit})`} hint={paper && item.roll_m ? `ม้วนละ ${fmtQty(item.roll_m)} เมตร${meters !== null ? ` · รวม ${fmtQty(meters)} เมตร` : ''}` : undefined}>
+        <Field label={`จำนวนที่รับ (${unit})`} hint={paper && item.roll_m ? `${packSizeText(item)}${meters !== null ? ` · รวม ${fmtQty(meters)} ${UNIT[item.kind]}` : ''}` : undefined}>
           {id => numberInput(id, qty, setQty, !paper)}
         </Field>
         <Field label="ร้านที่ซื้อ" hint="เลือกร้านเดิม หรือพิมพ์ชื่อร้านใหม่ (ระบบเพิ่มให้)">
@@ -307,7 +320,7 @@ export function IssueDialog({ item, busy, run, onClose }: { item: StockItem; bus
 
   async function save(e: FormEvent) {
     e.preventDefault()
-    const bad = qtyProblem(qty, `จำนวน${unit}ที่เบิก`)
+    const bad = qtyProblem(qty, `จำนวน${unit}ที่เบิก`, { whole: isWhole(item.kind) })
       ?? (n !== null && n > item.on_hand ? `ยอดคงเหลือไม่พอ: เหลือ ${fmtQty(item.on_hand)} ${unit} · ถ้าของจริงมีมากกว่านี้ ให้กด "นับ" ก่อน` : null)
       ?? (forJob && !job ? 'เลือกเลขงานที่ใช้ของนี้ หรือกด "ไม่ระบุงาน"' : null)
       ?? (!forJob && !reason.trim() ? 'ใส่เหตุผลที่เบิก (เช่น ทดสอบเครื่อง ของเสีย)' : null)
@@ -321,8 +334,8 @@ export function IssueDialog({ item, busy, run, onClose }: { item: StockItem; bus
     <Dialog title="เบิกของ" icon={IconPackage} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
-        <Field label={`จำนวนที่เบิก (${unit})`} hint={after !== null && after >= 0 ? `เหลือหลังเบิก ${fmtQty(after)} ${unit}` : undefined}>
-          {id => numberInput(id, qty, setQty)}
+        <Field label={`จำนวนที่เบิก (${unit})`} hint={after !== null && after >= 0 ? `เหลือหลังเบิก ${fmtQty(after)} ${unit}` : packSizeText(item) ?? undefined}>
+          {id => numberInput(id, qty, setQty, !isWhole(item.kind))}
         </Field>
         <div role="group" aria-label="เบิกให้" className="grid grid-cols-2 gap-2">
           {([[true, 'ระบุงาน'], [false, 'ไม่ระบุงาน']] as const).map(([v, label]) => (
@@ -368,7 +381,7 @@ export function VoidDialog({ move, item, busy, run, onClose }: { move: StockMove
     <Dialog title="ยกเลิกรายการ" onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn">
-          {move.type === 'receive' ? 'ยกเลิกรับเข้า' : 'ยกเลิกเบิก'} {item ? itemLabel(item) : ''} · ยอดคงเหลือจะเปลี่ยน {signedQty(-move.qty)} {unit}
+          ยกเลิก{MOVE_NAME[move.type].label} {item ? itemLabel(item) : ''} · ยอดคงเหลือจะเปลี่ยน {signedQty(-move.qty)} {unit}
         </p>
         <p className="text-muted">รายการเดิมไม่ถูกลบ ระบบเพิ่มรายการยกเลิกไว้ในประวัติ · ถ้าจำนวนถูกแต่ผิดงาน ให้ยกเลิกแล้วบันทึกใหม่</p>
         <Field label="เหตุผลที่ยกเลิก">{id => <input id={id} value={reason} onChange={e => setReason(e.target.value)} maxLength={120} className={fieldClass} />}</Field>
@@ -377,6 +390,44 @@ export function VoidDialog({ move, item, busy, run, onClose }: { move: StockMove
           <button type="button" className={secondaryBtn} onClick={onClose} disabled={busy}>ไม่ยกเลิก</button>
           <button type="submit" className={dangerBtn} disabled={busy}>{busy ? 'กำลังบันทึก…' : 'ยืนยันยกเลิก'}</button>
         </div>
+      </form>
+    </Dialog>
+  )
+}
+
+export function ReturnDialog({ move, item, job, left, busy, run, onClose }: {
+  move: StockMove; item: StockItem; job: StockJob | undefined; left: number; busy: boolean; run: Run; onClose: () => void
+}) {
+  const [qty, setQty] = useState('')
+  const [note, setNote] = useState('')
+  const [problem, setProblem] = useState('')
+  const unit = UNIT[item.kind]
+  const whole = isWhole(item.kind)
+  const n = parseQty(qty)
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    const bad = qtyProblem(qty, `จำนวน${unit}ที่คืน`, { whole })
+      ?? (n !== null && n > left ? `คืนได้ไม่เกิน ${fmtQty(left)} ${unit} (ที่เบิกครั้งนี้หักที่คืนแล้ว)` : null)
+    if (bad || n === null) { setProblem(bad ?? ''); return }
+    if (await run('return_stock', { p_issue: move.id, p_qty: n, p_note: note },
+      `คืน ${itemLabel(item)} ${fmtQty(n)} ${unit}${job ? ` จากงาน ${job.no}` : ''} เข้าสต็อกแล้ว`, setProblem)) onClose()
+  }
+
+  return (
+    <Dialog title="คืนของเข้าสต็อก" icon={IconPackage} onClose={onClose}>
+      <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
+        <Current item={item} />
+        <p className="text-muted">
+          เบิกไป {fmtQty(-move.qty)} {unit}{job ? ` ให้งาน ${job.no}` : ''} · คืนได้อีก <span className="font-semibold text-ink">{fmtQty(left)} {unit}</span>
+          {job ? ' · ยอดที่ใช้กับงานนี้จะลดตาม' : ''}
+        </p>
+        <Field label={`จำนวนที่คืน (${unit})`} hint={n !== null && n <= left ? `เหลือในระบบหลังคืน ${fmtQty(Math.round((item.on_hand + n) * 100) / 100)} ${unit}` : undefined}>
+          {id => numberInput(id, qty, setQty, !whole)}
+        </Field>
+        <Field label="หมายเหตุ (ไม่บังคับ)" hint="เช่น ใช้ไม่หมด เหลือครึ่งม้วน">{id => <input id={id} value={note} onChange={e => setNote(e.target.value)} maxLength={300} className={fieldClass} />}</Field>
+        <Problem text={problem} />
+        <Actions busy={busy} label="บันทึกคืนของ" onClose={onClose} />
       </form>
     </Dialog>
   )

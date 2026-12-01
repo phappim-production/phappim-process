@@ -88,7 +88,7 @@ try {
   await step('paper-roll-receive', async () => {
     await t.clickButton('กระดาษ', { exact: true })
     await t.clickButton('+ เพิ่มรายการ', { exact: true })
-    await t.clickButton('กระดาษซับลิเมชั่น', { exact: true, inside: '[role="dialog"]' })
+    await t.clickButton('กระดาษ', { exact: true, inside: '[role="dialog"]' })
     await fill('ชื่อกระดาษ', 'กระดาษซับ 100 แกรม')
     await fill('หน้ากว้าง', '44 นิ้ว')
     await fill('ความยาวต่อม้วน', '100')
