@@ -386,7 +386,7 @@ function ReorderLinksLine({ job, version }: { job: Job; version: string | number
     void (async () => {
       if (!supabase) return
       const [self, again] = await Promise.all([
-        supabase.from('jobs').select('spec->reorder').eq('id', job.id).single(),
+        supabase.from('jobs').select('spec->reorder').eq('id', job.id).maybeSingle(),
         supabase.from('jobs').select('id, confirmation_no').eq('spec->reorder->>id', job.id).neq('phase', 'cancelled').order('created_at').limit(20),
       ])
       const from = reorderOf({ reorder: (self.data as { reorder?: unknown } | null)?.reorder })

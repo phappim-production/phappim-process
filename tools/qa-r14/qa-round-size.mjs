@@ -57,6 +57,20 @@ try {
     return doc.head.join(' | ')
   })
 
+  await step('round-and-square-rows-no-false-warning', async () => {
+    await open(1440)
+    await t.ev(() => {
+      Object.assign(state.h, { issue_date: '2099-01-01', admin: 'แอดมิน 1', contact: 'คุณเอ', phone: '0800000000', delivery: 'ลูกค้ารับเองที่โรงงาน', sample: 'ไม่ขึ้นตัวอย่าง' })
+      Object.assign(scope('p'), { work_detail: 'ตัดตามไฟล์', color_match: 'ตามไฟล์ (คลาดเคลื่อนได้ตามปกติของงานพิมพ์)', pack: 'ส่งคืนตามที่รับมา' })
+      rerender()
+    })
+    const items = () => t.ev(() => validate().filter(m => m.id === 'fld_p_items').map(m => m.why))
+    assert.deepEqual(await items(), [], 'ชิ้นทรงกลม + ชิ้นสี่เหลี่ยม ไม่ขึ้นเตือนว่ากรอกไม่ครบ')
+    await t.ev(() => { scope('p').items[1].d = '15'; rerender() })
+    assert.match((await items()).join(' '), /แถวที่ 2 ใส่ทั้ง กว้าง × สูง และ Ø/)
+    return 'ไม่เตือนผิด · ใส่ทั้งคู่เตือน'
+  })
+
   await step('no-console-errors', async () => {
     const errs = tab.logs.filter(l => l.source === 'exception' || l.source === 'console').map(l => l.text).filter(e => !/favicon|fonts\.g/i.test(e))
     assert.deepEqual(errs, [])
