@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import {
-  effective, filmSummary, MODE_LABEL, posLabel, PRESETS, refText, SIZE_IDS, sizeRow, TYPE_LABEL, VIEW_LABEL, warnings,
+  effective, filmSummary, MODE_LABEL, presetPosLabel, presetRefText, PRESETS, SIZE_IDS, sizeRow, SLEEVES_LABEL, TYPE_LABEL, VIEW_LABEL, warnings,
   type Layout, type SizeId, type View,
 } from '../../proto/placement'
 import {
@@ -31,7 +31,7 @@ export function PlacementSheet({ job, layout, color, urls, refSize, printedOn, s
           <p>{job.jobName}</p>
         </div>
         <dl className="pl-sheet-meta">
-          <dt>สินค้า</dt><dd>{TYPE_LABEL[layout.type]}</dd>
+          <dt>สินค้า</dt><dd>{TYPE_LABEL[layout.type]}{flat ? '' : ` · ${SLEEVES_LABEL[layout.sleeves]}`}</dd>
           <dt>{flat ? 'สีผ้า' : 'สีเสื้อ'}</dt><dd><span style={{ background: color }} className="inline-block size-3 rounded-full border border-line align-middle" /> {colorName(color)}</dd>
           {flat && job.spec.fabric && <><dt>ผ้า</dt><dd>{job.spec.fabric}</dd></>}
           <dt>{flat ? 'จำนวน' : 'จำนวนตามไซซ์'}</dt><dd>{total.toLocaleString('th-TH')} {flat ? 'ผืน' : 'ตัว'}</dd>
@@ -138,10 +138,10 @@ function ShirtBody({ job, layout, color, urls, refSize }: { job: PlacementJob; l
           return (
             <section key={p.id}>
               <h2><span className="pl-sheet-no">{i + 1}</span>{pr.label}</h2>
-              <p className="pl-sheet-note">{refText(pr.view, layout.type)} · {MODE_LABEL[p.mode]}{p.note ? ` · ${p.note}` : ''}</p>
+              <p className="pl-sheet-note">{presetRefText(p.preset, layout.type)} · {MODE_LABEL[p.mode]}{p.note ? ` · ${p.note}` : ''}</p>
               {!layout.logos[p.logoId] && p.aspect <= 0 && <p className="pl-sheet-warn">ยังไม่ได้แนบโลโก้ · ความสูงฟิล์มเป็นค่าประมาณ ใช้ความกว้างและระยะเป็นหลัก</p>}
               <table>
-                <thead><tr><th>ไซซ์</th><th>จำนวน</th><th>ฟิล์ม ก × ส (ซม.)</th><th>{posLabel(pr.view)}</th><th>จากกึ่งกลาง</th><th /></tr></thead>
+                <thead><tr><th>ไซซ์</th><th>จำนวน</th><th>ฟิล์ม ก × ส (ซม.)</th><th>{presetPosLabel(p.preset)}</th><th>จากกึ่งกลาง</th><th /></tr></thead>
                 <tbody>
                   {SIZE_IDS.map(id => {
                     const e = effective(layout, p, id), q = qty[id] ?? 0, w = warnings(layout, p, id)
@@ -166,7 +166,9 @@ function ShirtBody({ job, layout, color, urls, refSize }: { job: PlacementJob; l
       )}
 
       <section className="pl-sheet-note">
-        <p><b>วิธีวัด:</b> พับครึ่งเสื้อหาเส้นกึ่งกลาง · หน้า/หลัง วัดจากตะเข็บคอตรงกึ่งกลางลงมาถึงขอบบนโลโก้{layout.type === 'polo' ? ' (โปโล: ด้านหน้าวัดจากหัวสาบกระดุม ด้านหลังพลิกปกขึ้นแล้ววัดจากตะเข็บ)' : ''} · อกซ้าย/ขวา วัดจากเส้นกึ่งกลางถึงกึ่งกลางโลโก้ · แขน วัดจากปลายแขนขึ้นไปถึงขอบล่างโลโก้ · ซ้าย/ขวา = ของผู้สวม · ⚠ = ตรวจก่อนรีด</p>
+        <p><b>วิธีวัด:</b> พับครึ่งเสื้อหาเส้นกึ่งกลาง · หน้า/หลัง วัดจากตะเข็บคอตรงกึ่งกลางลงมาถึงขอบบนโลโก้{layout.type === 'polo' ? ' (โปโล: ด้านหน้าวัดจากหัวสาบกระดุม ด้านหลังพลิกปกขึ้นแล้ววัดจากตะเข็บ)' : ''} · อกซ้าย/ขวา วัดจากเส้นกึ่งกลางถึงกึ่งกลางโลโก้ · แขน{layout.sleeves === 'long' ? 'ยาว: ต้นแขนวัดจากตะเข็บไหล่ลงมาถึงขอบบนโลโก้ · ลายไล่ตามแขนวัดจากปลายแขนขึ้นไปถึงขอบล่างลาย' : ' วัดจากปลายแขนขึ้นไปถึงขอบล่างโลโก้'} · ซ้าย/ขวา = ของผู้สวม · ⚠ = ตรวจก่อนรีด</p>
+        {job.spec.mappedSizes.length > 0 && <p>ไซซ์ตามรอบอก: {job.spec.mappedSizes.map(m => `${m.name} ใช้ค่าของไซซ์ ${m.to}`).join(' · ')}</p>}
+        {layout.sleeves === 'long' && !layout.std.measured.longSleeve && <p>ภาพเสื้อ: ความยาวแขนยาวเป็นค่าประมาณ ระยะที่วัดจากปลายแขน/ตะเข็บไหล่และขนาดฟิล์มไม่ขึ้นกับค่านี้</p>}
         {job.spec.otherSizes.length > 0 && <p className="pl-sheet-warn">ไซซ์ที่ไม่มีในมาตรฐาน (วางตามดุลยพินิจ): {job.spec.otherSizes.map(s => `${s.name} ${s.qty} ตัว`).join(' · ')}</p>}
         {(!layout.std.measured.shoulder || !layout.std.measured.sleeve) && <p>ภาพเสื้อ: ความกว้างไหล่/ความยาวแขนเป็นค่าประมาณ ระยะห่างคอและขนาดฟิล์มไม่ขึ้นกับค่านี้</p>}
       </section>

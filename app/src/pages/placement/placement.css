@@ -75,6 +75,8 @@
 .pl-sheet-views { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
 .pl-sheet-views figure { margin: 0; border: 1px solid var(--color-line); break-inside: avoid; }
 .pl-sheet-views figure.wide { grid-column: 1 / -1; }
+.pl-sheet-views .pl-print-stage { max-height: 105mm; }
+.pl-sheet-views figure.wide .pl-print-stage { max-height: 80mm; }
 .pl-sheet-views figcaption { font-weight: 700; padding: 1mm 2mm; border-bottom: 1px solid var(--color-line); }
 .pl-sheet table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .pl-sheet th, .pl-sheet td { border-bottom: 1px solid var(--color-line); padding: .8mm 1.5mm; text-align: right; }

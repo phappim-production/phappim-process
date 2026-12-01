@@ -40,15 +40,15 @@ export function StandardEditor({ row, canEdit, onSaved }: { row: StandardRow; ca
       <div className="grid gap-4 xl:grid-cols-2">
         <Card className="grid min-w-0 gap-3 p-4">
           <h2 className="text-lg font-bold">ตารางไซซ์เสื้อ (ซม. วัดวางราบ)</h2>
-          <p className="text-sm text-muted">ความยาววัดจากยอดไหล่ถึงชายเสื้อ · ระยะห่างคอและขนาดฟิล์มคำนวณจากกฎด้านขวา ไม่ขึ้นกับไหล่/แขน (ใช้วาดภาพและเตือนชนตะเข็บ)</p>
+          <p className="text-sm text-muted">ความยาววัดจากยอดไหล่ถึงชายเสื้อ · ระยะห่างคอและขนาดฟิล์มคำนวณจากกฎด้านขวา ไม่ขึ้นกับไหล่/แขน (ใช้วาดภาพและเตือนชนตะเข็บ) · แขนวัดจากตะเข็บไหล่ถึงปลายแขน · แขนยาวค่าเริ่มต้นฐาน 23" ที่อก 42 (ขนาดเสื้อแขนยาว FS ของโรงงาน) ไซซ์อื่นประมาณ ±0.5"</p>
           <div className="overflow-x-auto">
             <table className="w-full tabular-nums">
-              <thead><tr><th className={th}>ไซซ์</th><th className={th}>รอบอก</th><th className={th}>ความยาว</th><th className={th}>ไหล่</th><th className={th}>แขน</th><th className={th}>กลุ่ม</th></tr></thead>
+              <thead><tr><th className={th}>ไซซ์</th><th className={th}>รอบอก</th><th className={th}>ความยาว</th><th className={th}>ไหล่</th><th className={th}>แขนสั้น</th><th className={th}>แขนยาว</th><th className={th}>กลุ่ม</th></tr></thead>
               <tbody>
                 {std.sizes.map(s => (
                   <tr key={s.id} className="border-t border-line">
                     <td className="px-2 font-bold">{s.id}<span className="block text-xs font-normal text-muted">{(s.chest / IN).toFixed(1)}"</span></td>
-                    {(['chest', 'length', 'shoulder', 'sleeve'] as const).map(f => (
+                    {(['chest', 'length', 'shoulder', 'sleeve', 'longSleeve'] as const).map(f => (
                       <td key={f} className="px-1 py-1"><input type="number" step="0.1" min="1" inputMode="decimal" disabled={!canEdit} className={cell} aria-label={`${f} ${s.id}`}
                         value={s[f]} onChange={e => { const v = num(e.target.value); if (v && v > 0) setSize(s.id, { [f]: v }) }} /></td>
                     ))}
@@ -60,11 +60,11 @@ export function StandardEditor({ row, canEdit, onSaved }: { row: StandardRow; ca
             </table>
           </div>
           <div className="flex flex-wrap gap-4">
-            {(['shoulder', 'sleeve'] as const).map(f => (
+            {(['shoulder', 'sleeve', 'longSleeve'] as const).map(f => (
               <label key={f} className="inline-flex min-h-12 items-center gap-2">
                 <input type="checkbox" className="size-5" disabled={!canEdit} checked={std.measured[f]}
                   onChange={e => update({ ...std, measured: { ...std.measured, [f]: e.target.checked } })} />
-                {f === 'shoulder' ? 'ไหล่วัดจากเสื้อจริงแล้ว' : 'ความยาวแขนวัดจากเสื้อจริงแล้ว'}
+                {f === 'shoulder' ? 'ไหล่วัดจากเสื้อจริงแล้ว' : f === 'sleeve' ? 'แขนสั้นวัดจากเสื้อจริงแล้ว' : 'แขนยาววัดจากเสื้อจริงแล้ว'}
               </label>
             ))}
           </div>

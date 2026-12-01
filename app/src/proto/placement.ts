@@ -4,30 +4,34 @@ export const SIZE_IDS = ['SS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', 
 export type SizeId = typeof SIZE_IDS[number]
 export type ShirtType = 'tee' | 'polo' | 'flat'
 export type View = 'front' | 'back' | 'sleeve'
-export type RuleKey = 'fullFront' | 'centerChest' | 'chest' | 'backNeck' | 'upperBack' | 'fullBack' | 'sleeve'
+export type Sleeves = 'short' | 'long'
+export type RuleKey = 'fullFront' | 'centerChest' | 'chest' | 'backNeck' | 'upperBack' | 'fullBack' | 'sleeve' | 'longSleeve' | 'upperArm'
 export type PresetKey = 'leftChest' | 'rightChest' | 'centerChest' | 'fullFront' | 'backNeck' | 'upperBack' | 'fullBack' | 'leftSleeve' | 'rightSleeve'
+  | 'leftUpperArm' | 'rightUpperArm' | 'leftSleeveLong' | 'rightSleeveLong'
 export type Mode = 'group' | 'one' | 'each'
 export const GROUP_KEYS = ['A', 'B', 'C', 'D'] as const
 export type GroupKey = typeof GROUP_KEYS[number]
 
 export type Rule = { w: number; wMax: number; pos: number; anchor: 'top' | 'center'; x: number }
-export type SizeRow = { id: SizeId; chest: number; length: number; shoulder: number; sleeve: number; group: GroupKey }
+export type SizeRow = { id: SizeId; chest: number; length: number; shoulder: number; sleeve: number; longSleeve: number; group: GroupKey }
 export type Standard = {
   sizes: SizeRow[]
   rules: Record<RuleKey, Rule>
   groups: Record<GroupKey, { scale: number; drop: number }>
-  measured: { shoulder: boolean; sleeve: boolean }
+  measured: { shoulder: boolean; sleeve: boolean; longSleeve: boolean }
 }
 export type Override = { w?: number; pos?: number; cx?: number }
 export type Placement = { id: string; preset: PresetKey; logoId: string; aspect: number; mode: Mode; ov: Partial<Record<SizeId, Override>>; note: string }
 export type Logo = { path: string; aspect: number; name: string; opaque: boolean }
-export type Layout = { type: ShirtType; std: Standard; logos: Record<string, Logo>; placements: Placement[] }
+export type Layout = { type: ShirtType; sleeves: Sleeves; std: Standard; logos: Record<string, Logo>; placements: Placement[] }
 
 export const IN = 2.54
 const r1 = (v: number) => Math.round(v * 10) / 10
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 
-export const PRESETS: Record<PresetKey, { label: string; view: View; rule: RuleKey; side: -1 | 0 | 1 }> = {
+// from = จุดวัดบนแขน: hem ปลายแขนขึ้นไปถึงขอบล่างลาย · top ตะเข็บไหล่ลงมาถึงขอบบนลาย · sleeves = ใช้กับแขนสั้น/ยาวเท่านั้น
+export type Preset = { label: string; view: View; rule: RuleKey; side: -1 | 0 | 1; from?: 'hem' | 'top'; sleeves?: Sleeves }
+export const PRESETS: Record<PresetKey, Preset> = {
   leftChest: { label: 'อกซ้าย', view: 'front', rule: 'chest', side: 1 },
   rightChest: { label: 'อกขวา', view: 'front', rule: 'chest', side: -1 },
   centerChest: { label: 'กลางอก', view: 'front', rule: 'centerChest', side: 0 },
@@ -35,9 +39,19 @@ export const PRESETS: Record<PresetKey, { label: string; view: View; rule: RuleK
   backNeck: { label: 'ใต้คอหลัง', view: 'back', rule: 'backNeck', side: 0 },
   upperBack: { label: 'บนหลัง (แถบยาว)', view: 'back', rule: 'upperBack', side: 0 },
   fullBack: { label: 'เต็มแผ่นหลัง', view: 'back', rule: 'fullBack', side: 0 },
-  leftSleeve: { label: 'แขนซ้าย', view: 'sleeve', rule: 'sleeve', side: 1 },
-  rightSleeve: { label: 'แขนขวา', view: 'sleeve', rule: 'sleeve', side: -1 },
+  leftSleeve: { label: 'แขนซ้าย', view: 'sleeve', rule: 'sleeve', side: 1, from: 'hem', sleeves: 'short' },
+  rightSleeve: { label: 'แขนขวา', view: 'sleeve', rule: 'sleeve', side: -1, from: 'hem', sleeves: 'short' },
+  leftUpperArm: { label: 'ต้นแขนซ้าย', view: 'sleeve', rule: 'upperArm', side: 1, from: 'top', sleeves: 'long' },
+  rightUpperArm: { label: 'ต้นแขนขวา', view: 'sleeve', rule: 'upperArm', side: -1, from: 'top', sleeves: 'long' },
+  leftSleeveLong: { label: 'แขนซ้าย ไล่ตามแขน', view: 'sleeve', rule: 'longSleeve', side: 1, from: 'hem', sleeves: 'long' },
+  rightSleeveLong: { label: 'แขนขวา ไล่ตามแขน', view: 'sleeve', rule: 'longSleeve', side: -1, from: 'hem', sleeves: 'long' },
 }
+export const presetFits = (key: PresetKey, sleeves: Sleeves) => !PRESETS[key].sleeves || PRESETS[key].sleeves === sleeves
+// สลับแขนสั้น/ยาว: โลโก้แขนสั้นอยู่ตำแหน่งเดียวกับต้นแขนของแขนยาว
+export const SLEEVE_SWAP: Partial<Record<PresetKey, PresetKey>> = {
+  leftSleeve: 'leftUpperArm', rightSleeve: 'rightUpperArm', leftUpperArm: 'leftSleeve', rightUpperArm: 'rightSleeve',
+}
+export const SLEEVES_LABEL: Record<Sleeves, string> = { short: 'แขนสั้น', long: 'แขนยาว' }
 export const PRESET_ORDER = Object.keys(PRESETS) as PresetKey[]
 export const VIEW_LABEL: Record<View, string> = { front: 'ด้านหน้า', back: 'ด้านหลัง', sleeve: 'แขนเสื้อ' }
 export const TYPE_LABEL: Record<ShirtType, string> = { tee: 'เสื้อคอกลม', polo: 'เสื้อโปโล', flat: 'ผ้าผืน / ป้ายผ้า' }
@@ -51,7 +65,9 @@ export const RULE_INFO: Record<RuleKey, { label: string; source: string }> = {
   backNeck: { label: 'ใต้คอหลัง', source: '2–2.5" · 1–2" ใต้คอหลัง' },
   upperBack: { label: 'บนหลัง (แถบยาว)', source: '12×4" · 4" ใต้คอหลัง' },
   fullBack: { label: 'เต็มแผ่นหลัง', source: '12×14" · 3–4" ใต้คอหลัง' },
-  sleeve: { label: 'แขนซ้าย / แขนขวา', source: '2.5×1" · 1" เหนือปลายแขน' },
+  sleeve: { label: 'แขนสั้น ซ้าย / ขวา', source: '2.5×1" · 1" เหนือปลายแขน' },
+  longSleeve: { label: 'แขนยาว ไล่ตามแขน', source: 'กว้าง ≤ 2.5" ยาว ≤ 14" · ปลายลายห่างข้อมือ 3.5"' },
+  upperArm: { label: 'ต้นแขน (เสื้อแขนยาว)', source: 'ที่เดียวกับโลโก้แขนสั้น: 1" เหนือปลายแขนสั้น · วัดจากตะเข็บไหล่' },
 }
 const DEFAULT_RULES: Record<RuleKey, Rule> = {
   fullFront: { w: 28, wMax: 30.5, pos: 7.5, anchor: 'top', x: 0 },
@@ -61,24 +77,30 @@ const DEFAULT_RULES: Record<RuleKey, Rule> = {
   upperBack: { w: 30.5, wMax: 35.5, pos: 10, anchor: 'top', x: 0 },
   fullBack: { w: 30.5, wMax: 33, pos: 9, anchor: 'top', x: 0 },
   sleeve: { w: 6.5, wMax: 9, pos: 2.5, anchor: 'top', x: 0 },
+  longSleeve: { w: 6.5, wMax: 6.5, pos: 9, anchor: 'top', x: 0 },
+  upperArm: { w: 6.5, wMax: 9, pos: 2.5, anchor: 'top', x: 0 },
 }
-const NO_DROP: ReadonlySet<RuleKey> = new Set(['backNeck', 'sleeve'])
+export const LONG_SLEEVE_MAX_H = 35.5
+const NO_DROP: ReadonlySet<RuleKey> = new Set(['backNeck', 'sleeve', 'longSleeve', 'upperArm'])
 // รอบอก/ความยาว = ตารางไซซ์ภาพพิมพ์ 142 (นิ้ว) · ไหล่/แขนประมาณจากรอบอก จนกว่าจะวัดเสื้อจริง
-const CHART_IN: Record<SizeId, [number, number, number, number]> = {
-  SS: [34, 24.5, 15.5, 7.5], S: [36, 25, 16.5, 7.75], M: [38, 26, 17, 8], L: [40, 27, 18, 8.25], XL: [42, 28, 19, 8.5],
-  '2XL': [44, 29, 20, 8.75], '3XL': [46, 30, 21, 9], '4XL': [48, 31, 22, 9.25], '5XL': [50, 32, 23, 9.5],
-  '6XL': [52, 33, 24, 9.75], '7XL': [54, 34, 25, 10], '8XL': [56, 34.5, 26, 10.25],
+// แขนยาว: ฐาน 23" ที่อก 42 จากขนาดเสื้อแขนยาว FS ของโรงงาน (ชุดนอน) · ไซซ์อื่น ±0.5" ต่อไซซ์ (ประมาณ)
+const CHART_IN: Record<SizeId, [number, number, number, number, number]> = {
+  SS: [34, 24.5, 15.5, 7.5, 21], S: [36, 25, 16.5, 7.75, 21.5], M: [38, 26, 17, 8, 22], L: [40, 27, 18, 8.25, 22.5], XL: [42, 28, 19, 8.5, 23],
+  '2XL': [44, 29, 20, 8.75, 23.5], '3XL': [46, 30, 21, 9, 24], '4XL': [48, 31, 22, 9.25, 24.5], '5XL': [50, 32, 23, 9.5, 25],
+  '6XL': [52, 33, 24, 9.75, 25.5], '7XL': [54, 34, 25, 10, 26], '8XL': [56, 34.5, 26, 10.25, 26.5],
 }
+// "FS อก 42" / "อก 42" = ไซซ์ที่รอบอกเท่ากันในตารางไซซ์ภาพพิมพ์ 142
+export const CHEST_IN_SIZE: Record<number, SizeId> = Object.fromEntries(SIZE_IDS.map(id => [CHART_IN[id][0], id]))
 
 export function defaultStandard(): Standard {
   return {
     sizes: SIZE_IDS.map((id, i) => {
-      const [chest, length, shoulder, sleeve] = CHART_IN[id]
-      return { id, chest: r1(chest * IN), length: r1(length * IN), shoulder: r1(shoulder * IN), sleeve: r1(sleeve * IN), group: i < 5 ? 'A' : 'B' }
+      const [chest, length, shoulder, sleeve, longSleeve] = CHART_IN[id]
+      return { id, chest: r1(chest * IN), length: r1(length * IN), shoulder: r1(shoulder * IN), sleeve: r1(sleeve * IN), longSleeve: r1(longSleeve * IN), group: i < 5 ? 'A' : 'B' }
     }),
     rules: structuredClone(DEFAULT_RULES),
     groups: { A: { scale: 100, drop: 0 }, B: { scale: 115, drop: 1.3 }, C: { scale: 115, drop: 1.3 }, D: { scale: 115, drop: 1.3 } },
-    measured: { shoulder: false, sleeve: false },
+    measured: { shoulder: false, sleeve: false, longSleeve: false },
   }
 }
 
@@ -97,7 +119,7 @@ export function normalizeStandard(raw: unknown): Standard {
     sizes: def.sizes.map(d => {
       const s = sizes.find(x => x.id === d.id) ?? {}
       const group = GROUP_KEYS.find(g => g === s.group) ?? d.group
-      return { id: d.id, chest: pos(s.chest, d.chest), length: pos(s.length, d.length), shoulder: pos(s.shoulder, d.shoulder), sleeve: pos(s.sleeve, d.sleeve), group }
+      return { id: d.id, chest: pos(s.chest, d.chest), length: pos(s.length, d.length), shoulder: pos(s.shoulder, d.shoulder), sleeve: pos(s.sleeve, d.sleeve), longSleeve: pos(s.longSleeve, d.longSleeve), group }
     }),
     rules: Object.fromEntries((Object.keys(def.rules) as RuleKey[]).map(k => {
       const d = def.rules[k], s = isObj(rules[k]) ? rules[k] : {}
@@ -107,7 +129,7 @@ export function normalizeStandard(raw: unknown): Standard {
       const d = def.groups[g], s = isObj(groups[g]) ? groups[g] : {}
       return [g, { scale: pos(s.scale, d.scale), drop: finite(s.drop, d.drop) }]
     })) as Standard['groups'],
-    measured: { shoulder: measured.shoulder === true, sleeve: measured.sleeve === true },
+    measured: { shoulder: measured.shoulder === true, sleeve: measured.sleeve === true, longSleeve: measured.longSleeve === true },
   }
 }
 
@@ -116,10 +138,12 @@ export type Geom = {
   PL: number; PW: number; sp: [number, number]; ct: [number, number]; cb: [number, number]; ap: [number, number]; topW: number; ca: number; sa: number
 }
 // รูปทรงคำนวณจากรอบอก/ความยาว/ไหล่/แขน (ซม.) · พิกัด x=0 เส้นกลางตัว y=0 ยอดไหล่ (HPS)
-export function geom(s: SizeRow): Geom {
-  const W = s.chest / 2, L = s.length, SL = s.sleeve
-  const a = 22 * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a)
-  const sd = 3.5, SO = 2 + W * 0.32
+// แขนยาววาดลู่ลงมากกว่าและปลายแขนแคบเท่าข้อมือ
+export function geom(s: SizeRow, sleeves: Sleeves = 'short'): Geom {
+  const long = sleeves === 'long'
+  const W = s.chest / 2, L = s.length, SL = long ? s.longSleeve : s.sleeve
+  const a = (long ? 52 : 22) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a)
+  const sd = 3.5, SO = long ? 8 + W * 0.06 : 2 + W * 0.32
   const sp: [number, number] = [s.shoulder / 2, sd]
   const ct: [number, number] = [sp[0] + SL * ca, sp[1] + SL * sa]
   const cb: [number, number] = [ct[0] - SO * sa, ct[1] + SO * ca]
@@ -178,6 +202,7 @@ export function shirtLayers(g: Geom, view: 'front' | 'back', type: ShirtType): L
 export function sleeveOffset(std: Standard): number {
   return Math.max(...std.sizes.map(s => geom(s).topW)) / 2 + 5
 }
+export const geomOf = (l: Layout, id: SizeId) => geom(sizeRow(l.std, id), l.sleeves)
 export function sleeveLayers(g: Geom, ox: number): Layer[] {
   const t = g.topW / 2, b = g.SO / 2
   return [
@@ -203,11 +228,12 @@ export function gradedWidth(l: Layout, p: Placement, id: SizeId): number {
 }
 export function defaultPos(l: Layout, p: Placement, id: SizeId, width = gradedWidth(l, p, id)): number {
   const key = PRESETS[p.preset].rule, r = l.std.rules[key]
+  if (key === 'upperArm') return r1(Math.max(1, sizeRow(l.std, id).sleeve - r.pos - width / aspectOf(l, p)))
   let v = r.pos + (NO_DROP.has(key) ? 0 : groupOf(l.std, id).drop)
   // มาตรฐานอกซ้ายกำหนดระยะถึงกึ่งกลางโลโก้ แต่หน้างานวัดถึงขอบบน
   if (r.anchor === 'center') v -= width / aspectOf(l, p) / 2
   if (l.type === 'polo') {
-    const g = geom(sizeRow(l.std, id))
+    const g = geomOf(l, id)
     if (key === 'chest') v += 2
     else if (key === 'centerChest' || key === 'fullFront') v = Math.max(v, g.PL + 1.5)
     else if (key === 'backNeck') v += 2.5
@@ -219,7 +245,7 @@ export function defaultCx(l: Layout, p: Placement, id: SizeId, width = gradedWid
   const pr = PRESETS[p.preset], r = l.std.rules[pr.rule]
   if (pr.rule !== 'chest') return 0
   let c = r.x
-  if (l.type === 'polo') c = Math.max(c, geom(sizeRow(l.std, id)).PW / 2 + 1.5 + width / 2)
+  if (l.type === 'polo') c = Math.max(c, geomOf(l, id).PW / 2 + 1.5 + width / 2)
   return r1(pr.side * c)
 }
 
@@ -237,10 +263,11 @@ export function effective(l: Layout, p: Placement, id: SizeId): Effective {
 
 export type Rect = { x: number; y: number; w: number; h: number; e: Effective; g: Geom; ref: number; ox: number }
 export function rectOf(l: Layout, p: Placement, id: SizeId): Rect {
-  const g = geom(sizeRow(l.std, id)), e = effective(l, p, id), pr = PRESETS[p.preset]
+  const g = geomOf(l, id), e = effective(l, p, id), pr = PRESETS[p.preset]
   const h = e.w / aspectOf(l, p)
   if (pr.view === 'sleeve') {
     const ox = pr.side * sleeveOffset(l.std)
+    if (pr.from === 'top') return { x: ox + e.cx - e.w / 2, y: e.pos, w: e.w, h, e, g, ref: 0, ox }
     return { x: ox + e.cx - e.w / 2, y: g.SL - e.pos - h, w: e.w, h, e, g, ref: g.SL, ox }
   }
   const ref = pr.view === 'back' ? g.BND : frontDrop(g, l.type)
@@ -253,9 +280,13 @@ export function warnings(l: Layout, p: Placement, id: SizeId): string[] {
   if (R.w < 3) out.push('เล็กกว่า 3 ซม. รายละเอียดอาจไม่ชัด')
   if (pr.view === 'sleeve') {
     const left = R.x - R.ox, lim = Math.min(sleeveHalfAt(g, R.y), sleeveHalfAt(g, R.y + R.h)) - 1
+    if (pr.sleeves && pr.sleeves !== l.sleeves) out.push(`ตำแหน่งนี้ใช้กับเสื้อ${SLEEVES_LABEL[pr.sleeves]} แต่งานนี้เป็น${SLEEVES_LABEL[l.sleeves]}`)
     if (left < -lim || left + R.w > lim) out.push('กว้างเกินแขน / ใกล้ตะเข็บแขน')
-    if (R.e.pos < 2) out.push('ทับตะเข็บปลายแขน (ควรห่าง ≥ 2 ซม.)')
+    const toCuff = g.SL - R.y - R.h
+    if (l.sleeves === 'long' && toCuff < 5) out.push('ทับข้อมือ / จั๊มปลายแขน (ควรห่างปลายแขน ≥ 5 ซม.)')
+    else if (l.sleeves === 'short' && toCuff < 2) out.push('ทับตะเข็บปลายแขน (ควรห่าง ≥ 2 ซม.)')
     if (R.y < 1.5) out.push('ชิดตะเข็บไหล่เกินไป')
+    if (pr.rule === 'longSleeve' && R.h > LONG_SLEEVE_MAX_H) out.push(`ยาวเกิน 14" (${LONG_SLEEVE_MAX_H} ซม.) ตามมาตรฐานลายแขนยาว`)
   } else {
     if (R.e.pos < 1) out.push('ชิดตะเข็บคอเกินไป (ควรห่าง ≥ 1 ซม.)')
     const halfAt = (y: number) => y >= g.AH ? g.W / 2 : g.sp[0] + (g.W / 2 - g.sp[0]) * clamp((y - g.sd) / (g.AH - g.sd), 0, 1)
@@ -289,8 +320,11 @@ export function annotations(l: Layout, p: Placement, id: SizeId): Annotation[] {
   const R = rectOf(l, p, id), e = R.e, X = R.x + R.w / 2, A: Annotation[] = []
   const side: 1 | -1 = X >= R.ox ? 1 : -1
   if (PRESETS[p.preset].view === 'sleeve') {
-    A.push({ t: 'dimV', x: X, y1: R.ref, y2: R.y + R.h, cm: e.pos, side: 1 })
-    A.push({ t: 'dimH', y: R.y - 1.4, x1: R.x, x2: R.x + R.w, cm: e.w })
+    const fromTop = PRESETS[p.preset].from === 'top'
+    A.push(fromTop
+      ? { t: 'dimV', x: X, y1: 0, y2: R.y, cm: e.pos, side: 1 }
+      : { t: 'dimV', x: X, y1: R.ref, y2: R.y + R.h, cm: e.pos, side: 1 })
+    A.push({ t: 'dimH', y: fromTop ? R.y + R.h + 1.4 : R.y - 1.4, x1: R.x, x2: R.x + R.w, cm: e.w })
     return A
   }
   A.push({ t: 'ref', x: 0, y: R.ref })
@@ -306,14 +340,14 @@ export function annotations(l: Layout, p: Placement, id: SizeId): Annotation[] {
   return A
 }
 
-export function viewBox(std: Standard, view: View): { x: number; y: number; w: number; h: number } {
-  const gs = std.sizes.map(geom)
+export function viewBox(std: Standard, view: View, sleeves: Sleeves = 'short'): { x: number; y: number; w: number; h: number } {
+  const gs = std.sizes.map(s => geom(s, sleeves))
   if (view === 'sleeve') {
     const reach = Math.ceil(sleeveOffset(std) + Math.max(...gs.map(g => g.topW)) / 2 + 4)
     return { x: -reach, y: -9, w: reach * 2, h: Math.max(...gs.map(g => g.SL)) + 16 }
   }
   const reach = Math.ceil(Math.max(...gs.map(g => g.ct[0])) + 4)
-  return { x: -reach, y: -8, w: reach * 2, h: Math.ceil(Math.max(...gs.map(g => g.L)) + 14) }
+  return { x: -reach, y: -8, w: reach * 2, h: Math.ceil(Math.max(...gs.map(g => Math.max(g.L, g.cb[1]))) + 14) }
 }
 
 export function refText(view: View, type: ShirtType): string {
@@ -322,6 +356,13 @@ export function refText(view: View, type: ShirtType): string {
   return type === 'polo' ? 'ขอบบนโลโก้ ← ตะเข็บคอหน้า (หัวสาบกระดุม)' : 'ขอบบนโลโก้ ← ตะเข็บคอหน้า (กึ่งกลาง)'
 }
 export const posLabel = (view: View) => (view === 'sleeve' ? 'ห่างจากปลายแขน' : 'ห่างจากตะเข็บคอ')
+export const presetPosLabel = (key: PresetKey) => (PRESETS[key].from === 'top' ? 'ห่างจากตะเข็บไหล่' : posLabel(PRESETS[key].view))
+export function presetRefText(key: PresetKey, type: ShirtType): string {
+  const pr = PRESETS[key]
+  if (pr.from === 'top') return 'ขอบบนโลโก้ ← ตะเข็บไหล่ (หัวแขน) · กึ่งกลางแนวพับแขน'
+  if (pr.rule === 'longSleeve') return 'ขอบล่างลาย ← ปลายแขน (ขอบข้อมือ) · ลายไล่ตามแนวพับแขน'
+  return refText(pr.view, type)
+}
 export function cxText(view: View, cx: number, fmt: (cm: number) => string): string {
   if (Math.abs(cx) < 0.05) return 'กึ่งกลาง'
   if (view === 'sleeve') return `${cx > 0 ? 'เยื้องไปด้านหลัง' : 'เยื้องไปด้านหน้า'} ${fmt(Math.abs(cx))}`
@@ -352,12 +393,17 @@ const SPEC_POSITION: Record<string, PresetKey> = {
   'หน้าอกซ้าย': 'leftChest', 'หน้าอกขวา': 'rightChest', 'กลางอกหน้า': 'centerChest', 'เต็มด้านหน้า': 'fullFront',
   'หลังคอ': 'backNeck', 'กลางหลัง': 'upperBack', 'เต็มด้านหลัง': 'fullBack', 'แขนซ้าย': 'leftSleeve', 'แขนขวา': 'rightSleeve',
 }
-export type SpecPlacement = { preset: PresetKey; tech: string; widthCm: number | null; heightCm: number | null; note: string }
+export type SpecPlacement = {
+  preset: PresetKey; position: string; tech: string; widthCm: number | null; heightCm: number | null; note: string
+  sizeText: string; ambiguous: boolean
+}
 export type JobSpec = {
   type: ShirtType
+  sleeves: Sleeves
   pieces: Piece[]
   fabric: string
   qty: Partial<Record<SizeId, number>>
+  mappedSizes: { name: string; to: SizeId; qty: number }[]
   otherSizes: { name: string; qty: number }[]
   placements: SpecPlacement[]
   skipped: string[]
@@ -369,12 +415,19 @@ export function toSizeId(name: string): SizeId | null {
   const id = alias[n] ?? n
   return (SIZE_IDS as readonly string[]).includes(id) ? id as SizeId : null
 }
+// ชุดไซซ์ "FS (อก 42)" และ "ไซซ์ตามรอบอก (นิ้ว)" บอกรอบอกเป็นนิ้ว · เทียบได้เฉพาะรอบอกที่ตรงกับตารางไซซ์ (34–56 นิ้ว)
+export function chestSizeId(name: string): SizeId | null {
+  const m = /^(?:FS\s*)?อก\s*(\d{2})(?:\s*นิ้ว)?$/i.exec(name.trim())
+  return m ? CHEST_IN_SIZE[Number(m[1])] ?? null : null
+}
 // "9 × 5" / "9x5" / "9*5 ซม." / '3.5" x 2"' → ซม. · หน่วยในช่องชนะหน่วยของตาราง
-export function parseSize(text: string, unit: string): { w: number | null; h: number | null } {
+// มีตัวเลขเกิน 2 ตัวหรือมี "/" = ใบยืนยันเขียนหลายขนาดในช่องเดียว ให้คนตรวจ ไม่เดาเอง
+export function parseSize(text: string, unit: string): { w: number | null; h: number | null; ambiguous: boolean } {
   const nums = [...text.matchAll(/\d+(?:\.\d+)?/g)].map(m => Number(m[0])).filter(n => n > 0)
   const inch = /นิ้ว|"|″|inch/i.test(text) || (!/ซม|cm|มม|mm/i.test(text) && unit === 'นิ้ว')
   const k = /มม|mm/i.test(text) ? 0.1 : inch ? IN : 1
-  return { w: nums[0] ? r1(nums[0] * k) : null, h: nums[1] ? r1(nums[1] * k) : null }
+  const ambiguous = nums.length > 2 || /\//.test(text)
+  return { w: nums[0] && !ambiguous ? r1(nums[0] * k) : null, h: nums[1] && !ambiguous ? r1(nums[1] * k) : null, ambiguous }
 }
 const count = (v: unknown) => {
   const n = Number(v)
@@ -383,46 +436,60 @@ const count = (v: unknown) => {
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
 export function readJobSpec(spec: unknown): JobSpec {
-  const out: JobSpec = { type: 'tee', pieces: [], fabric: '', qty: {}, otherSizes: [], placements: [], skipped: [] }
+  const out: JobSpec = { type: 'tee', sleeves: 'short', pieces: [], fabric: '', qty: {}, mappedSizes: [], otherSizes: [], placements: [], skipped: [] }
   if (!isObj(spec) || typeof spec.product !== 'string') return out
-  out.type = spec.product === 'polo' ? 'polo' : 'tee'
   const part = isObj(spec.p) && isObj(spec.p[spec.product]) ? spec.p[spec.product] as Record<string, unknown> : null
+  out.type = spec.product === 'polo' || (part && text(part.cut) === 'คอปก') ? 'polo' : 'tee'
   if (!part) return out
+  out.sleeves = text(part.sleeve) === 'แขนยาว' ? 'long' : 'short'
   out.fabric = [text(part.fabric), text(part.fabric_color)].filter(Boolean).join(' · ')
   out.pieces = piecesFromSpec(part)
   if (out.pieces.length && !(Array.isArray(part.sizes) && part.sizes.length) && spec.product !== 'polo') out.type = 'flat'
   if (Array.isArray(part.sizes)) {
-    const other = new Map<string, number>()
+    const other = new Map<string, number>(), mapped = new Map<string, { to: SizeId; qty: number }>()
     for (const row of part.sizes) {
       if (!isObj(row) || !isObj(row.q)) continue
       for (const [name, v] of Object.entries(row.q)) {
         const q = count(v)
         if (!q) continue
         const id = toSizeId(name)
-        if (id) out.qty[id] = (out.qty[id] ?? 0) + q
+        const byChest = id ? null : chestSizeId(name)
+        const to = id ?? byChest
+        if (to) out.qty[to] = (out.qty[to] ?? 0) + q
         else other.set(name, (other.get(name) ?? 0) + q)
+        if (byChest) mapped.set(name, { to: byChest, qty: (mapped.get(name)?.qty ?? 0) + q })
       }
     }
     out.otherSizes = [...other].map(([name, qty]) => ({ name, qty }))
+    out.mappedSizes = [...mapped].map(([name, m]) => ({ name, ...m }))
   }
   if (isObj(part.placements)) {
     const unit = text(part.placements__unit) || 'ซม.'
     for (const [position, raw] of Object.entries(part.placements)) {
       if (!isObj(raw) || raw.on !== true) continue
-      const preset = SPEC_POSITION[position]
+      let preset = SPEC_POSITION[position]
       if (!preset) { out.skipped.push(position); continue }
-      const size = parseSize(text(raw.size), unit)
-      out.placements.push({ preset, tech: text(raw.tech), widthCm: size.w, heightCm: size.h, note: text(raw.note) })
+      if (out.sleeves === 'long') preset = SLEEVE_SWAP[preset] ?? preset
+      const sizeText = text(raw.size)
+      const size = parseSize(sizeText, unit)
+      out.placements.push({ preset, position, tech: text(raw.tech), widthCm: size.w, heightCm: size.h, note: text(raw.note), sizeText, ambiguous: size.ambiguous })
     }
   }
+  out.placements.sort((a, b) => PRESET_ORDER.indexOf(a.preset) - PRESET_ORDER.indexOf(b.preset))
   return out
 }
+
+// ภาพอ้างอิงเริ่มที่ไซซ์ที่ผลิตมากที่สุดของงาน
+export const mainSize = (qty: Partial<Record<SizeId, number>>): SizeId =>
+  SIZE_IDS.reduce<SizeId>((best, s) => ((qty[s] ?? 0) > (qty[best] ?? 0) ? s : best), 'M')
 
 export function placementFromSpec(sp: SpecPlacement, id: string): Placement {
   const aspect = sp.widthCm && sp.heightCm ? sp.widthCm / sp.heightCm : 0
   const ov: Partial<Record<SizeId, Override>> = {}
   if (sp.widthCm) for (const s of SIZE_IDS) ov[s] = { w: sp.widthCm }
-  return { id, preset: sp.preset, logoId: '', aspect, mode: sp.widthCm ? 'one' : 'group', ov, note: [sp.tech, sp.note].filter(Boolean).join(' · ') }
+  const from = sp.position && sp.position !== PRESETS[sp.preset].label ? `ใบยืนยัน: ${sp.position}` : ''
+  const size = sp.ambiguous ? `ขนาดในใบยืนยัน "${sp.sizeText}" มีหลายแบบ ตรวจเอง` : ''
+  return { id, preset: sp.preset, logoId: '', aspect, mode: sp.widthCm ? 'one' : 'group', ov, note: [from, sp.tech, sp.note, size].filter(Boolean).join(' · ') }
 }
 
 export function newPlacement(preset: PresetKey, id: string, logoId = ''): Placement {

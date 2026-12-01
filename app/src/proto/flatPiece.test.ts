@@ -106,3 +106,19 @@ describe('อ่านจากใบยืนยัน', () => {
     ])
   })
 })
+
+describe('กระเป๋า / ถุง', () => {
+  it('ขนาดสำเร็จ (กว้าง × สูง) เป็นหน้ากระเป๋า 1 ผืนต่อแบบ จำนวนตามแบบ', () => {
+    const part = { dims_0: '35', dims_1: '40', dims_2: '10', items: [{ name: 'ลายช้าง', color: 'ครีม', qty: 50 }, { name: 'ลายหมู', qty: 0 }, { color: 'ดำ', qty: 20 }] }
+    expect(piecesFromSpec(part)).toEqual([
+      { ...newPiece('pc1', 35, 40, 50, 'หน้ากระเป๋า ลายช้าง ครีม'), hem: 1.5 },
+      { ...newPiece('pc3', 35, 40, 20, 'หน้ากระเป๋า ดำ'), hem: 1.5 },
+    ])
+  })
+  it('ไม่มีขนาด = ไม่เดา', () => {
+    expect(piecesFromSpec({ dims_0: '', dims_1: '40', items: [{ qty: 5 }] })).toEqual([])
+  })
+  it('งานถุงผ้าเปิดเป็นผ้าผืนเอง', () => {
+    expect(readJobSpec({ product: 'bag', p: { bag: { dims_0: 30, dims_1: 35, items: [{ qty: 7 }] } } }).type).toBe('flat')
+  })
+})
