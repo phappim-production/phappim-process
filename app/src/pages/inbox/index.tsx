@@ -27,6 +27,8 @@ export default function InboxPage({ inbox }: { inbox: Inbox }) {
     }
     if (item.jobId) {
       window.location.hash = `#/board?job=${encodeURIComponent(item.jobId)}`
+    } else if (item.kind === 'stock_low' || item.kind === 'stock_out') {
+      window.location.hash = '#/stock'
     }
   }
 

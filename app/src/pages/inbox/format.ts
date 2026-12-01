@@ -20,6 +20,8 @@ export type InboxKind =
   | 'first_piece_pending'
   | 'first_piece_late'
   | 'first_piece_rejected'
+  | 'stock_low'
+  | 'stock_out'
 
 export type InboxItem = {
   id: number
@@ -42,6 +44,7 @@ const DANGER_KINDS = new Set<InboxKind>([
   'job_cancelled',
   'first_piece_late',
   'first_piece_rejected',
+  'stock_out',
 ])
 
 export const KIND_LABELS: Record<InboxKind, string> = {
@@ -63,6 +66,8 @@ export const KIND_LABELS: Record<InboxKind, string> = {
   first_piece_pending: 'ชิ้นแรกรออนุมัติ',
   first_piece_late: 'ชิ้นแรกรอนาน',
   first_piece_rejected: 'ชิ้นแรกไม่ผ่าน',
+  stock_low: 'วัตถุดิบใกล้หมด',
+  stock_out: 'วัตถุดิบหมด',
 }
 
 export function kindTone(kind: InboxKind): Tone {

@@ -1,0 +1,105 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { supabase } from '../../lib/supabase'
+import { staffNames } from '../../data/lookups'
+import { toNumber, toStockItem, toStockMove, type StockItem, type StockMove } from '../../data/stock'
+
+export type StockJob = { id: string; no: string; customer: string; name: string }
+export type Supplier = { id: number; name: string; supplier: boolean }
+export type StockData = {
+  items: StockItem[]; moves: StockMove[]; prices: Map<number, number>; suppliers: Supplier[]
+  jobs: Map<string, StockJob>; names: Map<string, string>
+}
+export type StockState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: StockData; loadedAt: Date }
+
+export const HISTORY_LIMIT = 300
+const RELOAD_DELAY_MS = 250
+
+type Row = Record<string, unknown>
+
+function movesQuery() {
+  if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
+  return supabase.from('stock_moves').select('id, item_id, type, qty, balance, rolls, job_id, reason, supplier_id, note, void_of, by, at')
+}
+
+async function load(withPrices: boolean, itemId: number | null): Promise<StockData> {
+  if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
+  const db = supabase
+  const [items, moves, vendors] = await Promise.all([
+    db.from('stock_items').select('id, kind, name, variant, roll_m, reorder_at, on_hand, counted_at, moved_at, active'),
+    (itemId === null ? movesQuery() : movesQuery().eq('item_id', itemId)).order('id', { ascending: false }).limit(HISTORY_LIMIT),
+    db.from('vendors').select('id, name, kind, active'),
+  ])
+  for (const r of [items, moves, vendors]) if (r.error) throw new Error(r.error.message)
+  const moveList = ((moves.data ?? []) as Row[]).map(toStockMove)
+  const jobIds = [...new Set(moveList.map(m => m.job_id).filter((id): id is string => !!id))]
+  const receiveIds = moveList.filter(m => m.type === 'receive').map(m => m.id)
+  const [jobs, prices, names] = await Promise.all([
+    jobIds.length ? db.from('jobs').select('id, confirmation_no, customer_name, job_name').in('id', jobIds) : Promise.resolve({ data: [], error: null }),
+    withPrices && receiveIds.length ? db.from('stock_costs').select('move_id, unit_price').in('move_id', receiveIds) : Promise.resolve({ data: [], error: null }),
+    staffNames.get().catch(() => new Map<string, string>()),
+  ])
+  if (jobs.error) throw new Error(jobs.error.message)
+  if (prices.error) throw new Error(prices.error.message)
+  return {
+    items: ((items.data ?? []) as Row[]).map(toStockItem),
+    moves: moveList,
+    prices: new Map(((prices.data ?? []) as Row[]).map(r => [toNumber(r.move_id), toNumber(r.unit_price)])),
+    suppliers: ((vendors.data ?? []) as Row[]).filter(r => r.active !== false)
+      .map(r => ({ id: toNumber(r.id), name: String(r.name ?? ''), supplier: r.kind === 'supplier' })),
+    jobs: new Map(((jobs.data ?? []) as Row[]).map(r => [String(r.id), {
+      id: String(r.id), no: String(r.confirmation_no ?? ''), customer: String(r.customer_name ?? ''), name: String(r.job_name ?? ''),
+    }])),
+    names,
+  }
+}
+
+let channelSeq = 0
+
+// เลือกดูประวัติรายการเดียว = ดึงเฉพาะรายการนั้น ไม่กรองจาก 300 รายการล่าสุดของทุกรายการ
+export function useStock(withPrices: boolean, itemId: number | null) {
+  const [state, setState] = useState<StockState>({ status: 'loading' })
+  const seq = useRef(0)
+  const refresh = useCallback(async () => {
+    const mine = ++seq.current
+    try {
+      const data = await load(withPrices, itemId)
+      if (mine === seq.current) setState({ status: 'ready', data, loadedAt: new Date() })
+    } catch (e) {
+      if (mine !== seq.current) return
+      const message = e instanceof Error && /fetch|network/i.test(e.message) ? 'เชื่อมต่อระบบไม่ได้ ตรวจอินเทอร์เน็ตแล้วกดลองอีกครั้ง' : 'โหลดสต็อกไม่สำเร็จ กดลองอีกครั้ง'
+      setState(prev => prev.status === 'ready' ? prev : { status: 'error', message })
+    }
+  }, [withPrices, itemId])
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => void refresh(), 0)
+    if (!supabase) return () => clearTimeout(timer)
+    const client = supabase
+    const soon = () => { clearTimeout(timer); timer = setTimeout(() => void refresh(), RELOAD_DELAY_MS) }
+    const channel = client.channel(`stock-live-${++channelSeq}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_items' }, soon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_moves' }, soon)
+      .subscribe(status => { if (status === 'SUBSCRIBED') soon() })
+    const onVisible = () => { if (document.visibilityState === 'visible') soon() }
+    window.addEventListener('online', soon)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('online', soon)
+      document.removeEventListener('visibilitychange', onVisible)
+      void client.removeChannel(channel)
+    }
+  }, [refresh])
+
+  return { state, refresh }
+}
+
+export async function findJobs(text: string): Promise<StockJob[]> {
+  const q = text.trim().replace(/[%,()"\\]/g, '')
+  if (!supabase || q.length < 2) return []
+  const { data, error } = await supabase.from('jobs').select('id, confirmation_no, customer_name, job_name')
+    .neq('phase', 'cancelled').or(`confirmation_no.ilike.%${q}%,customer_name.ilike.%${q}%`)
+    .order('created_at', { ascending: false }).limit(8)
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Row[]).map(r => ({ id: String(r.id), no: String(r.confirmation_no ?? ''), customer: String(r.customer_name ?? ''), name: String(r.job_name ?? '') }))
+}

@@ -152,6 +152,8 @@ const inboxDescriptions: Record<InboxKind, string> = {
   first_piece_pending: 'เมื่อสถานีส่งรูปชิ้นแรกให้ตรวจ · แอดมิน ผู้บริหาร',
   first_piece_late: 'เมื่อรูปชิ้นแรกรออนุมัติเกินเวลาที่ตั้งไว้ · ผู้บริหาร ฝ่ายผลิต',
   first_piece_rejected: 'เมื่อชิ้นแรกไม่ผ่าน · หัวหน้าสถานี พนักงานสถานี ฝ่ายผลิต',
+  stock_low: 'เมื่อวัตถุดิบเหลือถึงจุดสั่งซื้อ (เบิก · นับ · ยกจุดสั่งซื้อ) · แอดมิน ฝ่ายผลิต ผู้บริหาร',
+  stock_out: 'เมื่อวัตถุดิบหมด (เหลือ 0) · แอดมิน ฝ่ายผลิต ผู้บริหาร',
 }
 
 export function InboxTab({ data, controls }: TabProps<'inbox'>) {

@@ -21,7 +21,7 @@ import { useWakeLock } from './lib/wakeLock'
 import { useFormRelink } from './data/formRelink'
 import {
   IconChart, IconClipboard, IconClock, IconColumns, IconFactory, IconFlag, IconGauge, IconInbox, IconLayers, IconList, IconShield,
-  IconBook, IconSliders, IconTruck, IconUser, IconUsers,
+  IconBook, IconPackage, IconSliders, IconTruck, IconUser, IconUsers,
 } from './components/icons'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -30,13 +30,14 @@ const ArtworkSheet = lazy(() => import('./pages/mockup/ArtworkSheet'))
 const InboxPage = lazy(() => import('./pages/inbox'))
 const AccountPage = lazy(() => import('./pages/AccountPage'))
 const WordsPage = lazy(() => import('./pages/WordsPage'))
+const StockPage = lazy(() => import('./pages/stock/StockPage'))
 const AuditPage = lazy(() => import('./pages/admin').then(m => ({ default: m.AuditPage })))
 const RolesPage = lazy(() => import('./pages/admin').then(m => ({ default: m.RolesPage })))
 const SystemOverviewPage = lazy(() => import('./pages/admin').then(m => ({ default: m.SystemOverviewPage })))
 
 const MENU_ICON: Record<MenuIcon, ComponentType<{ className?: string }>> = {
   gauge: IconGauge, list: IconList, columns: IconColumns, chart: IconChart, queue: IconLayers, users: IconUsers,
-  sliders: IconSliders, inbox: IconInbox, flag: IconFlag, clock: IconClock, shield: IconShield, pin: IconFactory, log: IconClipboard, truck: IconTruck,
+  sliders: IconSliders, inbox: IconInbox, flag: IconFlag, clock: IconClock, shield: IconShield, pin: IconFactory, log: IconClipboard, truck: IconTruck, box: IconPackage,
 }
 
 export default function App() {
@@ -225,6 +226,7 @@ function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile
                 {page === 'audit' && <AuditPage />}
                 {page === 'label' && <JobLabel jobId={labelId} />}
                 {page === 'words' && <WordsPage />}
+                {page === 'stock' && <StockPage role={profile.role} />}
                 {page === 'mockup' && <MockupPage key={labelId} jobId={labelId} role={profile.role} myStations={profile.stations} />}
                 {page === 'artwork' && <ArtworkSheet key={labelId} jobId={labelId} role={profile.role} />}
               </Suspense>

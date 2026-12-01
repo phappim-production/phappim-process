@@ -153,6 +153,7 @@ export async function flowR8Tests({ db, ok }) {
         ack_confirmation_revision: [id, station ?? 'cut'], confirmation_revision_flags: [],
         set_job_materials: [id, ['ผ้า']], add_material_photos: [id, [photo]], remove_material_photo: [0], release_job: [id], add_job_material: [id, 'ผ้า', null, true], set_material_eta: [0, null],
         set_customer_signature: [id, photo, day], set_approver_signature: [id, photo, day], job_customer_signature: [id],
+        save_stock_item: [null, 'fabric', 'ผ้ารอบ 8'], count_stock: [0, 1], receive_stock: [0, 1, null, 'ร้านรอบ 8', 1], issue_stock: [0, 1, id], void_stock_move: [0, reason],
       }
       assert.deepEqual(functions.filter(name => !Object.hasOwn(args, name)), [])
       for (const name of functions) {

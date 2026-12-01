@@ -27,9 +27,9 @@ it('แถบเมนูล่างบนมือถือไม่เกิ�
 })
 
 it('เมนูตามบทบาท', () => {
-  expect(names('manager')).toEqual(['ภาพรวมการผลิต', 'ใบงานทั้งหมด', 'ทุกสถานี', 'รายการรออนุมัติ', 'รายงาน', 'กำหนดส่งลูกค้า', 'กล่องจดหมาย'])
-  expect(names('admin')).toEqual(['ภาพรวมใบงาน', 'กำหนดส่งลูกค้า', 'จัดการใบงาน', 'ติดตามสถานี', 'คิวการผลิต', 'รายงาน', 'กล่องจดหมาย'])
-  expect(names('production')).toEqual(['ภาพรวมแผนก', 'คิวงาน', 'สถานีที่ดูแล', 'ปัญหา / งานแก้', 'รายงานแผนก', 'กำหนดส่งลูกค้า', 'กล่องจดหมาย'])
+  expect(names('manager')).toEqual(['ภาพรวมการผลิต', 'ใบงานทั้งหมด', 'ทุกสถานี', 'รายการรออนุมัติ', 'รายงาน', 'กำหนดส่งลูกค้า', 'สต็อกวัตถุดิบ', 'กล่องจดหมาย'])
+  expect(names('admin')).toEqual(['ภาพรวมใบงาน', 'กำหนดส่งลูกค้า', 'จัดการใบงาน', 'ติดตามสถานี', 'คิวการผลิต', 'รายงาน', 'สต็อกวัตถุดิบ', 'กล่องจดหมาย'])
+  expect(names('production')).toEqual(['ภาพรวมแผนก', 'คิวงาน', 'สถานีที่ดูแล', 'ปัญหา / งานแก้', 'รายงานแผนก', 'กำหนดส่งลูกค้า', 'สต็อกวัตถุดิบ', 'กล่องจดหมาย'])
   expect(names('supervisor')).toEqual(names('production'))
   expect(names('qc')).toEqual(['งานของฉัน', 'คิวงานสถานี', 'ประวัติการทำงาน', 'รายงานปัญหา', 'กล่องจดหมาย'])
   expect(names('staff')).toEqual(names('qc'))
@@ -74,4 +74,10 @@ it('แถบล่างมือถือยังเห็นหน้าห�
   expect(shown('manager')).toContain('#/reviews')
   expect(shown('production')).toContain('#/issues')
   expect(shown('admin')).toEqual(expect.arrayContaining(['#/deliveries', '#/board']))
+})
+
+it('สต็อกวัตถุดิบ: แอดมิน ฝ่ายผลิต ผู้ควบคุมงาน ผู้บริหาร เจ้าของ เปิดได้ · พนักงานสถานีและ QC ไม่เห็น', () => {
+  expect(ROLES.filter(r => !canOpenPage(r, 'stock')).sort()).toEqual(['qc', 'staff'])
+  expect(routeOf('#/stock')).toEqual({ page: 'stock' })
+  for (const role of ['admin', 'manager', 'production', 'supervisor', 'owner'] as EmployeeRole[]) expect(roleMenu(role).flatMap(g => g.items).some(i => i.hash === '#/stock'), role).toBe(true)
 })

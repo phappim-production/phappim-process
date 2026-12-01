@@ -8,11 +8,11 @@ import type { Job } from './model'
 
 const manager = [
   ['#/', 'ภาพรวมการผลิต'], ['#/jobs', 'ใบงานทั้งหมด'], ['#/board', 'ทุกสถานี'],
-  ['#/reviews', 'รายการรออนุมัติ'], ['#/reports', 'รายงาน'], ['#/deliveries', 'กำหนดส่งลูกค้า'],
+  ['#/reviews', 'รายการรออนุมัติ'], ['#/reports', 'รายงาน'], ['#/deliveries', 'กำหนดส่งลูกค้า'], ['#/stock', 'สต็อกวัตถุดิบ'],
 ]
 const production = [
   ['#/dept', 'ภาพรวมแผนก'], ['#/queue', 'คิวงาน'], ['#/board', 'สถานีที่ดูแล'],
-  ['#/issues', 'ปัญหา / งานแก้'], ['#/reports', 'รายงานแผนก'], ['#/deliveries', 'กำหนดส่งลูกค้า'],
+  ['#/issues', 'ปัญหา / งานแก้'], ['#/reports', 'รายงานแผนก'], ['#/deliveries', 'กำหนดส่งลูกค้า'], ['#/stock', 'สต็อกวัตถุดิบ'],
 ]
 const staff = [
   ['#/mine', 'งานของฉัน'], ['#/board', 'คิวงานสถานี'], ['#/history', 'ประวัติการทำงาน'], ['#/report', 'รายงานปัญหา'],
@@ -21,11 +21,11 @@ const menus: Record<EmployeeRole, string[][]> = {
   owner: [
     ['#/admin', 'ภาพรวมระบบ'], ['#/users', 'ผู้ใช้งาน'], ['#/roles', 'บทบาทและสิทธิ์'],
     ['#/assign', 'จับคู่สถานี'], ['#/audit', 'บันทึกการเปลี่ยนแปลง'], ['#/settings', 'ตั้งค่าระบบ'],
-    ['#/production', 'ภาพรวมการผลิต'], ['#/deliveries', 'กำหนดส่งลูกค้า'], ['#/board', 'ทุกสถานี'], ['#/reports', 'รายงาน'],
+    ['#/production', 'ภาพรวมการผลิต'], ['#/deliveries', 'กำหนดส่งลูกค้า'], ['#/board', 'ทุกสถานี'], ['#/reports', 'รายงาน'], ['#/stock', 'สต็อกวัตถุดิบ'],
   ],
   admin: [
     ['#/', 'ภาพรวมใบงาน'], ['#/deliveries', 'กำหนดส่งลูกค้า'], ['#/jobs', 'จัดการใบงาน'], ['#/board', 'ติดตามสถานี'],
-    ['#/production-queue', 'คิวการผลิต'], ['#/reports', 'รายงาน'],
+    ['#/production-queue', 'คิวการผลิต'], ['#/reports', 'รายงาน'], ['#/stock', 'สต็อกวัตถุดิบ'],
   ],
   manager, production, supervisor: production, staff, qc: staff,
 }

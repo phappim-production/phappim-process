@@ -10,7 +10,7 @@ export const ROLE_LABELS = {
 
 export type EmployeeRole = keyof typeof ROLE_LABELS
 export type PageKey = 'overview' | 'board' | 'reports' | 'settings' | 'system' | 'inbox' | 'label'
-  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words'
+  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words' | 'stock'
 
 export type FactoryView = 'overview' | 'board' | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries'
 export const FACTORY_VIEWS: readonly PageKey[] = ['overview', 'board', 'issues', 'report', 'history', 'queueAll', 'dept', 'reviews', 'deliveries']
@@ -78,6 +78,8 @@ export function canOpenPage(role: EmployeeRole, page: PageKey): boolean {
     // วางแผนส่งของให้ลูกค้า · คนหน้างานไม่ต้องเห็นกำหนดส่งทั้งโรงงาน
     case 'deliveries':
       return role !== 'staff' && role !== 'qc'
+    case 'stock':
+      return role !== 'staff' && role !== 'qc'
     default:
       return true
   }
@@ -90,6 +92,11 @@ export const canApproveMockup = (role: EmployeeRole) => ['owner', 'admin', 'mana
 export const canReturnMockup = (role: EmployeeRole) => ['owner', 'manager', 'production'].includes(role)
 export const canAckMockup = (role: EmployeeRole) => ['owner', 'production', 'supervisor', 'qc', 'staff'].includes(role)
 export const canSeeMockupDraft = (role: EmployeeRole) => ['owner', 'manager', 'admin', 'production', 'supervisor'].includes(role)
+
+// ตรงกับ save_stock_item / count_stock / issue_stock / receive_stock และ RLS ของ stock_costs
+export const canUseStock = (role: EmployeeRole) => role === 'admin' || role === 'production' || role === 'owner'
+export const canReceiveStock = (role: EmployeeRole) => role === 'admin' || role === 'owner'
+export const canSeeStockPrice = (role: EmployeeRole) => role === 'admin' || role === 'manager' || role === 'owner'
 
 // สิ่งที่แต่ละบทบาททำได้ในระบบ · ให้คนเพิ่งได้บัญชีรู้ทันทีว่าตัวเองมีหน้าที่อะไร (ฐานข้อมูลบังคับสิทธิ์จริงอีกชั้น)
 export const ROLE_CAN: Record<EmployeeRole, string[]> = {

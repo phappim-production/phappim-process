@@ -52,6 +52,18 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 
 `receive_job` ปล่อยเองเฉพาะในธุรกรรมที่รับงานตอนปิดขั้นนี้ · งานที่ค้างรออยู่ไม่หลุดเข้าไลน์ตอน `order_film` · `inbox_scan_all` เตือนแอดมิน `materials_late` เมื่อรอผลิตเกิน 2 วันทำงาน (แม้ยังไม่มีรายการ)
 
+## สต็อกวัตถุดิบ (`20261222000000`)
+`stock_items` (กระดาษ `paper` นับเป็นเมตร มี `roll_m` เมตรต่อม้วน · ผ้า `fabric` นับเป็นหลา · ชื่อ + `variant` สี/หน้ากว้าง ห้ามซ้ำ · `on_hand` ห้ามติดลบ · `reorder_at` จุดสั่งซื้อ · `moved_at` รายการล่าสุด ว่าง = ยังไม่เคยมีรายการ) · `stock_moves` สมุดรายการ **ห้ามแก้/ลบ** (trigger) `count` / `receive` / `issue` / `void` · `qty` = ส่วนต่างที่บวก/ลบ · `balance` = ยอดหลังรายการ · `stock_costs` ราคาต่อหน่วยของรายการรับเข้า (RLS: owner · manager · admin) · อ่าน `stock_items` / `stock_moves` ได้: owner · manager · admin · production · supervisor (staff / QC ไม่เห็น) · Realtime ทั้ง 2 ตาราง
+| ฟังก์ชัน | อาร์กิวเมนต์ | ใครเรียก | ทำอะไร / ปฏิเสธเมื่อ |
+|---|---|---|---|
+| `save_stock_item` | `p_id (null = เพิ่ม), p_kind, p_name, p_variant = '', p_roll_m = null, p_reorder_at = 0, p_active = true` → id | admin · production · owner | เพิ่ม/แก้รายการ · ปฏิเสธ: ชื่อซ้ำ (ไม่สนตัวพิมพ์) · กระดาษไม่มีเมตรต่อม้วน · เปลี่ยนชนิด · ปิดใช้ทั้งที่ยังมีของ |
+| `count_stock` | `p_item, p_qty, p_note = null` → move id | admin · production · owner | ตั้งยอดคงเหลือ = ยอดที่นับได้ (บันทึกส่วนต่าง + `counted_at`) |
+| `receive_stock` | `p_item, p_qty, p_rolls, p_supplier text, p_unit_price, p_note = null` → move id | admin · owner | กระดาษ: `p_rolls` ม้วน × `roll_m` · ผ้า: `p_qty` หลา · ร้านค้นจาก `vendors` ตามชื่อ (ไม่สนตัวพิมพ์) ไม่มี = เพิ่ม `kind = 'supplier'` · ราคา = ต่อม้วน (กระดาษ) / ต่อหลา (ผ้า) บังคับใส่ |
+| `issue_stock` | `p_item, p_qty, p_job = null, p_reason = null, p_note = null` → move id | admin · production · owner | เบิก · ไม่มีงานต้องมีเหตุผล · มีงาน → event `stock_issued` ในประวัติงาน · ปฏิเสธ: เกินยอดคงเหลือ · งานยกเลิกแล้ว · รายการปิดใช้ |
+| `void_stock_move` | `p_move, p_reason` → move id | admin · production · owner (ยกเลิกรับเข้า = admin · owner) | เพิ่มรายการ `void` กลับยอด · มีงาน → event `stock_issue_voided` · ปฏิเสธ: การนับ · ยกเลิกแล้ว · มีการนับหลังรายการนี้ · ยอดจะติดลบ · รายการปิดใช้ |
+
+ยอดลงถึงจุดสั่งซื้อ (จากเหนือจุด · รายการแรกที่ต่ำอยู่แล้ว · ยกจุดสั่งซื้อจนของต่ำกว่า) → kind `stock_low` · เหลือ 0 → kind `stock_out` (`job_id` ว่าง · audience admin · production · manager · กดแล้วเปิด `#/stock`) · `correct_event` (แจ้งว่ากดผิด) ใช้กับ event เบิกวัตถุดิบไม่ได้ ต้องยกเลิกรายการที่หน้าสต็อก
+
 ## ใบงานบริการ (`20261207000000`)
 ใบ `svc_sew` `svc_print` `svc_press` `svc_dtf` → เส้นทาง `sew_only` `print_only` / `print_press_only` `press_only` `dtf_only` · trigger `jobs_guard_service` (insert / update ของ `spec` `route_code` `product_type_code`): เส้นทางต้องตรงใบ (`private.service_kind` → `service_route`) · เส้นทางเหล่านี้ใช้ได้เฉพาะใบงานบริการ + สินค้า `service` · `svc_sew` สินค้าของงาน = `spec.p.svc_sew.garment_code` · แก้ใบเปลี่ยนแบบบริการไม่ได้ · `svc_dtf` ลูกค้าส่งฟิล์มเอง = ตั้ง `dtf_film_ordered_at / eta / received_at` ตอนรับงาน · `revise_job_spec` เทียบสินค้าผ่าน `private.spec_product` · หน้ารับงานใส่รายการรอผลิตจาก `supplied` ด้วย `set_job_materials`
 
