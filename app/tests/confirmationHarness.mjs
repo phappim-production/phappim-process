@@ -4,7 +4,7 @@ const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1])
 const js=scripts.find(s=>s.includes('function takeInbox'))
 export function boot(search='', { session = null, store = new Map(), timeout = ()=>0 } = {}){
   const listeners={}, created=[]
-  const el=()=>{ const e={ innerHTML:'', textContent:'', style:{}, dataset:{}, classList:{add(){},remove(){},toggle(){},contains(){return false}}, addEventListener(){}, querySelector(){return null}, querySelectorAll(){return []}, focus(){}, scrollIntoView(){}, before(){}, appendChild(){}, setAttribute(){}, click(){}, remove(){}, tHead:{offsetHeight:0}, tBodies:[{offsetHeight:0}], offsetHeight:100, parentNode:{insertBefore(){}} }; return e }
+  const el=()=>{ const e={ innerHTML:'', textContent:'', style:{}, dataset:{}, classList:{add(){},remove(){},toggle(){},contains(){return false}}, addEventListener(){}, querySelector(){return null}, querySelectorAll(){return []}, focus(){}, scrollIntoView(){}, before(){}, appendChild(){}, insertAdjacentHTML(){}, setAttribute(){}, click(){}, remove(){}, tHead:{offsetHeight:0}, tBodies:[{offsetHeight:0}], offsetHeight:100, parentNode:{insertBefore(){}} }; return e }
   const els=new Map()
   const imgs=[]
   const document={ querySelectorAll:s=>(s==='img'?imgs:[]), querySelector:s=>{ if(!els.has(s)) els.set(s,el()); return els.get(s)}, getElementById:()=>el(), createElement:()=>{ const e=el(); created.push(e); return e }, addEventListener(){}, body:{classList:{contains:()=>false,toggle(){},add(){},remove(){}},appendChild(){}}, head:{appendChild(){}}, title:'', visibilityState:'visible' }
