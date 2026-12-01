@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { usedByItem, fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, rollsText, signedQty, sortItems, stockLevel, toStockItem, toStockMove, voidBlocker, type StockItem, type StockMove } from './stock'
+import { bangkokDate, groupUsage, packSizeText, returnable, toUsageRow, usedByItem, fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, rollsText, signedQty, sortItems, stockLevel, toStockItem, toStockMove, voidBlocker, type StockItem, type StockMove } from './stock'
 
 const item = (over: Partial<StockItem> = {}): StockItem => ({
   id: 1, kind: 'fabric', name: 'ไมโครเรียบ', variant: 'ขาว', roll_m: null, reorder_at: 50, on_hand: 100, counted_at: '2026-11-30T03:00:00Z', moved_at: '2026-11-30T03:00:00Z', active: true, ...over,
 })
 const move = (over: Partial<StockMove> = {}): StockMove => ({
   id: 10, item_id: 1, type: 'issue', qty: -10, balance: 90, rolls: null, job_id: null, reason: 'ทดสอบเครื่อง', supplier_id: null,
-  note: null, void_of: null, by: null, at: '2026-11-30T04:00:00Z', ...over,
+  note: null, void_of: null, return_of: null, by: null, at: '2026-11-30T04:00:00Z', ...over,
 })
 
 describe('ระดับสต็อก', () => {
@@ -109,5 +109,58 @@ describe('สุทธิที่เบิกให้งาน', () => {
       { item_id: 2, type: 'issue', qty: -5 }, { item_id: 2, type: 'void', qty: 5 }, { item_id: 3, type: 'receive', qty: 50 }, { item_id: 3, type: 'count', qty: -1 },
     ])
     expect([...used]).toEqual([[1, 30.25]])
+  })
+})
+
+describe('ถุงแพ็ค', () => {
+  const bag = item({ kind: 'bag', name: 'ถุงแพ็ค 1:1', variant: '17×25 ซม.', roll_m: 100, on_hand: 250 })
+  it('นับเป็นใบ · บอกแพ็คละกี่ใบ และประมาณกี่แพ็ค', () => {
+    expect(packSizeText(bag)).toBe('แพ็คละ 100 ใบ')
+    expect(rollsText(bag)).toBe('ประมาณ 2.5 แพ็ค')
+    expect(packSizeText(item())).toBeNull()
+  })
+  it('อ่านชนิด bag จากฐาน · ชนิดแปลกกลับเป็นผ้า', () => {
+    expect(toStockItem({ id: 1, kind: 'bag', roll_m: 100 }).kind).toBe('bag')
+    expect(toStockItem({ id: 1, kind: 'x' }).kind).toBe('fabric')
+  })
+})
+
+describe('คืนของ', () => {
+  const issue = move({ id: 20, qty: -30, job_id: 'j1' })
+  const back = move({ id: 21, type: 'return', qty: 10, job_id: 'j1', return_of: 20, reason: null })
+  it('คืนได้ = เบิก − คืนแล้วที่ไม่ยกเลิก', () => {
+    expect(returnable(issue, [issue])).toBe(30)
+    expect(returnable(issue, [issue, back])).toBe(20)
+    expect(returnable(issue, [issue, back, move({ id: 22, type: 'void', qty: -10, void_of: 21 })])).toBe(30)
+  })
+  it('การเบิกที่ยกเลิกแล้ว / รายการที่ไม่ใช่เบิก คืนไม่ได้', () => {
+    expect(returnable(issue, [issue, move({ id: 23, type: 'void', qty: 30, void_of: 20 })])).toBe(0)
+    expect(returnable(back, [issue, back])).toBe(0)
+  })
+  it('ยอดใช้กับงานหักการคืน', () => {
+    expect(usedByItem([issue, back]).get(1)).toBe(20)
+  })
+  it('ยกเลิกการเบิกที่มีการคืนแล้วไม่ได้ · ยกเลิกการคืนได้เฉพาะคนเบิก', () => {
+    const can = { receive: false, issue: true }
+    expect(voidBlocker(issue, [issue, back], item(), can)).toMatch(/ยกเลิกรายการคืนก่อน/)
+    expect(voidBlocker(back, [issue, back], item(), can)).toBeNull()
+    expect(voidBlocker(back, [issue, back], item(), { receive: true, issue: false })).toMatch(/เฉพาะฝ่ายผลิต/)
+  })
+})
+
+describe('รายงานใช้ต่องาน', () => {
+  it('รวมต้นทุนต่องาน · รายการไม่มีราคาบอกว่าขาด', () => {
+    const rows = [
+      { job_id: 'a', confirmation_no: 'SC1', customer_name: 'ก', job_name: 'เสื้อ', item_id: 1, item: 'ผ้า', kind: 'fabric', unit: 'หลา', qty: '20', unit_cost: '90', cost: '1800' },
+      { job_id: 'a', confirmation_no: 'SC1', customer_name: 'ก', job_name: 'เสื้อ', item_id: 2, item: 'ถุง', kind: 'bag', unit: 'ใบ', qty: 100, unit_cost: 1.5, cost: 150 },
+      { job_id: 'b', confirmation_no: 'SC2', customer_name: 'ข', job_name: 'หมวก', item_id: 3, item: 'กระดาษ', kind: 'paper', unit: 'เมตร', qty: 5, unit_cost: null, cost: null },
+    ].map(toUsageRow)
+    const jobs = groupUsage(rows)
+    expect(jobs.map(j => [j.no, j.cost, j.missingCost])).toEqual([['SC1', 1950, false], ['SC2', 0, true]])
+    expect(rows[0].qty).toBe(20)
+  })
+  it('วันที่ไทย: 17:30 UTC = วันถัดไปในไทย', () => {
+    expect(bangkokDate(new Date('2026-11-30T17:30:00Z'))).toBe('2026-12-01')
+    expect(bangkokDate(new Date('2026-11-30T16:59:00Z'))).toBe('2026-11-30')
   })
 })

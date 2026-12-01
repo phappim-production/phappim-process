@@ -83,6 +83,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
     const [stockItem] = await rows("insert into public.stock_items (kind,name,on_hand) values ('fabric','ผ้าทดสอบสิทธิ์',100) returning id")
     const [stockIssue] = await rows("insert into public.stock_moves (item_id,type,qty,balance,reason) values ($1,'issue',-1,99,'ทดสอบ') returning id", [stockItem.id])
     const [stockReceive] = await rows("insert into public.stock_moves (item_id,type,qty,balance) values ($1,'receive',1,100) returning id", [stockItem.id])
+    const [stockReturnable] = await rows("insert into public.stock_moves (item_id,type,qty,balance,reason) values ($1,'issue',-10,90,'ทดสอบคืน') returning id", [stockItem.id])
     await rows('update public.stock_items set on_hand = 100 where id = $1', [stockItem.id])
     const stockBill = 'stock-bills/matrix1.jpg'
     await rows("insert into private.file_objects (kind,path,size,content_type) values ('mockups',$1,40,'image/jpeg')", [stockBill])
@@ -157,6 +158,8 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       add_stock_photos: [admin, [stockReceive.id, [stockBill]]],
       remove_stock_photo: [admin, [stockPhoto.id]],
       link_material_stock: [admin, [item.id, stockItem.id]],
+      return_stock: [production, [stockReturnable.id, 1]],
+      stock_usage: [[...admin, 'manager'], ['2026-01-01', '2026-12-31']],
       save_placement_standard: [admin, [{ sizes: [{ id: 'M' }], rules: {} }, standardVersion]],
       save_job_placement: [admin, [queued, 0, 'tee', '#ffffff', { placements: [], logos: {}, standard: {} }]],
     }
@@ -186,7 +189,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 68)
+    assert.equal(result.length, 70)
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())
     return result.length + ' RPC × ' + probes.length + ' บัญชี'

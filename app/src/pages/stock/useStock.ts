@@ -18,7 +18,7 @@ type Row = Record<string, unknown>
 
 function movesQuery() {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
-  return supabase.from('stock_moves').select('id, item_id, type, qty, balance, rolls, job_id, reason, supplier_id, note, void_of, by, at')
+  return supabase.from('stock_moves').select('id, item_id, type, qty, balance, rolls, job_id, reason, supplier_id, note, void_of, return_of, by, at')
 }
 
 async function load(withPrices: boolean, itemId: number | null): Promise<StockData> {
