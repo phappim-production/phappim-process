@@ -27,7 +27,8 @@ export const RPC_POLICY = {
   issue_stock: { gate: ['production'] },
   add_stock_photos: { gate: ['admin'] },
   remove_stock_photo: { gate: ['admin'] },
-  link_material_stock: { gate: ['admin'] },
+  set_material_stock: { gate: ['admin'] },
+  add_stock_material: { gate: ['admin'] },
   return_stock: { gate: ['production'] },
   stock_usage: { gate: ['admin', 'manager'] },
 

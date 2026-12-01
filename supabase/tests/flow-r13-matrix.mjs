@@ -157,7 +157,8 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       void_stock_move: [production, [stockIssue.id, 'ทดสอบ']],
       add_stock_photos: [admin, [stockReceive.id, [stockBill]]],
       remove_stock_photo: [admin, [stockPhoto.id]],
-      link_material_stock: [admin, [item.id, stockItem.id]],
+      set_material_stock: [admin, [item.id, stockItem.id, 1]],
+      add_stock_material: [admin, [waiting, stockItem.id, 1]],
       return_stock: [production, [stockReturnable.id, 1]],
       stock_usage: [[...admin, 'manager'], ['2026-01-01', '2026-12-31']],
       save_placement_standard: [admin, [{ sizes: [{ id: 'M' }], rules: {} }, standardVersion]],
@@ -189,7 +190,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 70)
+    assert.equal(result.length, 71)
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())
     return result.length + ' RPC × ' + probes.length + ' บัญชี'

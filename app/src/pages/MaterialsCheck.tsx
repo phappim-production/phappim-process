@@ -1,25 +1,26 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { OUTSOURCEABLE, ROUTES, STATION_NAME, type Job } from '../proto/model'
-import { MAX_MATERIAL_NAME, MAX_MATERIAL_PHOTOS, addProblem, cleanName, arrival, fromBangkokInput, materialsOutlook, releaseBlocker, toBangkokInput, toLine, withoutItem, type Arrival, type MaterialItem, type MaterialPhoto } from '../data/materialsCheck'
+import { MAX_MATERIAL_NAME, MAX_MATERIAL_PHOTOS, addProblem, cleanName, arrival, fromBangkokInput, materialsOutlook, releaseBlocker, stockNeeds, toBangkokInput, toLine, withoutItem, type Arrival, type MaterialItem, type MaterialPhoto, type StockNeed } from '../data/materialsCheck'
 import { yearOutOfRange } from '../proto/format'
 import { mockupProblem, mockupThumbUrl, shrinkImage, signMockups, uploadMockup } from '../data/mockups'
 import { leadTimeFor } from '../proto/leadTime'
 import { fieldClass, okBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
 import { IconCamera, IconCheck, IconClock, IconX } from '../components/icons'
 import { Tr } from '../i18n/Tr'
-import { StockLink } from './stock/StockLink'
-import type { StockItem } from '../data/stock'
+import { MaterialStockRow, StockPickFields } from './stock/MaterialStock'
+import { amountText, itemLabel, parseQty, pickProblem, stockChoices, type StockItem } from '../data/stock'
 import { useT, type Word } from '../i18n/lang'
 
 type Act = (name: string, args: Record<string, unknown>, ok: Word | string, withJob?: boolean) => Promise<boolean>
 
-export function MaterialsCheck({ job, items, photos, stock, admin, busy, now, act }: {
-  job: Job; items: MaterialItem[]; photos: MaterialPhoto[]; stock: StockItem[]; admin: boolean; busy: boolean; now: Date; act: Act
+export function MaterialsCheck({ job, items, photos, stock, issued, admin, busy, now, act }: {
+  job: Job; items: MaterialItem[]; photos: MaterialPhoto[]; stock: StockItem[]; issued: ReadonlyMap<number, number>; admin: boolean; busy: boolean; now: Date; act: Act
 }) {
   const urls = usePhotoUrls(photos)
   const done = items.filter(m => m.checked_at).length
   const outlook = materialsOutlook(items.map(toLine), now)
-  const blocker = releaseBlocker(items, photos.length)
+  const blocker = releaseBlocker(items, photos.length, stock, issued)
+  const needs = stockNeeds(items, stock, issued)
   return (
     <section className="grid gap-3 rounded-2xl border border-warn/40 bg-card p-4 shadow-card">
       <div className="grid gap-1">
@@ -27,7 +28,7 @@ export function MaterialsCheck({ job, items, photos, stock, admin, busy, now, ac
         <p className="text-muted">
           <Tr th="งานยังไม่เข้าคิวสถานี · แอดมินเช็ควัตถุดิบครบ + ถ่ายรูป แล้วกดปล่อยเข้าไลน์การผลิต" />
         </p>
-        {admin && OUTSOURCEABLE.includes(ROUTES[job.route].stations[0]) && <p className="text-sm text-muted">ส่งออกบริษัทภายนอก (บริษัทจัดหาวัตถุดิบเอง) ไม่ต้องเช็ค · กด "ส่งออกบริษัทภายนอก" ด้านบน</p>}
+        {admin && OUTSOURCEABLE.includes(ROUTES[job.route].stations[0]) && <p className="text-sm text-muted">ส่งออกบริษัทภายนอก (บริษัทจัดหาวัตถุดิบเอง) ไม่ต้องเช็ค และไม่ตัดสต็อก · กด "ส่งออกบริษัทภายนอก" ด้านบน</p>}
         <p className="font-medium"><Tr th="ติ๊กแล้ว {done}/{n} รายการ · รูป {m} รูป" vars={{ done, n: items.length, m: photos.length }} /></p>
         {outlook.unset > 0 && (
           <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn"><Tr th={'ยังไม่ใส่วันคาดว่าได้รับ {n} รายการ · กด "ใส่วันที่คาดว่าได้รับ" ใต้รายการ'} vars={{ n: outlook.unset }} /></p>
@@ -40,7 +41,7 @@ export function MaterialsCheck({ job, items, photos, stock, admin, busy, now, ac
       </div>
       <Checklist items={items} stock={stock} admin={admin} busy={busy} now={now} act={act} />
       <Photos job={job} photos={photos} urls={urls} admin={admin} busy={busy} act={act} />
-      {admin && <Release key={blocker ?? 'ready'} job={job} blocker={blocker} busy={busy} now={now} act={act} />}
+      {admin && <Release key={blocker ?? 'ready'} job={job} blocker={blocker} needs={needs} busy={busy} now={now} act={act} />}
     </section>
   )
 }
@@ -91,9 +92,18 @@ function EtaEditor({ item, busy, act, onDone }: { item: MaterialItem; busy: bool
 function Checklist({ items, stock, admin, busy, now, act }: { items: MaterialItem[]; stock: StockItem[]; admin: boolean; busy: boolean; now: Date; act: Act }) {
   const [typed, setTyped] = useState('')
   const [eta, setEta] = useState('')
-  const [have, setHave] = useState(false)
   const [problem, setProblem] = useState('')
   const [editing, setEditing] = useState<number | null>(null)
+  const canPick = stockChoices(stock).length > 0
+  const [fromStock, setFromStock] = useState(true)
+  const picking = canPick && fromStock
+  // ของในสต็อกส่วนใหญ่อยู่ในโรงงานแล้ว จึงติ๊ก "มีของแล้ว" ไว้ก่อน · ของพิมพ์เองตั้งต้นยังไม่มี
+  const [haveStock, setHaveStock] = useState(true)
+  const [haveTyped, setHaveTyped] = useState(false)
+  const have = picking ? haveStock : haveTyped
+  const setHave = picking ? setHaveStock : setHaveTyped
+  const [pick, setPick] = useState<number | null>(null)
+  const [pickQty, setPickQty] = useState('')
   const inputId = useId()
   const etaId = useId()
   const [saved, setSaved] = useState<{ from: string; names: string[] } | null>(null)
@@ -112,6 +122,7 @@ function Checklist({ items, stock, admin, busy, now, act }: { items: MaterialIte
   async function add(e: FormEvent) {
     e.preventDefault()
     if (busy || adding.current) return
+    if (picking) { await addFromStock(); return }
     const bad = addProblem(names, typed, have ? '' : eta, have)
     if (bad) { setProblem(bad); return }
     setProblem('')
@@ -121,7 +132,27 @@ function Checklist({ items, stock, admin, busy, now, act }: { items: MaterialIte
     try {
       if (await act('add_job_material', { p_name: name, p_eta: when?.toISOString() ?? null, p_have: have }, have ? `เพิ่ม "${name}" (มีของแล้ว) แล้ว` : `เพิ่ม "${name}" แล้ว`)) {
         setSaved({ from: loadedKey, names: [...names, name] })
-        setTyped(''); setEta(''); setHave(false)
+        setTyped(''); setEta(''); setHaveTyped(false)
+      }
+    } finally {
+      adding.current = false
+    }
+  }
+
+  async function addFromStock() {
+    const item = stock.find(s => s.id === pick)
+    const bad = pickProblem(item, pickQty) ?? (item ? addProblem(names, itemLabel(item), have ? '' : eta, have) : null)
+    if (bad || !item) { setProblem(bad ?? 'เลือกของจากสต็อกก่อน'); return }
+    if (items.some(m => m.stock_item_id === item.id)) { setProblem(`มี "${itemLabel(item)}" ในรายการแล้ว · แก้จำนวนที่รายการเดิม`); return }
+    setProblem('')
+    const qty = parseQty(pickQty) ?? 0
+    const when = have ? null : fromBangkokInput(eta)
+    adding.current = true
+    try {
+      if (await act('add_stock_material', { p_item: item.id, p_qty: qty, p_eta: when?.toISOString() ?? null, p_have: have },
+        `เพิ่ม "${itemLabel(item)}" ${amountText(item, qty)} แล้ว · ตัดสต็อกตอนปล่อยเข้าไลน์`)) {
+        setSaved({ from: loadedKey, names: [...names, itemLabel(item).slice(0, MAX_MATERIAL_NAME)] })
+        setPick(null); setPickQty(''); setEta(''); setHaveStock(true)
       }
     } finally {
       adding.current = false
@@ -177,7 +208,7 @@ function Checklist({ items, stock, admin, busy, now, act }: { items: MaterialIte
                   </button>
                 )}
                 {admin && !checked && editing === m.id && <EtaEditor item={m} busy={busy} act={act} onDone={() => setEditing(null)} />}
-                <StockLink materialId={m.id} name={m.name} linked={m.stock_item_id ?? null} stock={stock} admin={admin} busy={busy} act={act} />
+                <MaterialStockRow materialId={m.id} name={m.name} itemId={m.stock_item_id ?? null} qty={m.stock_qty ?? null} stock={stock} admin={admin} busy={busy} act={act} />
               </li>
             )
           })}
@@ -185,16 +216,33 @@ function Checklist({ items, stock, admin, busy, now, act }: { items: MaterialIte
       )}
       {admin && (
         <form onSubmit={e => void add(e)} className="grid gap-2 rounded-xl border border-line p-3">
-          <label htmlFor={inputId} className="font-medium">เพิ่มรายการวัตถุดิบ</label>
-          <input id={inputId} value={typed} maxLength={MAX_MATERIAL_NAME} onChange={e => { setTyped(e.target.value); setProblem('') }}
-            placeholder="เช่น ผ้าคอตตอน 32 สีขาว 150 หลา" className={fieldClass} enterKeyHint="next" />
+          <p className="font-medium">เพิ่มรายการวัตถุดิบ</p>
+          {canPick && (
+            <div role="radiogroup" aria-label="ที่มาของวัตถุดิบ" className="grid grid-cols-2 gap-2">
+              {([[true, 'เลือกจากสต็อก'], [false, 'พิมพ์ชื่อเอง']] as const).map(([value, label]) => (
+                <button key={label} type="button" role="radio" aria-checked={fromStock === value}
+                  onClick={() => { setFromStock(value); setProblem('') }}
+                  className={`min-h-12 whitespace-nowrap rounded-xl border px-2 font-semibold ${fromStock === value ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-card text-muted hover:bg-brand-soft'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {picking ? (
+            <StockPickFields stock={stock} itemId={pick} qtyText={pickQty}
+              onItem={id => { setPick(id); setProblem('') }} onQty={t => { setPickQty(t); setProblem('') }} />
+          ) : (<>
+            <label htmlFor={inputId} className="font-medium">{canPick ? 'ชื่อวัตถุดิบ (ของที่ไม่มีในสต็อก เช่น ผ้าที่ลูกค้าส่งมา)' : 'ชื่อวัตถุดิบ'}</label>
+            <input id={inputId} value={typed} maxLength={MAX_MATERIAL_NAME} onChange={e => { setTyped(e.target.value); setProblem('') }}
+              placeholder="เช่น ผ้าคอตตอน 32 สีขาว 150 หลา" className={fieldClass} enterKeyHint="next" />
+          </>)}
           <label htmlFor={etaId} className={`font-medium ${have ? 'text-muted' : ''}`}>วันเวลาที่คาดว่าจะได้รับ (เวลาไทย)</label>
           <input id={etaId} type="datetime-local" value={have ? '' : eta} disabled={have} onChange={e => { setEta(e.target.value); setProblem('') }} className={fieldClass} />
           <label className="flex min-h-12 items-center gap-3 font-medium">
             <input type="checkbox" checked={have} onChange={e => { setHave(e.target.checked); setProblem('') }} className="size-6 accent-ok" />
             มีของแล้ว (ติ๊กว่าได้รับเลย ไม่ต้องใส่วันที่)
           </label>
-          <button type="submit" disabled={busy || !typed.trim()} className={secondaryBtn}>เพิ่ม</button>
+          <button type="submit" disabled={busy || (picking ? pick === null || !pickQty.trim() : !typed.trim())} className={secondaryBtn}>เพิ่ม</button>
           {problem && <p role="alert" className="text-danger">{problem}</p>}
         </form>
       )}
@@ -281,7 +329,7 @@ function Photos({ job, photos, urls, admin, busy, act }: {
   )
 }
 
-function Release({ job, blocker, busy, now, act }: { job: Job; blocker: string | null; busy: boolean; now: Date; act: Act }) {
+function Release({ job, blocker, needs, busy, now, act }: { job: Job; blocker: string | null; needs: readonly StockNeed[]; busy: boolean; now: Date; act: Act }) {
   const [confirm, setConfirm] = useState(false)
   const first = STATION_NAME[ROUTES[job.route].stations[0]]
   const where = job.needsSample === false ? `เข้าคิวสถานี${first}` : 'ไปขึ้นตัวอย่างที่สถานีแรก'
@@ -300,9 +348,20 @@ function Release({ job, blocker, busy, now, act }: { job: Job; blocker: string |
     <div className="grid gap-2 rounded-xl bg-ok-soft p-3">
       <p className="font-medium">ปล่อย {job.no} เข้าไลน์การผลิต: {where}</p>
       <p className="text-muted">งานต่อท้ายคิว · เวลาผลิต {lead.days} วันทำงานเริ่มนับวันนี้ · ปล่อยแล้วแก้รายการวัตถุดิบและรูปไม่ได้</p>
+      {needs.length > 0 && (
+        <div className="grid gap-1">
+          <p className="font-medium">ตัดสต็อกให้งานนี้ทันที:</p>
+          <ul className="grid gap-0.5 pl-1">
+            {needs.map(n => <li key={n.itemId}>• {!n.item ? n.names.join(', ')
+              : n.cut <= 0 ? `${itemLabel(n.item)} · เบิกให้งานนี้ครบแล้ว (${amountText(n.item, n.done)}) ไม่ตัดเพิ่ม`
+              : `${itemLabel(n.item)} ${amountText(n.item, n.cut)}${n.done > 0 ? ` (งานนี้ใช้ ${amountText(n.item, n.qty)} · เบิกไปแล้ว ${amountText(n.item, n.done)})` : ''}`}</li>)}
+          </ul>
+          <p className="text-sm text-muted">ใช้ไม่หมด / เบิกผิด ให้ฝ่ายผลิตกดคืนของหรือยกเลิกที่หน้าสต็อก</p>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={busy} className={okBtn}
-          onClick={() => void act('release_job', {}, `ปล่อย ${job.no} เข้าไลน์การผลิตแล้ว · ${where}`).then(ok => { if (!ok) setConfirm(false) })}>
+          onClick={() => void act('release_job', {}, `ปล่อย ${job.no} เข้าไลน์การผลิตแล้ว · ${where}${needs.some(n => n.cut > 0) ? ` · ตัดสต็อก ${needs.filter(n => n.cut > 0).length} รายการ` : ''}`).then(ok => { if (!ok) setConfirm(false) })}>
           <IconCheck className="size-5" />ยืนยันปล่อยเข้าไลน์
         </button>
         <button type="button" disabled={busy} className={secondaryBtn} onClick={() => setConfirm(false)}>ยังไม่ปล่อย</button>
