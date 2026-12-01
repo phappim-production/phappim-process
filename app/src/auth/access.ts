@@ -96,6 +96,8 @@ export const canSeeMockupDraft = (role: EmployeeRole) => ['owner', 'manager', 'a
 // ตรงกับ save_stock_item / count_stock / issue_stock / receive_stock และ RLS ของ stock_costs
 export const canUseStock = (role: EmployeeRole) => role === 'admin' || role === 'production' || role === 'owner'
 export const canReceiveStock = (role: EmployeeRole) => role === 'admin' || role === 'owner'
+// ตอนนี้คนตัดสต็อกคือฝ่ายผลิต (ตรงกับ issue_stock / void_stock_move ของรายการเบิก)
+export const canIssueStock = (role: EmployeeRole) => role === 'production' || role === 'owner'
 export const canSeeStockPrice = (role: EmployeeRole) => role === 'admin' || role === 'manager' || role === 'owner'
 
 // สิ่งที่แต่ละบทบาททำได้ในระบบ · ให้คนเพิ่งได้บัญชีรู้ทันทีว่าตัวเองมีหน้าที่อะไร (ฐานข้อมูลบังคับสิทธิ์จริงอีกชั้น)

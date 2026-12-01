@@ -114,7 +114,7 @@ export async function stockTests({ db, ok }) {
     ok('ยอดคงเหลือ 200.25', await onHand(fabric) === '200.25')
     const ev = (await db.query(`select payload from public.events where job_id = $1 and type = 'stock_issued'`, [job])).rows[0]?.payload
     ok('ประวัติงานมีรายการเบิก (ชื่อของ + จำนวน + หน่วย)', ev?.item === 'ไมโครเรียบ · ขาว' && Number(ev?.qty) === 30.25 && ev?.unit === 'หลา', JSON.stringify(ev))
-    await pass('แอดมินเบิกกระดาษ 12.5 เมตร ทดสอบเครื่อง (ไม่ระบุงาน)', U.admin, `public.issue_stock(${paper}, 12.5, null, 'ทดสอบเครื่อง')`)
+    await pass('ฝ่ายผลิตเบิกกระดาษ 12.5 เมตร ทดสอบเครื่อง (ไม่ระบุงาน)', U.prod, `public.issue_stock(${paper}, 12.5, null, 'ทดสอบเครื่อง')`)
     ok('กระดาษเหลือ 287.5', await onHand(paper) === '287.50')
 
     ok('สมุดรายการแก้ไม่ได้', await (async () => { try { await db.exec(`savepoint x; update public.stock_moves set qty = 1 where id = ${issue}`); await db.exec('release savepoint x'); return false } catch (e) { await db.exec('rollback to savepoint x'); return /แก้หรือลบไม่ได้/.test(e.message) } })())
@@ -126,9 +126,9 @@ export async function stockTests({ db, ok }) {
     ok('ยกเลิกแล้วยอดกลับเป็น 230.5', await onHand(fabric) === '230.50')
     ok('ประวัติงานบอกว่ายกเลิกการเบิก', await val(`select count(*)::int from public.events where job_id = $1 and type = 'stock_issue_voided'`, [job]) === 1)
     await reject('ยกเลิกซ้ำ ถูกปฏิเสธ', U.prod, `public.void_stock_move(${issue}, 'ซ้ำ')`, /ถูกยกเลิกไปแล้ว/)
-    await reject('ยกเลิกรายการยกเลิก ถูกปฏิเสธ', U.admin, `public.void_stock_move(${voidIssue}, 'ซ้ำ')`, /เป็นการยกเลิกอยู่แล้ว/)
+    await reject('ยกเลิกรายการยกเลิก ถูกปฏิเสธ', U.prod, `public.void_stock_move(${voidIssue}, 'ซ้ำ')`, /เป็นการยกเลิกอยู่แล้ว/)
     const countMove = await val(`select id from public.stock_moves where item_id = $1 and type = 'count'`, [fabric])
-    await reject('ยกเลิกการนับไม่ได้', U.admin, `public.void_stock_move(${countMove}, 'นับผิด')`, /นับใหม่อีกครั้งแทน/)
+    await reject('ยกเลิกการนับไม่ได้', U.prod, `public.void_stock_move(${countMove}, 'นับผิด')`, /นับใหม่อีกครั้งแทน/)
     await pass('เบิกกระดาษ 280 เมตรให้งาน', U.prod, `public.issue_stock(${paper}, 280, '${job}')`)
     await reject('ยกเลิกรับกระดาษที่ถูกเบิกไปแล้ว ถูกปฏิเสธ (ยอดจะติดลบ)', U.admin, `public.void_stock_move(${recvPaper}, 'รับผิด')`, /ยกเลิกไม่ได้ เพราะเหลือแค่ 7.5 เมตร/)
     await pass('นับกระดาษใหม่ 10 เมตร', U.prod, `public.count_stock(${paper}, 10)`)
@@ -160,7 +160,7 @@ export async function stockTests({ db, ok }) {
     await pass('เบิกกระดาษเหลือ 0 (ปิดใช้ต่อไม่ได้ถ้ายังมีของ)', U.prod, `public.issue_stock(${paper}, 10, null, 'ทดสอบเครื่อง')`)
     await pass('ปิดใช้กระดาษ', U.admin, `public.save_stock_item(${paper}, 'paper', 'กระดาษซับลิเมชั่น 100 แกรม', '44 นิ้ว', 100, 150, false)`)
     const paperIssue = await val(`select max(id) from public.stock_moves where item_id = $1 and type = 'issue'`, [paper])
-    await reject('ยกเลิกรายการของรายการที่ปิดใช้ ถูกปฏิเสธ', U.admin, `public.void_stock_move(${paperIssue}, 'ใส่ผิด')`, /ปิดใช้แล้ว · เปิดใช้ก่อนยกเลิกรายการ/)
+    await reject('ยกเลิกรายการของรายการที่ปิดใช้ ถูกปฏิเสธ', U.prod, `public.void_stock_move(${paperIssue}, 'ใส่ผิด')`, /ปิดใช้แล้ว · เปิดใช้ก่อนยกเลิกรายการ/)
 
     const lowStart = await pass('เพิ่มผ้าใหม่ จุดสั่งซื้อ 20', U.prod, `public.save_stock_item(null, 'fabric', 'ไมโครสปอร์ต', 'แดง', null, 20)`)
     await pass('นับครั้งแรกได้ 5 (ต่ำกว่าจุดสั่งซื้ออยู่แล้ว)', U.prod, `public.count_stock(${lowStart}, 5)`)

@@ -1,3 +1,5 @@
+import { JobStockUse } from './stock/JobStockUse'
+import { toStockItem, type StockItem } from '../data/stock'
 import { DELAY_REPORT_ID } from './delayReport'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
@@ -18,7 +20,7 @@ import { requestSlot } from '../data/requestId'
 import { reasonCodes, stationInfo } from '../data/lookups'
 import { touchJob } from '../data/jobKey'
 import { bookingDay } from '../proto/sewing'
-import { canCancelJob, canCloseIssue, canReportDelay, type EmployeeRole } from '../auth/access'
+import { canCancelJob, canCloseIssue, canOpenPage, canReportDelay, type EmployeeRole } from '../auth/access'
 import { dangerBtn, fieldClass, okBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
 import { IconAlert, IconCheck, IconFilm, IconPackage, IconPause, IconPlay } from '../components/icons'
 import { Tr } from '../i18n/Tr'
@@ -41,7 +43,7 @@ type Lead = {
 }
 type Detail = {
   qcPassed: number; sla: Lead; filmOrdered: boolean; pdfPath: string | null
-  materials: MaterialItem[]; photos: MaterialPhoto[]; steps: Substep[]; done: Map<string, unknown>; reasons: Reason[]
+  materials: MaterialItem[]; photos: MaterialPhoto[]; stock: StockItem[]; steps: Substep[]; done: Map<string, unknown>; reasons: Reason[]
 }
 type Notice = { ok: boolean; text: Word } | null
 const CONFIRMATION_FORM = '/confirmation'
@@ -49,14 +51,16 @@ const CONFIRMATION_FORM = '/confirmation'
 async function loadDetail(id: string, station: StationCode | undefined, phase: Job['phase']): Promise<Detail> {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
   const none = Promise.resolve({ data: [], error: null })
-  const [live, materials, photos, stations, reasons] = await Promise.all([
+  const [live, materials, photos, stock, stations, reasons] = await Promise.all([
     supabase.from('job_live').select('visit, qc_passed, sla, dtf_film_ordered_at, confirmation_pdf_path').eq('id', id).single(),
-    phase === 'materials' ? supabase.from('job_materials').select('id, name, checked_at, eta').eq('job_id', id).order('id') : none,
+    phase === 'materials' ? supabase.from('job_materials').select('id, name, checked_at, eta, stock_item_id').eq('job_id', id).order('id') : none,
     phase === 'materials' ? supabase.from('job_material_photos').select('id, path').eq('job_id', id).order('id') : none,
+    // พนักงานสถานี/QC ไม่เห็นงานรอผลิตอยู่แล้ว · RLS ของ stock_items กรองอีกชั้น
+    phase === 'materials' ? supabase.from('stock_items').select('id, kind, name, variant, roll_m, reorder_at, on_hand, counted_at, moved_at, active') : none,
     station ? stationInfo.get() : Promise.resolve([]),
     reasonCodes.get(),
   ])
-  const failed = [live, materials, photos].find(r => r.error)
+  const failed = [live, materials, photos, stock].find(r => r.error)
   if (failed?.error) throw new Error(failed.error.message)
   const row = live.data as { visit: number; qc_passed: number; sla: Lead | null; dtf_film_ordered_at: string | null; confirmation_pdf_path: string | null }
   const subs = await supabase.from('job_substeps').select('substep_key, value').eq('job_id', id).eq('visit', row.visit)
@@ -65,6 +69,7 @@ async function loadDetail(id: string, station: StationCode | undefined, phase: J
     qcPassed: row.qc_passed, sla: row.sla ?? {}, filmOrdered: !!row.dtf_film_ordered_at, pdfPath: row.confirmation_pdf_path,
     materials: materials.data as MaterialItem[],
     photos: photos.data as MaterialPhoto[],
+    stock: ((stock.data ?? []) as Record<string, unknown>[]).map(toStockItem),
     steps: stations.find(s => s.code === station)?.substeps ?? [],
     done: new Map((subs.data as { substep_key: string; value: unknown }[]).map(s => [s.substep_key, s.value])),
     reasons: reasons.filter(r => r.active),
@@ -133,7 +138,8 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
       {notice && <NoticeBox notice={notice} />}
       <OutsourcePanel job={j} vendors={vendors} admin={admin} now={now} refresh={refresh} />
       {j.phase === 'done' && <Delivery job={j} admin={admin} busy={busy} now={now} act={act} />}
-      {j.phase === 'materials' && <MaterialsCheck job={j} items={d.materials} photos={d.photos} admin={admin} busy={busy} now={now} act={act} />}
+      {j.phase === 'materials' && <MaterialsCheck job={j} items={d.materials} photos={d.photos} stock={d.stock} admin={admin} busy={busy} now={now} act={act} />}
+      {canOpenPage(role, 'stock') && <JobStockUse jobId={j.id} version={version} />}
       {needsFilm(j) && (
         <Film job={j} ordered={d.filmOrdered} admin={admin} busy={busy} now={now}
           onOrder={eta => act('order_film', { p_eta: eta }, `บันทึกสั่ง${filmLabel(j.route)} · คาดว่าได้รับ ${thaiFullDate(eta)}`)}

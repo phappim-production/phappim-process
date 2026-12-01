@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, rollsText, signedQty, sortItems, stockLevel, toStockItem, toStockMove, voidBlocker, type StockItem, type StockMove } from './stock'
+import { usedByItem, fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, rollsText, signedQty, sortItems, stockLevel, toStockItem, toStockMove, voidBlocker, type StockItem, type StockMove } from './stock'
 
 const item = (over: Partial<StockItem> = {}): StockItem => ({
   id: 1, kind: 'fabric', name: 'ไมโครเรียบ', variant: 'ขาว', roll_m: null, reorder_at: 50, on_hand: 100, counted_at: '2026-11-30T03:00:00Z', moved_at: '2026-11-30T03:00:00Z', active: true, ...over,
@@ -80,20 +80,34 @@ describe('แปลงแถวจากฐานข้อมูล', () => {
 })
 
 describe('ยกเลิกรายการได้ไหม (ตรงกับฐานข้อมูล)', () => {
+  const both = { receive: true, issue: true }
+  it('ยกเลิกการเบิกได้เฉพาะฝ่ายผลิต', () => {
+    expect(voidBlocker(move(), [], item({ on_hand: 90 }), { receive: true, issue: false })).toBe('ยกเลิกการเบิกได้เฉพาะฝ่ายผลิต')
+  })
   const it1 = item({ on_hand: 90 })
   it('การนับ / รายการยกเลิก / ยกเลิกแล้ว ยกเลิกไม่ได้', () => {
-    expect(voidBlocker(move({ type: 'count' }), [], it1, true)).toMatch(/นับใหม่อีกครั้งแทน/)
-    expect(voidBlocker(move({ type: 'void' }), [], it1, true)).toMatch(/เป็นการยกเลิกอยู่แล้ว/)
-    expect(voidBlocker(move(), [move({ id: 11, type: 'void', void_of: 10 })], it1, true)).toBe('ยกเลิกไปแล้ว')
+    expect(voidBlocker(move({ type: 'count' }), [], it1, both)).toMatch(/นับใหม่อีกครั้งแทน/)
+    expect(voidBlocker(move({ type: 'void' }), [], it1, both)).toMatch(/เป็นการยกเลิกอยู่แล้ว/)
+    expect(voidBlocker(move(), [move({ id: 11, type: 'void', void_of: 10 })], it1, both)).toBe('ยกเลิกไปแล้ว')
   })
   it('รับเข้ายกเลิกได้เฉพาะแอดมิน · ของถูกเบิกไปแล้วยกเลิกรับเข้าไม่ได้', () => {
     const recv = move({ type: 'receive', qty: 100 })
-    expect(voidBlocker(recv, [], it1, false)).toMatch(/เฉพาะแอดมิน/)
-    expect(voidBlocker(recv, [], it1, true)).toMatch(/ของถูกเบิกไปแล้ว เหลือ 90 หลา/)
-    expect(voidBlocker(recv, [], item({ on_hand: 100 }), true)).toBeNull()
+    expect(voidBlocker(recv, [], it1, { receive: false, issue: true })).toMatch(/เฉพาะแอดมิน/)
+    expect(voidBlocker(recv, [], it1, both)).toMatch(/ของถูกเบิกไปแล้ว เหลือ 90 หลา/)
+    expect(voidBlocker(recv, [], item({ on_hand: 100 }), both)).toBeNull()
   })
   it('มีการนับหลังรายการนี้ = ยกเลิกไม่ได้', () => {
-    expect(voidBlocker(move(), [move({ id: 12, type: 'count' })], it1, true)).toMatch(/นับสต็อกหลังรายการนี้แล้ว/)
-    expect(voidBlocker(move(), [move({ id: 9, type: 'count' })], it1, true)).toBeNull()
+    expect(voidBlocker(move(), [move({ id: 12, type: 'count' })], it1, both)).toMatch(/นับสต็อกหลังรายการนี้แล้ว/)
+    expect(voidBlocker(move(), [move({ id: 9, type: 'count' })], it1, both)).toBeNull()
+  })
+})
+
+describe('สุทธิที่เบิกให้งาน', () => {
+  it('เบิก − ยกเลิก ต่อรายการ · ยกเลิกหมด = ไม่แสดง · ไม่นับรับเข้า/นับ', () => {
+    const used = usedByItem([
+      { item_id: 1, type: 'issue', qty: -30.25 }, { item_id: 1, type: 'issue', qty: -10 }, { item_id: 1, type: 'void', qty: 10 },
+      { item_id: 2, type: 'issue', qty: -5 }, { item_id: 2, type: 'void', qty: 5 }, { item_id: 3, type: 'receive', qty: 50 }, { item_id: 3, type: 'count', qty: -1 },
+    ])
+    expect([...used]).toEqual([[1, 30.25]])
   })
 })

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { staffNames } from '../../data/lookups'
-import { toNumber, toStockItem, toStockMove, type StockItem, type StockMove } from '../../data/stock'
+import { toNumber, toStockItem, toStockMove, type StockItem, type StockMove, type StockPhoto } from '../../data/stock'
 
 export type StockJob = { id: string; no: string; customer: string; name: string }
 export type Supplier = { id: number; name: string; supplier: boolean }
 export type StockData = {
-  items: StockItem[]; moves: StockMove[]; prices: Map<number, number>; suppliers: Supplier[]
+  items: StockItem[]; moves: StockMove[]; prices: Map<number, number>; photos: Map<number, StockPhoto[]>; suppliers: Supplier[]
   jobs: Map<string, StockJob>; names: Map<string, string>
 }
 export type StockState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: StockData; loadedAt: Date }
@@ -33,17 +33,25 @@ async function load(withPrices: boolean, itemId: number | null): Promise<StockDa
   const moveList = ((moves.data ?? []) as Row[]).map(toStockMove)
   const jobIds = [...new Set(moveList.map(m => m.job_id).filter((id): id is string => !!id))]
   const receiveIds = moveList.filter(m => m.type === 'receive').map(m => m.id)
-  const [jobs, prices, names] = await Promise.all([
+  const [jobs, prices, photos, names] = await Promise.all([
     jobIds.length ? db.from('jobs').select('id, confirmation_no, customer_name, job_name').in('id', jobIds) : Promise.resolve({ data: [], error: null }),
     withPrices && receiveIds.length ? db.from('stock_costs').select('move_id, unit_price').in('move_id', receiveIds) : Promise.resolve({ data: [], error: null }),
+    withPrices && receiveIds.length ? db.from('stock_move_photos').select('id, move_id, path').in('move_id', receiveIds).is('removed_at', null).order('id') : Promise.resolve({ data: [], error: null }),
     staffNames.get().catch(() => new Map<string, string>()),
   ])
   if (jobs.error) throw new Error(jobs.error.message)
   if (prices.error) throw new Error(prices.error.message)
+  if (photos.error) throw new Error(photos.error.message)
+  const photoMap = new Map<number, StockPhoto[]>()
+  for (const r of (photos.data ?? []) as Row[]) {
+    const p = { id: toNumber(r.id), move_id: toNumber(r.move_id), path: String(r.path ?? '') }
+    photoMap.set(p.move_id, [...(photoMap.get(p.move_id) ?? []), p])
+  }
   return {
     items: ((items.data ?? []) as Row[]).map(toStockItem),
     moves: moveList,
     prices: new Map(((prices.data ?? []) as Row[]).map(r => [toNumber(r.move_id), toNumber(r.unit_price)])),
+    photos: photoMap,
     suppliers: ((vendors.data ?? []) as Row[]).filter(r => r.active !== false)
       .map(r => ({ id: toNumber(r.id), name: String(r.name ?? ''), supplier: r.kind === 'supplier' })),
     jobs: new Map(((jobs.data ?? []) as Row[]).map(r => [String(r.id), {

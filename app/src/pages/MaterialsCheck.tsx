@@ -7,12 +7,14 @@ import { leadTimeFor } from '../proto/leadTime'
 import { fieldClass, okBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
 import { IconCamera, IconCheck, IconClock, IconX } from '../components/icons'
 import { Tr } from '../i18n/Tr'
+import { StockLink } from './stock/StockLink'
+import type { StockItem } from '../data/stock'
 import { useT, type Word } from '../i18n/lang'
 
 type Act = (name: string, args: Record<string, unknown>, ok: Word | string, withJob?: boolean) => Promise<boolean>
 
-export function MaterialsCheck({ job, items, photos, admin, busy, now, act }: {
-  job: Job; items: MaterialItem[]; photos: MaterialPhoto[]; admin: boolean; busy: boolean; now: Date; act: Act
+export function MaterialsCheck({ job, items, photos, stock, admin, busy, now, act }: {
+  job: Job; items: MaterialItem[]; photos: MaterialPhoto[]; stock: StockItem[]; admin: boolean; busy: boolean; now: Date; act: Act
 }) {
   const urls = usePhotoUrls(photos)
   const done = items.filter(m => m.checked_at).length
@@ -36,7 +38,7 @@ export function MaterialsCheck({ job, items, photos, admin, busy, now, act }: {
           </p>
         )}
       </div>
-      <Checklist items={items} admin={admin} busy={busy} now={now} act={act} />
+      <Checklist items={items} stock={stock} admin={admin} busy={busy} now={now} act={act} />
       <Photos job={job} photos={photos} urls={urls} admin={admin} busy={busy} act={act} />
       {admin && <Release key={blocker ?? 'ready'} job={job} blocker={blocker} busy={busy} now={now} act={act} />}
     </section>
@@ -86,7 +88,7 @@ function EtaEditor({ item, busy, act, onDone }: { item: MaterialItem; busy: bool
   )
 }
 
-function Checklist({ items, admin, busy, now, act }: { items: MaterialItem[]; admin: boolean; busy: boolean; now: Date; act: Act }) {
+function Checklist({ items, stock, admin, busy, now, act }: { items: MaterialItem[]; stock: StockItem[]; admin: boolean; busy: boolean; now: Date; act: Act }) {
   const [typed, setTyped] = useState('')
   const [eta, setEta] = useState('')
   const [have, setHave] = useState(false)
@@ -175,6 +177,7 @@ function Checklist({ items, admin, busy, now, act }: { items: MaterialItem[]; ad
                   </button>
                 )}
                 {admin && !checked && editing === m.id && <EtaEditor item={m} busy={busy} act={act} onDone={() => setEditing(null)} />}
+                <StockLink materialId={m.id} name={m.name} linked={m.stock_item_id ?? null} stock={stock} admin={admin} busy={busy} act={act} />
               </li>
             )
           })}

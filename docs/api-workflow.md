@@ -59,8 +59,13 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 | `save_stock_item` | `p_id (null = เพิ่ม), p_kind, p_name, p_variant = '', p_roll_m = null, p_reorder_at = 0, p_active = true` → id | admin · production · owner | เพิ่ม/แก้รายการ · ปฏิเสธ: ชื่อซ้ำ (ไม่สนตัวพิมพ์) · กระดาษไม่มีเมตรต่อม้วน · เปลี่ยนชนิด · ปิดใช้ทั้งที่ยังมีของ |
 | `count_stock` | `p_item, p_qty, p_note = null` → move id | admin · production · owner | ตั้งยอดคงเหลือ = ยอดที่นับได้ (บันทึกส่วนต่าง + `counted_at`) |
 | `receive_stock` | `p_item, p_qty, p_rolls, p_supplier text, p_unit_price, p_note = null` → move id | admin · owner | กระดาษ: `p_rolls` ม้วน × `roll_m` · ผ้า: `p_qty` หลา · ร้านค้นจาก `vendors` ตามชื่อ (ไม่สนตัวพิมพ์) ไม่มี = เพิ่ม `kind = 'supplier'` · ราคา = ต่อม้วน (กระดาษ) / ต่อหลา (ผ้า) บังคับใส่ |
-| `issue_stock` | `p_item, p_qty, p_job = null, p_reason = null, p_note = null` → move id | admin · production · owner | เบิก · ไม่มีงานต้องมีเหตุผล · มีงาน → event `stock_issued` ในประวัติงาน · ปฏิเสธ: เกินยอดคงเหลือ · งานยกเลิกแล้ว · รายการปิดใช้ |
-| `void_stock_move` | `p_move, p_reason` → move id | admin · production · owner (ยกเลิกรับเข้า = admin · owner) | เพิ่มรายการ `void` กลับยอด · มีงาน → event `stock_issue_voided` · ปฏิเสธ: การนับ · ยกเลิกแล้ว · มีการนับหลังรายการนี้ · ยอดจะติดลบ · รายการปิดใช้ |
+| `issue_stock` | `p_item, p_qty, p_job = null, p_reason = null, p_note = null` → move id | production · owner (`20261223000000`: แอดมินเบิกไม่ได้) | เบิก · ไม่มีงานต้องมีเหตุผล · มีงาน → event `stock_issued` ในประวัติงาน · ปฏิเสธ: เกินยอดคงเหลือ · งานยกเลิกแล้ว · รายการปิดใช้ |
+| `void_stock_move` | `p_move, p_reason` → move id | ยกเลิกเบิก = production · owner · ยกเลิกรับเข้า = admin · owner (`20261223000000`) | เพิ่มรายการ `void` กลับยอด · มีงาน → event `stock_issue_voided` · ปฏิเสธ: การนับ · ยกเลิกแล้ว · มีการนับหลังรายการนี้ · ยอดจะติดลบ · รายการปิดใช้ |
+| `add_stock_photos` | `p_move, p_paths text[]` | admin · owner | แนบรูปบิลกับรายการรับเข้า (`20261223000000`) · path `stock-bills/<ชื่อ>.jpg/png/webp` ใน bucket `mockups` (ต้องอัปโหลดแล้ว) · ≤ 6 รูป · บิลใบเดียวแนบหลายรายการได้ · ปฏิเสธ: ไม่ใช่รายการรับเข้า · รายการที่ยกเลิกแล้ว · แนบซ้ำ |
+| `remove_stock_photo` | `p_id` | admin · owner | ลบรูปบิล 1 รูป (ซ่อน · เก็บ `removed_at` / `removed_by`) |
+| `link_material_stock` | `p_material_id, p_item (null = ยกเลิก)` | admin · owner | ผูกรายการเช็ควัตถุดิบรอผลิตกับของในสต็อก (`job_materials.stock_item_id`) ไว้ดูยอด **ไม่ตัดสต็อก** · event `material_stock_linked` · ปฏิเสธ: ปล่อยแล้ว · ยกเลิกแล้ว · รายการปิดใช้ |
+
+`stock_move_photos` (RLS: owner · manager · admin เพราะบิลมีราคา) · `file_read_allowed` เปิดรูปบิลได้ตาม RLS นี้ · ที่เก็บสำรอง Supabase (`mockups_read`) กันโฟลเดอร์ `stock-bills/` แบบเดียวกัน
 
 ยอดลงถึงจุดสั่งซื้อ (จากเหนือจุด · รายการแรกที่ต่ำอยู่แล้ว · ยกจุดสั่งซื้อจนของต่ำกว่า) → kind `stock_low` · เหลือ 0 → kind `stock_out` (`job_id` ว่าง · audience admin · production · manager · กดแล้วเปิด `#/stock`) · `correct_event` (แจ้งว่ากดผิด) ใช้กับ event เบิกวัตถุดิบไม่ได้ ต้องยกเลิกรายการที่หน้าสต็อก
 

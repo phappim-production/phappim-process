@@ -1,13 +1,14 @@
 import { useCallback, useMemo, useState } from 'react'
-import { canReceiveStock, canSeeStockPrice, canUseStock, type EmployeeRole } from '../../auth/access'
+import { canIssueStock, canReceiveStock, canSeeStockPrice, canUseStock, type EmployeeRole } from '../../auth/access'
 import { Card, Pill, StatTile, ViewSwitch } from '../../components/ui'
 import { fieldClass, primaryBtn, secondaryBtn } from '../../components/Dialog'
 import { IconAlert, IconCheck, IconClock, IconPackage } from '../../components/icons'
 import { rpc } from '../../data/useFactoryData'
 import {
   LEVEL, MOVE_NAME, RECEIVE_UNIT, UNIT, fmtQty, itemLabel, rollsText, signedQty, sortItems, stockLevel, voidBlocker,
-  type StockItem, type StockKind, type StockLevel, type StockMove,
+  type StockItem, type StockKind, type StockLevel, type StockMove, type StockPhoto,
 } from '../../data/stock'
+import { BillPhotos } from './BillPhotos'
 import { CountDialog, IssueDialog, ItemDialog, ReceiveDialog, VoidDialog, type Run } from './StockDialogs'
 import { HISTORY_LIMIT, useStock, type StockData } from './useStock'
 
@@ -35,16 +36,19 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const edit = canUseStock(role)
+  const issue = canIssueStock(role)
+  const receive = canReceiveStock(role)
+  const warn = useCallback((text: string) => setNotice({ ok: false, text }), [])
 
   const run: Run = useCallback(async (name, args, done, onFail) => {
     setBusy(true)
     setNotice(null)
     try {
       const r = await rpc(name, args)
-      if (!r.ok) { onFail(r.reason); return false }
+      if (!r.ok) { onFail(r.reason); return null }
       setNotice({ ok: true, text: done })
       await refresh()
-      return true
+      return { data: r.data }
     } finally {
       setBusy(false)
     }
@@ -60,7 +64,8 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
     )
   }
   const { data, loadedAt } = state
-  const close = () => setOpen(null)
+  // กำลังบันทึกอยู่ = ปิดกล่องไม่ได้ (ผลลัพธ์ต้องขึ้นในกล่องที่กด)
+  const close = () => { if (!busy) setOpen(null) }
   const itemOf = (id: number) => data.items.find(i => i.id === id)
 
   return (
@@ -82,11 +87,13 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
       <ViewSwitch label="ชนิดของ" value={view} onChange={setView} options={VIEWS} variant="sub" />
 
       {view === 'history' ? (
-        <History data={data} itemId={historyItem} onItem={setHistoryItem} prices={prices} canVoid={edit} canReceive={canReceiveStock(role)}
-          onVoid={move => setOpen({ kind: 'void', move })} />
+        <History data={data} itemId={historyItem} onItem={setHistoryItem} prices={prices} canVoid={edit} can={{ receive, issue }}
+          onVoid={move => setOpen({ kind: 'void', move })} busy={busy}
+          onAttach={(move, paths) => run('add_stock_photos', { p_move: move, p_paths: paths }, `แนบรูปบิล ${paths.length} รูปแล้ว`, warn).then(Boolean)}
+          onRemove={photo => run('remove_stock_photo', { p_id: photo.id }, 'ลบรูปบิลแล้ว', warn).then(Boolean)} />
       ) : (
         <ItemList items={data.items.filter(i => i.kind === view)} kind={view} filter={filter} showInactive={showInactive}
-          onShowInactive={setShowInactive} edit={edit} receive={canReceiveStock(role)}
+          onShowInactive={setShowInactive} edit={edit} issue={issue} receive={receive}
           onOpen={(kind, item) => setOpen(kind === 'item' ? { kind, item } : { kind, item })}
           onHistory={item => { setHistoryItem(item.id); setView('history') }}
           onAdd={() => setOpen({ kind: 'item', item: null })} />
@@ -94,7 +101,7 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
 
       {open?.kind === 'item' && <ItemDialog item={open.item} kind={view === 'paper' ? 'paper' : 'fabric'} busy={busy} run={run} onClose={close} />}
       {open?.kind === 'count' && <CountDialog item={open.item} busy={busy} run={run} onClose={close} />}
-      {open?.kind === 'receive' && <ReceiveDialog item={open.item} suppliers={data.suppliers} busy={busy} run={run} onClose={close} />}
+      {open?.kind === 'receive' && <ReceiveDialog item={open.item} suppliers={data.suppliers} busy={busy} run={run} onClose={close} onWarn={warn} />}
       {open?.kind === 'issue' && <IssueDialog item={open.item} busy={busy} run={run} onClose={close} />}
       {open?.kind === 'void' && <VoidDialog move={open.move} item={itemOf(open.move.item_id)} busy={busy} run={run} onClose={close} />}
     </div>
@@ -114,9 +121,9 @@ function Summary({ items, filter, onFilter }: { items: StockItem[]; filter: Filt
   )
 }
 
-function ItemList({ items, kind, filter, showInactive, onShowInactive, edit, receive, onOpen, onHistory, onAdd }: {
+function ItemList({ items, kind, filter, showInactive, onShowInactive, edit, issue, receive, onOpen, onHistory, onAdd }: {
   items: StockItem[]; kind: StockKind; filter: Filter; showInactive: boolean; onShowInactive: (v: boolean) => void
-  edit: boolean; receive: boolean; onOpen: (kind: 'item' | 'count' | 'receive' | 'issue', item: StockItem) => void
+  edit: boolean; issue: boolean; receive: boolean; onOpen: (kind: 'item' | 'count' | 'receive' | 'issue', item: StockItem) => void
   onHistory: (item: StockItem) => void; onAdd: () => void
 }) {
   const inactive = items.filter(i => !i.active).length
@@ -132,7 +139,7 @@ function ItemList({ items, kind, filter, showInactive, onShowInactive, edit, rec
         <Card className="p-5"><p className="text-muted">ไม่มีรายการ{filter !== 'all' ? `ที่${LEVEL[filter].label}` : ''}</p></Card>
       ) : (
         <ul className="grid gap-3">
-          {shown.map(item => <ItemCard key={item.id} item={item} edit={edit} receive={receive} onOpen={onOpen} onHistory={onHistory} />)}
+          {shown.map(item => <ItemCard key={item.id} item={item} edit={edit} issue={issue} receive={receive} onOpen={onOpen} onHistory={onHistory} />)}
         </ul>
       )}
       {inactive > 0 && (
@@ -145,8 +152,8 @@ function ItemList({ items, kind, filter, showInactive, onShowInactive, edit, rec
   )
 }
 
-function ItemCard({ item, edit, receive, onOpen, onHistory }: {
-  item: StockItem; edit: boolean; receive: boolean
+function ItemCard({ item, edit, issue, receive, onOpen, onHistory }: {
+  item: StockItem; edit: boolean; issue: boolean; receive: boolean
   onOpen: (kind: 'item' | 'count' | 'receive' | 'issue', item: StockItem) => void; onHistory: (item: StockItem) => void
 }) {
   const level = stockLevel(item)
@@ -174,7 +181,7 @@ function ItemCard({ item, edit, receive, onOpen, onHistory }: {
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          {edit && item.active && (
+          {issue && item.active && (
             <button type="button" className={primaryBtn} disabled={empty} onClick={() => onOpen('issue', item)}
               title={empty ? 'ไม่มีของเหลือในระบบ · รับเข้าหรือนับก่อน' : undefined}>เบิก</button>
           )}
@@ -183,15 +190,16 @@ function ItemCard({ item, edit, receive, onOpen, onHistory }: {
           {edit && <button type="button" className={secondaryBtn} onClick={() => onOpen('item', item)}>แก้ไข</button>}
           <button type="button" className={secondaryBtn} onClick={() => onHistory(item)}>ประวัติ</button>
         </div>
-        {edit && item.active && empty && <p className="text-sm text-muted">เบิกไม่ได้ เพราะไม่มีของเหลือในระบบ · รับเข้า หรือกด "นับ" ถ้ามีของจริง</p>}
+        {issue && item.active && empty && <p className="text-sm text-muted">เบิกไม่ได้ เพราะไม่มีของเหลือในระบบ · รับเข้า หรือกด "นับ" ถ้ามีของจริง</p>}
       </Card>
     </li>
   )
 }
 
-function History({ data, itemId, onItem, prices, canVoid, canReceive, onVoid }: {
+function History({ data, itemId, onItem, prices, canVoid, can, onVoid, busy, onAttach, onRemove }: {
   data: StockData; itemId: number | 'all'; onItem: (id: number | 'all') => void; prices: boolean
-  canVoid: boolean; canReceive: boolean; onVoid: (m: StockMove) => void
+  canVoid: boolean; can: { receive: boolean; issue: boolean }; onVoid: (m: StockMove) => void; busy: boolean
+  onAttach: (move: number, paths: string[]) => Promise<boolean>; onRemove: (photo: StockPhoto) => Promise<boolean>
 }) {
   const items = useMemo(() => sortItems(data.items), [data.items])
   const moves = itemId === 'all' ? data.moves : data.moves.filter(m => m.item_id === itemId)
@@ -215,7 +223,7 @@ function History({ data, itemId, onItem, prices, canVoid, canReceive, onVoid }: 
             const unit = item ? UNIT[item.kind] : ''
             const job = m.job_id ? data.jobs.get(m.job_id) : undefined
             const price = data.prices.get(m.id)
-            const blocker = canVoid ? voidBlocker(m, data.moves, item, canReceive) : null
+            const blocker = canVoid ? voidBlocker(m, data.moves, item, can) : null
             const isVoided = voided.has(m.id)
             const origin = m.void_of ? data.moves.find(x => x.id === m.void_of) : undefined
             return (
@@ -235,6 +243,10 @@ function History({ data, itemId, onItem, prices, canVoid, canReceive, onVoid }: 
                       {m.rolls ? `${fmtQty(m.rolls)} ม้วน · ` : ''}ร้าน {supplierName(m.supplier_id) ?? '-'}
                       {prices && price !== undefined && item && ` · ราคา ${fmtQty(price)} บาท/${RECEIVE_UNIT[item.kind]} · รวม ${fmtQty(Math.round(price * (m.rolls ?? m.qty) * 100) / 100)} บาท`}
                     </p>
+                  )}
+                  {m.type === 'receive' && prices && (
+                    <BillPhotos photos={data.photos.get(m.id) ?? []} canEdit={can.receive && !isVoided} busy={busy}
+                      onAttach={paths => onAttach(m.id, paths)} onRemove={onRemove} />
                   )}
                   {job && <p className="text-sm">งาน <a className="font-semibold text-brand underline" href={`#/board?job=${encodeURIComponent(job.id)}`}>{job.no}</a> · {job.customer}</p>}
                   {m.type === 'void' && origin && <p className="text-sm">ยกเลิก{MOVE_NAME[origin.type].label} {when(origin.at)} น.</p>}

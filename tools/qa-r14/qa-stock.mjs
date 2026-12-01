@@ -149,10 +149,17 @@ try {
     assert.equal(await t.ev(() => document.body.innerText.includes('บาท/')), false)
   })
 
-  await step('admin-voids-issue-from-history', async () => {
+  await step('admin-sees-price-in-history', async () => {
     await t.goto('admin1', '#/stock', 1440)
     await t.clickButton('ประวัติ', { exact: true })
     await t.waitText('ราคา 85 บาท/หลา · รวม 8,500 บาท')
+    await t.waitText('ยกเลิกการเบิกได้เฉพาะฝ่ายผลิต')
+  })
+
+  await step('production-voids-issue-from-history', async () => {
+    await t.goto('prod1', '#/stock', 1440)
+    await t.clickButton('ประวัติ', { exact: true })
+    await t.waitText('SC-QS-1')
     const ok = await t.ev(() => {
       const li = [...document.querySelectorAll('li')].find(el => el.textContent.includes('SC-QS-1') && el.textContent.includes('−30.25'))
       const btn = li && [...li.querySelectorAll('button')].find(b => b.textContent.trim() === 'ยกเลิกรายการ')
@@ -207,7 +214,7 @@ try {
   await step('no-overflow-375-768-1440', async () => {
     const out = []
     for (const width of [375, 768, 1440]) {
-      await t.goto('admin1', '#/stock', width)
+      await t.goto('prod1', '#/stock', width)
       await t.waitText('ไมโครเรียบ · ขาว')
       out.push([width, 'list', await overflow()])
       await cardButton('ไมโครเรียบ · ขาว', 'เบิก')
