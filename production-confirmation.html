@@ -455,6 +455,7 @@ const RENAMED_OPTS = {
   'อะคริลิค หนา 5 มม. (พิมพ์สี)': 'อะคริลิค หนา 0.5 ซม. (พิมพ์สี)',
   'ไม้ยางพารา หนา 10 มม. (สลักเลเซอร์)': 'ไม้ยางพารา หนา 1 ซม. (สลักเลเซอร์)',
   'ถุงผ้าทั่วไป / ถุงช้อปปิ้ง': 'ถุงผ้า',
+  'ทรงตรง (ชาย/ยูนิเซ็กส์)': 'ทรงยูนิเซ็กส์',
 };
 function upgradeOpts(p){
   Object.values(p&&typeof p==='object'?p:{}).forEach(part=>{ if(!part||typeof part!=='object') return;
@@ -718,7 +719,7 @@ const bagBinding = spots => [
   T('binding_color','สีกุ๊น / ความกว้างกุ๊น',{ req:true, ph:'เช่น เทปกุ๊นสีดำ กว้าง 2 ซม.', when:v=>(v.binding||[]).length>0, keepStd:true }),
 ];
 const PIPING = T('piping','กุ๊น / เส้นตัดต่อ',{ ph:'เช่น เย็บตัดต่อกุ๊นสีดำ · เส้นสีขาวเป็นกุ๊นทั้งหมด', wide:true });
-const FIT = C('fit','ทรง (เลือกได้หลายแบบ)',['ทรงตรง (ชาย/ยูนิเซ็กส์)','ทรงเข้ารูป (หญิง)'],{ req:true, other:true });
+const FIT = C('fit','ทรง (เลือกได้หลายแบบ)',['ทรงยูนิเซ็กส์','ทรงเข้ารูป (หญิง)'],{ req:true, other:true });
 
 function garment(o){
   const unit=o.unit||'ตัว';

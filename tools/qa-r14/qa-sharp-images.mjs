@@ -49,7 +49,7 @@ async function fillTshirt(no) {
     const check = (s, k, v) => { const el = document.querySelector(`input[type="checkbox"][data-s="${s}"][data-k="${k}"][value="${v}"]`); if (el && !el.checked) el.click() }
     radio('h', 'sample', 'ไม่ขึ้นตัวอย่าง')
     radio('h', 'delivery', 'ลูกค้ารับเองที่โรงงาน')
-    radio('p', 'fabric', 'ไมโครเรียบ'); check('p', 'fit', 'ทรงตรง (ชาย/ยูนิเซ็กส์)'); radio('p', 'neck', 'คอกลม'); radio('p', 'neck_fabric', 'ผ้าเดียวกับตัว')
+    radio('p', 'fabric', 'ไมโครเรียบ'); check('p', 'fit', 'ทรงยูนิเซ็กส์'); radio('p', 'neck', 'คอกลม'); radio('p', 'neck_fabric', 'ผ้าเดียวกับตัว')
     radio('p', 'sleeve', 'แขนสั้น'); radio('p', 'sleeve_end', 'ลาแขนปกติ'); check('p', 'size_sets', 'ไซซ์ผู้ใหญ่'); radio('p', 'size_chart', 'ตารางไซซ์มาตรฐานโรงงาน')
     check('p', 'print_method', 'ซับลิเมชั่น เฉพาะจุด'); radio('p', 'color_match', 'ตามไฟล์ (คลาดเคลื่อนได้ตามปกติของงานพิมพ์)'); radio('p', 'side_seam', 'โพ้งปกติ')
     radio('p', 'hem', 'ลา 1 เข็ม'); radio('p', 'thread', 'ตามสีผ้า'); radio('p', 'neck_label', 'ไม่มี'); radio('p', 'size_label', 'ไม่มี')

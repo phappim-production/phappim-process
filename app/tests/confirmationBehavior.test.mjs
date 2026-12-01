@@ -139,6 +139,15 @@ test('ฟอร์มใบยืนยัน: ใบเก่าที่ใช
   assert.ok(sleeve.includes('แขนแร็กแลน (Raglan)') && !sleeve.includes('แขนจั๊ม (Raglan)'))
 })
 
+test('ฟอร์มใบยืนยัน: ทรงมีแค่ ทรงยูนิเซ็กส์ / ทรงเข้ารูป (หญิง) · ใบเก่าที่เลือกทรงตรง (ชาย/ยูนิเซ็กส์) เปิดแล้วเป็นทรงยูนิเซ็กส์', () => {
+  const { api } = boot()
+  const fits = Object.entries(api.PRODUCTS).map(([code, p]) => [code, p.sections.flatMap(s => s.fields).find(f => f.id === 'fit')]).filter(([, f]) => f)
+  assert.ok(fits.length >= 3)
+  for (const [code, f] of fits) assert.deepEqual(f.options, ['ทรงยูนิเซ็กส์', 'ทรงเข้ารูป (หญิง)'], code)
+  api.loadData({ h: { doc_no: 'SC-FIT', customer: 'x' }, product: 'tshirt', p: { tshirt: { fit: ['ทรงตรง (ชาย/ยูนิเซ็กส์)', 'ทรงเข้ารูป (หญิง)'] } } }, 'x')
+  assert.deepEqual(api.state.p.tshirt.fit, ['ทรงยูนิเซ็กส์', 'ทรงเข้ารูป (หญิง)'])
+})
+
 test('ฟอร์มใบยืนยัน: เสื้อทุกแบบที่มีตัวเลือกคอ ใส่ปกได้ทุกคอ (คอกลม / คอวี มีปกได้) · ตั้งต้นไม่มีปก · ไม่มีปกไม่พิมพ์ลง PDF', () => {
   const collarOf = (api, product) => api.PRODUCTS[product].sections.flatMap(s => s.fields).find(f => f.id === 'collar')
   for (const [product, key, round] of [['tshirt', 'neck', 'คอวี'], ['sport', 'cut', 'คอกลม แขนสั้น'], ['jersey', 'neck', 'คอกลม'], ['running', 'cut', 'คอวี แขนสั้น'],
