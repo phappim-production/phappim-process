@@ -71,6 +71,21 @@ try {
     return 'ไม่เตือนผิด · ใส่ทั้งคู่เตือน'
   })
 
+  await step('customer-copy-shows-work-detail-and-no-zero-size', async () => {
+    await open(1440)
+    const doc = await t.ev(() => {
+      scope('p').items = [{ name: 'ตัดเลเซอร์/วงกลม', w: '0', h: '0', d: '2.35', qty: '3000' }]
+      scope('p').work_detail = 'เส้นผ่าศูนย์กลาง 2.35 ซม. (หลังตัดขนาดจะอยู่ที่ 2.3 ซม.)'
+      rerender(); renderDoc()
+      const text = document.querySelector('#doc').innerText
+      const tb = [...document.querySelectorAll('#doc table.dt')].find(x => x.textContent.includes('ตัดเลเซอร์/วงกลม'))
+      return { detail: text.includes('หลังตัดขนาดจะอยู่ที่ 2.3 ซม.'), heads: tb ? [...tb.querySelectorAll('th')].map(th => th.textContent) : [] }
+    })
+    assert.ok(doc.detail, 'ฉบับลูกค้ามีรายละเอียดการทำงาน')
+    assert.equal(doc.heads.some(h => h.startsWith('กว้าง')), false, JSON.stringify(doc.heads))
+    return doc.heads.join(' | ')
+  })
+
   await step('no-console-errors', async () => {
     const errs = tab.logs.filter(l => l.source === 'exception' || l.source === 'console').map(l => l.text).filter(e => !/favicon|fonts\.g/i.test(e))
     assert.deepEqual(errs, [])
