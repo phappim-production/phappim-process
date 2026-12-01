@@ -131,7 +131,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
       {j.revision ? <RevisionBanner job={j} canAck={canStation && inStation} busy={busy} act={act} /> : <ViewConfirmation job={j} />}
       {(admin || floor) && <LineSummaryButton job={j} />}
       {d.pdfPath ? <OpenPdf path={d.pdfPath} /> : admin && <AttachPdf job={j} refresh={refresh} />}
-      {admin && <CustomerSignaturePanel key={j.id} job={j} attached={d.pdfPath} />}
+      {admin && <CustomerSignaturePanel key={`signature-${j.id}`} job={j} attached={d.pdfPath} />}
       {admin && <SetMockup job={j} refresh={refresh} />}
       {admin && <ReviseConfirmation job={j} hasPdf={!!d.pdfPath} refresh={refresh} />}
       {admin && !j.develop && <ReorderJob job={j} />}
@@ -163,7 +163,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
         </Section>
       </>)}
       {inStation && st !== 'sew' && (
-        <Station key={j.id} job={j} queueHead={queueHead} detail={d} canPress={canStation} canResume={canCloseIssue(role, st)} role={role} busy={busy} now={now} act={act} />
+        <Station key={`station-${j.id}`} job={j} queueHead={queueHead} detail={d} canPress={canStation} canResume={canCloseIssue(role, st)} role={role} busy={busy} now={now} act={act} />
       )}
       {canCancelJob(role) && j.phase !== 'done' && <CancelJob job={j} busy={busy} act={act} onCancelled={onCancelled} />}
       {!d.pdfPath && !admin && <p className="text-muted"><Tr th="ยังไม่มีใบยืนยันที่ลูกค้าเซ็น (แอดมินแนบทีหลัง)" /></p>}
