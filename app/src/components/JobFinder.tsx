@@ -1,4 +1,6 @@
 import { serviceLabel } from '../data/service'
+import { DONE_SEARCH_MIN, doneJobFilter, doneLabel, searchDoneJobs, type DoneJobHit } from '../data/doneJobs'
+import { thaiError } from '../data/live'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ROUTES, STATION_NAME, STATUS_NAME, isFilmLate, isWaitingFilm, type Job } from '../proto/model'
 import { lateDays, workdayToDate, type Forecast } from '../proto/capacity'
@@ -13,12 +15,35 @@ export default function JobFinder({ jobs, now, forecast, onOpen }: Props) {
   const [picked, setPicked] = useState<string | null>(null)
   const [focus, setFocus] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const [found, setFound] = useState<{ q: string; hits: DoneJobHit[]; error?: string } | null>(null)
+  const term = q.trim()
+  const searchable = doneJobFilter(term) !== null
+  const boardKey = useMemo(() => jobs.map(j => j.id).sort().join(','), [jobs])
+  const boardIds = useMemo(() => new Set(boardKey.split(',')), [boardKey])
 
   const matches = useMemo(() => {
     const s = q.trim().toLowerCase().replace(/\s+/g, '')
     if (!s) return []
     return jobs.filter(j => `${j.no}${j.customer}${j.product}`.toLowerCase().replace(/\s+/g, '').includes(s)).slice(0, 6)
   }, [jobs, q])
+
+  useEffect(() => {
+    if (!searchable) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      searchDoneJobs(term, boardIds, controller.signal)
+        .then(hits => { if (!controller.signal.aborted) setFound({ q: term, hits }) })
+        .catch((error: unknown) => {
+          if (!controller.signal.aborted) setFound({ q: term, hits: [], error: thaiError(error instanceof Error ? error.message : undefined) })
+        })
+    }, 300)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [term, searchable, boardIds])
+  const done = searchable && found?.q === term ? found : null
+  const doneLoading = searchable && !done
+  const doneHits = done?.hits ?? []
+  const nothing = !matches.length && (!searchable || (done !== null && !done.error && !doneHits.length))
+  const openDone = (h: DoneJobHit) => { setFocus(false); onOpen(h.id) }
 
   useEffect(() => {
     const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setFocus(false) }
@@ -43,8 +68,12 @@ export default function JobFinder({ jobs, now, forecast, onOpen }: Props) {
             value={q}
             onChange={e => { setQ(e.target.value); setFocus(true); setPicked(null) }}
             onFocus={e => { setFocus(true); e.currentTarget.select() }}
-            onKeyDown={e => { if (e.key === 'Enter' && matches[0]) pick(matches[0]); if (e.key === 'Escape') setFocus(false) }}
-            placeholder="พิมพ์เลขที่ใบยืนยัน เช่น SC691520 หรือชื่อลูกค้า"
+            onKeyDown={e => {
+              if (e.key === 'Enter' && matches[0]) pick(matches[0])
+              else if (e.key === 'Enter' && doneHits[0]) openDone(doneHits[0])
+              if (e.key === 'Escape') setFocus(false)
+            }}
+            placeholder="พิมพ์เลขที่ใบยืนยัน เช่น SC691520 หรือชื่อลูกค้า · ค้นงานที่เสร็จแล้วได้"
             className="w-full rounded-2xl border-2 border-line bg-paper/50 pt-3 pb-4 pr-12 pl-12 text-base outline-none transition placeholder:text-muted/70 focus:border-brand focus:bg-card focus:ring-4 focus:ring-brand/10"
             aria-label="ค้นหางาน" autoComplete="off" inputMode="search"
           />
@@ -56,7 +85,7 @@ export default function JobFinder({ jobs, now, forecast, onOpen }: Props) {
         </div>
 
         {focus && q && !job && (
-          <ul className="absolute inset-x-4 top-full z-20 -mt-2 overflow-hidden rounded-2xl border border-line bg-card shadow-lift sm:inset-x-5">
+          <ul className="absolute inset-x-4 top-full z-20 -mt-2 max-h-[70vh] overflow-y-auto rounded-2xl border border-line bg-card shadow-lift sm:inset-x-5">
             {matches.map(j => (
               <li key={j.id}>
                 <button onMouseDown={e => e.preventDefault()} onClick={() => pick(j)}
@@ -68,7 +97,32 @@ export default function JobFinder({ jobs, now, forecast, onOpen }: Props) {
                 </button>
               </li>
             ))}
-            {!matches.length && <li className="px-4 py-3 text-sm text-muted">ไม่พบงานที่ตรงกับ "{q}"</li>}
+            {(doneLoading || done?.error || doneHits.length > 0) && (
+              <li className="border-t border-line bg-paper/60 px-4 py-2 text-xs font-semibold text-muted">งานที่เสร็จแล้ว · ซ่อนจากกระดานแล้ว</li>
+            )}
+            {doneHits.map(h => (
+              <li key={h.id}>
+                <button onMouseDown={e => e.preventDefault()} onClick={() => openDone(h)}
+                  className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-brand-soft/50">
+                  <MockupThumb job={h} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="font-semibold whitespace-nowrap">{h.no}</span>
+                      <Pill tone="ok">{doneLabel(h)}</Pill>
+                    </span>
+                    <span className="block truncate text-muted">{[h.customer, h.product || h.jobName, h.qty ? `${h.qty.toLocaleString('th-TH')} ${h.unit}` : ''].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <IconChevronRight className="size-4 shrink-0 text-muted" />
+                </button>
+              </li>
+            ))}
+            {doneLoading && <li role="status" className="px-4 py-3 text-sm text-muted">กำลังค้นงานที่เสร็จแล้ว…</li>}
+            {done?.error && <li role="alert" className="px-4 py-3 text-sm text-danger">{done.error}</li>}
+            {nothing && (
+              <li className="px-4 py-3 text-sm text-muted">
+                ไม่พบงานที่ตรงกับ "{q}"{!searchable && ` · พิมพ์อย่างน้อย ${DONE_SEARCH_MIN} ตัวเพื่อค้นงานที่เสร็จแล้วด้วย`}
+              </li>
+            )}
           </ul>
         )}
 
