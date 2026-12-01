@@ -211,7 +211,8 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
   const tx = useT()
   const setOpenId = (id: string | null) => {
     setLookup(null)
-    setOpen(id ? { id, source: view } : null)
+    // งานที่ไม่อยู่บนกระดาน (งานเสร็จที่ค้นจากฐานข้อมูล) ดึงทีละงานแบบเดียวกับเปิดจากลิงก์
+    setOpen(id ? { id, source: allJobs.some(j => j.id === id) ? view : 'link' } : null)
     // ปิดแล้วเอา ?job= ออก ไม่อย่างนั้นรีเฟรชหน้าจะเปิดงานเดิมซ้ำ
     if (!id && jobFromHash() !== null) window.location.replace(window.location.hash.split('?')[0])
   }
