@@ -106,3 +106,40 @@ test('สรุปส่งไลน์: ทุกสินค้าในฟอ
     assert.ok(!text.includes('undefined') && !text.includes('[object'), key)
   }
 })
+
+function laserCut(items) {
+  const b = boot()
+  const s = b.api.state
+  s.pickOpen = false
+  s.product = 'service'
+  Object.assign(s.h, { doc_no: 'SC-LASER-1', customer: 'ร้านตัดเลเซอร์', job_name: 'ตัดผ้า', issue_date: '2026-12-01', due_date: '2026-12-10', sample: 'ไม่ขึ้นตัวอย่าง' })
+  Object.assign(b.api.scope('p'), { services: ['ตัดผ้าเลเซอร์'], material: 'ผ้าไมโครเรียบ', items })
+  return b
+}
+
+test('งานบริการตัดผ้าเลเซอร์: ตารางขนาดมีช่อง Ø เส้นผ่าศูนย์กลาง สำหรับชิ้นทรงกลม', () => {
+  const { api } = laserCut([])
+  const items = api.allFields().find(f => f.id === 'items')
+  assert.deepEqual(items.cols.map(c => c.c), ['name', 'w', 'h', 'd', 'img', 'qty'])
+  assert.equal(items.cols.find(c => c.c === 'd').len, true)
+})
+
+test('สรุปส่งไลน์: ชิ้นทรงกลมบอก Ø เส้นผ่าศูนย์กลาง · ชิ้นสี่เหลี่ยมยังเป็น กว้าง × สูง', () => {
+  const lines = laserCut([
+    { name: 'วงกลมโลโก้', d: '20', qty: '100' },
+    { name: 'ป้ายสี่เหลี่ยม', w: '10', h: '15', qty: '50' },
+  ]).api.lineSummary().split('\n')
+  assert.ok(lines.includes('- วงกลมโลโก้ · ขนาด Ø 20 ซม. · 100 ชิ้น'), lines.join('\n'))
+  assert.ok(lines.includes('- ป้ายสี่เหลี่ยม · ขนาด 10 × 15 ซม. · 50 ชิ้น'), lines.join('\n'))
+})
+
+test('PDF: คอลัมน์ Ø ขึ้นเมื่อมีชิ้นทรงกลม · ไม่มีชิ้นทรงกลม = ไม่พิมพ์คอลัมน์นี้', () => {
+  const round = laserCut([{ name: 'วงกลม', d: '20', qty: '100' }])
+  round.api.renderDoc()
+  const html = round.els.get('#doc').innerHTML
+  assert.ok(html.includes('Ø เส้นผ่าศูนย์กลาง (ซม.)'), 'มีหัวคอลัมน์ Ø')
+  assert.ok(html.includes('>20<'), 'พิมพ์ค่า 20')
+  const square = laserCut([{ name: 'สี่เหลี่ยม', w: '10', h: '15', qty: '50' }])
+  square.api.renderDoc()
+  assert.equal(square.els.get('#doc').innerHTML.includes('Ø เส้นผ่าศูนย์กลาง'), false)
+})

@@ -676,6 +676,8 @@ function sizeSec(sets, unit, x={}){
 function itemsSec(unit, x={}){
   const cols=[{ c:'name', label:x.nameLabel||'ลาย / ชื่อรายการ', t:'text' }];
   if(x.size!==false) cols.push({ c:'w', label:'กว้าง', t:'number', len:true },{ c:'h', label:x.hLabel||'สูง', t:'number', len:true });
+  // ชิ้นทรงกลม (ตัดเลเซอร์ ฯลฯ) ใส่เส้นผ่าศูนย์กลางแทนกว้าง × สูง
+  if(x.size!==false&&x.round) cols.push({ c:'d', label:'Ø เส้นผ่าศูนย์กลาง', t:'number', len:true, diam:true });
   cols.push(IMG_COL,{ c:'qty', label:`จำนวน (${unit})`, t:'number', sum:true });
   return { title:x.title||'ขนาดและจำนวน', fields:[
     ...(x.before||[]),
@@ -1178,7 +1180,7 @@ const PRODUCTS = {
       C('services','บริการที่ต้องการ',['พิมพ์ผ้าซับลิเมชั่น (ผ้าเมตร)','ตัดผ้าเลเซอร์','ตัดสกรีนผ้า','สกรีน DTF','สกรีน UV DTF','รีดแพค','แซกรางดุม / ติดกระดุม','พิมพ์/สกรีนผ้าหลังตัดเย็บ','พิมพ์หนัง','พิมพ์/ตัดเฟล็ก'],{ req:true, other:true }),
       A('material','วัสดุ / ชิ้นงานที่ลูกค้าส่งมา',{ req:true, hint:'ชนิด สี จำนวนที่รับเข้า สภาพ' }),
       N('meters','จำนวนหลา (ถ้าเป็นผ้าหลา)','หลา') ]},
-    itemsSec('ชิ้น',{ nameLabel:'รายการ / ลาย', hint:'ขนาดงานพิมพ์หรือขนาดชิ้นงาน' }),
+    itemsSec('ชิ้น',{ nameLabel:'รายการ / ลาย', round:true, hint:'ขนาดงานพิมพ์หรือขนาดชิ้นงาน · ชิ้นทรงกลมใส่ Ø เส้นผ่าศูนย์กลาง ไม่ต้องใส่กว้าง × สูง' }),
     { title:'รายละเอียดงาน', fields:[ A('work_detail','รายละเอียดการทำงาน',{ req:true, hint:'ตำแหน่ง อุณหภูมิ/เวลา (ถ้ามี) เงื่อนไขพิเศษ' }), COLOR_MATCH ]},
     packSec(['ส่งคืนตามที่รับมา','พับใส่ถุง','ม้วน']),
   ]},
@@ -2411,10 +2413,11 @@ function lineSummary(){
     if(f.type==='itemTable'){
       const bare=l=>l.replace(/ \(.*\)$/,''), unitIn=l=>/\(([^)]+)\)$/.exec(l)?.[1]||P.unit;
       rows(v,f.id,!!f.none).forEach(r=>{
-        const has=c=>c.t!=='img'&&!isNone(r[c.c]), lens=f.cols.filter(c=>c.len&&has(c)), cells=[];
+        const has=c=>c.t!=='img'&&!isNone(r[c.c]), lens=f.cols.filter(c=>c.len&&!c.diam&&has(c)), cells=[];
         f.cols.forEach((c,i)=>{
           if(!has(c)) return;
           const x=oneLine(r[c.c]);
+          if(c.diam){ cells.push(`ขนาด Ø ${x} ${unitOf(f,v)}`); return; }
           if(c.len){ if(c===lens[0]) cells.push(`ขนาด ${lens.map(l=>oneLine(r[l.c])).join(' × ')} ${unitOf(f,v)}`); return; }
           cells.push(c.sum?`${x} ${unitIn(c.label)}`:i===0?x:`${bare(c.label)} ${x}`);
         });
