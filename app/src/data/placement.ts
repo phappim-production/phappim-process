@@ -60,7 +60,7 @@ export async function loadPlacement(jobId: string | null): Promise<PlacementData
     standard,
     job: j && {
       id: j.id, no: j.confirmation_no, customer: j.customer_name, jobName: j.job_name, qty: j.qty, unit: j.unit,
-      due: j.due_date, phase: j.phase, confirmationRev: j.confirmation_rev, spec: readJobSpec(j.spec),
+      due: j.due_date, phase: j.phase, confirmationRev: j.confirmation_rev, spec: readJobSpec(j.spec, standard.data),
     },
     saved: saved.data ? toSavedLayout(saved.data as Parameters<typeof toSavedLayout>[0]) : null,
   }

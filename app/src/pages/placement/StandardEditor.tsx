@@ -50,7 +50,8 @@ export function StandardEditor({ row, canEdit, onSaved }: { row: StandardRow; ca
                     <td className="px-2 font-bold">{s.id}<span className="block text-xs font-normal text-muted">{(s.chest / IN).toFixed(1)}"</span></td>
                     {(['chest', 'length', 'shoulder', 'sleeve', 'longSleeve'] as const).map(f => (
                       <td key={f} className="px-1 py-1"><input type="number" step="0.1" min="1" inputMode="decimal" disabled={!canEdit} className={cell} aria-label={`${f} ${s.id}`}
-                        value={s[f]} onChange={e => { const v = num(e.target.value); if (v && v > 0) setSize(s.id, { [f]: v }) }} /></td>
+                        value={s[f]} onChange={e => { const v = num(e.target.value); if (v && v > 0) setSize(s.id, { [f]: v }) }}
+                        onBlur={e => { if (num(e.target.value) !== s[f]) e.target.value = String(s[f]) }} /></td>
                     ))}
                     <td className="px-1 py-1"><select disabled={!canEdit} className={`${cell} w-16 text-left`} aria-label={`กลุ่ม ${s.id}`} value={s.group}
                       onChange={e => setSize(s.id, { group: e.target.value as GroupKey })}>{GROUP_KEYS.map(g => <option key={g}>{g}</option>)}</select></td>
@@ -78,9 +79,11 @@ export function StandardEditor({ row, canEdit, onSaved }: { row: StandardRow; ca
                   <td className="px-2 font-bold">{g}</td>
                   <td className="px-2">{std.sizes.filter(s => s.group === g).map(s => s.id).join(', ')}</td>
                   <td className="px-1 py-1"><input type="number" step="1" min="50" disabled={!canEdit} className={cell} aria-label={`ขยายลาย กลุ่ม ${g}`} value={std.groups[g].scale}
-                    onChange={e => { const v = num(e.target.value); if (v && v > 0) setGroup(g, { scale: v }) }} /></td>
+                    onChange={e => { const v = num(e.target.value); if (v && v > 0) setGroup(g, { scale: v }) }}
+                    onBlur={e => { if (num(e.target.value) !== std.groups[g].scale) e.target.value = String(std.groups[g].scale) }} /></td>
                   <td className="px-1 py-1"><input type="number" step="0.1" disabled={!canEdit} className={cell} aria-label={`เลื่อนลง กลุ่ม ${g}`} value={std.groups[g].drop}
-                    onChange={e => { const v = num(e.target.value); if (v !== null) setGroup(g, { drop: v }) }} /></td>
+                    onChange={e => { const v = num(e.target.value); if (v !== null && e.target.value.trim() !== '') setGroup(g, { drop: v }) }}
+                    onBlur={e => { if (num(e.target.value) !== std.groups[g].drop || e.target.value.trim() === '') e.target.value = String(std.groups[g].drop) }} /></td>
                 </tr>
               ))}
             </tbody>
@@ -101,13 +104,15 @@ export function StandardEditor({ row, canEdit, onSaved }: { row: StandardRow; ca
                       <td className="min-w-44 px-2 py-1"><b>{RULE_INFO[k].label}</b><span className="block text-xs text-muted">สากล: {RULE_INFO[k].source}</span></td>
                       {(['w', 'wMax', 'pos'] as const).map(f => (
                         <td key={f} className="px-1 py-1"><input type="number" step="0.1" disabled={!canEdit} className={cell} aria-label={`${RULE_INFO[k].label} ${f}`} value={r[f]}
-                          onChange={e => { const v = num(e.target.value); if (v !== null && (f === 'pos' || v > 0)) setRule(k, { [f]: v }) }} /></td>
+                          onChange={e => { const v = num(e.target.value); if (v !== null && e.target.value.trim() !== '' && (f === 'pos' || v > 0)) setRule(k, { [f]: v }) }}
+                          onBlur={e => { if (num(e.target.value) !== r[f] || e.target.value.trim() === '') e.target.value = String(r[f]) }} /></td>
                       ))}
                       <td className="px-1 py-1"><select disabled={!canEdit} className={`${cell} w-24 text-left`} aria-label={`${RULE_INFO[k].label} วัดถึง`} value={r.anchor}
                         onChange={e => setRule(k, { anchor: e.target.value === 'center' ? 'center' : 'top' })}><option value="top">ขอบบน</option><option value="center">กึ่งกลาง</option></select></td>
                       <td className="px-1 py-1">{k === 'chest'
                         ? <input type="number" step="0.1" disabled={!canEdit} className={cell} aria-label="อกซ้าย/ขวา ห่างจากกลาง" value={r.x}
-                            onChange={e => { const v = num(e.target.value); if (v !== null && v >= 0) setRule(k, { x: v }) }} />
+                            onChange={e => { const v = num(e.target.value); if (v !== null && e.target.value.trim() !== '' && v >= 0) setRule(k, { x: v }) }}
+                            onBlur={e => { if (num(e.target.value) !== r.x || e.target.value.trim() === '') e.target.value = String(r.x) }} />
                         : <span className="text-sm text-muted">กึ่งกลาง</span>}</td>
                     </tr>
                   )
