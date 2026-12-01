@@ -40,6 +40,7 @@ export const ROUTES: Record<string, Route> = {
   '#/artwork': { page: 'artwork' },
   '#/words': { page: 'words' },
   '#/stock': { page: 'stock' },
+  '#/placement': { page: 'placement' },
 }
 
 export function routeOf(path: string): Route {

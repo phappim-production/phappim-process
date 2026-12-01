@@ -89,6 +89,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
     await rows("insert into private.file_objects (kind,path,size,content_type) values ('mockups','stock-bills/matrix0.jpg',40,'image/jpeg')")
     const [stockPhoto] = await rows("insert into public.stock_move_photos (move_id,path) values ($1,'stock-bills/matrix0.jpg') returning id", [stockReceive.id])
     const stock = [...production, 'admin']
+    const [{ version: standardVersion }] = await rows('select version from public.placement_standard')
     const rowsToTest = {
       save_confirmation_draft: [admin, [data]],
       cancel_confirmation_draft: [admin, [draft]],
@@ -156,6 +157,8 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       add_stock_photos: [admin, [stockReceive.id, [stockBill]]],
       remove_stock_photo: [admin, [stockPhoto.id]],
       link_material_stock: [admin, [item.id, stockItem.id]],
+      save_placement_standard: [admin, [{ sizes: [{ id: 'M' }], rules: {} }, standardVersion]],
+      save_job_placement: [admin, [queued, 0, 'tee', '#ffffff', { placements: [], logos: {}, standard: {} }]],
     }
     const probes = [...Object.keys(roster), 'anon']
     const discrepancies = []
@@ -183,7 +186,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 66)
+    assert.equal(result.length, 68)
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())
     return result.length + ' RPC × ' + probes.length + ' บัญชี'
