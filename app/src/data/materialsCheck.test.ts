@@ -109,12 +109,22 @@ describe('ของจากสต็อกที่จะตัดตอนป�
     expect(over[0].cut).toBe(0)
     expect(releaseBlocker([fromStock(1, 'ถุง', 3, 50)], 1, [{ ...bag, on_hand: 0 }], issued)).toBeNull()
   })
+  it('ของปิดใช้แต่เบิกให้งานครบแล้ว ไม่กันการปล่อย (ตรงกับ release_job)', () => {
+    const closed = { ...bag, active: false, on_hand: 0 }
+    expect(releaseBlocker([fromStock(1, 'ถุง', 3, 50)], 1, [closed], new Map([[3, 50]]))).toBeNull()
+    expect(releaseBlocker([fromStock(1, 'ถุง', 3, 60)], 1, [closed], new Map([[3, 50]]))).toMatch(/ปิดใช้ในสต็อกแล้ว/)
+  })
+  it('ปิดขั้นเช็ควัตถุดิบ: ไม่ต้องมีรายการ/ติ๊ก/รูป แต่ของจากสต็อกยังตรวจ', () => {
+    expect(releaseBlocker([], 0, [], new Map(), false)).toBeNull()
+    expect(releaseBlocker([item(1, 'ผ้า')], 0, [], new Map(), false)).toBeNull()
+    expect(releaseBlocker([{ ...fromStock(1, 'ถุง', 3, 300), checked_at: null }], 0, [bag], new Map(), false)).toMatch(/^สต็อก "ถุงแพ็ค · 20×30" เหลือ 250 ใบ ไม่พอ/)
+  })
   it('ติ๊กไม่ครบบอกก่อนเรื่องสต็อก', () => {
     expect(releaseBlocker([{ ...fromStock(1, 'ถุง', 3, 999), checked_at: null }], 1, [bag])).toMatch(/^ยังไม่ได้ติ๊ก/)
   })
   it('แปลงแถวจากฐานข้อมูล (numeric เป็นข้อความได้)', () => {
     expect(toMaterialItem({ id: 5, name: 'ผ้า', checked_at: null, eta: null, stock_item_id: '7', stock_qty: '12.5' }))
-      .toEqual({ id: 5, name: 'ผ้า', checked_at: null, eta: null, stock_item_id: 7, stock_qty: 12.5 })
+      .toEqual({ id: 5, name: 'ผ้า', checked_at: null, eta: null, stock_item_id: 7, stock_qty: 12.5, from_stock: false })
     expect(toMaterialItem({ id: 6, name: 'ด้าย', checked_at: null, eta: null, stock_item_id: null, stock_qty: null }).stock_qty).toBeNull()
   })
 })

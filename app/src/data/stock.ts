@@ -118,20 +118,23 @@ export function sortItems(items: readonly StockItem[]): StockItem[] {
     || a.name.localeCompare(b.name, 'th') || a.variant.localeCompare(b.variant, 'th'))
 }
 
+// เลขไทยแปลงเป็นเลขอารบิก · จุลภาคใช้ได้เฉพาะคั่นหลักพัน ("1,5" ไม่ใช่ 15 · ทศนิยมต้องใช้จุด)
+const plainQty = (text: string) => text.replace(/[๐-๙]/g, d => String(d.charCodeAt(0) - 0x0e50)).replace(/\s/g, '')
+
 export function parseQty(text: string): number | null {
-  const s = text.replace(/[,\s]/g, '')
-  if (!/^\d+(\.\d+)?$/.test(s)) return null
-  const n = Number(s)
+  const s = plainQty(text)
+  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(s)) return null
+  const n = Number(s.replace(/,/g, ''))
   return Number.isFinite(n) ? n : null
 }
 
 export function qtyProblem(text: string, what: string, { zero = false, whole = false, max = MAX_QTY } = {}): string | null {
   if (!text.trim()) return `ใส่${what}`
   const n = parseQty(text)
-  if (n === null) return `${what}ต้องเป็นตัวเลข เช่น 12.5`
+  if (n === null) return whole ? `${what}ต้องเป็นตัวเลขจำนวนเต็ม เช่น 120` : `${what}ต้องเป็นตัวเลข เช่น 12.5 (ทศนิยมใช้จุด)`
   if (!zero && n <= 0) return `${what}ต้องมากกว่า 0`
   if (whole && !Number.isInteger(n)) return `${what}ต้องเป็นจำนวนเต็ม`
-  if (!/^\d+(\.\d{1,2})?$/.test(text.replace(/[,\s]/g, ''))) return `${what}ใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง`
+  if (!/^\d+(\.\d{1,2})?$/.test(plainQty(text).replace(/,/g, ''))) return `${what}ใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง`
   if (n > max) return `${what}มากเกินไป · ตรวจตัวเลขอีกครั้ง`
   return null
 }

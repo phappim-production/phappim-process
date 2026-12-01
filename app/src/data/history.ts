@@ -81,7 +81,8 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
     }
     case 'material_added':
       return { title: word('เพิ่มวัตถุดิบ: {name}', { name: str(p.name) }), tone: 'neutral',
-        detail: p.have === true ? word('มีของแล้ว') : p.eta ? word('คาดว่าได้รับ {at} น.', { at: date(p.eta) }) : undefined }
+        detail: joined(p.qty === undefined ? undefined : word('{qty} {unit}', { qty: num(p.qty), unit: stockUnit(p.unit) }),
+          p.have === true ? word('มีของแล้ว') : p.eta ? word('คาดว่าได้รับ {at} น.', { at: date(p.eta) }) : undefined) }
     case 'material_eta':
       if (!p.from) return { title: word('ใส่วันที่คาดว่าได้รับ: {name}', { name: str(p.name) }), tone: 'neutral', detail: word('คาดว่าได้รับ {at} น.', { at: date(p.eta) }) }
       return { title: word('เลื่อนวันที่คาดว่าได้รับ: {name}', { name: str(p.name) }), tone: 'warn',
@@ -92,7 +93,8 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
       return p.item ? { title: word('ผูกวัตถุดิบกับของในสต็อก: {name}', { name: str(p.name) }), tone: 'neutral',
         detail: p.qty === undefined ? free(str(p.item)) : joined(free(str(p.item)), word('{qty} {unit}', { qty: num(p.qty), unit: stockUnit(p.unit) })) }
         : { title: word('ยกเลิกการผูกของในสต็อก: {name}', { name: str(p.name) }), tone: 'neutral' }
-    case 'stock_issued': return { title: word('เบิกวัตถุดิบ: {item}', { item: str(p.item) }), detail: word('{qty} {unit}', { qty: num(p.qty), unit: stockUnit(p.unit) }), tone: 'neutral' }
+    case 'stock_issued': return { title: word('เบิกวัตถุดิบ: {item}', { item: str(p.item) }), tone: 'neutral',
+      detail: joined(word('{qty} {unit}', { qty: num(p.qty), unit: stockUnit(p.unit) }), p.auto === true && free('ตัดอัตโนมัติตอนปล่อยเข้าไลน์')) }
     case 'stock_issue_voided':
       return { title: word('ยกเลิกเบิกวัตถุดิบ: {item}', { item: str(p.item) }), tone: 'warn',
         detail: joined(word('{qty} {unit}', { qty: num(p.qty), unit: stockUnit(p.unit) }), reason) }

@@ -144,11 +144,11 @@ try {
     await t.selectOption(`[id="${await field('ของในสต็อก')}"]`, String(item))
     await t.fillInput(`[id="${await field('จำนวนที่งานนี้ใช้')}"]`, '30')
     await t.clickButton('บันทึก', { exact: true, inside: '[role="dialog"] form.bg-paper' })
-    await t.waitText('ตัดสต็อกตอนปล่อย: 30 หลา · เหลือ 77.5 หลา')
+    await t.waitText('ตัดสต็อกตอนปล่อย: ไมโครสปอร์ต · ดำ 30 หลา · เหลือ 77.5 หลา')
     assert.equal((await sql('select name from public.job_materials where job_id = $1', [waitingId]))[0].name, 'ผ้าไมโครสปอร์ตดำ 30 หลา')
     assert.equal((await sql('select on_hand::float8 v from public.stock_items where id = $1', [item]))[0].v, before)
     await t.goto('prod1', `#/board?job=${waitingId}`, 1440)
-    await t.waitText('ตัดสต็อกตอนปล่อย: 30 หลา · เหลือ 77.5 หลา')
+    await t.waitText('ตัดสต็อกตอนปล่อย: ไมโครสปอร์ต · ดำ 30 หลา · เหลือ 77.5 หลา')
     assert.equal(await t.ev(() => document.body.innerText.includes('ตัดจากสต็อก')), false)
   })
 
@@ -164,7 +164,7 @@ try {
       await waitFor(() => t.ev(() => document.querySelectorAll('img[alt^="รูปบิลที่"]').length === 1), 'รูปบิล', 15000)
       out.push([width, 'history', await overflow()])
       await t.goto('admin1', `#/board?job=${waitingId}`, width)
-      await t.waitText('ตัดสต็อกตอนปล่อย: 30 หลา')
+      await t.waitText('ตัดสต็อกตอนปล่อย: ไมโครสปอร์ต · ดำ 30 หลา')
       out.push([width, 'materials', await overflow()])
       if (width === 375) await t.screenshot('qa-stock2-375')
     }

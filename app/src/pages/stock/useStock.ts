@@ -102,6 +102,30 @@ export function useStock(withPrices: boolean, itemId: number | null) {
   return { state, refresh }
 }
 
+type StockChannel = { on: (type: 'postgres_changes', filter: { event: '*'; schema: string; table: string }, cb: () => void) => StockChannel; subscribe: () => unknown }
+type StockClient = { channel: (name: string) => StockChannel; removeChannel: (ch: StockChannel) => unknown }
+
+// รวมการเปลี่ยนหลายแถวในการกดครั้งเดียวเป็นสัญญาณเดียว · คืนฟังก์ชันเลิกฟัง
+export function watchStock(client: StockClient, onChange: () => void, delayMs = RELOAD_DELAY_MS): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const soon = () => { clearTimeout(timer); timer = setTimeout(onChange, delayMs) }
+  const channel = client.channel(`stock-pulse-${++channelSeq}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_items' }, soon)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_moves' }, soon)
+  channel.subscribe()
+  return () => { clearTimeout(timer); void client.removeChannel(channel) }
+}
+
+// รายละเอียดงานรอผลิตแสดงยอดคงเหลือ · อีกเครื่องรับเข้า/นับ/เบิกแล้วต้องเห็นยอดใหม่โดยไม่ต้องโหลดหน้า
+export function useStockPulse(enabled: boolean): number {
+  const [pulse, setPulse] = useState(0)
+  useEffect(() => {
+    if (!enabled || !supabase) return
+    return watchStock(supabase as unknown as StockClient, () => setPulse(p => p + 1))
+  }, [enabled])
+  return pulse
+}
+
 export async function findJobs(text: string): Promise<StockJob[]> {
   const q = text.trim().replace(/[%,()"\\]/g, '')
   if (!supabase || q.length < 2) return []

@@ -57,7 +57,7 @@ try {
   await step('add-from-stock-default', async () => {
     await t.goto('admin1', `#/board?job=${jobId}`, 1440)
     await t.waitText('เพิ่มรายการวัตถุดิบ')
-    const picked = await t.ev(() => document.querySelector('[role="radio"][aria-checked="true"]')?.textContent)
+    const picked = await t.ev(() => document.querySelector('[role="group"] button[aria-pressed="true"]')?.textContent)
     assert.equal(picked, 'เลือกจากสต็อก')
     await t.selectOption(`[id="${await fieldId('เพิ่มรายการวัตถุดิบ', 'ของในสต็อก')}"]`, String(fabric))
     await t.fillInput(`[id="${await fieldId('เพิ่มรายการวัตถุดิบ', 'จำนวนที่งานนี้ใช้')}"]`, '40')
@@ -139,6 +139,54 @@ try {
     await t.waitText('ตัดสต็อกตอนปล่อย: 12.5 หลา · เหลือ 60 หลา')
     const b = await t.ev(() => [...document.querySelectorAll('[role="dialog"] button')].map(x => x.textContent.trim()))
     assert.ok(!b.some(x => x.includes('แก้ของ') || x === 'เพิ่ม' || x === 'ปล่อยเข้าไลน์การผลิต'), JSON.stringify(b))
+  })
+
+  let thirdId = ''
+  await step('stock-changed-elsewhere-refreshes-drawer', async () => {
+    await sql('update public.production_settings set materials_check = true')
+    thirdId = await receive('SC-QMS-3')
+    await rpc('admin1', 'add_stock_material', { p_job: thirdId, p_item: bag, p_qty: 400, p_eta: null, p_have: true })
+    await t.goto('admin1', `#/board?job=${thirdId}`, 1440)
+    await t.waitText('เพิ่มรายการวัตถุดิบ', 15000)
+    await t.uploadFiles('[role="dialog"] input[type=file][multiple][accept^="image/jpeg"]', [PHOTO])
+    await t.waitText('เพิ่มรูปวัตถุดิบ 1 รูปแล้ว', 20000)
+    await waitFor(async () => (await releaseState())?.reason.includes('เหลือ 50 ใบ ไม่พอ (งานนี้ใช้ 400)'), 'ปุ่มปล่อยถูกกันเพราะสต็อก')
+    await rpc('admin2', 'receive_stock', { p_item: bag, p_qty: null, p_rolls: 4, p_supplier: 'ร้านถุงอีกเครื่อง', p_unit_price: 50, p_note: null })
+    // ระบบจำลองไม่มี Realtime push (README) · ใช้ทางโหลดซ้ำตอนกลับมาที่แท็บ ทางเดียวกับที่ Realtime สั่ง (useStockPulse ทดสอบใน useStock.test.ts)
+    await t.ev(() => document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(async () => { const s = await releaseState(); return s && !s.disabled }, 'อีกเครื่องรับของเข้าแล้ว ปุ่มปล่อยกดได้โดยไม่ต้องโหลดหน้า', 10000)
+  })
+
+  await step('issued-before-release-shows-remaining-cut', async () => {
+    await rpc('prod1', 'issue_stock', { p_item: bag, p_qty: 100, p_job: thirdId, p_reason: null, p_note: null })
+    await t.ev(() => document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(async () => (await rowText('ถุงแพ็คตัดสต็อก')).includes('ตัดสต็อกตอนปล่อย: 3 แพ็ค (300 ใบ) (งานนี้ใช้ 4 แพ็ค · เบิกไปแล้ว 1 แพ็ค)'), 'แถวบอกส่วนที่ยังต้องตัด', 10000)
+    await t.clickButton('ปล่อยเข้าไลน์การผลิต', { exact: true, inside: '[role="dialog"]' })
+    await t.waitText('ถุงแพ็คตัดสต็อก · 20×30 ซม. 3 แพ็ค (งานนี้ใช้ 4 แพ็ค · เบิกไปแล้ว 1 แพ็ค)')
+    const before = await onHand(bag)
+    await t.clickButton('ยืนยันปล่อยเข้าไลน์', { exact: true, inside: '[role="dialog"]' })
+    await t.waitText('ตัดสต็อก 1 รายการ', 15000)
+    assert.equal(await onHand(bag), before - 300)
+  })
+
+  await step('comma-decimal-rejected', async () => {
+    const fourth = await receive('SC-QMS-4')
+    await t.goto('admin1', `#/board?job=${fourth}`, 1440)
+    await t.waitText('เพิ่มรายการวัตถุดิบ', 15000)
+    await t.selectOption(`[id="${await fieldId('เพิ่มรายการวัตถุดิบ', 'ของในสต็อก')}"]`, String(fabric))
+    await t.fillInput(`[id="${await fieldId('เพิ่มรายการวัตถุดิบ', 'จำนวนที่งานนี้ใช้')}"]`, '1,5')
+    await t.clickButton('เพิ่ม', { exact: true, inside: '[role="dialog"] form' })
+    await t.waitText('จำนวนหลาที่งานนี้ใช้ต้องเป็นตัวเลข เช่น 12.5 (ทศนิยมใช้จุด)')
+    assert.equal((await sql('select count(*)::int n from public.job_materials where job_id = $1', [fourth]))[0].n, 0)
+  })
+
+  await step('materials-check-off-releases-without-ticks', async () => {
+    const fifth = await receive('SC-QMS-5')
+    await sql('update public.production_settings set materials_check = false')
+    await t.goto('admin1', `#/board?job=${fifth}`, 1440)
+    await t.waitText('เพิ่มรายการวัตถุดิบ', 15000)
+    await waitFor(async () => { const s = await releaseState(); return s && !s.disabled }, 'ปิดขั้นเช็ควัตถุดิบแล้วปุ่มปล่อยกดได้')
+    await sql('update public.production_settings set materials_check = true')
   })
 
   await step('no-overflow-375-768', async () => {

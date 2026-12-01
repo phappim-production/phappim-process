@@ -131,6 +131,9 @@ describe('ไทม์ไลน์: วันที่คาดว่าได�
   it('เพิ่มรายการบอกวันคาดว่าได้รับ หรือมีของแล้ว · เลื่อนวันบอกวันเดิมและวันใหม่', () => {
     expect(eventLine(row('material_added', { name: 'ผ้า', eta: '2026-11-28T07:30:00Z', have: false }), names).detail).toMatch(/^คาดว่าได้รับ 28 พ\.ย\. 14:30 น\.$/)
     expect(eventLine(row('material_added', { name: 'หมึก', eta: null, have: true }), names)).toEqual({ title: 'เพิ่มวัตถุดิบ: หมึก', detail: 'มีของแล้ว', tone: 'neutral' })
+    expect(eventLine(row('material_added', { name: 'ถุง', eta: null, have: true, qty: 120, unit: 'ใบ' }), names).detail).toBe('120 ใบ · มีของแล้ว')
+    expect(eventLine(row('stock_issued', { item: 'ผ้า · ขาว', qty: 25, unit: 'หลา', auto: true }), names).detail).toBe('25 หลา · ตัดอัตโนมัติตอนปล่อยเข้าไลน์')
+    expect(eventLine(row('stock_issued', { item: 'ผ้า · ขาว', qty: 25, unit: 'หลา' }), names).detail).toBe('25 หลา')
     expect(eventLine(row('material_eta', { name: 'ผ้า', eta: '2026-11-30T03:00:00Z', from: '2026-11-28T07:30:00Z' }), names))
       .toEqual({ title: 'เลื่อนวันที่คาดว่าได้รับ: ผ้า', detail: '28 พ.ย. 14:30 น. → 30 พ.ย. 10:00 น.', tone: 'warn' })
     expect(eventLine(row('material_eta', { name: 'ผ้า', eta: '2026-11-30T03:00:00Z', from: null }), names))
