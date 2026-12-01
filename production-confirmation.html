@@ -399,6 +399,8 @@ const T=(id,label,x={})=>({ id, type:'text', label, ...x });
 const N=(id,label,unit,x={})=>({ id, type:'number', label, unit, ...x });
 const D=(id,label,parts,x={})=>({ id, type:'dims', label, parts, unit:'ซม.', req:true, ...x });
 const LEN_UNITS=['ซม.','นิ้ว'];
+// ขนาด 0 = ไม่ได้ใส่ (แถวชิ้นทรงกลมกรอก กว้าง / สูง เป็น 0 ไว้)
+const sizeNone=(c,x)=>!!c.len&&c.t==='number'&&!(num(x)>0);
 const lenDefault=f=>f.lenUnit||(['number','dims'].includes(f.type)&&LEN_UNITS.includes(f.unit)?f.unit:null);
 const unitOf=(f,v)=>{ const d=lenDefault(f); if(!d) return f.unit||''; const u=v&&v[f.id+'__unit']; return LEN_UNITS.includes(u)?u:d; };
 const withUnit=(label,f,v)=>`${label} (${unitOf(f,v)})`;
@@ -1358,7 +1360,7 @@ function customerSig(x){
 // ใบที่ส่งลูกค้าเซ็นแสดงเฉพาะรายการที่เจ้าของกำหนด (วัสดุ ไซซ์ จำนวน แพ็คกิ้ง) · ฝ่ายผลิตเปิดดูจากระบบเห็นครบ ข้อมูลที่บันทึกเข้าระบบไม่ถูกตัด
 const CUSTOMER_FIELDS=new Set(['fabric','fabric_rows','material','filling','handle_mat','sizes','size_chart','measure_rows','items','qty','dims','head_size',
   'supplied','supply_by','supply_date','supply_spare','garment','print_output','fabric_kind','press_target','press_material','press_yards','dtf_item','film_source','sew_style','edge','edge_size','edge_w','uv_unit','uv_use',
-  'item','type','sides','gsm','width','length','fold','fold_dims','handle_dims','blanket_size','ribbon_w','ribbon_len','rail','rail_w','rail_end','eyelet','eyelet_gap','tassel']);
+  'work_detail','item','type','sides','gsm','width','length','fold','fold_dims','handle_dims','blanket_size','ribbon_w','ribbon_len','rail','rail_w','rail_end','eyelet','eyelet_gap','tassel']);
 const PACK_SEC='แพ็คกิ้ง';
 const customerCopy=()=>!viewOnly;
 const customerSees=(f,sec)=>f.type==='images'||sec.title===PACK_SEC||CUSTOMER_FIELDS.has(f.id);
@@ -2315,7 +2317,7 @@ function fieldIssue(f,v){
         break; }
       case 'itemTable': { const rs=rows(v,f.id,!!f.none);
         // ตารางที่มีช่อง Ø: แต่ละแถวใส่ กว้าง × สูง หรือ Ø อย่างใดอย่างหนึ่ง (ชิ้นสี่เหลี่ยม / ชิ้นทรงกลม)
-        const diam=f.cols.find(c=>c.diam), has=(r,c)=>String(r[c]??'').trim()!=='';
+        const diam=f.cols.find(c=>c.diam), has=(r,c)=>num(r[c])>0;
         const rectSet=r=>has(r,'w')||has(r,'h'), sizeOk=r=>has(r,diam.c)?num(r[diam.c])>0&&!rectSet(r):num(r.w)>0&&num(r.h)>0;
         const full=f.id==='measure_rows'
           ? r=>String(r.size??'').trim()&&f.cols.some(c=>c.c!=='size'&&String(r[c.c]??'').trim())
@@ -2419,7 +2421,7 @@ function lineSummary(){
     if(f.type==='itemTable'){
       const bare=l=>l.replace(/ \(.*\)$/,''), unitIn=l=>/\(([^)]+)\)$/.exec(l)?.[1]||P.unit;
       rows(v,f.id,!!f.none).forEach(r=>{
-        const has=c=>c.t!=='img'&&!isNone(r[c.c]), lens=f.cols.filter(c=>c.len&&!c.diam&&has(c)), cells=[];
+        const has=c=>c.t!=='img'&&!isNone(r[c.c])&&!sizeNone(c,r[c.c]), lens=f.cols.filter(c=>c.len&&!c.diam&&has(c)), cells=[];
         f.cols.forEach((c,i)=>{
           if(!has(c)) return;
           const x=oneLine(r[c.c]);
@@ -2509,7 +2511,7 @@ function renderDoc(){
         const rs=rows(v,f.id,!!f.none).filter(r=>own.some(c=>!isNone(r[c.c])));
         const lab=f.none||f.printLabel?`<div class="tlabel">${esc(fieldLabel(f,v))}</div>`:'';
         // ไม่มีรายการ = ไม่พิมพ์หัวข้อนี้ · คอลัมน์ที่ว่างทุกแถวไม่แสดง ยกเว้นยอดรวม
-        const cell=(c,r)=>c.t==='img'?(imgName(+r[c.c])?'รูป '+(+r[c.c]):''):isNone(r[c.c])?'':r[c.c];
+        const cell=(c,r)=>c.t==='img'?(imgName(+r[c.c])?'รูป '+(+r[c.c]):''):isNone(r[c.c])||sizeNone(c,r[c.c])?'':r[c.c];
         const cols=f.cols.filter(c=>!(forCustomer&&c.factory)&&(c.sum||rs.some(r=>cell(c,r))));
         if(rs.length) body+=lab+`<table class="dt"><thead><tr><th>#</th>${cols.map(c=>`<th>${esc(colLabel(c,f,v))}</th>`).join('')}</tr></thead><tbody>`+
           rs.map((r,i)=>`<tr><td>${i+1}</td>${cols.map(c=>`<td class="${c.t!=='number'&&c.t!=='img'?'l':''}">${esc(cell(c,r))}</td>`).join('')}</tr>`).join('')+

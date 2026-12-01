@@ -166,3 +166,25 @@ test('ตารางขนาดของสินค้าอื่น (ไม
   b.api.scope('p').items = [{ name: 'ลาย', w: '60', qty: '300' }]
   assert.equal(b.api.fieldIssue(f, b.api.scope('p')).bad, true)
 })
+
+test('ชิ้นทรงกลมที่กรอก กว้าง / สูง เป็น 0 ไว้: ไม่เตือน · PDF และสรุปส่งไลน์ไม่พิมพ์ 0 × 0', () => {
+  const b = laserCut([{ name: 'ตัดเลเซอร์/วงกลม', w: '0', h: '0', d: '2.35', qty: '3000' }])
+  const f = b.api.allFields().find(x => x.id === 'items')
+  assert.deepEqual(b.api.fieldIssue(f, b.api.scope('p')), { bad: false, why: '' })
+  const line = b.api.lineSummary().split('\n')
+  assert.ok(line.includes('- ตัดเลเซอร์/วงกลม · ขนาด Ø 2.35 ซม. · 3000 ชิ้น'), line.join('\n'))
+  b.api.renderDoc()
+  const html = b.els.get('#doc').innerHTML
+  assert.equal(html.includes('กว้าง (ซม.)'), false, 'คอลัมน์กว้างที่มีแต่ 0 ไม่พิมพ์')
+  assert.ok(html.includes('Ø เส้นผ่าศูนย์กลาง (ซม.)'))
+})
+
+test('ใบงานบริการ: รายละเอียดการทำงาน พิมพ์ในฉบับลูกค้า และฉบับโรงงาน', () => {
+  const b = laserCut([{ name: 'วงกลม', d: '2.35', qty: '3000' }])
+  b.api.scope('p').work_detail = 'หลังตัดขนาดจะอยู่ที่ 2.3 ซม.'
+  b.api.renderDoc()
+  assert.ok(b.els.get('#doc').innerHTML.includes('หลังตัดขนาดจะอยู่ที่ 2.3 ซม.'), 'ฉบับลูกค้า')
+  b.api.setViewOnly(true)
+  b.api.renderDoc()
+  assert.ok(b.els.get('#doc').innerHTML.includes('หลังตัดขนาดจะอยู่ที่ 2.3 ซม.'), 'ฉบับโรงงาน')
+})
