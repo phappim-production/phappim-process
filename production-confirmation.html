@@ -2314,11 +2314,17 @@ function fieldIssue(f,v){
         else if(rs.some(r=>tot(r)>0&&!String(r.label??'').trim())){ bad=true; why='ใส่ชื่อแบบ/สีให้ทุกแถวที่มีจำนวน'; }
         break; }
       case 'itemTable': { const rs=rows(v,f.id,!!f.none);
+        // ตารางที่มีช่อง Ø: แต่ละแถวใส่ กว้าง × สูง หรือ Ø อย่างใดอย่างหนึ่ง (ชิ้นสี่เหลี่ยม / ชิ้นทรงกลม)
+        const diam=f.cols.find(c=>c.diam), has=(r,c)=>String(r[c]??'').trim()!=='';
+        const rectSet=r=>has(r,'w')||has(r,'h'), sizeOk=r=>has(r,diam.c)?num(r[diam.c])>0&&!rectSet(r):num(r.w)>0&&num(r.h)>0;
         const full=f.id==='measure_rows'
           ? r=>String(r.size??'').trim()&&f.cols.some(c=>c.c!=='size'&&String(r[c.c]??'').trim())
+          : diam ? r=>f.cols.filter(c=>!c.opt&&!c.len).every(c=>c.t==='number'?num(r[c.c])>0:String(r[c.c]??'').trim())&&sizeOk(r)
           : r=>f.cols.filter(c=>!c.opt).every(c=>c.t==='number'?num(r[c.c])>0:String(r[c.c]??'').trim());
         const empty=r=>f.cols.every(c=>!String(r[c.c]??'').trim());
-        if(f.req&&!rs.some(full)){ bad=true; why=f.id==='measure_rows'?'ใส่ไซซ์และขนาดอย่างน้อย 1 แถว':'ต้องมีอย่างน้อย 1 รายการที่กรอกครบ'; }
+        const both=diam?rs.findIndex(r=>has(r,diam.c)&&rectSet(r)):-1;
+        if(both>=0){ bad=true; why='แถวที่ '+(both+1)+' ใส่ทั้ง กว้าง × สูง และ Ø · ชิ้นทรงกลมใส่ Ø อย่างเดียว ชิ้นสี่เหลี่ยมใส่ กว้าง × สูง'; }
+        else if(f.req&&!rs.some(full)){ bad=true; why=f.id==='measure_rows'?'ใส่ไซซ์และขนาดอย่างน้อย 1 แถว':'ต้องมีอย่างน้อย 1 รายการที่กรอกครบ'; }
         else if(rs.some(r=>!full(r)&&!empty(r))){ bad=true; why='มีแถวที่กรอกไม่ครบ'; }
         break; }
       case 'placements': { const on=Object.entries(val||{}).filter(([,x])=>x.on);

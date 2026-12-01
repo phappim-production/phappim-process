@@ -143,3 +143,26 @@ test('PDF: คอลัมน์ Ø ขึ้นเมื่อมีชิ้�
   square.api.renderDoc()
   assert.equal(square.els.get('#doc').innerHTML.includes('Ø เส้นผ่าศูนย์กลาง'), false)
 })
+
+test('ตรวจช่อง: ชิ้นทรงกลมใส่ Ø อย่างเดียวผ่าน · สี่เหลี่ยมใส่ กว้าง × สูง ผ่าน · ใส่ทั้งคู่ / ใส่ไม่ครบ ไม่ผ่าน', () => {
+  const issue = items => {
+    const { api } = laserCut(items)
+    return api.fieldIssue(api.allFields().find(f => f.id === 'items'), api.scope('p'))
+  }
+  assert.deepEqual(issue([{ name: 'วงกลม', d: '20', qty: '5' }]), { bad: false, why: '' })
+  assert.deepEqual(issue([{ name: 'สี่เหลี่ยม', w: '10', h: '15', qty: '5' }]), { bad: false, why: '' })
+  assert.deepEqual(issue([{ name: 'วงกลม', d: '20', qty: '5' }, { name: 'สี่เหลี่ยม', w: '10', h: '15', qty: '5' }]), { bad: false, why: '' })
+  assert.match(issue([{ name: 'ก', d: '20', qty: '5' }, { name: 'ข', w: '10', h: '15', d: '15', qty: '5' }]).why, /แถวที่ 2 ใส่ทั้ง กว้าง × สูง และ Ø/)
+  assert.equal(issue([{ name: 'ก', w: '10', qty: '5' }]).bad, true)
+  assert.equal(issue([{ name: 'ก', d: '0', qty: '5' }]).bad, true)
+  assert.equal(issue([{ name: 'ก', d: '20' }]).bad, true)
+})
+
+test('ตารางขนาดของสินค้าอื่น (ไม่มีช่อง Ø) ยังต้องใส่ กว้าง × สูง ครบเหมือนเดิม', () => {
+  const b = handkerchief()
+  const f = b.api.allFields().find(x => x.id === 'items')
+  assert.equal(f.cols.some(c => c.diam), false)
+  assert.equal(b.api.fieldIssue(f, b.api.scope('p')).bad, false)
+  b.api.scope('p').items = [{ name: 'ลาย', w: '60', qty: '300' }]
+  assert.equal(b.api.fieldIssue(f, b.api.scope('p')).bad, true)
+})
