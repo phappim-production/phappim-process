@@ -82,7 +82,12 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
     const baseStep = (await rows("select value->>'key' key from public.stations s, jsonb_array_elements(s.substeps) where s.code='cut' and value->>'kind'='num' limit 1"))[0].key
     const [stockItem] = await rows("insert into public.stock_items (kind,name,on_hand) values ('fabric','ผ้าทดสอบสิทธิ์',100) returning id")
     const [stockIssue] = await rows("insert into public.stock_moves (item_id,type,qty,balance,reason) values ($1,'issue',-1,99,'ทดสอบ') returning id", [stockItem.id])
-    await rows('update public.stock_items set on_hand = 99 where id = $1', [stockItem.id])
+    const [stockReceive] = await rows("insert into public.stock_moves (item_id,type,qty,balance) values ($1,'receive',1,100) returning id", [stockItem.id])
+    await rows('update public.stock_items set on_hand = 100 where id = $1', [stockItem.id])
+    const stockBill = 'stock-bills/matrix1.jpg'
+    await rows("insert into private.file_objects (kind,path,size,content_type) values ('mockups',$1,40,'image/jpeg')", [stockBill])
+    await rows("insert into private.file_objects (kind,path,size,content_type) values ('mockups','stock-bills/matrix0.jpg',40,'image/jpeg')")
+    const [stockPhoto] = await rows("insert into public.stock_move_photos (move_id,path) values ($1,'stock-bills/matrix0.jpg') returning id", [stockReceive.id])
     const stock = [...production, 'admin']
     const rowsToTest = {
       save_confirmation_draft: [admin, [data]],
@@ -146,8 +151,11 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       save_stock_item: [stock, [null, 'fabric', 'ผ้าสิทธิ์ใหม่']],
       count_stock: [stock, [stockItem.id, 5]],
       receive_stock: [admin, [stockItem.id, 1, null, 'ร้านทดสอบสิทธิ์', 1]],
-      issue_stock: [stock, [stockItem.id, 1, null, 'ทดสอบ']],
-      void_stock_move: [stock, [stockIssue.id, 'ทดสอบ']],
+      issue_stock: [production, [stockItem.id, 1, null, 'ทดสอบ']],
+      void_stock_move: [production, [stockIssue.id, 'ทดสอบ']],
+      add_stock_photos: [admin, [stockReceive.id, [stockBill]]],
+      remove_stock_photo: [admin, [stockPhoto.id]],
+      link_material_stock: [admin, [item.id, stockItem.id]],
     }
     const probes = [...Object.keys(roster), 'anon']
     const discrepancies = []
@@ -175,7 +183,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 63)
+    assert.equal(result.length, 66)
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())
     return result.length + ' RPC × ' + probes.length + ' บัญชี'

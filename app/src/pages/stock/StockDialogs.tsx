@@ -6,8 +6,10 @@ import {
   type StockItem, type StockKind, type StockMove,
 } from '../../data/stock'
 import { findJobs, type StockJob, type Supplier } from './useStock'
+import { PickBills } from './BillPhotos'
+import { uploadBills } from '../../data/stockBills'
 
-export type Run = (name: string, args: Record<string, unknown>, done: string, onFail: (reason: string) => void) => Promise<boolean>
+export type Run = (name: string, args: Record<string, unknown>, done: string, onFail: (reason: string) => void) => Promise<{ data: unknown } | null>
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
   const id = useId()
@@ -24,11 +26,13 @@ function Problem({ text }: { text: string }) {
   return text ? <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 font-medium text-danger">{text}</p> : null
 }
 
-function Actions({ busy, label, onClose, disabled }: { busy: boolean; label: string; onClose: () => void; disabled?: boolean }) {
+function Actions({ busy, label, onClose, disabled, busyLabel = 'กำลังบันทึก…' }: {
+  busy: boolean; label: string; onClose: () => void; disabled?: boolean; busyLabel?: string
+}) {
   return (
     <div className="grid grid-cols-2 gap-2">
       <button type="button" className={secondaryBtn} onClick={onClose} disabled={busy}>ยกเลิก</button>
-      <button type="submit" className={primaryBtn} disabled={busy || disabled}>{busy ? 'กำลังบันทึก…' : label}</button>
+      <button type="submit" className={primaryBtn} disabled={busy || disabled}>{busy ? busyLabel : label}</button>
     </div>
   )
 }
@@ -159,10 +163,12 @@ export function CountDialog({ item, busy, run, onClose }: { item: StockItem; bus
   )
 }
 
-export function ReceiveDialog({ item, suppliers, busy, run, onClose }: {
-  item: StockItem; suppliers: Supplier[]; busy: boolean; run: Run; onClose: () => void
+export function ReceiveDialog({ item, suppliers, busy, run, onClose, onWarn }: {
+  item: StockItem; suppliers: Supplier[]; busy: boolean; run: Run; onClose: () => void; onWarn: (text: string) => void
 }) {
   const [qty, setQty] = useState('')
+  const [bills, setBills] = useState<File[]>([])
+  const [uploading, setUploading] = useState(false)
   const [supplier, setSupplier] = useState('')
   const [price, setPrice] = useState('')
   const [note, setNote] = useState('')
@@ -182,13 +188,31 @@ export function ReceiveDialog({ item, suppliers, busy, run, onClose }: {
       ?? qtyProblem(price, `ราคาต่อ${unit} (บาท)`, { zero: true })
     if (bad || n === null) { setProblem(bad ?? ''); return }
     const got = paper ? `${fmtQty(n)} ม้วน (${fmtQty(meters ?? 0)} เมตร)` : `${fmtQty(n)} หลา`
-    if (await run('receive_stock', {
+    setProblem('')
+    // อัปโหลดรูปก่อน: อัปโหลดไม่ผ่าน = ยังไม่บันทึกรับเข้า ลองใหม่ได้ทั้งชุด
+    let paths: string[] = []
+    if (bills.length) {
+      setUploading(true)
+      const up = await uploadBills(bills)
+      setUploading(false)
+      if (!up.ok) { setProblem(up.reason); return }
+      paths = up.paths
+    }
+    const done = `รับ ${itemLabel(item)} ${got} เข้าสต็อกแล้ว`
+    const r = await run('receive_stock', {
       p_item: item.id, p_qty: paper ? null : n, p_rolls: paper ? n : null, p_supplier: supplier, p_unit_price: p, p_note: note,
-    }, `รับ ${itemLabel(item)} ${got} เข้าสต็อกแล้ว`, setProblem)) onClose()
+    }, done, setProblem)
+    if (!r) return
+    onClose()
+    if (paths.length) {
+      await run('add_stock_photos', { p_move: r.data, p_paths: paths }, `${done} · แนบรูปบิล ${paths.length} รูป`,
+        reason => onWarn(`${done} แต่แนบรูปบิลไม่สำเร็จ: ${reason} · แนบใหม่ได้ที่แท็บประวัติ`))
+    }
   }
 
   return (
-    <Dialog title="รับของเข้า" icon={IconPackage} onClose={onClose}>
+    // ปิดกล่องระหว่างอัปโหลด/บันทึกไม่ได้ ไม่งั้นรับเข้าเกิดขึ้นหลังปิด แล้วกดซ้ำได้ของเข้า 2 รอบ
+    <Dialog title="รับของเข้า" icon={IconPackage} onClose={() => { if (!busy && !uploading) onClose() }}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <Field label={`จำนวนที่รับ (${unit})`} hint={paper && item.roll_m ? `ม้วนละ ${fmtQty(item.roll_m)} เมตร${meters !== null ? ` · รวม ${fmtQty(meters)} เมตร` : ''}` : undefined}>
@@ -206,8 +230,9 @@ export function ReceiveDialog({ item, suppliers, busy, run, onClose }: {
           {id => numberInput(id, price, setPrice)}
         </Field>
         <Field label="หมายเหตุ (ไม่บังคับ)" hint="เช่น เลขที่บิล">{id => <input id={id} value={note} onChange={e => setNote(e.target.value)} maxLength={300} className={fieldClass} />}</Field>
+        <PickBills files={bills} onChange={setBills} disabled={busy || uploading} />
         <Problem text={problem} />
-        <Actions busy={busy} label="บันทึกรับเข้า" onClose={onClose} />
+        <Actions busy={busy || uploading} busyLabel={uploading ? 'กำลังอัปโหลดรูป…' : 'กำลังบันทึก…'} label="บันทึกรับเข้า" onClose={onClose} />
       </form>
     </Dialog>
   )

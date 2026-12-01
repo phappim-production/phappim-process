@@ -12,6 +12,9 @@ export type StockMove = {
   void_of: number | null; by: string | null; at: string
 }
 export type StockLevel = 'out' | 'low' | 'ok' | 'uncounted'
+export type StockPhoto = { id: number; move_id: number; path: string }
+export const MAX_BILL_PHOTOS = 6
+export const BILL_FOLDER = 'stock-bills'
 
 export const KIND_NAME: Record<StockKind, string> = { fabric: 'ผ้า', paper: 'กระดาษซับลิเมชั่น' }
 export const UNIT: Record<StockKind, string> = { fabric: 'หลา', paper: 'เมตร' }
@@ -66,6 +69,17 @@ export function fmtQty(n: number): string {
   return n.toLocaleString('th-TH', { maximumFractionDigits: 2 })
 }
 
+// สุทธิที่เบิกให้งาน (เบิก − ยกเลิก) ต่อรายการ · รายการยกเลิกเก็บเลขงานเดิมไว้
+export function usedByItem(moves: readonly Pick<StockMove, 'item_id' | 'type' | 'qty'>[]): Map<number, number> {
+  const out = new Map<number, number>()
+  for (const m of moves) {
+    if (m.type !== 'issue' && m.type !== 'void') continue
+    out.set(m.item_id, Math.round(((out.get(m.item_id) ?? 0) - m.qty) * 100) / 100)
+  }
+  for (const [id, qty] of out) if (qty === 0) out.delete(id)
+  return out
+}
+
 export function signedQty(n: number): string {
   return n > 0 ? `+${fmtQty(n)}` : n < 0 ? `−${fmtQty(-n)}` : '0'
 }
@@ -118,11 +132,12 @@ export function paperTotal(rolls: number, meters: number, rollM: number): number
 }
 
 // ตรงกับเงื่อนไขใน void_stock_move · ฐานข้อมูลตรวจซ้ำ
-export function voidBlocker(m: StockMove, moves: readonly StockMove[], item: StockItem | undefined, canReceive: boolean): string | null {
+export function voidBlocker(m: StockMove, moves: readonly StockMove[], item: StockItem | undefined, can: { receive: boolean; issue: boolean }): string | null {
   if (m.type === 'count') return 'การนับยกเลิกไม่ได้ · นับใหม่อีกครั้งแทน'
   if (m.type === 'void') return 'รายการนี้เป็นการยกเลิกอยู่แล้ว'
   if (moves.some(x => x.void_of === m.id)) return 'ยกเลิกไปแล้ว'
-  if (m.type === 'receive' && !canReceive) return 'ยกเลิกรับเข้าได้เฉพาะแอดมิน'
+  if (m.type === 'receive' && !can.receive) return 'ยกเลิกรับเข้าได้เฉพาะแอดมิน'
+  if (m.type === 'issue' && !can.issue) return 'ยกเลิกการเบิกได้เฉพาะฝ่ายผลิต'
   if (moves.some(x => x.item_id === m.item_id && x.type === 'count' && x.id > m.id)) return 'นับสต็อกหลังรายการนี้แล้ว · ถ้ายอดไม่ตรงให้นับใหม่'
   if (item && item.on_hand - m.qty < 0) return `ของถูกเบิกไปแล้ว เหลือ ${fmtQty(item.on_hand)} ${UNIT[item.kind]} · นับใหม่แทน`
   return null

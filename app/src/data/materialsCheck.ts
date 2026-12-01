@@ -6,7 +6,7 @@ export const MAX_MATERIAL_ITEMS = 30
 export const MAX_MATERIAL_NAME = 80
 export const MAX_MATERIAL_PHOTOS = 12
 
-export type MaterialItem = { id: number; name: string; checked_at: string | null; eta: string | null }
+export type MaterialItem = { id: number; name: string; checked_at: string | null; eta: string | null; stock_item_id?: number | null }
 export type MaterialPhoto = { id: number; path: string }
 export type MaterialLine = { name: string; eta: Date | null; checked: boolean }
 
