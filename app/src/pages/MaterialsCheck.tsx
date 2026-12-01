@@ -13,13 +13,14 @@ import { useT, type Word } from '../i18n/lang'
 
 type Act = (name: string, args: Record<string, unknown>, ok: Word | string, withJob?: boolean) => Promise<boolean>
 
-export function MaterialsCheck({ job, items, photos, stock, issued, admin, busy, now, act }: {
-  job: Job; items: MaterialItem[]; photos: MaterialPhoto[]; stock: StockItem[]; issued: ReadonlyMap<number, number>; admin: boolean; busy: boolean; now: Date; act: Act
+export function MaterialsCheck({ job, items, photos, stock, issued, checkOn, admin, busy, now, act }: {
+  job: Job; items: MaterialItem[]; photos: MaterialPhoto[]; stock: StockItem[]; issued: ReadonlyMap<number, number>; checkOn: boolean
+  admin: boolean; busy: boolean; now: Date; act: Act
 }) {
   const urls = usePhotoUrls(photos)
   const done = items.filter(m => m.checked_at).length
   const outlook = materialsOutlook(items.map(toLine), now)
-  const blocker = releaseBlocker(items, photos.length, stock, issued)
+  const blocker = releaseBlocker(items, photos.length, stock, issued, checkOn)
   const needs = stockNeeds(items, stock, issued)
   return (
     <section className="grid gap-3 rounded-2xl border border-warn/40 bg-card p-4 shadow-card">
@@ -39,7 +40,7 @@ export function MaterialsCheck({ job, items, photos, stock, issued, admin, busy,
           </p>
         )}
       </div>
-      <Checklist items={items} stock={stock} admin={admin} busy={busy} now={now} act={act} />
+      <Checklist items={items} stock={stock} issued={issued} admin={admin} busy={busy} now={now} act={act} />
       <Photos job={job} photos={photos} urls={urls} admin={admin} busy={busy} act={act} />
       {admin && <Release key={blocker ?? 'ready'} job={job} blocker={blocker} needs={needs} busy={busy} now={now} act={act} />}
     </section>
@@ -89,7 +90,9 @@ function EtaEditor({ item, busy, act, onDone }: { item: MaterialItem; busy: bool
   )
 }
 
-function Checklist({ items, stock, admin, busy, now, act }: { items: MaterialItem[]; stock: StockItem[]; admin: boolean; busy: boolean; now: Date; act: Act }) {
+function Checklist({ items, stock, issued, admin, busy, now, act }: {
+  items: MaterialItem[]; stock: StockItem[]; issued: ReadonlyMap<number, number>; admin: boolean; busy: boolean; now: Date; act: Act
+}) {
   const [typed, setTyped] = useState('')
   const [eta, setEta] = useState('')
   const [problem, setProblem] = useState('')
@@ -208,7 +211,7 @@ function Checklist({ items, stock, admin, busy, now, act }: { items: MaterialIte
                   </button>
                 )}
                 {admin && !checked && editing === m.id && <EtaEditor item={m} busy={busy} act={act} onDone={() => setEditing(null)} />}
-                <MaterialStockRow materialId={m.id} name={m.name} itemId={m.stock_item_id ?? null} qty={m.stock_qty ?? null} stock={stock} admin={admin} busy={busy} act={act} />
+                <MaterialStockRow materialId={m.id} name={m.name} itemId={m.stock_item_id ?? null} qty={m.stock_qty ?? null} stock={stock} issued={issued} admin={admin} busy={busy} act={act} />
               </li>
             )
           })}
@@ -218,9 +221,9 @@ function Checklist({ items, stock, admin, busy, now, act }: { items: MaterialIte
         <form onSubmit={e => void add(e)} className="grid gap-2 rounded-xl border border-line p-3">
           <p className="font-medium">เพิ่มรายการวัตถุดิบ</p>
           {canPick && (
-            <div role="radiogroup" aria-label="ที่มาของวัตถุดิบ" className="grid grid-cols-2 gap-2">
+            <div role="group" aria-label="ที่มาของวัตถุดิบ" className="grid grid-cols-2 gap-2">
               {([[true, 'เลือกจากสต็อก'], [false, 'พิมพ์ชื่อเอง']] as const).map(([value, label]) => (
-                <button key={label} type="button" role="radio" aria-checked={fromStock === value}
+                <button key={label} type="button" aria-pressed={fromStock === value}
                   onClick={() => { setFromStock(value); setProblem('') }}
                   className={`min-h-12 whitespace-nowrap rounded-xl border px-2 font-semibold ${fromStock === value ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-card text-muted hover:bg-brand-soft'}`}>
                   {label}
@@ -229,7 +232,7 @@ function Checklist({ items, stock, admin, busy, now, act }: { items: MaterialIte
             </div>
           )}
           {picking ? (
-            <StockPickFields stock={stock} itemId={pick} qtyText={pickQty}
+            <StockPickFields stock={stock} itemId={pick} qtyText={pickQty} issued={issued}
               onItem={id => { setPick(id); setProblem('') }} onQty={t => { setPickQty(t); setProblem('') }} />
           ) : (<>
             <label htmlFor={inputId} className="font-medium">{canPick ? 'ชื่อวัตถุดิบ (ของที่ไม่มีในสต็อก เช่น ผ้าที่ลูกค้าส่งมา)' : 'ชื่อวัตถุดิบ'}</label>
@@ -242,7 +245,7 @@ function Checklist({ items, stock, admin, busy, now, act }: { items: MaterialIte
             <input type="checkbox" checked={have} onChange={e => { setHave(e.target.checked); setProblem('') }} className="size-6 accent-ok" />
             มีของแล้ว (ติ๊กว่าได้รับเลย ไม่ต้องใส่วันที่)
           </label>
-          <button type="submit" disabled={busy || (picking ? pick === null || !pickQty.trim() : !typed.trim())} className={secondaryBtn}>เพิ่ม</button>
+          <button type="submit" disabled={busy} className={secondaryBtn}>เพิ่ม</button>
           {problem && <p role="alert" className="text-danger">{problem}</p>}
         </form>
       )}
@@ -334,12 +337,13 @@ function Release({ job, blocker, needs, busy, now, act }: { job: Job; blocker: s
   const first = STATION_NAME[ROUTES[job.route].stations[0]]
   const where = job.needsSample === false ? `เข้าคิวสถานี${first}` : 'ไปขึ้นตัวอย่างที่สถานีแรก'
   const lead = leadTimeFor(now, job.qty)
+  const reasonId = useId()
 
   if (blocker) {
     return (
       <div className="grid gap-1">
-        <button type="button" disabled className={okBtn}>ปล่อยเข้าไลน์การผลิต</button>
-        <p className="text-warn">{blocker}</p>
+        <button type="button" disabled aria-describedby={reasonId} className={okBtn}>ปล่อยเข้าไลน์การผลิต</button>
+        <p id={reasonId} className="text-warn">{blocker}</p>
       </div>
     )
   }
