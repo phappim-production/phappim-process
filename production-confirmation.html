@@ -1363,13 +1363,13 @@ const customerSees=(f,sec)=>f.type==='images'||sec.title===PACK_SEC||CUSTOMER_FI
 function save(){
   clearTimeout(saveTimer); saveTimer=0;
   if(viewOnly) return;
-  try{ localStorage.setItem(LS, JSON.stringify(state)); }
+  try{ localStorage.setItem(LS, JSON.stringify(persistable(state))); }
   catch(e){
     try{ const {imgs,...rest}=state; localStorage.setItem(LS, JSON.stringify({...rest,imgs:[]})); }catch(e2){}
     if(!warnedQuota&&state.imgs.length){ warnedQuota=true; toast('ภาพใหญ่เกินกว่าจะจำอัตโนมัติ กด "บันทึกไฟล์" เพื่อเก็บภาพไว้'); }
   }
   const tab=tabStore();
-  if(tab){ try{ tab.setItem(TAB_LS, JSON.stringify(state)); }catch(e){ try{ tab.removeItem(TAB_LS); }catch(e2){} } }
+  if(tab){ try{ tab.setItem(TAB_LS, JSON.stringify(persistable(state))); }catch(e){ try{ tab.removeItem(TAB_LS); }catch(e2){} } }
 }
 // พิมพ์ทีละตัวอักษรไม่เขียน state ทั้งก้อน (รวมรูป base64 หลาย MB) ลงเครื่องทุกครั้ง · รอหยุดพิมพ์ 0.4 วิ แล้วเขียนครั้งเดียว
 function saveSoon(){ clearTimeout(saveTimer); saveTimer=setTimeout(save,400); }
@@ -1627,21 +1627,96 @@ function updateProgress(){
   if($('#alert').innerHTML){ missing=m; showAlert(); form.querySelectorAll('.field.missing').forEach(el=>el.classList.remove('missing')); markMissing(); }
 }
 
-// ย่อภาพให้ด้านยาวไม่เกิน 1600px เพื่อให้ PDF และไฟล์งานไม่ใหญ่เกินไป
+// ด้านยาว 2400 px พิมพ์เต็มหน้า A4 ได้ราว 300 dpi (รูปเล็กกว่านั้นไม่ขยาย)
+const IMG_PRINT=2400, IMG_SYSTEM=2000, IMG_FALLBACK=1000;
+// แท็บเล็ตบางรุ่นสร้าง canvas ใหญ่ไม่ได้ (getContext ได้ null) = คืน null ให้ผู้ใช้เลือกรูปใหม่ ไม่ค้าง
+function drawJpeg(img, side, q){ try{ const k=Math.min(1,side/Math.max(img.width,img.height)), c=document.createElement('canvas');
+  c.width=Math.round(img.width*k); c.height=Math.round(img.height*k); const g=c.getContext('2d'); if(!g) return null;
+  g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
+  const src=c.toDataURL('image/jpeg',q); return /^data:image\/jpeg/.test(src)?{ src, w:c.width, h:c.height }:null; }catch(e){ return null; } }
 function compress(file){ return new Promise(res=>{ const fr=new FileReader();
   fr.onload=()=>{ const img=new Image();
-    img.onload=()=>{ const k=Math.min(1,1600/Math.max(img.width,img.height)), c=document.createElement('canvas');
-      c.width=Math.round(img.width*k); c.height=Math.round(img.height*k); const g=c.getContext('2d');
-      g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
-      res({ name:file.name, src:c.toDataURL('image/jpeg',0.85), w:c.width, h:c.height }); };
+    img.onload=()=>{ const out=drawJpeg(img,IMG_PRINT,0.92); res(out?{ name:file.name, src:out.src, w:out.w, h:out.h }:null); };
     img.onerror=()=>res(null); img.src=fr.result; };
   fr.onerror=()=>res(null); fr.readAsDataURL(file); }); }
+// ทีละรูป: เลือกหลายรูปพร้อมกันแล้ว canvas ใหญ่หลายอันทำหน่วยความจำ iPad เต็ม
+function inTurn(list, work){ return list.reduce((p,x)=>p.then(out=>work(x).then(r=>(out.push(r),out))), Promise.resolve([])); }
+
+/* รูปเต็มขนาดใหญ่เกิน localStorage (ทั้งเว็บราว 5 MB) จึงฝากไว้ใน IndexedDB ของเว็บเดียวกัน แล้วอ้างด้วย ref
+   ชื่อฐาน / ตาราง / รูปแบบค่า ต้องตรงกับ app/src/data/imageStore.ts · เปิด IndexedDB ไม่ได้ = เก็บแบบเดิมใน localStorage */
+const IMG_DB='pp142-images', IMG_OS='imgs';
+let imgDbP=null;
+// Safari รุ่นเก่าบางครั้งเปิด IndexedDB แล้วเงียบ ไม่ตอบทั้งสำเร็จและผิดพลาด
+function imgDb(){
+  if(!imgDbP){ imgDbP=new Promise(res=>{ const t=setTimeout(()=>res(null),4000), done=v=>{ clearTimeout(t); res(v); };
+    try{ if(typeof indexedDB==='undefined') return done(null); const r=indexedDB.open(IMG_DB,1);
+      r.onupgradeneeded=()=>{ if(!r.result.objectStoreNames.contains(IMG_OS)) r.result.createObjectStore(IMG_OS); };
+      r.onsuccess=()=>done(r.result); r.onerror=()=>done(null); r.onblocked=()=>done(null); }catch(e){ done(null); } });
+    imgDbP.then(db=>{ if(!db) imgDbP=null; }); }
+  return imgDbP; }
+function imgTx(mode, work){ return imgDb().then(db=>!db?{ok:false}:new Promise(res=>{ try{ const tx=db.transaction(IMG_OS,mode), rq=work(tx.objectStore(IMG_OS));
+  tx.oncomplete=()=>res({ ok:true, value:rq?rq.result:undefined }); tx.onerror=tx.onabort=()=>res({ok:false}); }catch(e){ res({ok:false}); } })); }
+const newRef=()=>'img-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+const imgPut=(ref,data)=>imgTx('readwrite',os=>{ os.put({ data, at:Date.now() },ref); }).then(r=>r.ok);
+// ok=false = อ่านไม่ได้ตอนนี้ (ลองใหม่ได้) · ok=true, data=null = ไม่มีรูปนี้ในเครื่องจริง
+const imgGet=ref=>imgTx('readonly',os=>os.get(ref)).then(r=>({ ok:r.ok, data:r.ok&&r.value&&typeof r.value.data==='string'?r.value.data:null }));
+// รูปใหม่ฝากก่อนเข้า state · ฝากไม่ได้ = ไม่มี ref (เก็บใน localStorage แบบเดิม)
+function stashImg(m){ if(!m||!/^data:/.test(m.src||'')) return Promise.resolve(m); const ref=newRef();
+  return imgPut(ref,m.src).then(ok=>ok?{...m,ref}:m); }
+// ข้อมูลที่เขียนลง localStorage: รูปที่ฝากแล้วเก็บแค่ ref
+const persistable=x=>({ ...x, imgs:(x.imgs||[]).map(m=>m&&m.ref&&/^data:/.test(m.src||'')?{...m,src:''}:m) });
+// เปิดใบ (รีเฟรช / ใบค้าง / ระบบส่งมา) แล้วดึงรูปจาก ref คืน
+let restoring=0;
+function restoreImgs(){
+  const s=state, need=(s.imgs||[]).filter(m=>m&&m.ref&&!m.src);
+  if(!need.length) return Promise.resolve();
+  restoring++;
+  let gone=0, later=0;
+  return Promise.all(need.map(m=>imgGet(m.ref).then(r=>{ if(r.data){ if(!m.src) m.src=r.data; } else if(r.ok){ delete m.ref; gone++; } else later++; })))
+    .then(()=>{ restoring--; if(state!==s) return; rerender(); if(s.reorder) reorderBanner();
+      if(gone) toast('รูปม็อคอัพ '+gone+' รูปไม่อยู่ในเครื่องนี้แล้ว · เลือกรูปใหม่ในช่องรูป');
+      else if(later) toast('ยังเปิดรูปม็อคอัพจากเครื่องไม่ได้ · รีเฟรชหน้านี้อีกครั้ง'); });
+}
+// รูปจากไฟล์ที่บันทึกไว้ / ระบบส่งมาเป็น base64 → ฝากเข้าเครื่องใหม่ (ref เดิมจากเครื่องอื่นใช้ไม่ได้)
+function adoptImgs(){
+  const s=state, list=(s.imgs||[]).filter(m=>m&&/^data:/.test(m.src||'')&&!m.ref);
+  if(!list.length) return;
+  inTurn(list,m=>stashImg(m).then(x=>{ if(x.ref) m.ref=x.ref; })).then(()=>{ if(state===s) save(); });
+}
+// รูปที่ไม่มีใบไหนอ้างและเก่ากว่า 30 วัน ลบทิ้ง (กันเครื่องเต็ม) · ใบในแท็บอื่นอ่านไม่ได้ จึงรอนานพอ
+function sweepImgs(){
+  const keep=new Set(), add=t=>{ if(typeof t==='string') for(const m of t.matchAll(/img-[a-z0-9]+-[a-z0-9]+/g)) keep.add(m[0]); };
+  try{ [LS,PREV,OUTBOX,INBOX].forEach(k=>add(localStorage.getItem(k))); }catch(e){ return; }
+  try{ add(tabStore()?.getItem(TAB_LS)); }catch(e){}
+  (state.imgs||[]).forEach(m=>m&&m.ref&&keep.add(m.ref));
+  sysCopies.forEach(c=>c&&c.ref&&keep.add(c.ref));
+  const old=Date.now()-30*864e5;
+  imgTx('readwrite',os=>{ const c=os.openCursor(); c.onsuccess=()=>{ const cur=c.result; if(!cur) return;
+    if(!keep.has(cur.key)&&!(cur.value&&cur.value.at>old)) cur.delete(); cur.continue(); }; });
+}
+// สำเนาที่ส่งเข้าระบบ: ด้านยาว 2000 px · รูปที่เล็กกว่าแล้วใช้ไฟล์เดิม (บีบซ้ำแล้วภาพแตก) · ฝาก IndexedDB ไม่ได้ = ย่อ 1000 px ส่งผ่าน localStorage แบบเดิม
+function sysImage(m){ return new Promise(res=>{
+  const img=new Image();
+  img.onload=()=>{ const big=Math.max(img.width,img.height)>IMG_SYSTEM, data=big?drawJpeg(img,IMG_SYSTEM,0.9)?.src:m.src;
+    if(!data) return res(null);
+    const ref=newRef();
+    imgPut(ref,data).then(ok=>{ if(ok) return res({ ref }); const small=drawJpeg(img,IMG_FALLBACK,0.8); res(small?{ data:small.src }:null); }); };
+  img.onerror=()=>res(null);
+  img.src=m.src; }); }
+const imgPrep={ copy:sysImage };
+// เตรียมสำเนาไว้ก่อนกดบันทึก: กดแล้วต้องเปิดแท็บระบบทันที (รอเตรียมรูปก่อน Safari / iPad บล็อกหน้าต่าง)
+// ค่า: undefined = กำลังเตรียม · null = เตรียมไม่ได้ · ส่งแล้วระบบลบสำเนาทิ้ง จึงเตรียมชุดใหม่ทุกครั้งที่ส่ง
+const sysCopies=new Map();
+let prepQueue=Promise.resolve();
+function prepSysCopies(){
+  state.imgs.forEach((m,i)=>{ const src=m&&m.src; if(!src||sysPath(m,i)||sysCopies.has(src)) return;
+    sysCopies.set(src,undefined);
+    prepQueue=prepQueue.then(()=>imgPrep.copy(m)).then(c=>{ sysCopies.set(src,c||null); },()=>{ sysCopies.set(src,null); }); });
+}
 let readingImgs=0;
 function rerender(){ const y=scrollY; renderForm(); scrollTo(0,y); save(); refreshThumb(); }
 // รูปที่มาจากระบบเป็นลิงก์ข้ามเว็บ ย่อไม่ได้ · ส่งแค่ path เดิม ระบบใช้ไฟล์เดิม
 const sysPath=(m,i)=>/^data:/.test(m.src||'')?'':m.path||(i===0?state.mockup_path||'':'');
-// ทุกรูปย่อด้านยาว 1000px (~150 KB) เพราะส่งเข้าระบบผ่าน localStorage ที่พื้นที่น้อย · ค่า null = ย่อไม่ได้
-const shrunk=new Map();
 const measured=new Map();
 function syncCoSizes(){
   const next=state.imgs.map((m,i)=>{
@@ -1658,6 +1733,7 @@ function syncCoSizes(){
 }
 function refreshThumb(){
   syncCoSizes();
+  prepSysCopies();
   state.imgs.forEach((m,i)=>{
     const src=m&&m.src;
     if(!src) return;
@@ -1681,15 +1757,7 @@ function refreshThumb(){
       };
       img.src=src;
     }
-    if(sysPath(m,i)||shrunk.has(src)) return;
-    shrunk.set(src,undefined); const img=new Image();
-    img.onload=()=>{ const k=Math.min(1,1000/Math.max(img.width,img.height)), c=document.createElement('canvas');
-      c.width=Math.round(img.width*k); c.height=Math.round(img.height*k); const g=c.getContext('2d');
-      g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
-      let data=null; try{ data=c.toDataURL('image/jpeg',0.8); }catch(e){}
-      shrunk.set(src,data); };
-    img.onerror=()=>shrunk.set(src,null);
-    img.src=src; });
+  });
 }
 
 /* จุดกำกับ (Callout) บนภาพม็อคอัพ · พิกัดเป็นสัดส่วนของภาพ (0–1) กล่องข้อความวางในขอบว่างรอบภาพได้
@@ -1879,7 +1947,7 @@ form.addEventListener('change',e=>{
       const pf=ms.length>1?'tech':'size'; form.querySelector(`input[data-pl="${d.pl}"][data-pos="${CSS.escape(d.pos)}"][data-pf="${pf}"]`)?.focus(); } return; }
   if(t.type==='file'&&d.img!==undefined){
     const files=[...t.files]; readingImgs++;
-    Promise.all(files.map(compress)).then(a=>{
+    inTurn(files,f=>compress(f).then(stashImg)).then(a=>{
       const bad=files.filter((f,i)=>!a[i]).map(f=>f.name);
       state.imgs.push(...a.filter(Boolean)); t.value=''; readingImgs--; rerender();
       if(bad.length) alert(`เปิดเป็นรูปไม่ได้: ${bad.join(', ')}\nเลือกไฟล์รูป JPG / PNG / WEBP ใหม่อีกครั้ง`);
@@ -1933,7 +2001,8 @@ document.addEventListener('click',e=>{
   if(act==='next'){ startOver(true); }
   if(act==='clearall'){ startOver(false); }
   if(act==='open'){ if(!(state.h.doc_no||state.h.customer)||confirm('เปิดไฟล์แล้วข้อมูลที่กรอกอยู่จะถูกแทนที่ ดำเนินการต่อ?')) $('#openFile').click(); }
-  if(act==='savefile'){ const { sent_sig, pickOpen, ...keep }=state; const blob=new Blob([JSON.stringify({ app:'phappim-confirm', v:1, ...keep, summary:{ qty:totalQty() }, sys:systemCopy() })],{type:'application/json'});
+  if(act==='savefile'&&restoring){ toast('กำลังโหลดรูปจากเครื่อง รอสักครู่แล้วกดอีกครั้ง'); return; }
+  if(act==='savefile'){ const { sent_sig, pickOpen, ...keep }=state; const blob=new Blob([JSON.stringify({ app:'phappim-confirm', v:1, ...keep, imgs:keep.imgs.map(({ref,...m})=>m), summary:{ qty:totalQty() }, sys:systemCopy() })],{type:'application/json'});
     const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=fileBase()+'.json'; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(a.href),2000); toast('บันทึกไฟล์ '+a.download+' แล้ว'); }
   if(act==='back'){ if(history.length>1) history.back(); else location.href='/'; }
@@ -1953,11 +2022,11 @@ const reorderName=ro=>ro.develop?'ใบยืนยันผลิตจริ�
 const reorderFrom=ro=>(ro.develop?'ตัวอย่าง ':'งาน ')+ro.no;
 function reorderBanner(){
   const ro=state.reorder; if(!ro||revising()) return;
-  const lost=state.imgs.map((m,i)=>!m.src&&!sysPath(m,i)?i+1:0).filter(Boolean);
+  const lost=state.imgs.map((m,i)=>!m.src&&!m.ref&&!sysPath(m,i)?i+1:0).filter(Boolean);
   $('#afterSave').innerHTML=`<div class="after-save" role="status"><b>${reorderName(ro)}จาก${esc(reorderFrom(ro))}</b> · สเปก จำนวน และรูปม็อคอัพมาจากงานเดิม · ใส่เลขที่ใบใหม่ กำหนดส่ง · ${ro.develop?'<b>แก้จำนวนเป็นจำนวนผลิตจริง</b> (จำนวนเดิมคือจำนวนตัวอย่าง) · ตรวจข้อมูลลูกค้า':'ตรวจจำนวน ข้อมูลลูกค้า'} และวันที่ของที่ลูกค้าส่งมา แล้วกด "บันทึกเข้าระบบ"${lost.length?`<br><b>รูปที่ ${lost.join(', ')} ดึงจากงานเดิมไม่ได้</b> · ลบรูปนั้นแล้วเลือกไฟล์รูปใหม่`:''}
     <div class="row"><button class="btn" data-act="dropreorder">${ro.develop?`ไม่ผูกกับ${esc(reorderFrom(ro))}`:`ไม่ใช่${reorderName(ro)} (ไม่ผูกกับ${esc(reorderFrom(ro))})`}</button></div></div>`;
 }
-const imgSnap=()=>JSON.stringify(state.imgs.map(m=>[m.path||m.src, String(m.name||'').trim()]));
+const imgSnap=()=>JSON.stringify(state.imgs.map(m=>[m.path||m.ref||m.src, String(m.name||'').trim()]));
 function loadData(d, label){
   if(!d||!d.h||!d.p||!PRODUCTS[d.product]) return false;
   upgradeOpts(d.p);
@@ -1972,7 +2041,7 @@ function loadData(d, label){
   if(document.body.classList.contains('preview')) togglePreview(false); rerender();
   if(d.from_job){ state.job_base=jobSnapshot(); rerender(); }
   scrollTo(0,0); save(); toast(label);
-  return true;
+  restoreImgs(); adoptImgs(); return true;
 }
 $('#openFile').addEventListener('change',e=>{ const f=e.target.files[0]; if(!f) return;
   f.text().then(t=>{ try{ if(!loadData(JSON.parse(t), 'เปิดไฟล์ '+f.name+' แล้ว')) throw 0; }
@@ -2096,9 +2165,9 @@ function saveToSystem(){
     if(bad.length){ missing=bad; showAlert(); rerender(); scrollTo(0,0); alert('ต้องแก้ '+bad.length+' รายการก่อนบันทึกเข้าระบบ (ดูกล่องแดงด้านบน)'); return; }
   }
   // รูปที่เพิ่งเลือกยังอ่าน/ย่อไม่เสร็จ = ไม่ส่ง ไม่อย่างนั้นใบไปถึงระบบโดยไม่มีรูป · ใบแก้ที่ใช้รูปเดิมของงานไม่ต้องรอ
-  refreshThumb();
-  if(readingImgs||state.imgs.some((m,i)=>m.src&&!sysPath(m,i)&&shrunk.get(m.src)===undefined)){ alert('กำลังเตรียมรูปม็อคอัพ รอ 1–2 วินาที แล้วกด "'+btn+'" อีกครั้ง'); return; }
-  const broken=state.imgs.map((m,i)=>!sysPath(m,i)&&(!m.src||!shrunk.get(m.src))?i+1:0).filter(Boolean);
+  prepSysCopies();
+  if(readingImgs||restoring||state.imgs.some((m,i)=>m.src&&!sysPath(m,i)&&sysCopies.get(m.src)===undefined)){ alert('กำลังเตรียมรูปม็อคอัพ รอ 1–2 วินาที แล้วกด "'+btn+'" อีกครั้ง'); return; }
+  const broken=state.imgs.map((m,i)=>!sysPath(m,i)&&(!m.src||!sysCopies.get(m.src))?i+1:0).filter(Boolean);
   if(broken.length){ alert('เปิดรูปที่ '+broken.join(', ')+' ไม่ได้ ลบรูปนั้นแล้วเลือกไฟล์รูปใหม่'); return; }
   // รูปของใบเลขอื่นส่งไปกับใบเลขใหม่ไม่ได้ · ถ้าตัดทิ้งเงียบๆ เลขรูปของแต่ละแบบและจุดกำกับจะชี้ผิดรูป
   const foreign=String(state.mockup_no||'')!==String(state.h.doc_no||'').trim()?state.imgs.map((m,i)=>sysPath(m,i)?i+1:0).filter(Boolean):[];
@@ -2106,8 +2175,9 @@ function saveToSystem(){
   // จำนวนยังเท่าตัวอย่าง = มักลืมแก้เป็นจำนวนผลิตจริง · ถามแยกให้เห็นชัด
   if(!revise&&state.reorder?.develop&&state.reorder.qty>0&&totalQty()===state.reorder.qty&&!confirm('จำนวนรวม '+totalQty().toLocaleString('th-TH')+' '+prod().unit+' ยังเท่าจำนวนตัวอย่าง\n\nลูกค้าสั่งผลิต '+totalQty().toLocaleString('th-TH')+' '+prod().unit+' ใช่ไหม? ถ้าไม่ใช่ กดยกเลิกแล้วแก้จำนวนในตาราง')){ $('#fld_p_sizes,#fld_p_items,#fld_p_qty')?.scrollIntoView({block:'center'}); return; }
   if(!revise&&state.reorder&&!confirm('บันทึก'+reorderName(state.reorder)+' '+String(state.h.doc_no).trim()+' (จาก'+reorderFrom(state.reorder)+')\n\nจำนวนรวม '+totalQty().toLocaleString('th-TH')+' · กำหนดส่ง '+(state.h.due_date?thDate(state.h.due_date):'—')+'\n'+(state.reorder.develop?'ชิ้นตัวอย่างไม่นับรวม · จำนวนนี้คือจำนวนผลิตจริงทั้งหมด ถูกต้อง?':'จำนวนและรายการในใบมาจากงานเดิม ตรวจแล้วถูกต้อง?'))) return;
-  const payload={ app:'phappim-confirm', v:1, ...state, imgs:[], summary:{ qty:totalQty() }, ...systemCopy() };
-  payload.mockups=state.imgs.map((m,i)=>{ const path=sysPath(m,i); return path?{ name:m.name||'', path }:{ name:m.name||'', data:shrunk.get(m.src) }; });
+  const copies=state.imgs.map((m,i)=>sysPath(m,i)?null:sysCopies.get(m.src));
+  const payload={ app:'phappim-confirm', v:1, ...persistable(state), imgs:[], summary:{ qty:totalQty() }, ...systemCopy() };
+  payload.mockups=state.imgs.map((m,i)=>{ const path=sysPath(m,i); return path?{ name:m.name||'', path }:{ name:m.name||'', ...copies[i] }; });
   if(revise){ payload.revise_job=true; payload.changes=changes; payload.base_rev=num(jobBase()?.h?.rev); }
   else delete payload.base_token;
   // รูปเดิมจากระบบใช้ได้เฉพาะใบเลขเดิม (เปลี่ยนเลขใบเพื่อทำใบใหม่ = ไม่เอารูปใบเดิมไป)
@@ -2116,11 +2186,13 @@ function saveToSystem(){
   // ฟอร์มจำรูปเต็มขนาดไว้ในพื้นที่เดียวกัน · เต็มแล้วเก็บสำเนาฟอร์มแบบไม่มีรูปก่อน แล้วลองส่งอีกครั้ง
   const outbox=JSON.stringify(payload);
   try{ localStorage.setItem(OUTBOX, outbox); }catch(e){
-    try{ const {imgs,...rest}=state; localStorage.setItem(LS, JSON.stringify({...rest,imgs:[]})); localStorage.setItem(OUTBOX, outbox); }
+    try{ const {imgs,...rest}=persistable(state); localStorage.setItem(LS, JSON.stringify({...rest,imgs:[]})); localStorage.setItem(OUTBOX, outbox); }
     catch(e2){ alert('บันทึกไม่สำเร็จ (พื้นที่เบราว์เซอร์เต็ม) ให้ใช้ "บันทึกไฟล์" แทน'); return; }
   }
   state.sent_sig=formSig(state); save();
   showAfterSave(state.h.doc_no, revise);
+  state.imgs.forEach((m,i)=>{ if(!sysPath(m,i)) sysCopies.delete(m.src); });
+  prepSysCopies();
   const url='/#/board?confirmation=save';
   if(IN_APP){ location.href=url; return; }
   const w=window.open(url,'pp142-system');
@@ -2134,7 +2206,7 @@ function saveToSystem(){
 }
 // ใบที่บันทึกเข้าระบบแล้วจำลายเซ็นไว้ · เปิดใบใหม่ทับได้เลย ไม่ต้องเก็บแยก
 // รูปจากระบบเทียบด้วย path (ลิงก์เปลี่ยนทุกครั้งที่ขอใหม่ ไม่ได้แปลว่าใบเปลี่ยน)
-const formSig = s => hashText(JSON.stringify([s.h, s.p, s.product, s.callouts, (s.imgs||[]).map(m=>m.path||m.src||'')]));
+const formSig = s => hashText(JSON.stringify([s.h, s.p, s.product, s.callouts, (s.imgs||[]).map(m=>m.path||m.ref||m.src||'')]));
 function hashText(t){ let a=0x811c9dc5, b=0x01000193; for(let i=0;i<t.length;i++){ const c=t.charCodeAt(i); a=Math.imul(a^c,0x01000193)>>>0; b=Math.imul(b^c,0x5bd1e995)>>>0; } return a.toString(36)+'.'+b.toString(36)+'.'+t.length; }
 // ปุ่ม "เปิดฟอร์มใบยืนยัน (ใบใหม่)" ส่ง ?new มา · ใบที่กรอกค้างในเครื่องเก็บแยกไว้เปิดคืนได้ ไม่ทิ้งเงียบๆ
 const PREV=LS+'.prev';
@@ -2152,7 +2224,7 @@ function takeNew(){
   if(!hasWork(state)) return;
   if(state.sent_sig===formSig(state)) return startOver(false);
   const old=state;
-  try{ localStorage.setItem(PREV, JSON.stringify(old)); }
+  try{ localStorage.setItem(PREV, JSON.stringify(persistable(old))); }
   catch(e){ try{ const {imgs,...rest}=old; localStorage.setItem(PREV, JSON.stringify({...rest,imgs:[]})); }catch(e2){} }
   state=fresh(); coTab=0; missing=[]; rerender(); scrollTo(0,0);
   const name=[old.h.doc_no, old.h.customer].map(x=>String(x||'').trim()).filter(Boolean).join(' · ');
@@ -2162,7 +2234,7 @@ function takeNew(){
 function restorePrev(){
   const s=load(PREV); if(!s){ $('#afterSave').innerHTML=''; return toast('ไม่พบใบที่กรอกค้างไว้'); }
   if(hasWork(state)&&!confirm('ข้อมูลที่กรอกในใบใหม่จะถูกแทนที่ด้วยใบที่กรอกค้างไว้ ดำเนินการต่อ?')) return;
-  state=s; coTab=0; missing=[]; $('#afterSave').innerHTML=''; rerender(); scrollTo(0,0);
+  state=s; coTab=0; missing=[]; $('#afterSave').innerHTML=''; rerender(); scrollTo(0,0); restoreImgs();
   try{ localStorage.removeItem(PREV); }catch(e){}
   toast('เปิดใบที่กรอกค้างกลับมาแล้ว');
 }
@@ -2687,6 +2759,8 @@ docFontsReady();
 async function exportPdf(){
   flushSave();
   if(!(await linksReady())) return;
+  const noPic=state.imgs.map((m,i)=>!m.src?i+1:0).filter(Boolean);
+  if(restoring||noPic.length){ alert(restoring?'กำลังโหลดรูปม็อคอัพจากเครื่อง รอ 1–2 วินาที แล้วกดส่งออกอีกครั้ง':'รูปที่ '+noPic.join(', ')+' ยังไม่มีภาพ · เลือกรูปใหม่หรือลบช่องนั้นก่อนส่งออก PDF'); return; }
   missing=validate(); showAlert();
   const hard=missing.filter(m=>m.hard).length, soft=missing.length-hard;
   const back=()=>{ if(document.body.classList.contains('preview')) togglePreview(false); else rerender(); scrollTo(0,0); };
@@ -2707,6 +2781,8 @@ document.getElementById('barLogo').src=COMPANY.logo;
 if(IN_APP){ const back=document.createElement('button'); back.className='btn back-float'; back.dataset.act='back'; back.textContent='กลับหน้าระบบ · ပြန်သွားမယ်'; $('#barLogo').before(back); }
 renderForm();
 refreshThumb();
+restoreImgs();
+setTimeout(sweepImgs, 5000);
 // ต้องอยู่ท้ายสุด: โหลดใบแล้ววาดฟอร์มทันที ค่าคงที่ที่ประกาศหลังจุดเรียกจะยังใช้ไม่ได้ (สคริปต์หยุดทั้งก้อน)
 takeNew();
 takeNext();

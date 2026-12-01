@@ -2,7 +2,8 @@ import { supabase } from '../lib/supabase'
 import { thaiError } from './live'
 import { formDataFromJob, reorderFormData, type ReorderImage } from './confirmationDrafts'
 import { specMockups } from './jobMockups'
-import { shrinkImage, signedUrls } from './mockups'
+import { mockupExt, shrinkImage, signedUrls } from './mockups'
+import { newImageRef, putImage } from './imageStore'
 
 type FormLoad = { ok: true; data: Record<string, unknown> } | { ok: false; reason: string }
 const NOT_FROM_FORM = 'งานนี้รับเข้าโดยไม่ได้ใช้ฟอร์มใบยืนยัน จึงไม่มีข้อมูลให้เปิดในฟอร์ม'
@@ -27,13 +28,19 @@ function blobDataUrl(blob: Blob): Promise<string> {
 }
 
 // รูปที่ดึงไม่ได้ส่งเป็นช่องว่าง ฟอร์มจะบอกให้เลือกรูปใหม่ · เลขรูปของแต่ละแบบจึงไม่เลื่อน
+// ใช้ไฟล์เดิมทั้งไฟล์ (บีบซ้ำแล้วภาพแตก) ฝากผ่าน IndexedDB · เครื่องที่ไม่มี IndexedDB ย่อเหลือ 1000 px ให้พอ localStorage
 async function copyImage(name: string, url: string | undefined): Promise<ReorderImage> {
   if (!url) return { name, src: '' }
   try {
     // รูปเดียวกันที่แสดงในหน้างานถูกแคชไว้แบบไม่มีหัว CORS · อ่านซ้ำจากแคชแล้วเบราว์เซอร์บล็อก
     const res = await fetch(url, { cache: 'no-store' })
     if (!res.ok) return { name, src: '' }
-    return { name, src: await blobDataUrl(await shrinkImage(await res.blob(), 1000, 0.92)) }
+    const blob = await res.blob()
+    if (mockupExt(blob.type)) {
+      const ref = newImageRef()
+      if (await putImage(ref, await blobDataUrl(blob))) return { name, src: '', ref }
+    }
+    return { name, src: await blobDataUrl(await shrinkImage(blob, 1000, 0.92)) }
   } catch {
     return { name, src: '' }
   }

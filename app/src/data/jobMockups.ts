@@ -1,7 +1,8 @@
 // รูปม็อคอัพทุกรูปและแบบ (ลาย / สี) ของงาน อ่านจากสเปกที่ฟอร์มใบยืนยันส่งมา · ไฟล์นี้ไม่พึ่ง React ให้ node test import ได้
 
 export type JobMockup = { name: string; path: string }
-export type FormMockup = { name: string; path?: string; data?: string }
+// ref = รูปเต็มขนาดที่ฟอร์มฝากไว้ใน IndexedDB (data/imageStore.ts) · data = ฟอร์มรุ่นก่อน / เครื่องที่ไม่มี IndexedDB
+export type FormMockup = { name: string; path?: string; data?: string; ref?: string }
 export type Variant = { name: string; color: string; sizes: string; qty: number; img: number | null }
 
 type Obj = Record<string, unknown>
@@ -32,6 +33,7 @@ export function formMockups(value: unknown): FormMockup[] | null {
     const out: FormMockup = { name: text(m.name) }
     if (text(m.path)) out.path = text(m.path)
     else if (typeof m.data === 'string') out.data = m.data
+    else if (typeof m.ref === 'string' && m.ref) out.ref = m.ref
     return out
   })
 }

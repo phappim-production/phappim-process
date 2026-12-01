@@ -39,10 +39,10 @@ function newForm({ url, saved, prev }) {
   const ctx = { state: saved ?? { h: {}, p: {}, imgs: [] }, replaced: null, toasts: [], rendered: 0, asked: [], startedOver: 0 }
   const fresh = () => ({ h: { issue_date: '2026-11-25' }, product: 'tshirt', pickOpen: true, p: {}, imgs: [], callouts: [] })
   const load = key => { const s = JSON.parse(localStorage.getItem(key)); return s && s.h ? s : null }
-  const api = new Function('ctx', 'LS', 'localStorage', 'location', 'history', '$', 'fresh', 'load', 'esc', 'toast', 'rerender', 'scrollTo', 'confirm', 'startOver',
+  const api = new Function('ctx', 'LS', 'localStorage', 'location', 'history', '$', 'fresh', 'load', 'esc', 'toast', 'rerender', 'scrollTo', 'confirm', 'startOver', 'persistable', 'restoreImgs',
     'let state=ctx.state, coTab=0, missing=[];\n' + js.slice(start, end) + '\nreturn { takeNew, restorePrev, get state(){ return state } }')(
     ctx, 'pc142', localStorage, new URL(url), { replaceState: (a, b, u) => { ctx.replaced = u } }, () => afterSave, fresh, load,
-    s => String(s), m => ctx.toasts.push(m), () => { ctx.rendered++ }, () => {}, m => { ctx.asked.push(m); return true }, () => { ctx.startedOver++ })
+    s => String(s), m => ctx.toasts.push(m), () => { ctx.rendered++ }, () => {}, m => { ctx.asked.push(m); return true }, () => { ctx.startedOver++ }, x => x, () => { ctx.restored = (ctx.restored ?? 0) + 1 })
   return { api, store, afterSave, ctx }
 }
 
