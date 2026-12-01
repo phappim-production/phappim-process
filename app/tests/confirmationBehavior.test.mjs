@@ -435,6 +435,39 @@ test('ฟอร์มใบยืนยัน: ฝ่ายผลิตเปิ
   assert.match(doc, /เผื่อเสีย 7 ตัว/)
 })
 
+test('ฟอร์มใบยืนยัน: ม้วนริมไม่มีขนาดต่อท้ายชื่อ · ใบเก่า "ม้วนริม (ประมาณ 0.4–0.6 ซม.)" เปิดแล้วเป็น ม้วนริม (ขนาดเดิมยังอยู่)', () => {
+  const { api } = boot()
+  const edge = api.PRODUCTS.scarf.sections.flatMap(s => s.fields).find(f => f.id === 'edge')
+  assert.equal(edge.options[0], 'ม้วนริม')
+  assert.equal(edge.options.some(o => /ประมาณ/.test(o)), false)
+  api.loadData({ h: { doc_no: 'SC-ROLL', customer: 'x' }, product: 'scarf', p: { scarf: { item: 'ผ้าพันคอ', edge: 'ม้วนริม (ประมาณ 0.4–0.6 ซม.)', edge_size: '0.6 ซม.' } } }, 'x')
+  assert.equal(api.state.p.scarf.edge, 'ม้วนริม')
+  assert.equal(api.validate().some(m => m.id === 'fld_p_edge_size'), false)
+})
+
+test('ฟอร์มใบยืนยัน: ม้วนริมต่ำสุด 0.2 ซม. · ต่ำกว่านั้นต้องแก้ก่อนส่งออก (ช่องขนาดม้วนริม · ซม./นิ้ว · อื่นๆ ที่พิมพ์เอง)', () => {
+  const { api, v } = filled('scarf')
+  const issue = id => api.validate().find(m => m.id === id)
+  Object.assign(v, { item: 'ผ้าเช็ดหน้า', sew_style: 'ม้วนริม', roll_size: '0.1' })
+  assert.equal(issue('fld_p_roll_size')?.hard, true)
+  assert.equal(issue('fld_p_roll_size')?.why, 'ขนาดม้วนริมต่ำสุด 0.2 ซม. · แก้ตัวเลขให้ไม่ต่ำกว่านี้')
+  v.roll_size = '0.2'
+  assert.equal(issue('fld_p_roll_size'), undefined)
+  Object.assign(v, { roll_size: '0.05', roll_size__unit: 'นิ้ว' })
+  assert.match(issue('fld_p_roll_size')?.why ?? '', /ต่ำสุด 0\.2 ซม\. \(0\.08 นิ้ว\)/)
+  v.roll_size = '0.1'
+  assert.equal(issue('fld_p_roll_size'), undefined)
+  delete v.roll_size__unit
+  Object.assign(v, { item: 'ผ้าพันคอ', edge: 'ม้วนริม', edge_size: 'อื่นๆ', edge_size__other: '0.15 ซม.' })
+  assert.equal(issue('fld_p_edge_size')?.hard, true)
+  v.edge_size__other = '1.5 มม.'
+  assert.equal(issue('fld_p_edge_size')?.hard, true)
+  v.edge_size__other = '0.25 ซม.'
+  assert.equal(issue('fld_p_edge_size'), undefined)
+  Object.assign(v, { edge: 'พับริมเย็บ', edge_size__other: '0.15 ซม.' })
+  assert.equal(issue('fld_p_edge_size'), undefined)
+})
+
 test('ฟอร์มใบยืนยัน: ผ้าเช็ดหน้าเย็บม้วนริมอย่างเดียว (เลือกไว้ให้ · มีรูป) · แอดมินต้องใส่ขนาดม้วนริมเอง', () => {
   const { api, els, v } = filled('scarf')
   Object.assign(v, { item: 'ผ้าเช็ดหน้า' })
