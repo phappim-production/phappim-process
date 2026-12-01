@@ -146,7 +146,7 @@ async function runA1(ctx) {
       clickRadio('h', 'sample', 'ไม่ขึ้นตัวอย่าง')
       clickRadio('h', 'delivery', 'ลูกค้ารับเองที่โรงงาน')
       clickRadio('p', 'fabric', 'ไมโครเรียบ')
-      ensureCheck('p', 'fit', 'ทรงตรง (ชาย/ยูนิเซ็กส์)')
+      ensureCheck('p', 'fit', 'ทรงยูนิเซ็กส์')
       clickRadio('p', 'neck', 'คอกลม')
       clickRadio('p', 'neck_fabric', 'ผ้าเดียวกับตัว')
       clickRadio('p', 'sleeve', 'แขนสั้น')
