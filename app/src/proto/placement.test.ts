@@ -130,7 +130,7 @@ describe('อ่านใบยืนยันของงาน', () => {
     expect(toSizeId('Free size')).toBeNull()
   })
   it('ใบที่ไม่ใช่รูปแบบฟอร์มไม่ทำให้พัง', () => {
-    expect(readJobSpec(null)).toEqual({ type: 'tee', sleeves: 'short', pieces: [], fabric: '', qty: {}, mappedSizes: [], otherSizes: [], placements: [], skipped: [] })
+    expect(readJobSpec(null)).toEqual({ type: 'tee', sleeves: 'short', pieces: [], fabric: '', qty: {}, mappedSizes: [], otherSizes: [], placements: [], skipped: [], unsupported: false })
   })
 })
 
@@ -211,5 +211,31 @@ describe('เสื้อแขนยาว / เสื้อคนงาน (�
       const l = layout([p], 'tee', 'long')
       for (const id of defaultStandard().sizes.map(s => s.id)) expect(warnings(l, p, id), `${preset} ${id}`).toEqual([])
     }
+  })
+})
+
+describe('ตรวจหาบั๊ก: ข้อมูลต้องตรง', () => {
+  it('ไซซ์ตามรอบอกเทียบกับตารางไซซ์ที่โรงงานบันทึก ไม่ใช่ตารางเริ่มต้น', () => {
+    const std = defaultStandard()
+    std.sizes = std.sizes.map(s => (s.id === 'XL' ? { ...s, chest: 44 * IN } : s.id === '2XL' ? { ...s, chest: 46 * IN } : s))
+    const spec = { product: 'worker', p: { worker: { sizes: [{ q: { 'FS อก 42': 10, 'อก 44': 3 } }] } } }
+    const j = readJobSpec(spec, std)
+    expect(j.qty).toEqual({ XL: 3 })
+    expect(j.otherSizes).toEqual([{ name: 'FS อก 42', qty: 10 }])
+    expect(readJobSpec(spec).qty).toEqual({ XL: 10, '2XL': 3 })
+  })
+  it('สินค้าที่ยังไม่มีรูปทรง (ฮู้ด หมวก) ไม่ถูกวาดเป็นเสื้อคอกลม: เปิดโหมดผ้าผืนและบอกว่าไม่รองรับ', () => {
+    const hoodie = readJobSpec({ product: 'jacket', p: { jacket: { cut: 'มีฮู้ด ซิปหน้า', sizes: [{ q: { M: 5 } }] } } })
+    expect(hoodie).toMatchObject({ type: 'flat', unsupported: true, qty: { M: 5 } })
+    const hat = readJobSpec({ product: 'hat', p: { hat: { items: [{ name: 'แก๊ป', qty: 20 }] } } })
+    expect(hat).toMatchObject({ type: 'flat', unsupported: true })
+    expect(readJobSpec({ product: 'worker', p: { worker: { sizes: [{ q: { M: 1 } }] } } }).unsupported).toBe(false)
+    expect(readJobSpec({ product: 'banner', p: { banner: { items: [{ w: 100, h: 50, qty: 1 }] } } })).toMatchObject({ type: 'flat', unsupported: false })
+  })
+  it('ฟิล์มไม่นับตำแหน่งที่ไม่ตรงชนิดแขน', () => {
+    const chestLogo = { ...newPlacement('leftChest', 'a'), aspect: 1 }, longOnly = { ...newPlacement('leftSleeveLong', 'b'), aspect: 0.2 }
+    const films = filmSummary(layout([chestLogo, longOnly], 'tee', 'short'), { M: 10 })
+    expect(films.map(f => f.where[0])).toEqual(['1 อกซ้าย'])
+    expect(filmSummary(layout([chestLogo, longOnly], 'tee', 'long'), { M: 10 })).toHaveLength(2)
   })
 })

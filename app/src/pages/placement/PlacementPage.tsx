@@ -9,7 +9,7 @@ import { isJobId } from '../../data/useFactoryData'
 import { thaiError } from '../../data/live'
 import { loadPlacement, saveJobPlacement, signLogos, uploadLogo, type PlacementData, type PlacementJob } from '../../data/placement'
 import {
-  applyToAll, cxText, effective, geom, mainSize, MODE_LABEL, newPlacement, placementFromSpec, PRESET_ORDER, PRESETS, presetFits, presetPosLabel, presetRefText,
+  applyToAll, aspectOf, cxText, effective, geom, mainSize, MODE_LABEL, newPlacement, placementFromSpec, PRESET_ORDER, PRESETS, presetFits, presetPosLabel, presetRefText,
   setOverride, setWidth, SIZE_IDS, sizeRow, SLEEVE_SWAP, SLEEVES_LABEL, TYPE_LABEL, VIEW_LABEL, warnings,
   type Layout, type Logo, type Mode, type Placement, type ShirtType, type Sleeves, type SizeId, type Standard, type View,
 } from '../../proto/placement'
@@ -27,6 +27,7 @@ type Load = { status: 'loading' } | { status: 'error'; message: string } | { sta
 const uid = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const f1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1)
 const sameStandard = (a: Standard, b: Standard) => JSON.stringify(a) === JSON.stringify(b)
+const MAX_PLACEMENTS = 12
 
 function startWork(data: PlacementData): Work | null {
   const { job, saved, standard } = data
@@ -102,7 +103,8 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
   const [work, setWork] = useState<Work>(() => startWork(data) as Work)
   const [version, setVersion] = useState(data.saved?.version ?? 0)
   const [savedAt, setSavedAt] = useState<string | null>(data.saved?.updatedAt ?? null)
-  const [dirty, setDirty] = useState(!data.saved && (work.placements.length > 0 || work.pieces.length > 0))
+  const [dirty, setDirty] = useState(canEdit && !data.saved && (work.placements.length > 0 || work.pieces.length > 0))
+  const [savedRev, setSavedRev] = useState(data.saved?.confirmationRev ?? null)
   const [sel, setSel] = useState<string | null>(work.placements[0]?.id ?? null)
   const [size, setSize] = useState<SizeId>(work.refSize)
   const [view, setView] = useState<View>(work.placements[0] ? PRESETS[work.placements[0].preset].view : 'front')
@@ -144,6 +146,7 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
     setBusy(null)
     if (!r.ok) { setMsg({ ok: false, text: r.reason }); return }
     setVersion(r.data)
+    setSavedRev(job.confirmationRev)
     setSavedAt(new Date().toISOString())
     setDirty(false)
     setMsg({ ok: true, text: 'บันทึกผังแล้ว ฝ่ายผลิตเปิดดูและพิมพ์ใบสั่งผลิตได้' })
@@ -178,7 +181,7 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
   }
   const printSheet = () => { setPrintedOn(new Date().toISOString()); requestAnimationFrame(() => void printWhenFontsReady()) }
 
-  const newerConfirmation = data.saved && job.confirmationRev > data.saved.confirmationRev
+  const newerConfirmation = savedRev !== null && job.confirmationRev > savedRev
   const oldStandard = data.standard.saved && !sameStandard(work.std, data.standard.data)
   const sheet = <PlacementSheet job={job} layout={layout} color={work.color} urls={urls} refSize={size} printedOn={printedOn} savedAt={savedAt} draft={dirty || !savedAt}
     pieces={work.pieces} flatLogos={work.flatLogos} />
@@ -187,7 +190,8 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
   const banners = (
     <div className="grid gap-2">
       {job.phase === 'cancelled' && <Banner tone="danger">งานนี้ถูกยกเลิกแล้ว ดูได้อย่างเดียว</Banner>}
-      {newerConfirmation && <Banner tone="warn">ใบยืนยันฉบับ {job.confirmationRev} ใหม่กว่าผังนี้ (บันทึกตอนฉบับ {data.saved?.confirmationRev}) ตรวจตำแหน่งและจำนวนอีกครั้งก่อนพิมพ์</Banner>}
+      {job.spec.unsupported && <Banner tone="warn">สินค้านี้ยังไม่มีรูปทรงในผังวางโลโก้ จึงเปิดเป็นโหมดผ้าผืน ให้กำหนดขนาดพื้นที่รีดเอง (เช่น หน้าอก / หลัง / หน้าหมวก) · อย่าใช้ภาพเสื้อคอกลม/โปโลกับสินค้านี้</Banner>}
+      {newerConfirmation && <Banner tone="warn">ใบยืนยันฉบับ {job.confirmationRev} ใหม่กว่าผังนี้ (บันทึกตอนฉบับ {savedRev}) ตรวจตำแหน่งและจำนวนอีกครั้งก่อนพิมพ์</Banner>}
       {oldStandard && (
         <Banner tone="warn">
           ผังนี้ใช้มาตรฐานฉบับที่บันทึกไว้ตอนทำผัง ซึ่งต่างจากมาตรฐานโรงงานปัจจุบัน
@@ -276,7 +280,8 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
         {head}
         {banners}
         <FlatEditor pieces={work.pieces} list={work.flatLogos} logos={work.logos} urls={urls} color={work.color} canEdit={canEdit} busy={busy === 'upload'}
-          onChange={(pieces, flatLogos) => { setWork(w => ({ ...w, pieces, flatLogos })); setDirty(true) }} onUpload={addLogo} />
+          onChange={(pieces, flatLogos) => { setWork(w => ({ ...w, pieces, flatLogos })); setDirty(true) }} onUpload={addLogo}
+          onAssignLogo={(fid, logoId) => setWork(w => ({ ...w, flatLogos: w.flatLogos.map(l => (l.id === fid ? { ...l, logoId } : l)) }))} />
       </>
     )
   }
@@ -285,13 +290,15 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
   const pv = p ? PRESETS[p.preset].view : view
   const w = p ? warnings(layout, p, size) : []
   const R = sizeRow(work.std, size)
-  const commit = (field: 'w' | 'h' | 'pos' | 'cx', raw: string) => {
-    const v = Number(raw)
-    if (!p || !e || !Number.isFinite(v) || raw.trim() === '') return
-    if (field === 'w' && v > 0) replace(setWidth(layout, p, size, v))
-    else if (field === 'h' && v > 0) replace(setWidth(layout, p, size, v * (e.w / e.h)))
+  // ค่าที่ใช้ไม่ได้ (ว่าง · ศูนย์ · ติดลบสำหรับขนาด) เด้งกลับเป็นค่าจริง ช่องจะไม่แสดงตัวเลขที่ไม่ได้บันทึก
+  const commit = (field: 'w' | 'h' | 'pos' | 'cx', el: HTMLInputElement, current: number) => {
+    const raw = el.value, v = Number(raw)
+    const ok = !!p && !!e && raw.trim() !== '' && Number.isFinite(v) && (field === 'pos' || field === 'cx' || v > 0)
+    if (!ok || !p || !e) { el.value = f1(current); return }
+    if (field === 'w') replace(setWidth(layout, p, size, v))
+    else if (field === 'h') replace(setWidth(layout, p, size, v * aspectOf(layout, p)))
     else if (field === 'pos') replace(setOverride(p, size, { pos: Math.round(v * 10) / 10 }))
-    else if (field === 'cx') replace(setOverride(p, size, { cx: Math.round(v * 10) / 10 }))
+    else replace(setOverride(p, size, { cx: Math.round(v * 10) / 10 }))
   }
   const numField = (field: 'w' | 'h' | 'pos' | 'cx', label: string, value: number, manual = false) => (
     <label className="grid gap-1 text-sm font-semibold text-muted">
@@ -299,7 +306,7 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
       <span className="flex items-center rounded-xl border border-line bg-card">
         <input key={`${p?.id}-${size}-${field}-${value}`} type="number" step="0.1" inputMode="decimal" defaultValue={f1(value)} disabled={!canEdit}
           className="min-h-12 w-full min-w-0 rounded-xl bg-transparent px-3 text-base font-semibold text-ink tabular-nums disabled:text-muted"
-          onBlur={ev => commit(field, ev.target.value)} onKeyDown={ev => { if (ev.key === 'Enter') commit(field, ev.currentTarget.value) }} />
+          onBlur={ev => commit(field, ev.target, value)} onKeyDown={ev => { if (ev.key === 'Enter') commit(field, ev.currentTarget, value) }} />
         <span className="px-3 text-sm">ซม.</span>
       </span>
     </label>
@@ -364,7 +371,8 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
             </div>
             {canEdit && (
               <div className="flex flex-wrap gap-2">
-                {PRESET_ORDER.filter(k => presetFits(k, work.sleeves)).map(k => <button key={k} type="button" className={`${secondaryBtn} min-h-11 px-3 text-sm`} onClick={() => add(k)}>+ {PRESETS[k].label}</button>)}
+                {work.placements.length >= MAX_PLACEMENTS && <p className="w-full text-sm text-muted">ครบ {MAX_PLACEMENTS} ตำแหน่งต่องานแล้ว ลบตำแหน่งที่ไม่ใช้ก่อนเพิ่มใหม่</p>}
+                {PRESET_ORDER.filter(k => presetFits(k, work.sleeves)).map(k => <button disabled={work.placements.length >= MAX_PLACEMENTS} key={k} type="button" className={`${secondaryBtn} min-h-11 px-3 text-sm`} onClick={() => add(k)}>+ {PRESETS[k].label}</button>)}
               </div>
             )}
           </Card>

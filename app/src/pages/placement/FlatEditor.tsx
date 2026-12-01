@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Card, pillGroup, pillItem, pillOff, pillOn } from '../../components/ui'
 import { dangerBtn, secondaryBtn } from '../../components/Dialog'
 import {
-  centerLogo, defaultFlatLogo, flatWarnings, JOIN_LABEL, logoHeight, newPiece, pieceLabel, sectionsMismatch, sectionsOf, setJoins, setSection,
+  centerLogo, defaultFlatLogo, flatWarnings, JOIN_LABEL, logoAspect, logoHeight, newPiece, pieceLabel, sectionsMismatch, sectionsOf, setJoins, setSection,
   type FlatLogo, type JoinDir, type Piece,
 } from '../../proto/flatPiece'
 import type { Logo } from '../../proto/placement'
@@ -12,32 +12,45 @@ import { cm } from './format'
 const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const f1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1)
 
+const MAX_PIECES = 20
+const MAX_FLAT_LOGOS = 40
+
+// ค่าที่ใช้ไม่ได้ต้องเด้งกลับเป็นค่าจริง ไม่งั้นช่องแสดงตัวเลขที่ไม่ได้บันทึก
 function NumInput({ label, value, unit = 'ซม.', disabled, min = 0, step = 0.1, onCommit, hint }: {
-  label: string; value: number; unit?: string; disabled?: boolean; min?: number; step?: number; onCommit: (v: number) => void; hint?: string
+  label: string; value: number; unit?: string; disabled?: boolean; min?: number; step?: number; onCommit: (v: number) => string | void; hint?: string
 }) {
-  const commit = (raw: string) => {
-    const v = Number(raw)
-    if (raw.trim() !== '' && Number.isFinite(v) && v >= min && v !== value) onCommit(v)
+  const [error, setError] = useState('')
+  const shown = (v: number) => (unit === 'ผืน' ? String(v) : f1(v))
+  const commit = (el: HTMLInputElement) => {
+    const raw = el.value, v = Number(raw)
+    if (raw.trim() !== '' && Number.isFinite(v) && v === value) { setError(''); return }
+    const valid = raw.trim() !== '' && Number.isFinite(v) && v >= min
+    const reason = valid ? onCommit(v) : (min > 0 ? `ต้องเป็นตัวเลขตั้งแต่ ${min} ขึ้นไป` : 'ต้องเป็นตัวเลข')
+    if (!reason) { setError(''); return }
+    el.value = shown(value)
+    setError(`ใช้ ${raw || 'ค่าว่าง'} ไม่ได้ · ${reason}`)
   }
   return (
     <label className="grid gap-1 text-sm font-semibold text-muted">
       <span>{label}</span>
       <span className="flex items-center rounded-xl border border-line bg-card">
-        <input key={`${label}-${value}`} type="number" inputMode="decimal" step={step} min={min} defaultValue={unit === 'ผืน' ? String(value) : f1(value)} disabled={disabled}
+        <input key={`${label}-${value}`} type="number" inputMode="decimal" step={step} min={min} defaultValue={shown(value)} disabled={disabled}
           className="min-h-12 w-full min-w-0 rounded-xl bg-transparent px-3 text-base font-semibold text-ink tabular-nums disabled:text-muted"
-          onBlur={e => commit(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') commit(e.currentTarget.value) }} />
+          onBlur={e => commit(e.target)} onKeyDown={e => { if (e.key === 'Enter') commit(e.currentTarget) }} />
         <span className="px-3 text-sm">{unit}</span>
       </span>
+      {error && <span role="alert" className="text-xs font-normal text-danger">{error}</span>}
       {hint && <span className="text-xs font-normal">{hint}</span>}
     </label>
   )
 }
 
-export function FlatEditor({ pieces, list, logos, urls, color, canEdit, busy, onChange, onUpload }: {
+export function FlatEditor({ pieces, list, logos, urls, color, canEdit, busy, onChange, onUpload, onAssignLogo }: {
   pieces: Piece[]; list: FlatLogo[]; logos: Record<string, Logo>; urls: ReadonlyMap<string, string>; color: string
   canEdit: boolean; busy: boolean
   onChange: (pieces: Piece[], list: FlatLogo[]) => void
   onUpload: (file: File) => Promise<string | null>
+  onAssignLogo: (flatLogoId: string, logoId: string) => void
 }) {
   const [pieceId, setPieceId] = useState(pieces[0]?.id ?? '')
   const piece = pieces.find(p => p.id === pieceId) ?? pieces[0] ?? null
@@ -62,8 +75,9 @@ export function FlatEditor({ pieces, list, logos, urls, color, canEdit, busy, on
   }
   const upload = async (file: File) => {
     if (!logo) return
+    const target = logo.id
     const id = await onUpload(file)
-    if (id) putLogo({ ...logo, logoId: id })
+    if (id) onAssignLogo(target, id)
   }
 
   if (!piece) {
@@ -93,7 +107,8 @@ export function FlatEditor({ pieces, list, logos, urls, color, canEdit, busy, on
               </button>
             )
           })}
-          {canEdit && <button type="button" className={`${secondaryBtn} min-h-12 px-4`} onClick={addPiece}>+ เพิ่มขนาดผืน</button>}
+          {canEdit && <button type="button" className={`${secondaryBtn} min-h-12 px-4`} onClick={addPiece} disabled={pieces.length >= MAX_PIECES}>
+            {pieces.length >= MAX_PIECES ? `ครบ ${MAX_PIECES} ขนาดแล้ว` : '+ เพิ่มขนาดผืน'}</button>}
         </div>
         <div className="relative overflow-hidden rounded-2xl">
           <FlatStage piece={piece} list={onPiece} logos={logos} urls={urls} color={color} selected={sel} dimsFor="selected" numberOf={numberOf}
@@ -146,7 +161,7 @@ export function FlatEditor({ pieces, list, logos, urls, color, canEdit, busy, on
               </span>
               <div className="grid grid-cols-2 gap-2">
                 {sectionsOf(piece).map((s, i, all) => i < all.length - 1
-                  ? <NumInput key={`${piece.id}-${i}`} label={`ตอน ${i + 1}`} value={s} min={1} disabled={!canEdit} onCommit={v => putPiece(setSection(piece, i, v))} />
+                  ? <NumInput key={`${piece.id}-${i}`} label={`ตอน ${i + 1}`} value={s} min={1} disabled={!canEdit} onCommit={v => { const next = setSection(piece, i, v); if (next === piece) return `ตอนที่เหลือต้องยาวกว่า 0 ซม. (ผืนยาว ${f1(piece.dir === 'v' ? piece.w : piece.h)} ซม.)`; putPiece(next) }} />
                   : <div key={`${piece.id}-${i}`} className="grid gap-1 text-sm font-semibold text-muted"><span>ตอน {i + 1} (ที่เหลือ)</span><span className="flex min-h-12 items-center rounded-xl bg-card px-3 text-base text-ink tabular-nums">{cm(s)}</span></div>)}
               </div>
               {mismatch !== 0 && <p className="text-sm text-danger">ผลรวมตอนไม่เท่าผืน ({mismatch > 0 ? '+' : ''}{mismatch} ซม.) ระบบแบ่งเท่ากันให้แทน</p>}
@@ -173,7 +188,8 @@ export function FlatEditor({ pieces, list, logos, urls, color, canEdit, busy, on
             })}
             {!onPiece.length && <p className="text-muted">ยังไม่มีโลโก้บนผืนนี้</p>}
           </div>
-          {canEdit && <button type="button" className={secondaryBtn} onClick={addLogo}>+ เพิ่มโลโก้ (วางกลางผืน)</button>}
+          {canEdit && <button type="button" className={secondaryBtn} onClick={addLogo} disabled={list.length >= MAX_FLAT_LOGOS}>
+            {list.length >= MAX_FLAT_LOGOS ? `ครบ ${MAX_FLAT_LOGOS} โลโก้ต่องานแล้ว` : '+ เพิ่มโลโก้ (วางกลางผืน)'}</button>}
         </Card>
 
         {logo && (
@@ -201,7 +217,7 @@ export function FlatEditor({ pieces, list, logos, urls, color, canEdit, busy, on
             {!logos[logo.logoId] && <p className="rounded-lg bg-info-soft px-3 py-1.5 text-sm text-info">ยังไม่ได้แนบโลโก้ · ความสูงเป็นค่าประมาณ (สัดส่วน 1.6 : 1)</p>}
             <div className="grid grid-cols-2 gap-2">
               <NumInput label="กว้าง" value={logo.w} min={1} disabled={!canEdit} onCommit={v => putLogo({ ...logo, w: v })} />
-              <NumInput label="สูง" value={h} min={1} disabled={!canEdit} onCommit={v => putLogo({ ...logo, w: Math.round(v * (logo.w / h) * 10) / 10 })} />
+              <NumInput label="สูง" value={h} min={1} disabled={!canEdit} onCommit={v => putLogo({ ...logo, w: Math.round(v * logoAspect(logo, logos) * 10) / 10 })} />
               <NumInput label="ห่างขอบบน" value={logo.top} disabled={!canEdit} onCommit={v => putLogo({ ...logo, top: v })} />
               <NumInput label="ห่างขอบซ้าย" value={logo.left} disabled={!canEdit} onCommit={v => putLogo({ ...logo, left: v })} />
             </div>

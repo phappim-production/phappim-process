@@ -89,8 +89,6 @@ const CHART_IN: Record<SizeId, [number, number, number, number, number]> = {
   '2XL': [44, 29, 20, 8.75, 23.5], '3XL': [46, 30, 21, 9, 24], '4XL': [48, 31, 22, 9.25, 24.5], '5XL': [50, 32, 23, 9.5, 25],
   '6XL': [52, 33, 24, 9.75, 25.5], '7XL': [54, 34, 25, 10, 26], '8XL': [56, 34.5, 26, 10.25, 26.5],
 }
-// "FS อก 42" / "อก 42" = ไซซ์ที่รอบอกเท่ากันในตารางไซซ์ภาพพิมพ์ 142
-export const CHEST_IN_SIZE: Record<number, SizeId> = Object.fromEntries(SIZE_IDS.map(id => [CHART_IN[id][0], id]))
 
 export function defaultStandard(): Standard {
   return {
@@ -374,6 +372,7 @@ export type Film = { logoId: string; w: number; h: number; qty: number; sizes: S
 export function filmSummary(l: Layout, qty: Partial<Record<SizeId, number>>): Film[] {
   const map = new Map<string, Film>()
   l.placements.forEach((p, i) => {
+    if (!presetFits(p.preset, l.sleeves)) return
     for (const id of SIZE_IDS) {
       const q = qty[id] ?? 0
       if (!q) continue
@@ -407,6 +406,7 @@ export type JobSpec = {
   otherSizes: { name: string; qty: number }[]
   placements: SpecPlacement[]
   skipped: string[]
+  unsupported: boolean
 }
 
 export function toSizeId(name: string): SizeId | null {
@@ -415,10 +415,12 @@ export function toSizeId(name: string): SizeId | null {
   const id = alias[n] ?? n
   return (SIZE_IDS as readonly string[]).includes(id) ? id as SizeId : null
 }
-// ชุดไซซ์ "FS (อก 42)" และ "ไซซ์ตามรอบอก (นิ้ว)" บอกรอบอกเป็นนิ้ว · เทียบได้เฉพาะรอบอกที่ตรงกับตารางไซซ์ (34–56 นิ้ว)
-export function chestSizeId(name: string): SizeId | null {
+// ชุดไซซ์ "FS (อก 42)" และ "ไซซ์ตามรอบอก (นิ้ว)" บอกรอบอกเป็นนิ้ว · เทียบกับรอบอกในตารางไซซ์ของโรงงาน (ปัดเป็นนิ้วเต็ม) · ไม่ตรงไซซ์ไหน = ไม่เดา
+export function chestSizeId(name: string, std: Standard = defaultStandard()): SizeId | null {
   const m = /^(?:FS\s*)?อก\s*(\d{2})(?:\s*นิ้ว)?$/i.exec(name.trim())
-  return m ? CHEST_IN_SIZE[Number(m[1])] ?? null : null
+  if (!m) return null
+  const chest = Number(m[1])
+  return std.sizes.find(s => Math.round(s.chest / IN) === chest)?.id ?? null
 }
 // "9 × 5" / "9x5" / "9*5 ซม." / '3.5" x 2"' → ซม. · หน่วยในช่องชนะหน่วยของตาราง
 // มีตัวเลขเกิน 2 ตัวหรือมี "/" = ใบยืนยันเขียนหลายขนาดในช่องเดียว ให้คนตรวจ ไม่เดาเอง
@@ -435,16 +437,22 @@ const count = (v: unknown) => {
 }
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
-export function readJobSpec(spec: unknown): JobSpec {
-  const out: JobSpec = { type: 'tee', sleeves: 'short', pieces: [], fabric: '', qty: {}, mappedSizes: [], otherSizes: [], placements: [], skipped: [] }
+// สินค้าที่ทรงตรงกับภาพเสื้อคอกลม/โปโลของผัง · สินค้าอื่นที่ไม่มีขนาดผืนให้ใช้โหมดผ้าผืนกำหนดพื้นที่รีดเอง
+export const SHIRT_PRODUCTS: ReadonlySet<string> = new Set(['tshirt', 'sport', 'jersey', 'running', 'polo', 'worker', 'pe', 'mourning'])
+
+export function readJobSpec(spec: unknown, std: Standard = defaultStandard()): JobSpec {
+  const out: JobSpec = { type: 'tee', sleeves: 'short', pieces: [], fabric: '', qty: {}, mappedSizes: [], otherSizes: [], placements: [], skipped: [], unsupported: false }
   if (!isObj(spec) || typeof spec.product !== 'string') return out
   const part = isObj(spec.p) && isObj(spec.p[spec.product]) ? spec.p[spec.product] as Record<string, unknown> : null
   out.type = spec.product === 'polo' || (part && text(part.cut) === 'คอปก') ? 'polo' : 'tee'
+  if (part) {
+    out.sleeves = text(part.sleeve) === 'แขนยาว' ? 'long' : 'short'
+    out.fabric = [text(part.fabric), text(part.fabric_color)].filter(Boolean).join(' · ')
+    out.pieces = piecesFromSpec(part)
+  }
+  if (out.pieces.length && !(part && Array.isArray(part.sizes) && part.sizes.length) && spec.product !== 'polo') out.type = 'flat'
+  else if (!SHIRT_PRODUCTS.has(spec.product)) { out.type = 'flat'; out.unsupported = true }
   if (!part) return out
-  out.sleeves = text(part.sleeve) === 'แขนยาว' ? 'long' : 'short'
-  out.fabric = [text(part.fabric), text(part.fabric_color)].filter(Boolean).join(' · ')
-  out.pieces = piecesFromSpec(part)
-  if (out.pieces.length && !(Array.isArray(part.sizes) && part.sizes.length) && spec.product !== 'polo') out.type = 'flat'
   if (Array.isArray(part.sizes)) {
     const other = new Map<string, number>(), mapped = new Map<string, { to: SizeId; qty: number }>()
     for (const row of part.sizes) {
@@ -453,7 +461,7 @@ export function readJobSpec(spec: unknown): JobSpec {
         const q = count(v)
         if (!q) continue
         const id = toSizeId(name)
-        const byChest = id ? null : chestSizeId(name)
+        const byChest = id ? null : chestSizeId(name, std)
         const to = id ?? byChest
         if (to) out.qty[to] = (out.qty[to] ?? 0) + q
         else other.set(name, (other.get(name) ?? 0) + q)
