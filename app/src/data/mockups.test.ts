@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { attachMockupUrls, contentKey, dataUrlBlob, forgetMockupUrls, mockupDataUrl, mockupExt, mockupFolder, mockupPath, mockupProblem, mockupThumbPath, mockupThumbUrl, parseStoredUrls, signMockups, uploadMockupThumb } from './mockups'
+import { attachMockupUrls, contentKey, dataUrlBlob, forgetMockupUrls, mockupDataUrl, mockupExt, mockupFolder, mockupPath, mockupProblem, mockupThumbPath, mockupThumbUrl, parseStoredUrls, signMockups, uploadFormMockups, uploadMockupThumb } from './mockups'
 import type { SignResult, uploadFile } from './files'
 import { toJobs, type JobRow } from './live'
 import type { Job } from '../proto/model'
@@ -215,5 +215,31 @@ describe('รูปย่อบนการ์ด', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('ส่งรูปจากฟอร์มเข้าระบบ', () => {
+  const jpg = 'data:image/jpeg;base64,/9j/AA=='
+  it('รูปที่ฝาก IndexedDB (ref) อ่านมาอัปโหลด แล้วลบ ref ทิ้ง · รูปที่มี path ใช้ไฟล์เดิม', async () => {
+    const read = vi.fn(async (ref: string) => (ref === 'img-a-1' ? jpg : null))
+    const forget = vi.fn(async () => {})
+    const upload = vi.fn(async () => ({ ok: true as const, path: 'SC-1/new.jpg' }))
+    const r = await uploadFormMockups('SC-1', [{ name: 'เดิม', path: 'SC-1/old.jpg' }, { name: 'ใหม่', ref: 'img-a-1' }], { read, forget, upload })
+    expect(r).toEqual({ ok: true, list: [{ name: 'เดิม', path: 'SC-1/old.jpg' }, { name: 'ใหม่', path: 'SC-1/new.jpg' }] })
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(forget).toHaveBeenCalledWith(['img-a-1'])
+  })
+  it('ref ไม่อยู่ในเครื่อง = ไม่ส่งทั้งชุด บอกให้กดบันทึกในฟอร์มใหม่ · ไม่ลบ ref อื่น', async () => {
+    const forget = vi.fn(async () => {})
+    const upload = vi.fn(async () => ({ ok: true as const, path: 'x' }))
+    const r = await uploadFormMockups('SC-1', [{ name: 'ใหม่', ref: 'img-gone-1' }], { read: async () => null, forget, upload })
+    expect(r).toEqual({ ok: false, reason: 'รูปที่ 1 ไม่อยู่ในเครื่องนี้แล้ว ให้กด "บันทึกเข้าระบบ" ในฟอร์มอีกครั้ง' })
+    expect(upload).not.toHaveBeenCalled()
+    expect(forget).not.toHaveBeenCalled()
+  })
+  it('ฟอร์มรุ่นก่อนส่ง base64 (data) ยังอัปโหลดได้', async () => {
+    const upload = vi.fn(async () => ({ ok: true as const, path: 'SC-1/b.jpg' }))
+    const r = await uploadFormMockups('SC-1', [{ name: 'ก', data: jpg }], { read: async () => null, forget: async () => {}, upload })
+    expect(r).toEqual({ ok: true, list: [{ name: 'ก', path: 'SC-1/b.jpg' }] })
   })
 })

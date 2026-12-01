@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OUTBOX_KEY, TAKEN_KEY, asNewDraft, recentlyTaken, takeOutbox } from './confirmationDrafts'
+import { OUTBOX_KEY, TAKEN_KEY, asNewDraft, recentlyTaken, reorderFormData, takeOutbox } from './confirmationDrafts'
 
 function memory(init: Record<string, string> = {}) {
   const m = new Map(Object.entries(init))
@@ -50,5 +50,13 @@ describe('ใบแก้ของงานที่ถูกยกเลิก�
       mockups: [{ name: 'รูป 1', path: 'SC-X1/a.jpg' }], mockup_path: 'SC-X1/a.jpg',
     })
     expect(sent.revise_job).toBe(true)
+  })
+})
+
+describe('สั่งซ้ำ: รูปเดิมส่งให้ฟอร์ม', () => {
+  it('รูปที่ฝาก IndexedDB ส่งเป็น ref (src ว่าง) · รูปที่ฝากไม่ได้ส่ง src แบบเดิม', () => {
+    const spec = { h: { doc_no: 'SC-1' }, p: { tshirt: {} }, product: 'tshirt' }
+    const out = reorderFormData(spec, { no: 'SC-1', id: 'j1', route: 'plain', develop: false }, [{ name: 'หน้า', src: '', ref: 'img-a-1' }, { name: 'หลัง', src: 'data:image/jpeg;base64,AA' }])
+    expect(out?.imgs).toEqual([{ name: 'หน้า', src: '', ref: 'img-a-1' }, { name: 'หลัง', src: 'data:image/jpeg;base64,AA' }])
   })
 })

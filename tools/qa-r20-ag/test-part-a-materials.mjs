@@ -203,7 +203,7 @@ try {
     await h.fillInput('input[data-pl="placements"][data-pos="หน้าอกซ้าย"][data-pf="size"]', '10 × 8')
     await h.uploadFiles('input[type="file"][data-img]', [fx.paths.frontPng])
     await h.waitText('ชี้จุดบนภาพแรก')
-    await waitFor(() => h.ev(() => !readingImgs && state.imgs.length > 0 && state.imgs.every(m => !!shrunk.get(m.src))), 'ย่อรูปในฟอร์ม')
+    await waitFor(() => h.ev(() => !readingImgs && !restoring && state.imgs.length > 0 && state.imgs.every(m => !!m.src)), 'ย่อรูปในฟอร์ม')
     await h.clickButton('บันทึกเข้าระบบ')
     await waitFor(() => h.ev(() => Boolean(localStorage.getItem('pp142.confirmation.outbox'))), 'outbox')
     await h.goto('admin1', '#/board?confirmation=save', 1440)

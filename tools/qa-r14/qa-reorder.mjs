@@ -84,6 +84,7 @@ try {
     await tab.ev(() => { window.open = () => null })
     await t.clickButton('สั่งซ้ำจากใบนี้', { exact: true })
     await waitFor(() => tab.ev(() => location.pathname.startsWith('/confirmation') && document.body.innerText.includes('ใบสั่งซ้ำจากงาน SC-RO-1')), 'ฟอร์มเปิดใบสั่งซ้ำ', 15000)
+    await waitFor(() => tab.ev(() => !restoring && state.imgs.every(m => !!m.src)), 'ดึงรูปจากเครื่องคืน', 15000)
     const s = await t.ev(() => ({ h: state.h, reorder: state.reorder, imgs: state.imgs.map(m => ({ name: m.name, data: /^data:image\//.test(m.src), path: m.path ?? null })), callouts: state.callouts.length, revising: revising(), product: state.product }))
     assert.equal(s.h.doc_no, '')
     assert.equal(s.h.rev, '')
@@ -111,7 +112,7 @@ try {
   await step('form-saves-new-sheet', async () => {
     await t.fillInput('[data-s="h"][data-k="doc_no"]', 'SC-RO-2')
     await t.fillInput('input[data-t="sizes"][data-r="0"][data-c="q:M"]', '60')
-    await waitFor(() => t.ev(() => !readingImgs && state.imgs.every(m => !!shrunk.get(m.src))), 'ย่อรูปในฟอร์ม')
+    await waitFor(() => t.ev(() => !readingImgs && !restoring && state.imgs.every(m => !!m.src)), 'ย่อรูปในฟอร์ม')
     await t.clickButton('บันทึกเข้าระบบ')
     await t.waitText('ส่งใบ SC-RO-2 แล้ว')
   })

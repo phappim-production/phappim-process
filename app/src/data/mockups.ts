@@ -1,4 +1,5 @@
 // bucket ไม่เปิดสาธารณะ (งานลูกค้า) → ขอลิงก์ชั่วคราวทีละชุด แล้วจำไว้ใช้ซ้ำจนใกล้หมดอายุ
+import { deleteImages, getImage } from './imageStore'
 import type { Job } from '../proto/model'
 import { MAX_UPLOAD_BYTES, filesUrl, signFiles, uploadFile } from './files'
 import type { FormMockup, JobMockup } from './jobMockups'
@@ -205,16 +206,23 @@ export async function uploadMockup(no: string, blob: Blob, thumb: ThumbDeps = {}
 }
 
 // รูปที่มีในระบบแล้วใช้ path เดิม · รูปใหม่อัปโหลดเข้าโฟลเดอร์ของใบ · รูปไหนไม่ผ่าน = ไม่ส่งทั้งชุด (เลขรูปของแต่ละแบบต้องไม่เลื่อน)
-export async function uploadFormMockups(no: string, items: readonly FormMockup[]): Promise<{ ok: true; list: JobMockup[] } | { ok: false; reason: string }> {
+type FormImageDeps = { read?: (ref: string) => Promise<string | null>; forget?: (refs: readonly string[]) => Promise<void>; upload?: typeof uploadMockup }
+
+export async function uploadFormMockups(no: string, items: readonly FormMockup[], deps: FormImageDeps = {}): Promise<{ ok: true; list: JobMockup[] } | { ok: false; reason: string }> {
   const list: JobMockup[] = []
+  const used: string[] = []
   for (const [i, m] of items.entries()) {
     if (m.path) { list.push({ name: m.name, path: m.path }); continue }
-    const pic = mockupDataUrl(m.data)
+    const data = m.data ?? (m.ref ? await (deps.read ?? getImage)(m.ref) : null)
+    if (m.ref && !m.data && data === null) return { ok: false, reason: `รูปที่ ${i + 1} ไม่อยู่ในเครื่องนี้แล้ว ให้กด "บันทึกเข้าระบบ" ในฟอร์มอีกครั้ง` }
+    const pic = mockupDataUrl(data)
     if (!pic) return { ok: false, reason: `รูปที่ ${i + 1} อ่านไม่ได้ ให้ลบแล้วเลือกรูปใหม่ในฟอร์ม` }
-    const up = await uploadMockup(no, dataUrlBlob(pic))
+    const up = await (deps.upload ?? uploadMockup)(no, dataUrlBlob(pic))
     if (!up.ok) return { ok: false, reason: `รูปที่ ${i + 1}: ${up.reason}` }
     list.push({ name: m.name, path: up.path })
+    if (m.ref) used.push(m.ref)
   }
+  await (deps.forget ?? deleteImages)(used)
   return { ok: true, list }
 }
 

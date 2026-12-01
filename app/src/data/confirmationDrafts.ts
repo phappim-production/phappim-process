@@ -68,7 +68,7 @@ export function formDataFromJob(spec: unknown, mockupPath: string | null, urls: 
 
 // develop = งานเดิมเป็นงาน Develop (ตัวอย่างอย่างเดียว) · ใบนี้คือผลิตจริงจากตัวอย่างที่ผ่าน
 export type Reorder = { no: string; id: string; route: string; develop: boolean; qty?: number }
-export type ReorderImage = { name: string; src: string }
+export type ReorderImage = { name: string; src: string; ref?: string }
 
 // ต้องตรงกับตัวเลือกช่อง "ขึ้นตัวอย่าง" ในฟอร์ม · ลูกค้าเคยอนุมัติแบบแล้ว เปลี่ยนเป็นขึ้นตัวอย่างได้ในฟอร์ม
 const NO_SAMPLE = 'ไม่ขึ้นตัวอย่าง'
@@ -97,7 +97,7 @@ export function reorderFormData(spec: unknown, from: Reorder, images: readonly R
   delete h.sample_date
   out.h = h
   out.p = Object.fromEntries(Object.entries(s.p as Record<string, unknown>).map(([k, v]) => [k, withoutPerOrderDates(v, from.develop)]))
-  out.imgs = images.map(m => ({ name: m.name, src: m.src }))
+  out.imgs = images.map(m => (m.ref ? { name: m.name, src: '', ref: m.ref } : { name: m.name, src: m.src }))
   out.reorder = from.develop ? { no: from.no, id: from.id, route: from.route, develop: true, qty: from.qty ?? 0 } : { no: from.no, id: from.id, route: from.route, develop: false }
   return out
 }

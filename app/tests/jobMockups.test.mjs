@@ -53,3 +53,8 @@ test('แบบในงาน: เสื้อผ้าใช้แถวขอ
   ])
   assert.deepEqual(specVariants({ product: 'x', p: {} }, 0), [])
 })
+
+test('รูปจากฟอร์มที่ฝาก IndexedDB อ่านเป็น ref · มี path ใช้ path ก่อน', () => {
+  assert.deepEqual(formMockups([{ name: 'ก', ref: 'img-a-1' }, { name: 'ข', path: 'SC-1/a.jpg', ref: 'img-b-2' }, { name: 'ค', ref: 5 }]),
+    [{ name: 'ก', ref: 'img-a-1' }, { name: 'ข', path: 'SC-1/a.jpg' }, { name: 'ค' }])
+})

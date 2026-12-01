@@ -31,7 +31,7 @@ try {
     await t.fillInput('[data-s="h"][data-k="customer"]', 'ลูกค้าลิงก์รูป')
     await t.fillInput('input[data-t="sizes"][data-r="0"][data-c="q:M"]', '20')
     await t.uploadFiles('input[type="file"][data-img]', [fixtures.paths.frontPng])
-    await waitFor(() => t.ev(() => state.imgs.length === 1 && shrunk.get(state.imgs[0].src) !== undefined), 'ย่อรูปเสร็จ')
+    await waitFor(() => t.ev(() => state.imgs.length === 1 && !readingImgs && !restoring && !!state.imgs[0].src), 'ย่อรูปเสร็จ')
     await t.clickButton('บันทึกเข้าระบบ', { exact: true })
     await waitFor(() => t.ev(() => Boolean(localStorage.getItem('pp142.confirmation.outbox'))), 'ฟอร์มส่งใบไปกล่องส่ง')
     await t.goto('admin1', '#/board?confirmation=save', 1440)

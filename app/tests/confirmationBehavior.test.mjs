@@ -7,6 +7,12 @@ const OUTBOX = 'pp142.confirmation.outbox'
 const SAMPLE_YES = 'ขึ้นตัวอย่าง (ลูกค้าจ่ายค่าตัวอย่าง)'
 const sent = store => JSON.parse(store.get(OUTBOX))
 
+// สำเนารูปเข้าระบบเตรียมไว้ก่อนกดบันทึก (กดแล้วต้องเปิดแท็บระบบทันที)
+async function ready(api) {
+  api.prepSysCopies()
+  for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r))
+}
+
 function filled(product = 'tshirt') {
   const b = boot()
   const s = b.api.state
@@ -676,15 +682,17 @@ test('ฟอร์มใบยืนยัน: กล่อง "ส่งใบ�
   assert.match(print, /#afterSave[^{]*\{display:none!important\}/)
 })
 
-test('ฟอร์มใบยืนยัน: บันทึกเข้าระบบซ้ำ ไม่พารูป base64 ไปกับลายเซ็นฟอร์ม (sent_sig) ทั้งในใบที่ส่งและในเครื่อง', () => {
+test('ฟอร์มใบยืนยัน: บันทึกเข้าระบบซ้ำ ไม่พารูป base64 ไปกับลายเซ็นฟอร์ม (sent_sig) ทั้งในใบที่ส่งและในเครื่อง', async () => {
   const { api, store, s, v } = filled()
   v.size_sets = ['ไซซ์ผู้ใหญ่']
   v.sizes = [{ label: 'ขาว', q: { M: '10' } }]
   const big = 'data:image/jpeg;base64,' + 'A'.repeat(50000)
   s.imgs = [{ name: 'a.jpg', src: big, w: 10, h: 10 }]
-  api.shrunk.set(big, 'data:image/jpeg;base64,small')
+  api.imgPrep.copy = async () => ({ data: 'data:image/jpeg;base64,small' })
+  await ready(api)
   api.saveToSystem()
   v.sizes[0].q.M = '12'
+  await ready(api)
   api.saveToSystem()
   const out = sent(store)
   assert.equal('sent_sig' in out, false)
@@ -752,7 +760,7 @@ test('ฟอร์มใบยืนยัน: ชุดไซซ์ "อื่�
   }
 })
 
-test('ฟอร์มใบยืนยัน: ใบสั่งซ้ำจากงานเดิม ต้องใส่เลขที่ใบใหม่ · ส่งเข้าระบบเป็นใบใหม่พร้อมเลขงานเดิมและรูปเดิม', () => {
+test('ฟอร์มใบยืนยัน: ใบสั่งซ้ำจากงานเดิม ต้องใส่เลขที่ใบใหม่ · ส่งเข้าระบบเป็นใบใหม่พร้อมเลขงานเดิมและรูปเดิม', async () => {
   const store = new Map()
   const img = 'data:image/jpeg;base64,AAAA'
   store.set('pp142.confirmation.inbox', JSON.stringify({
@@ -765,7 +773,7 @@ test('ฟอร์มใบยืนยัน: ใบสั่งซ้ำจา
   assert.deepEqual(api.state.reorder, { no: 'SC-OLD', id: 'job-old', route: 'print_dtf', develop: false })
   assert.equal(api.revising(), false)
   assert.match(api.state.h.issue_date, /^\d{4}-\d{2}-\d{2}$/)
-  api.shrunk.set(img, img)
+  api.imgPrep.copy = async m => ({ data: m.src })
   Object.assign(api.state.h, { doc_no: 'SC-OLD', due_date: '2026-12-20', admin: 'แอด', contact: 'ก', phone: '1', delivery: 'ลูกค้ารับเองที่โรงงาน' })
   api.saveToSystem()
   assert.equal(store.has(OUTBOX), false)
@@ -775,6 +783,7 @@ test('ฟอร์มใบยืนยัน: ใบสั่งซ้ำจา
   api.saveToSystem()
   assert.equal(store.has(OUTBOX), false)
   g.confirmRet = true
+  await ready(api)
   api.saveToSystem()
   const out = sent(store)
   assert.equal(out.h.doc_no, 'SC-NEW')
@@ -904,4 +913,57 @@ test('ฟอร์มใบยืนยัน: ใบยืนยันผลิ
   const out = sent(store)
   assert.equal(out.summary.qty, 300)
   assert.equal(out.reorder.develop, true)
+})
+
+test('ฟอร์มใบยืนยัน: รูปใหม่ส่งเข้าระบบเป็น ref ของ IndexedDB (รูปเต็มขนาด) ไม่ใส่ base64 ใน localStorage', async () => {
+  const { api, store, s, v } = filled()
+  v.size_sets = ['ไซซ์ผู้ใหญ่']
+  v.sizes = [{ label: 'ขาว', q: { M: '10' } }]
+  s.imgs = [{ name: 'หน้า', src: 'data:image/jpeg;base64,' + 'B'.repeat(1000), w: 2400, h: 1600, ref: 'img-a1-b2' }]
+  api.imgPrep.copy = async () => ({ ref: 'img-sys-1' })
+  await ready(api)
+  api.saveToSystem()
+  const out = sent(store)
+  assert.deepEqual(out.mockups, [{ name: 'หน้า', ref: 'img-sys-1' }])
+  assert.equal(JSON.stringify(out).includes('BBBB'), false)
+})
+
+test('ฟอร์มใบยืนยัน: รูปที่ฝาก IndexedDB แล้ว เก็บในเครื่องแค่ ref · ลายเซ็นฟอร์มไม่เปลี่ยนตอนดึงรูปคืน', () => {
+  const { api } = boot()
+  const st = { h: { doc_no: 'X' }, p: {}, product: 'tshirt', imgs: [{ name: 'a', src: 'data:image/jpeg;base64,QQ', ref: 'img-a1-b2' }, { name: 'b', src: 'data:image/jpeg;base64,RR' }], callouts: [] }
+  const saved = api.persistable(st)
+  assert.deepEqual(saved.imgs, [{ name: 'a', src: '', ref: 'img-a1-b2' }, { name: 'b', src: 'data:image/jpeg;base64,RR' }])
+  assert.equal(st.imgs[0].src, 'data:image/jpeg;base64,QQ')
+  assert.equal(api.formSig(st), api.formSig(saved))
+})
+
+test('ฟอร์มใบยืนยัน: เตรียมรูปไม่สำเร็จ = ไม่ส่งใบ บอกให้เลือกรูปใหม่', async () => {
+  const { api, store, s, v, g } = filled()
+  v.size_sets = ['ไซซ์ผู้ใหญ่']
+  v.sizes = [{ label: 'ขาว', q: { M: '10' } }]
+  s.imgs = [{ name: 'หน้า', src: 'data:image/jpeg;base64,QQ', w: 10, h: 10 }]
+  api.imgPrep.copy = async () => null
+  await ready(api)
+  api.saveToSystem()
+  assert.equal(store.has(OUTBOX), false)
+  assert.match(g.alerts.at(-1), /เปิดรูปที่ 1 ไม่ได้/)
+})
+
+test('ฟอร์มใบยืนยัน: กดบันทึกตอนสำเนารูปยังไม่เสร็จ = บอกให้รอ ไม่ส่ง · เสร็จแล้วกดอีกครั้งส่งได้ทันที (ไม่รอ async หลังกด)', async () => {
+  const { api, store, s, v, g } = filled()
+  v.size_sets = ['ไซซ์ผู้ใหญ่']
+  v.sizes = [{ label: 'ขาว', q: { M: '10' } }]
+  s.imgs = [{ name: 'หน้า', src: 'data:image/jpeg;base64,QQ', w: 10, h: 10, ref: 'img-a-1' }]
+  let finish
+  api.imgPrep.copy = () => new Promise(r => { finish = r })
+  api.saveToSystem()
+  assert.equal(store.has(OUTBOX), false)
+  assert.match(g.alerts.at(-1), /กำลังเตรียมรูปม็อคอัพ/)
+  for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r))
+  finish({ ref: 'img-sys-2' })
+  for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r))
+  const ret = api.saveToSystem()
+  assert.equal(ret, undefined)
+  assert.deepEqual(sent(store).mockups, [{ name: 'หน้า', ref: 'img-sys-2' }])
+  assert.equal(api.sysCopies.has('data:image/jpeg;base64,QQ'), true, 'ส่งแล้วเตรียมสำเนาชุดใหม่ (ชุดเดิมระบบลบทิ้ง)')
 })
