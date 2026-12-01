@@ -435,22 +435,44 @@ test('ฟอร์มใบยืนยัน: ฝ่ายผลิตเปิ
   assert.match(doc, /เผื่อเสีย 7 ตัว/)
 })
 
-test('ฟอร์มใบยืนยัน: ผ้าเช็ดหน้าเลือกพับริมเย็บได้ (มีรูป) และต้องใส่ขนาดพับ · ม้วนริมที่มีขนาดในชื่อไม่ถาม', () => {
+test('ฟอร์มใบยืนยัน: ผ้าเช็ดหน้าเย็บม้วนริมอย่างเดียว (เลือกไว้ให้ · มีรูป) · แอดมินต้องใส่ขนาดม้วนริมเอง', () => {
   const { api, els, v } = filled('scarf')
-  Object.assign(v, { item: 'ผ้าเช็ดหน้า', sew_mode: 'ลูกค้ากำหนดวิธีเย็บเอง', sew_style: 'พับริมเย็บ' })
-  const opts = api.PRODUCTS.scarf.sections.flatMap(s => s.fields).find(f => f.id === 'sew_style').options
-  assert.ok(opts.includes('พับริมเย็บ') && opts.includes('ม้วนริม 0.6 ซม.'))
+  Object.assign(v, { item: 'ผ้าเช็ดหน้า' })
+  const style = api.PRODUCTS.scarf.sections.flatMap(s => s.fields).find(f => f.id === 'sew_style')
+  assert.deepEqual(style.options, ['ม้วนริม'])
+  assert.equal(style.other, undefined)
+  assert.equal(v.sew_style, 'ม้วนริม')
   const ids = () => api.validate().map(m => m.id)
-  assert.ok(ids().includes('fld_p_edge_size'))
-  v.edge_size = '0.6 ซม.'
+  assert.ok(ids().includes('fld_p_roll_size'))
   assert.equal(ids().includes('fld_p_edge_size'), false)
+  v.roll_size = '0.5'
+  assert.equal(ids().includes('fld_p_roll_size'), false)
   api.renderDoc()
   const doc = els.get('#doc').innerHTML
+  assert.match(doc, /รูปแบบการเย็บ<\/span><b>ม้วนริม<img class="optimg"/)
+  assert.match(doc, /ขนาดม้วนริม<\/span><b>0\.5 ซม\./)
+  Object.assign(v, { item: 'ผ้าพันคอ' })
+  assert.equal(ids().includes('fld_p_roll_size'), false)
+})
+
+test('ฟอร์มใบยืนยัน: ใบผ้าเช็ดหน้าเก่าที่เลือกพับริมเย็บ / ม้วนริมมีขนาด ยังเห็นค่าเดิม (ค่าจากใบเดิม) และพิมพ์ตามเดิม', () => {
+  const { api, els, v } = filled('scarf')
+  Object.assign(v, { item: 'ผ้าเช็ดหน้า', sew_style: 'พับริมเย็บ', edge_size: '0.6 ซม.' })
+  delete v.roll_size
+  const ids = () => api.validate().map(m => m.id)
+  assert.equal(ids().includes('fld_p_roll_size'), false)
+  api.renderDoc()
+  let doc = els.get('#doc').innerHTML
   assert.match(doc, /รูปแบบการเย็บ<\/span><b>พับริมเย็บ<img class="optimg"/)
   assert.match(doc, /ขนาดพับ \/ ม้วนริม<\/span><b>0\.6 ซม\./)
   Object.assign(v, { sew_style: 'ม้วนริม 0.3 ซม.' })
   delete v.edge_size
-  assert.equal(ids().includes('fld_p_edge_size'), false)
+  assert.deepEqual(ids().filter(id => /sew_style|edge_size|roll_size/.test(id)), [])
+  api.renderDoc()
+  doc = els.get('#doc').innerHTML
+  assert.match(doc, /รูปแบบการเย็บ<\/span><b>ม้วนริม 0\.3 ซม\.<img class="optimg"/)
+  const field = api.PRODUCTS.scarf.sections.flatMap(s => s.fields).find(f => f.id === 'sew_style')
+  assert.match(api.fieldHTML(field, 'p', v), /ค่าจากใบเดิม/)
 })
 
 test('ฟอร์มใบยืนยัน: ใบลูกค้าเห็นรูปแบบการเย็บขอบ (ตัวเลือก รูป ขนาด) ของผ้าผืน · ไม่เห็นสีด้าย / วิธีเย็บ', () => {
@@ -617,13 +639,13 @@ test('ฟอร์มใบยืนยัน: ฉบับลูกค้าห
 test('ฟอร์มใบยืนยัน: ผ้าเช็ดหน้า / ผ้าพันคอ ถามรูปแบบการเย็บแม้เลือกเย็บตามมาตรฐานโรงงาน · ใบลูกค้าเห็นการพับเย็บ แพ็คกิ้ง ชนิดสินค้า', () => {
   const { api, els, v } = filled('scarf')
   Object.assign(v, { item: 'ผ้าเช็ดหน้า', sew_mode: 'เย็บตามมาตรฐานโรงงาน', fabric: 'ผ้าคอตตอน', pack: 'พับใส่ถุงแยกผืน' })
-  assert.ok(api.validate().some(m => m.id === 'fld_p_sew_style'))
-  Object.assign(v, { sew_style: 'พับริมเย็บ', edge_size: '1 ซม.', thread: 'ขาว' })
-  assert.equal(api.validate().some(m => m.id === 'fld_p_sew_style' || m.id === 'fld_p_edge_size'), false)
+  assert.ok(api.validate().some(m => m.id === 'fld_p_roll_size'))
+  Object.assign(v, { roll_size: '1', thread: 'ขาว' })
+  assert.equal(api.validate().some(m => m.id === 'fld_p_sew_style' || m.id === 'fld_p_roll_size'), false)
   assert.equal(api.validate().some(m => m.id === 'fld_p_thread'), false)
   api.renderDoc()
   const doc = els.get('#doc').innerHTML
-  for (const re of [/ประเภทสินค้า<\/span><b>ผ้าเช็ดหน้า<\/b>/, /<small>ผ้าเช็ดหน้า<\/small>/, /รูปแบบการเย็บ<\/span><b>พับริมเย็บ/, /ขนาดพับ \/ ม้วนริม<\/span><b>1 ซม\./, /วิธีแพ็ค<\/span><b>พับใส่ถุงแยกผืน/, /ชนิดผ้า<\/span><b>ผ้าคอตตอน/]) assert.match(doc, re)
+  for (const re of [/ประเภทสินค้า<\/span><b>ผ้าเช็ดหน้า<\/b>/, /<small>ผ้าเช็ดหน้า<\/small>/, /รูปแบบการเย็บ<\/span><b>ม้วนริม/, /ขนาดม้วนริม<\/span><b>1 ซม\./, /วิธีแพ็ค<\/span><b>พับใส่ถุงแยกผืน/, /ชนิดผ้า<\/span><b>ผ้าคอตตอน/]) assert.match(doc, re)
   assert.equal(doc.includes('สีด้าย'), false)
   assert.equal(doc.includes('ผ้าคลุมไหล่ / ผ้าพันคอ'), false)
   assert.equal(doc.includes('ชนิดสินค้า'), false)
