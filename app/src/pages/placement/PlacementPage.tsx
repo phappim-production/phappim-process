@@ -17,10 +17,12 @@ import { ShirtStage } from './ShirtStage'
 import { cm, SHIRT_COLORS } from './format'
 import { PlacementSheet } from './PlacementSheet'
 import { StandardEditor } from './StandardEditor'
+import { FlatEditor } from './FlatEditor'
+import { newPiece, type FlatLogo, type Piece } from '../../proto/flatPiece'
 import './placement.css'
 
 type Tab = 'layout' | 'sheet' | 'standard'
-type Work = { type: ShirtType; color: string; placements: Placement[]; logos: Record<string, Logo>; std: Standard; refSize: SizeId }
+type Work = { type: ShirtType; color: string; placements: Placement[]; logos: Record<string, Logo>; std: Standard; refSize: SizeId; pieces: Piece[]; flatLogos: FlatLogo[] }
 type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: PlacementData }
 const uid = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const f1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1)
@@ -29,10 +31,14 @@ const sameStandard = (a: Standard, b: Standard) => JSON.stringify(a) === JSON.st
 function startWork(data: PlacementData): Work | null {
   const { job, saved, standard } = data
   if (!job) return null
-  if (saved) return { type: saved.type, color: saved.color, placements: saved.placements, logos: saved.logos, std: saved.standard, refSize: saved.refSize }
+  if (saved) {
+    const pieces = saved.pieces.length ? saved.pieces : job.spec.pieces
+    return { type: saved.type, color: saved.color, placements: saved.placements, logos: saved.logos, std: saved.standard, refSize: saved.refSize, pieces, flatLogos: saved.flatLogos }
+  }
   return {
     type: job.spec.type, color: '#ffffff', logos: {}, std: standard.data, refSize: 'M',
-    placements: job.spec.placements.map((sp, i) => placementFromSpec(sp, `p${i + 1}`)),
+    placements: job.spec.type === 'flat' ? [] : job.spec.placements.map((sp, i) => placementFromSpec(sp, `p${i + 1}`)),
+    pieces: job.spec.pieces, flatLogos: [],
   }
 }
 
@@ -96,7 +102,7 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
   const [work, setWork] = useState<Work>(() => startWork(data) as Work)
   const [version, setVersion] = useState(data.saved?.version ?? 0)
   const [savedAt, setSavedAt] = useState<string | null>(data.saved?.updatedAt ?? null)
-  const [dirty, setDirty] = useState(!data.saved && work.placements.length > 0)
+  const [dirty, setDirty] = useState(!data.saved && (work.placements.length > 0 || work.pieces.length > 0))
   const [sel, setSel] = useState<string | null>(work.placements[0]?.id ?? null)
   const [size, setSize] = useState<SizeId>(work.refSize)
   const [view, setView] = useState<View>(work.placements[0] ? PRESETS[work.placements[0].preset].view : 'front')
@@ -108,7 +114,8 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
 
   const layout: Layout = useMemo(() => ({ type: work.type, std: work.std, logos: work.logos, placements: work.placements }), [work])
   const p = work.placements.find(x => x.id === sel) ?? null
-  const total = SIZE_IDS.reduce((a, s) => a + (job.spec.qty[s] ?? 0), 0)
+  const flat = work.type === 'flat'
+  const total = flat ? work.pieces.reduce((a, pc) => a + pc.qty, 0) : SIZE_IDS.reduce((a, s) => a + (job.spec.qty[s] ?? 0), 0)
   const logoKey = Object.values(work.logos).map(l => l.path).join('|')
 
   useEffect(() => {
@@ -141,22 +148,33 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
     setDirty(false)
     setMsg({ ok: true, text: 'บันทึกผังแล้ว ฝ่ายผลิตเปิดดูและพิมพ์ใบสั่งผลิตได้' })
   }
-  const upload = async (file: File) => {
-    if (!p) return
+  const addLogo = async (file: File): Promise<string | null> => {
     setBusy('upload')
     const r = await uploadLogo(job.no, file)
     setBusy(null)
-    if (!r.ok) { setMsg({ ok: false, text: r.reason }); return }
+    if (!r.ok) { setMsg({ ok: false, text: r.reason }); return null }
     const id = r.logo.path.split('/').pop()?.split('.')[0] ?? uid()
-    setWork(w => ({ ...w, logos: { ...w.logos, [id]: r.logo }, placements: w.placements.map(x => (x.id === p.id ? { ...x, logoId: id } : x)) }))
+    setWork(w => ({ ...w, logos: { ...w.logos, [id]: r.logo } }))
     setDirty(true)
     setMsg({ ok: true, text: r.logo.opaque ? 'ใส่โลโก้แล้ว · ไฟล์นี้มีพื้นหลังทึบ ฟิล์ม DTF จะพิมพ์พื้นหลังออกมาด้วย ควรใช้ PNG พื้นใส' : 'ใส่โลโก้แล้ว ตัดขอบใสออกให้อัตโนมัติ' })
+    return id
+  }
+  const upload = async (file: File) => {
+    if (!p) return
+    const id = await addLogo(file)
+    if (id) setWork(w => ({ ...w, placements: w.placements.map(x => (x.id === p.id ? { ...x, logoId: id } : x)) }))
+  }
+  const setType = (t: ShirtType) => {
+    if (t === 'flat' && !work.pieces.length) edit({ type: t, pieces: [newPiece('pc1', 100, 60, job.qty)] })
+    else edit({ type: t })
   }
   const printSheet = () => { setPrintedOn(new Date().toISOString()); requestAnimationFrame(() => void printWhenFontsReady()) }
 
   const newerConfirmation = data.saved && job.confirmationRev > data.saved.confirmationRev
   const oldStandard = data.standard.saved && !sameStandard(work.std, data.standard.data)
-  const sheet = <PlacementSheet job={job} layout={layout} color={work.color} urls={urls} refSize={size} printedOn={printedOn} savedAt={savedAt} draft={dirty || !savedAt} />
+  const sheet = <PlacementSheet job={job} layout={layout} color={work.color} urls={urls} refSize={size} printedOn={printedOn} savedAt={savedAt} draft={dirty || !savedAt}
+    pieces={work.pieces} flatLogos={work.flatLogos} />
+  const hasContent = flat ? work.flatLogos.length > 0 : work.placements.length > 0
 
   const banners = (
     <div className="grid gap-2">
@@ -169,10 +187,12 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
         </Banner>
       )}
       {!data.standard.saved && <Banner tone="info">โรงงานยังไม่ได้บันทึกมาตรฐานวางโลโก้ ผังนี้ใช้ค่าเริ่มต้น (ตรวจได้ที่แท็บ "มาตรฐานโรงงาน")</Banner>}
-      {job.spec.otherSizes.length > 0 && <Banner tone="warn">ไซซ์ที่ไม่มีในมาตรฐาน SS–8XL ต้องวางเอง: {job.spec.otherSizes.map(s => `${s.name} ${s.qty} ตัว`).join(' · ')}</Banner>}
-      {job.spec.skipped.length > 0 && <Banner tone="info">ตำแหน่งในใบยืนยันที่ผังนี้ไม่รองรับ: {job.spec.skipped.join(', ')}</Banner>}
-      {!savedAt && job.spec.placements.length > 0 && <Banner tone="info">ดึงตำแหน่งและขนาดลายจากใบยืนยันฉบับ {job.confirmationRev} มาให้แล้ว · ตรวจแล้วกด "บันทึกผัง"</Banner>}
-      {total === 0 && <Banner tone="warn">ใบยืนยันของงานนี้ไม่มีจำนวนในไซซ์ SS–8XL ใบสั่งผลิตจะไม่มียอดฟิล์ม</Banner>}
+      {!flat && job.spec.otherSizes.length > 0 && <Banner tone="warn">ไซซ์ที่ไม่มีในมาตรฐาน SS–8XL ต้องวางเอง: {job.spec.otherSizes.map(s => `${s.name} ${s.qty} ตัว`).join(' · ')}</Banner>}
+      {!flat && job.spec.skipped.length > 0 && <Banner tone="info">ตำแหน่งในใบยืนยันที่ผังนี้ไม่รองรับ: {job.spec.skipped.join(', ')}</Banner>}
+      {!flat && !savedAt && job.spec.placements.length > 0 && <Banner tone="info">ดึงตำแหน่งและขนาดลายจากใบยืนยันฉบับ {job.confirmationRev} มาให้แล้ว · ตรวจแล้วกด "บันทึกผัง"</Banner>}
+      {flat && !savedAt && job.spec.pieces.length > 0 && <Banner tone="info">ดึงขนาดผืนและจำนวนจากใบยืนยันฉบับ {job.confirmationRev} มาให้แล้ว · ตั้งค่าผ้าต่อ แล้วเพิ่มโลโก้</Banner>}
+      {flat && job.spec.fabric && <Banner tone="info">ผ้า: {job.spec.fabric}</Banner>}
+      {total === 0 && <Banner tone="warn">{flat ? 'ยังไม่ได้ใส่จำนวนผืน ใบสั่งผลิตจะไม่มียอดฟิล์ม' : 'ใบยืนยันของงานนี้ไม่มีจำนวนในไซซ์ SS–8XL ใบสั่งผลิตจะไม่มียอดฟิล์ม'}</Banner>}
     </div>
   )
 
@@ -180,17 +200,17 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
     <Card className="flex flex-wrap items-center gap-x-5 gap-y-3 p-4">
       <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
         <p className="font-bold">{job.customer} · {job.jobName}</p>
-        <p className="text-sm text-muted">ใบยืนยันฉบับ {job.confirmationRev} · {total.toLocaleString('th-TH')} ตัวตามไซซ์ · {savedAt ? `บันทึกผังล่าสุด ${new Date(savedAt).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })}` : 'ยังไม่ได้บันทึกผัง'}</p>
+        <p className="text-sm text-muted">ใบยืนยันฉบับ {job.confirmationRev} · {total.toLocaleString('th-TH')} {flat ? 'ผืน' : 'ตัวตามไซซ์'} · {savedAt ? `บันทึกผังล่าสุด ${new Date(savedAt).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })}` : 'ยังไม่ได้บันทึกผัง'}</p>
       </div>
-      <span className={`${pillGroup} w-full sm:w-auto`} role="radiogroup" aria-label="ทรงเสื้อ">
-        {(['tee', 'polo'] as const).map(t => (
+      <span className={`${pillGroup} w-full flex-wrap sm:w-auto`} role="radiogroup" aria-label="ชนิดสินค้า">
+        {(['tee', 'polo', 'flat'] as const).map(t => (
           <button key={t} type="button" role="radio" aria-checked={work.type === t} disabled={!canEdit}
-            className={`${pillItem} ${work.type === t ? pillOn : pillOff}`} onClick={() => edit({ type: t })}>{TYPE_LABEL[t]}</button>
+            className={`${pillItem} ${work.type === t ? pillOn : pillOff}`} onClick={() => setType(t)}>{TYPE_LABEL[t]}</button>
         ))}
       </span>
-      <span className="flex items-center gap-2" role="radiogroup" aria-label="สีเสื้อ">
+      <span className="flex items-center gap-2" role="radiogroup" aria-label={flat ? 'สีผ้า' : 'สีเสื้อ'}>
         {SHIRT_COLORS.map(([c, name]) => (
-          <button key={c} type="button" role="radio" aria-checked={work.color === c} aria-label={`สีเสื้อ${name}`} title={name} disabled={!canEdit}
+          <button key={c} type="button" role="radio" aria-checked={work.color === c} aria-label={`${flat ? 'สีผ้า' : 'สีเสื้อ'}${name}`} title={name} disabled={!canEdit}
             className={`size-9 rounded-full border border-line ${work.color === c ? 'outline-3 outline-offset-2 outline-brand' : ''}`} style={{ background: c }} onClick={() => edit({ color: c })} />
         ))}
         <input type="color" aria-label="เลือกสีเสื้ออื่น" disabled={!canEdit} value={work.color} onChange={e => edit({ color: e.target.value.toLowerCase() })} className="size-10 cursor-pointer" />
@@ -217,16 +237,27 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
         {banners}
         <style>{'@page { size: A4 portrait; margin: 8mm; }'}</style>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 font-semibold">ภาพอ้างอิงไซซ์
+          {!flat && <label className="flex items-center gap-2 font-semibold">ภาพอ้างอิงไซซ์
             <select className="min-h-12 rounded-xl border border-line bg-card px-3" value={size} onChange={e => setSize(e.target.value as SizeId)}>
               {SIZE_IDS.map(s => <option key={s}>{s}</option>)}
             </select>
-          </label>
-          <button type="button" className={`${primaryBtn} ml-auto`} onClick={printSheet} disabled={!work.placements.length}><IconPrinter className="size-5" />พิมพ์ / บันทึก PDF</button>
+          </label>}
+          <button type="button" className={`${primaryBtn} ml-auto`} onClick={printSheet} disabled={!hasContent}><IconPrinter className="size-5" />พิมพ์ / บันทึก PDF</button>
         </div>
-        <p className="text-sm text-muted">ในหน้าพิมพ์เลือก "บันทึกเป็น PDF" เพื่อได้ไฟล์ PDF ขนาด A4 · ภาพเสื้อและเส้นวัดเป็นเวกเตอร์ ซูมได้ไม่แตก{dirty ? ' · ผังยังไม่ได้บันทึก ใบจะขึ้นคำว่า "ร่าง"' : ''}</p>
-        <div className="overflow-x-auto rounded-2xl border border-line bg-white shadow-card">{work.placements.length ? sheet : <p className="p-6 text-muted">ยังไม่มีตำแหน่งโลโก้</p>}</div>
+        <p className="text-sm text-muted">ในหน้าพิมพ์เลือก "บันทึกเป็น PDF" เพื่อได้ไฟล์ PDF ขนาด A4 · ภาพและเส้นวัดเป็นเวกเตอร์ ซูมได้ไม่แตก{dirty ? ' · ผังยังไม่ได้บันทึก ใบจะขึ้นคำว่า "ร่าง"' : ''}</p>
+        <div className="overflow-x-auto rounded-2xl border border-line bg-white shadow-card">{hasContent ? sheet : <p className="p-6 text-muted">ยังไม่มีตำแหน่งโลโก้</p>}</div>
         {createPortal(<div className="placement-print">{sheet}</div>, document.body)}
+      </>
+    )
+  }
+
+  if (flat) {
+    return (
+      <>
+        {head}
+        {banners}
+        <FlatEditor pieces={work.pieces} list={work.flatLogos} logos={work.logos} urls={urls} color={work.color} canEdit={canEdit} busy={busy === 'upload'}
+          onChange={(pieces, flatLogos) => { setWork(w => ({ ...w, pieces, flatLogos })); setDirty(true) }} onUpload={addLogo} />
       </>
     )
   }

@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs'
 
 // ชุดทดสอบอื่นรัน migration เก่าซ้ำ (file_read_allowed ฉบับเก่า) จึงรันไฟล์นี้ซ้ำก่อนทดสอบ
 export async function placementTests({ db, ok, as }) {
-  const file = '20261224000000_dtf_placement.sql'
-  try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
-  catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
+  for (const file of ['20261224000000_dtf_placement.sql', '20261225000000_placement_flat.sql']) {
+    try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
+    catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
+  }
   const U = {
     owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-0000000007a1',
     prod: '00000000-0000-0000-0000-0000000007a2', staff: '00000000-0000-0000-0000-0000000007a3',
@@ -52,6 +53,16 @@ export async function placementTests({ db, ok, as }) {
     await reject('ฝ่ายผลิตแก้ผังไม่ได้', U.prod, save(2), /ทำขั้นนี้ไม่ได้/)
     await reject('โลโก้จากโฟลเดอร์งานอื่นใช้ไม่ได้', U.admin, save(2, data('OTHER-1/abc123.png')), /รูปโลโก้ต้องอัปโหลดในงานนี้/)
     await reject('ทรงเสื้อที่ไม่รู้จักบันทึกไม่ได้', U.admin, save(2, data(), 'hoodie'), /check/)
+    const flat = (pieces, flatLogos) => json({ placements: [], logos: {}, standard: { sizes: [], rules: {} }, pieces, flatLogos })
+    const piece = { id: 'pc1', w: 200, h: 100, qty: 5, joins: 2, dir: 'v', sections: [120, 80], hem: 2, seamGap: 1.5 }
+    ok('ผ้าผืน: บันทึกขนาดผืน ผ้าต่อ 2 ตอน และโลโก้บนผืนได้',
+      await pass('บันทึกผ้าผืน', U.admin, save(2, flat([piece], [{ id: 'f1', pieceId: 'pc1', w: 30, top: 10, left: 20 }]), 'flat')) === 3)
+    ok('ผ้าผืน: เก็บชนิดสินค้าและข้อมูลผืนครบ',
+      await val(`select shirt_type = 'flat' and data -> 'pieces' -> 0 ->> 'joins' = '2' from public.job_placements where job_id = '${job}'`) === true)
+    await reject('ผ้าผืน: ข้อมูลผืนต้องเป็นรายการ', U.admin, save(3, flat({ id: 'x' }, []), 'flat'), /ข้อมูลผังไม่ครบ/)
+    await reject('ผ้าผืน: โลโก้เกิน 40 จุดบันทึกไม่ได้', U.admin,
+      save(3, flat([piece], Array.from({ length: 41 }, (_, i) => ({ id: `f${i}`, pieceId: 'pc1', w: 5, top: 5, left: 5 }))), 'flat'), /ไม่เกิน 40 จุด/)
+    ok('ผ้าผืน: กลับเป็นเสื้อได้', await pass('กลับเป็นเสื้อ', U.admin, save(3)) === 4)
     await reject('ข้อมูลผังไม่มีมาตรฐานที่ใช้ บันทึกไม่ได้', U.admin,
       `public.save_job_placement('${job}', 2, 'tee', '#ffffff', ${json({ placements: [], logos: {} })})`, /ข้อมูลผังไม่ครบ/)
     const readable = await as(U.prod, () => db.query(`select public.file_read_allowed('mockups', array['${logo}', '${folder}/zzz.png']) a`))
