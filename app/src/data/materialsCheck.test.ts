@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_MATERIAL_ITEMS, addProblem, arrival, fromBangkokInput, materialsOutlook, releaseBlocker, toBangkokInput, withItem, withoutItem, type MaterialItem } from './materialsCheck'
+import { MAX_MATERIAL_ITEMS, addProblem, arrival, fromBangkokInput, materialsOutlook, releaseBlocker, stockNeeds, toBangkokInput, toMaterialItem, withItem, withoutItem, type MaterialItem } from './materialsCheck'
+import type { StockItem } from './stock'
 
 const item = (id: number, name: string, checked = false): MaterialItem => ({ id, name, checked_at: checked ? '2026-11-26T03:00:00Z' : null, eta: null })
 
@@ -75,5 +76,45 @@ describe('วันเวลาที่คาดว่าได้รับ', (
     expect(addProblem([], 'ผ้า', '2026-11-28T10:00', false)).toBeNull()
     expect(addProblem([], 'ผ้า', '2569-11-28T10:00', false)).toMatch(/ปี ค\.ศ\./)
     expect(addProblem(['ผ้า'], ' ผ้า ', '2026-11-28T10:00', false)).toBe('มี "ผ้า" ในรายการแล้ว')
+  })
+})
+
+describe('ของจากสต็อกที่จะตัดตอนปล่อยเข้าไลน์', () => {
+  const fabric: StockItem = { id: 7, kind: 'fabric', name: 'ผ้าไมโคร', variant: 'ขาว', roll_m: null, reorder_at: 0, on_hand: 100, counted_at: null, moved_at: '2026-12-01T00:00:00Z', active: true }
+  const bag: StockItem = { id: 3, kind: 'bag', name: 'ถุงแพ็ค', variant: '20×30', roll_m: 100, reorder_at: 0, on_hand: 250, counted_at: null, moved_at: '2026-12-01T00:00:00Z', active: true }
+  const fromStock = (id: number, name: string, stockId: number, qty: number | null): MaterialItem => ({ ...item(id, name, true), stock_item_id: stockId, stock_qty: qty })
+
+  it('รวมจำนวนตามของ เรียงตามรหัสของเหมือนฐานข้อมูล · รายการพิมพ์เองไม่นับ', () => {
+    const needs = stockNeeds([fromStock(1, 'ผ้า ก', 7, 40), item(2, 'ด้าย', true), fromStock(3, 'ถุง', 3, 120), fromStock(4, 'ผ้า ข', 7, 0.5)], [fabric, bag])
+    expect(needs.map(n => [n.itemId, n.qty, n.names])).toEqual([[3, 120, ['ถุง']], [7, 40.5, ['ผ้า ก', 'ผ้า ข']]])
+  })
+  it('ยอดไม่พอ บอกยอดที่เหลือและจำนวนที่ใช้ (ข้อความเดียวกับฐานข้อมูล)', () => {
+    expect(releaseBlocker([fromStock(1, 'ถุง', 3, 300)], 1, [bag]))
+      .toBe('สต็อก "ถุงแพ็ค · 20×30" เหลือ 250 ใบ ไม่พอ (งานนี้ใช้ 300) · รับเข้า หรือนับสต็อกใหม่ หรือแก้จำนวนก่อนปล่อยเข้าไลน์')
+    expect(releaseBlocker([fromStock(1, 'ถุง', 3, 250)], 1, [bag])).toBeNull()
+  })
+  it('ไม่มีจำนวน หรือของปิดใช้ / ไม่อยู่ในสต็อกแล้ว ปล่อยไม่ได้', () => {
+    expect(releaseBlocker([fromStock(1, 'ผ้า', 7, null)], 1, [fabric])).toMatch(/^ใส่จำนวนที่งานนี้ใช้ของ "ผ้า"/)
+    expect(releaseBlocker([fromStock(1, 'ผ้า', 7, 1)], 1, [{ ...fabric, active: false }])).toMatch(/ปิดใช้ในสต็อกแล้ว/)
+    expect(releaseBlocker([fromStock(1, 'ผ้า', 99, 1)], 1, [fabric])).toBe('ไม่พบ "ผ้า" ในสต็อก · โหลดหน้าใหม่')
+  })
+  it('หักที่ฝ่ายผลิตเบิกให้งานนี้ไปแล้ว ตัดเฉพาะส่วนที่ขาด (ตรงกับ release_job)', () => {
+    const issued = new Map([[3, 100]])
+    const [n] = stockNeeds([fromStock(1, 'ถุง', 3, 300)], [bag], issued)
+    expect([n.qty, n.done, n.cut]).toEqual([300, 100, 200])
+    expect(releaseBlocker([fromStock(1, 'ถุง', 3, 300)], 1, [bag], issued)).toBeNull()
+    expect(releaseBlocker([fromStock(1, 'ถุง', 3, 400)], 1, [bag], issued))
+      .toBe('สต็อก "ถุงแพ็ค · 20×30" เหลือ 250 ใบ ไม่พอ (งานนี้ใช้ 400 · เบิกไปแล้ว 100 · ต้องตัดอีก 300) · รับเข้า หรือนับสต็อกใหม่ หรือแก้จำนวนก่อนปล่อยเข้าไลน์')
+    const over = stockNeeds([fromStock(1, 'ถุง', 3, 50)], [{ ...bag, on_hand: 0 }], issued)
+    expect(over[0].cut).toBe(0)
+    expect(releaseBlocker([fromStock(1, 'ถุง', 3, 50)], 1, [{ ...bag, on_hand: 0 }], issued)).toBeNull()
+  })
+  it('ติ๊กไม่ครบบอกก่อนเรื่องสต็อก', () => {
+    expect(releaseBlocker([{ ...fromStock(1, 'ถุง', 3, 999), checked_at: null }], 1, [bag])).toMatch(/^ยังไม่ได้ติ๊ก/)
+  })
+  it('แปลงแถวจากฐานข้อมูล (numeric เป็นข้อความได้)', () => {
+    expect(toMaterialItem({ id: 5, name: 'ผ้า', checked_at: null, eta: null, stock_item_id: '7', stock_qty: '12.5' }))
+      .toEqual({ id: 5, name: 'ผ้า', checked_at: null, eta: null, stock_item_id: 7, stock_qty: 12.5 })
+    expect(toMaterialItem({ id: 6, name: 'ด้าย', checked_at: null, eta: null, stock_item_id: null, stock_qty: null }).stock_qty).toBeNull()
   })
 })

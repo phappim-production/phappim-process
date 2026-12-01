@@ -89,7 +89,8 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
     case 'material_photos': return { title: word('ถ่ายรูปวัตถุดิบ {n} รูป', { n: num(p.added) }), tone: 'info' }
     case 'material_photo_removed': return { title: word('ลบรูปวัตถุดิบ 1 รูป'), tone: 'warn' }
     case 'material_stock_linked':
-      return p.item ? { title: word('ผูกวัตถุดิบกับของในสต็อก: {name}', { name: str(p.name) }), detail: free(str(p.item)), tone: 'neutral' }
+      return p.item ? { title: word('ผูกวัตถุดิบกับของในสต็อก: {name}', { name: str(p.name) }), tone: 'neutral',
+        detail: p.qty === undefined ? free(str(p.item)) : joined(free(str(p.item)), word('{qty} {unit}', { qty: num(p.qty), unit: stockUnit(p.unit) })) }
         : { title: word('ยกเลิกการผูกของในสต็อก: {name}', { name: str(p.name) }), tone: 'neutral' }
     case 'stock_issued': return { title: word('เบิกวัตถุดิบ: {item}', { item: str(p.item) }), detail: word('{qty} {unit}', { qty: num(p.qty), unit: stockUnit(p.unit) }), tone: 'neutral' }
     case 'stock_issue_voided':

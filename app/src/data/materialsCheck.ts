@@ -1,12 +1,15 @@
 // ตรงกับ public.set_job_materials / add_job_material / add_material_photos / release_job ในฐานข้อมูล
 import { thaiDay } from '../proto/model.ts'
 import { yearOutOfRange } from '../proto/format.ts'
+import { UNIT, fmtQty, itemLabel, toNumber, type StockItem } from './stock.ts'
 
 export const MAX_MATERIAL_ITEMS = 30
 export const MAX_MATERIAL_NAME = 80
 export const MAX_MATERIAL_PHOTOS = 12
 
-export type MaterialItem = { id: number; name: string; checked_at: string | null; eta: string | null; stock_item_id?: number | null }
+export type MaterialItem = {
+  id: number; name: string; checked_at: string | null; eta: string | null; stock_item_id?: number | null; stock_qty?: number | null
+}
 export type MaterialPhoto = { id: number; path: string }
 export type MaterialLine = { name: string; eta: Date | null; checked: boolean }
 
@@ -65,10 +68,56 @@ export function materialsOutlook(lines: readonly MaterialLine[], now: Date): { l
   }
 }
 
-export function releaseBlocker(items: readonly MaterialItem[], photos: number): string | null {
+export function toMaterialItem(r: Record<string, unknown>): MaterialItem {
+  return {
+    id: toNumber(r.id), name: String(r.name ?? ''),
+    checked_at: typeof r.checked_at === 'string' ? r.checked_at : null, eta: typeof r.eta === 'string' ? r.eta : null,
+    stock_item_id: r.stock_item_id === null || r.stock_item_id === undefined ? null : toNumber(r.stock_item_id),
+    stock_qty: r.stock_qty === null || r.stock_qty === undefined ? null : toNumber(r.stock_qty),
+  }
+}
+
+export type StockNeed = { itemId: number; item: StockItem | undefined; qty: number; done: number; cut: number; missing: boolean; names: string[] }
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+// ของจากสต็อกที่ release_job จะเบิกให้งาน · รวมตามของ เรียงตามรหัสเหมือนฐานข้อมูล
+// issued = ที่เบิกให้งานนี้ไปแล้วสุทธิต่อของ (usedByItem) · ปล่อยแล้วตัดเฉพาะส่วนที่ขาด
+export function stockNeeds(items: readonly MaterialItem[], stock: readonly StockItem[], issued: ReadonlyMap<number, number> = new Map()): StockNeed[] {
+  const out = new Map<number, StockNeed>()
+  for (const m of items) {
+    if (m.stock_item_id === null || m.stock_item_id === undefined) continue
+    const need = out.get(m.stock_item_id) ?? { itemId: m.stock_item_id, item: stock.find(s => s.id === m.stock_item_id), qty: 0, done: 0, cut: 0, missing: false, names: [] }
+    if (m.stock_qty === null || m.stock_qty === undefined) need.missing = true
+    else need.qty = round2(need.qty + m.stock_qty)
+    need.names.push(m.name)
+    out.set(m.stock_item_id, need)
+  }
+  for (const need of out.values()) {
+    need.done = Math.max(0, issued.get(need.itemId) ?? 0)
+    need.cut = Math.max(0, round2(need.qty - need.done))
+  }
+  return [...out.values()].sort((a, b) => a.itemId - b.itemId)
+}
+
+// ตรงกับข้อความของ release_job · ตรวจเสมอแม้ปิดขั้นเช็ควัตถุดิบ
+export function stockProblem(needs: readonly StockNeed[]): string | null {
+  for (const n of needs) {
+    if (n.missing) return `ใส่จำนวนที่งานนี้ใช้ของ "${n.names.join(', ')}" ก่อนปล่อยเข้าไลน์ (ระบบตัดสต็อกตามจำนวนนี้)`
+    if (!n.item) return `ไม่พบ "${n.names.join(', ')}" ในสต็อก · โหลดหน้าใหม่`
+    if (!n.item.active) return `"${itemLabel(n.item)}" ปิดใช้ในสต็อกแล้ว · เลือกของอื่น หรือเลิกตัดสต็อกรายการนี้ก่อนปล่อยเข้าไลน์`
+    if (n.cut > 0 && n.cut > n.item.on_hand) {
+      const already = n.done > 0 ? ` · เบิกไปแล้ว ${fmtQty(n.done)} · ต้องตัดอีก ${fmtQty(n.cut)}` : ''
+      return `สต็อก "${itemLabel(n.item)}" เหลือ ${fmtQty(n.item.on_hand)} ${UNIT[n.item.kind]} ไม่พอ (งานนี้ใช้ ${fmtQty(n.qty)}${already}) · รับเข้า หรือนับสต็อกใหม่ หรือแก้จำนวนก่อนปล่อยเข้าไลน์`
+    }
+  }
+  return null
+}
+
+export function releaseBlocker(items: readonly MaterialItem[], photos: number, stock: readonly StockItem[] = [], issued: ReadonlyMap<number, number> = new Map()): string | null {
   if (!items.length) return 'เพิ่มรายการวัตถุดิบที่ต้องเช็คอย่างน้อย 1 รายการก่อนปล่อยเข้าไลน์'
   const left = items.filter(m => !m.checked_at).map(m => m.name)
   if (left.length) return `ยังไม่ได้ติ๊กวัตถุดิบ: ${left.join(', ')} · เช็คของให้ครบก่อนปล่อยเข้าไลน์`
   if (photos < 1) return 'ถ่ายรูปวัตถุดิบอย่างน้อย 1 รูปก่อนปล่อยเข้าไลน์'
-  return null
+  return stockProblem(stockNeeds(items, stock, issued))
 }

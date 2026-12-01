@@ -1,4 +1,4 @@
-// สต็อกเฟส 2 ผ่านหน้าจอจริง: รูปบิลตอนรับเข้า + แนบทีหลัง · แอดมินไม่มีปุ่มเบิก · วัตถุดิบที่เบิกในรายละเอียดงาน · ผูกเช็คลิสต์รอผลิตกับสต็อก
+// สต็อกเฟส 2 ผ่านหน้าจอจริง: รูปบิลตอนรับเข้า + แนบทีหลัง · แอดมินไม่มีปุ่มเบิก · วัตถุดิบที่เบิกในรายละเอียดงาน · รายการพิมพ์เองในเช็คลิสต์รอผลิตผูกตัดสต็อกได้
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { startLocalStack } from './server.mjs'
@@ -125,7 +125,7 @@ try {
     }
   })
 
-  await step('materials-checklist-shows-stock-balance', async () => {
+  await step('materials-checklist-typed-item-cuts-stock', async () => {
     await sql('update public.production_settings set materials_check = true')
     waitingId = await rpc('admin1', 'receive_job', {
       p_confirmation_no: 'SC-QS2-2', p_customer_name: 'ลูกค้าสต็อกสองจำลอง', p_job_name: 'เสื้อทีม', p_product_type_code: 'tshirt',
@@ -136,17 +136,20 @@ try {
     await rpc('admin1', 'add_job_material', { p_job: waitingId, p_name: 'ผ้าไมโครสปอร์ตดำ 30 หลา', p_eta: null, p_have: true })
     const before = (await sql('select on_hand::float8 v from public.stock_items where id = $1', [item]))[0].v
     await t.goto('admin1', `#/board?job=${waitingId}`, 1440)
-    await t.waitText('ดูยอดในสต็อก')
-    const sel = await waitFor(() => t.ev(() => {
-      const label = [...document.querySelectorAll('label')].find(l => l.textContent.startsWith('ดูยอดในสต็อก'))
-      return label?.htmlFor || false
-    }), 'ช่องเลือกของในสต็อก')
-    await t.selectOption(`[id="${sel}"]`, String(item))
-    await t.waitText('ในสต็อก: ไมโครสปอร์ต · ดำ เหลือ 77.5 หลา')
+    await t.clickButton('ตัดจากสต็อก', { exact: true, inside: '[role="dialog"]' })
+    const field = label => waitFor(() => t.ev(l => {
+      const form = document.querySelector('[role="dialog"] form.bg-paper')
+      return [...(form?.querySelectorAll('label') ?? [])].find(x => x.textContent.startsWith(l))?.htmlFor || false
+    }, label), `ช่อง ${label}`)
+    await t.selectOption(`[id="${await field('ของในสต็อก')}"]`, String(item))
+    await t.fillInput(`[id="${await field('จำนวนที่งานนี้ใช้')}"]`, '30')
+    await t.clickButton('บันทึก', { exact: true, inside: '[role="dialog"] form.bg-paper' })
+    await t.waitText('ตัดสต็อกตอนปล่อย: 30 หลา · เหลือ 77.5 หลา')
+    assert.equal((await sql('select name from public.job_materials where job_id = $1', [waitingId]))[0].name, 'ผ้าไมโครสปอร์ตดำ 30 หลา')
     assert.equal((await sql('select on_hand::float8 v from public.stock_items where id = $1', [item]))[0].v, before)
     await t.goto('prod1', `#/board?job=${waitingId}`, 1440)
-    await t.waitText('ในสต็อก: ไมโครสปอร์ต · ดำ เหลือ 77.5 หลา')
-    assert.equal(await t.ev(() => document.body.innerText.includes('ดูยอดในสต็อก (ไม่ตัดสต็อก')), false)
+    await t.waitText('ตัดสต็อกตอนปล่อย: 30 หลา · เหลือ 77.5 หลา')
+    assert.equal(await t.ev(() => document.body.innerText.includes('ตัดจากสต็อก')), false)
   })
 
   await step('no-overflow-375-768', async () => {
@@ -161,7 +164,7 @@ try {
       await waitFor(() => t.ev(() => document.querySelectorAll('img[alt^="รูปบิลที่"]').length === 1), 'รูปบิล', 15000)
       out.push([width, 'history', await overflow()])
       await t.goto('admin1', `#/board?job=${waitingId}`, width)
-      await t.waitText('ดูยอดในสต็อก')
+      await t.waitText('ตัดสต็อกตอนปล่อย: 30 หลา')
       out.push([width, 'materials', await overflow()])
       if (width === 375) await t.screenshot('qa-stock2-375')
     }

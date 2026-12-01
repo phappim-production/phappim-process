@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amountText, gauge, levelText, needsOrder, packParts, qtyView, bangkokDate, groupUsage, packSizeText, returnable, toUsageRow, usedByItem, fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, rollsText, signedQty, sortItems, stockLevel, toStockItem, toStockMove, voidBlocker, type StockItem, type StockMove } from './stock'
+import { amountText, pickProblem, stockChoices, gauge, levelText, needsOrder, packParts, qtyView, bangkokDate, groupUsage, packSizeText, returnable, toUsageRow, usedByItem, fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, rollsText, signedQty, sortItems, stockLevel, toStockItem, toStockMove, voidBlocker, type StockItem, type StockMove } from './stock'
 
 const item = (over: Partial<StockItem> = {}): StockItem => ({
   id: 1, kind: 'fabric', name: 'ไมโครเรียบ', variant: 'ขาว', roll_m: null, reorder_at: 50, on_hand: 100, counted_at: '2026-11-30T03:00:00Z', moved_at: '2026-11-30T03:00:00Z', active: true, ...over,
@@ -203,5 +203,25 @@ describe('แสดงยอดเป็นแพ็ค/ม้วน', () => {
       bag(2300), { ...bag(100), id: 2 }, { ...paper(0), id: 3 }, { ...bag(0), id: 4, active: false }, { ...bag(0), id: 5, moved_at: null },
     ])
     expect(list.map(i => i.id)).toEqual([3, 2])
+  })
+})
+
+describe('เลือกของจากสต็อกในเช็คลิสต์รอผลิต', () => {
+  const base = { variant: '', roll_m: null, reorder_at: 0, on_hand: 10, counted_at: null, moved_at: '2026-12-01T00:00:00Z' }
+  const open: StockItem = { ...base, id: 1, kind: 'fabric', name: 'ผ้า ก', active: true }
+  const closed: StockItem = { ...base, id: 2, kind: 'fabric', name: 'ผ้า ข', active: false }
+  const bagItem: StockItem = { ...base, id: 3, kind: 'bag', name: 'ถุง', roll_m: 100, active: true }
+  it('รายการที่ปิดใช้ไม่ขึ้น ยกเว้นรายการที่ผูกอยู่เดิม', () => {
+    expect(stockChoices([open, closed]).map(s => s.id)).toEqual([1])
+    expect(stockChoices([open, closed], 2).map(s => s.id)).toEqual([1, 2])
+  })
+  it('ต้องเลือกของ + จำนวนมากกว่า 0 · ถุงเป็นจำนวนเต็ม', () => {
+    expect(pickProblem(undefined, '5')).toBe('เลือกของจากสต็อกก่อน')
+    expect(pickProblem(open, '')).toBe('ใส่จำนวนหลาที่งานนี้ใช้')
+    expect(pickProblem(open, '0')).toBe('จำนวนหลาที่งานนี้ใช้ต้องมากกว่า 0')
+    expect(pickProblem(open, '12.5')).toBeNull()
+    expect(pickProblem(bagItem, '1.5')).toBe('จำนวนใบที่งานนี้ใช้ต้องเป็นจำนวนเต็ม')
+    expect(pickProblem(bagItem, '120')).toBeNull()
+    expect(pickProblem(closed, '1')).toBe('"ผ้า ข" ปิดใช้ในสต็อกแล้ว · เลือกรายการอื่น')
   })
 })

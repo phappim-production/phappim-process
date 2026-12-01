@@ -252,3 +252,14 @@ export function levelText(i: StockItem): string {
 export function needsOrder(items: readonly StockItem[]): StockItem[] {
   return sortItems(items.filter(i => i.active && (stockLevel(i) === 'out' || stockLevel(i) === 'low')))
 }
+
+// ของที่เลือกได้ในเช็คลิสต์รอผลิต · รายการที่ปิดใช้แล้วยังแสดงถ้าผูกอยู่เดิม
+export function stockChoices(stock: readonly StockItem[], keep: number | null = null): StockItem[] {
+  return sortItems(stock).filter(s => s.active || s.id === keep)
+}
+
+export function pickProblem(item: StockItem | undefined, qtyText: string): string | null {
+  if (!item) return 'เลือกของจากสต็อกก่อน'
+  if (!item.active) return `"${itemLabel(item)}" ปิดใช้ในสต็อกแล้ว · เลือกรายการอื่น`
+  return qtyProblem(qtyText, `จำนวน${UNIT[item.kind]}ที่งานนี้ใช้`, { whole: isWhole(item.kind) })
+}
