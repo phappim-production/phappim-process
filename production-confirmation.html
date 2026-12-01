@@ -128,6 +128,7 @@ table.ft tfoot td{font-weight:700;background:#f7f8f6}
 .field.missing .lab{color:var(--caution)}
 .field.missing input,.field.missing .tbl-wrap,.field.missing .opts .opt{border-color:#e9c27f}
 .field.missing.hard .lab{color:var(--warn)}
+.why-live{color:var(--warn);font-weight:600;margin:6px 0 0}
 .field.missing.hard input,.field.missing.hard .tbl-wrap,.field.missing.hard .opts .opt{border-color:#e6a49f}
 .alert{background:var(--warn-soft);border:1px solid #f0b9b4;color:var(--warn);border-radius:12px;padding:12px 16px;margin-bottom:14px}
 .alert b{display:block;margin-bottom:4px}
@@ -1630,6 +1631,9 @@ function updateProgress(){
   p.textContent=hard?`ต้องแก้ ${hard} ช่อง`:m.length?`ยังไม่กรอก ${m.length} ช่อง (ไม่บังคับ)`:'✓ ครบ พร้อมส่งออก';
   p.classList.toggle('done',!m.length); p.classList.toggle('soft',!hard&&m.length>0);
   if($('#alert').innerHTML){ missing=m; showAlert(); form.querySelectorAll('.field.missing').forEach(el=>el.classList.remove('missing')); markMissing(); }
+  form.querySelectorAll('.why-live').forEach(el=>el.remove());
+  m.filter(x=>x.live).forEach(x=>{ const el=document.getElementById(x.id); if(!el) return;
+    el.classList.add('missing','hard'); el.insertAdjacentHTML('beforeend',`<p class="why-live" role="alert">${esc(x.why)}</p>`); });
 }
 
 // ด้านยาว 2400 px พิมพ์เต็มหน้า A4 ได้ราว 300 dpi (รูปเล็กกว่านั้นไม่ขยาย)
@@ -2303,7 +2307,7 @@ function negativeIn(f,v){
   return false;
 }
 function fieldIssue(f,v){
-    const val=v[f.id]; let bad=false, why='';
+    const val=v[f.id]; let bad=false, why='', conflict=false;
     switch(f.type){
       case 'text': case 'date': case 'textarea': bad=f.req&&!String(val??'').trim(); break;
       case 'number': bad=f.req&&!(num(val)>0); break;
@@ -2326,7 +2330,7 @@ function fieldIssue(f,v){
           : r=>f.cols.filter(c=>!c.opt).every(c=>c.t==='number'?num(r[c.c])>0:String(r[c.c]??'').trim());
         const empty=r=>f.cols.every(c=>!String(r[c.c]??'').trim());
         const both=diam?rs.findIndex(r=>has(r,diam.c)&&rectSet(r)):-1;
-        if(both>=0){ bad=true; why='แถวที่ '+(both+1)+' ใส่ทั้ง กว้าง × สูง และ Ø · ชิ้นทรงกลมใส่ Ø อย่างเดียว ชิ้นสี่เหลี่ยมใส่ กว้าง × สูง'; }
+        if(both>=0){ bad=true; conflict=true; why='แถวที่ '+(both+1)+' ใส่ทั้ง กว้าง × สูง และ Ø · ชิ้นทรงกลมใส่ Ø อย่างเดียว ชิ้นสี่เหลี่ยมใส่ กว้าง × สูง (ลบช่องที่ไม่ใช้ออก)'; }
         else if(f.req&&!rs.some(full)){ bad=true; why=f.id==='measure_rows'?'ใส่ไซซ์และขนาดอย่างน้อย 1 แถว':'ต้องมีอย่างน้อย 1 รายการที่กรอกครบ'; }
         else if(rs.some(r=>!full(r)&&!empty(r))){ bad=true; why='มีแถวที่กรอกไม่ครบ'; }
         break; }
@@ -2337,16 +2341,17 @@ function fieldIssue(f,v){
         break; }
       case 'images': bad=f.req&&!state.imgs.length; break;
     }
-    return { bad, why };
+    return conflict ? { bad, why, conflict } : { bad, why };
 }
 function validate(){
   const out=[];
   layout().filter(sec=>sec.fields).forEach(sec=>{ const s=sec.s, v=scope(s); sec.fields.forEach(f=>{
     if(!visible(f,v)||(naAllowed(f)&&isNA(f,v))) return;
-    const { bad, why }=fieldIssue(f,v);
+    const { bad, why, conflict }=fieldIssue(f,v);
     if(negativeIn(f,v)){ out.push({ id:`fld_${s}_${f.id}`, sec:sec.no, label:`${sec.title} › ${f.label}`, why:'มีขนาดหรือจำนวนติดลบ แก้เป็นค่าบวก', hard:true }); return; }
     const typeField=!viewOnly&&s==='p'&&f.id===TYPE_FIELD[state.product];
-    if(bad) out.push({ id:`fld_${s}_${f.id}`, sec:sec.no, label:`${sec.title} › ${f.label}`, why:typeField&&!v[f.id]?'เลือก 1 ชนิด · ใบที่ส่งลูกค้าแสดงชนิดนี้เป็นประเภทสินค้า':why, hard:(s==='h'&&MUST_FILL.includes(f.id))||typeField });
+    // ขนาดที่ขัดกันเอง ฝ่ายผลิตไม่รู้ว่าจะทำแบบไหน → ต้องแก้ก่อนส่งออก และบอกเหตุผลใต้ช่องทันที
+    if(bad) out.push({ id:`fld_${s}_${f.id}`, sec:sec.no, label:`${sec.title} › ${f.label}`, why:typeField&&!v[f.id]?'เลือก 1 ชนิด · ใบที่ส่งลูกค้าแสดงชนิดนี้เป็นประเภทสินค้า':why, hard:(s==='h'&&MUST_FILL.includes(f.id))||typeField||conflict, live:conflict });
   }); });
   pieceFields().forEach(({ sec, f, values })=>{
     const where={ id:`fld_p_${f.id}`, sec:sec.no, label:`${sec.title} › ${f.label}`, hard:true };

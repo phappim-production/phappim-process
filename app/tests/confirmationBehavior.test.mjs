@@ -244,6 +244,19 @@ test('ฟอร์มใบยืนยัน: เปิดดูจากระ
   assert.match(els.get('#doc').innerHTML, /แก้ไขครั้งที่ 2/)
 })
 
+test('ฟอร์มใบยืนยัน: แถวที่ใส่ทั้ง กว้าง × สูง และ Ø ต้องแก้ก่อนส่งออก · บอกแถวและวิธีแก้ · ใส่อย่างเดียวผ่าน', () => {
+  const { api } = boot()
+  api.loadData({ h: { doc_no: 'SC-DIAM', customer: 'x' }, product: 'service', p: { service: { items: [{ name: 'ลายกลม', w: '10', h: '10', d: '8', qty: '5' }] } } }, 'x')
+  const issue = () => api.validate().find(m => m.id === 'fld_p_items')
+  assert.equal(issue()?.hard, true)
+  assert.equal(issue()?.live, true)
+  assert.match(issue()?.why ?? '', /^แถวที่ 1 ใส่ทั้ง กว้าง × สูง และ Ø · .*ลบช่องที่ไม่ใช้ออก/)
+  api.state.p.service.items = [{ name: 'ลายกลม', w: '', h: '', d: '8', qty: '5' }]
+  assert.equal(issue()?.hard ?? false, false)
+  api.state.p.service.items = [{ name: 'ลายเหลี่ยม', w: '10', h: '12', d: '', qty: '5' }]
+  assert.equal(issue()?.hard ?? false, false)
+})
+
 test('ฟอร์มใบยืนยัน: จำนวนชิ้นเป็นทศนิยม บันทึกเข้าระบบไม่ได้ · บอกให้แก้เป็นจำนวนเต็ม', () => {
   const { api, store, v } = filled()
   v.size_sets = ['ไซซ์ผู้ใหญ่']
