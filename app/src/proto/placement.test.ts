@@ -129,7 +129,7 @@ describe('อ่านใบยืนยันของงาน', () => {
     expect(toSizeId('Free size')).toBeNull()
   })
   it('ใบที่ไม่ใช่รูปแบบฟอร์มไม่ทำให้พัง', () => {
-    expect(readJobSpec(null)).toEqual({ type: 'tee', qty: {}, otherSizes: [], placements: [], skipped: [] })
+    expect(readJobSpec(null)).toEqual({ type: 'tee', pieces: [], fabric: '', qty: {}, otherSizes: [], placements: [], skipped: [] })
   })
 })
 

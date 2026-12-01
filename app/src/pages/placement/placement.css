@@ -97,3 +97,9 @@
   .placement-print .pl-sheet { padding: 0; width: auto; }
   .placement-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ผ้าผืน: รอยต่อผ้า + เขตห้ามรีดข้างตะเข็บ */
+.pl-join { stroke: var(--color-danger); stroke-width: 1.6; stroke-dasharray: 6 3; }
+.pl-seam-zone { fill: color-mix(in srgb, var(--color-danger) 14%, transparent); }
+.pl-outer-label { fill: color-mix(in srgb, white 85%, transparent); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pl-print-stage .pl-outer-label { fill: var(--color-ink); }

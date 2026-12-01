@@ -1,6 +1,8 @@
+import { piecesFromSpec, type Piece } from './flatPiece'
+
 export const SIZE_IDS = ['SS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '6XL', '7XL', '8XL'] as const
 export type SizeId = typeof SIZE_IDS[number]
-export type ShirtType = 'tee' | 'polo'
+export type ShirtType = 'tee' | 'polo' | 'flat'
 export type View = 'front' | 'back' | 'sleeve'
 export type RuleKey = 'fullFront' | 'centerChest' | 'chest' | 'backNeck' | 'upperBack' | 'fullBack' | 'sleeve'
 export type PresetKey = 'leftChest' | 'rightChest' | 'centerChest' | 'fullFront' | 'backNeck' | 'upperBack' | 'fullBack' | 'leftSleeve' | 'rightSleeve'
@@ -38,7 +40,7 @@ export const PRESETS: Record<PresetKey, { label: string; view: View; rule: RuleK
 }
 export const PRESET_ORDER = Object.keys(PRESETS) as PresetKey[]
 export const VIEW_LABEL: Record<View, string> = { front: 'ด้านหน้า', back: 'ด้านหลัง', sleeve: 'แขนเสื้อ' }
-export const TYPE_LABEL: Record<ShirtType, string> = { tee: 'คอกลม', polo: 'คอปก (โปโล)' }
+export const TYPE_LABEL: Record<ShirtType, string> = { tee: 'เสื้อคอกลม', polo: 'เสื้อโปโล', flat: 'ผ้าผืน / ป้ายผ้า' }
 export const MODE_LABEL: Record<Mode, string> = { group: 'ตามกลุ่มไซซ์ (มาตรฐาน)', one: 'ขนาดเดียวทุกไซซ์', each: 'ตามสัดส่วนอก' }
 
 // ค่าเริ่มต้นตามแนวปฏิบัติสากล (โปสเตอร์ตำแหน่งพิมพ์ Ryonet/ScreenPrinting.com · Ninja Transfers · Rush Order Tees) สำหรับไซซ์ S–XL
@@ -353,6 +355,8 @@ const SPEC_POSITION: Record<string, PresetKey> = {
 export type SpecPlacement = { preset: PresetKey; tech: string; widthCm: number | null; heightCm: number | null; note: string }
 export type JobSpec = {
   type: ShirtType
+  pieces: Piece[]
+  fabric: string
   qty: Partial<Record<SizeId, number>>
   otherSizes: { name: string; qty: number }[]
   placements: SpecPlacement[]
@@ -379,11 +383,14 @@ const count = (v: unknown) => {
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
 export function readJobSpec(spec: unknown): JobSpec {
-  const out: JobSpec = { type: 'tee', qty: {}, otherSizes: [], placements: [], skipped: [] }
+  const out: JobSpec = { type: 'tee', pieces: [], fabric: '', qty: {}, otherSizes: [], placements: [], skipped: [] }
   if (!isObj(spec) || typeof spec.product !== 'string') return out
   out.type = spec.product === 'polo' ? 'polo' : 'tee'
   const part = isObj(spec.p) && isObj(spec.p[spec.product]) ? spec.p[spec.product] as Record<string, unknown> : null
   if (!part) return out
+  out.fabric = [text(part.fabric), text(part.fabric_color)].filter(Boolean).join(' · ')
+  out.pieces = piecesFromSpec(part)
+  if (out.pieces.length && !(Array.isArray(part.sizes) && part.sizes.length) && spec.product !== 'polo') out.type = 'flat'
   if (Array.isArray(part.sizes)) {
     const other = new Map<string, number>()
     for (const row of part.sizes) {
