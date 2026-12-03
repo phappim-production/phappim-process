@@ -50,7 +50,9 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 | `remove_material_photo` | `p_id` | admin · owner | ลบรูปวัตถุดิบ 1 รูป · event `material_photo_removed` · ปฏิเสธ: ปล่อยแล้ว / ลบไปแล้ว |
 | `release_job` | `p_job` | admin · owner | ปล่อยเข้าไลน์การผลิต → ขึ้นตัวอย่าง หรือสถานีแรก · คิวต่อท้าย (`queue_seq` ใหม่) · event `released` (`manual`, `materials`, `photos`) · เวลาผลิตเริ่มนับวันนี้ · **รายการที่มีของในสต็อก → เบิกส่วนที่ยังขาดให้งานอัตโนมัติ** (จำนวนในเช็คลิสต์ − ที่เบิกให้งานนี้ไปแล้วสุทธิ · ครบแล้วไม่ตัด · ล็อกของในสต็อกก่อนงานกัน deadlock กับการเบิกที่หน้าสต็อก · `stock_moves` `issue` เหตุผล "ตัดอัตโนมัติตอนปล่อยเข้าไลน์" · `by` = คนกดปล่อย · event `stock_issued` `auto: true` `planned` `already` · ยกเลิก/คืนได้ที่หน้าสต็อกโดยฝ่ายผลิต · `20261227000000`) · ปฏิเสธ: ไม่มีรายการ, ยังไม่ติ๊กครบ (บอกชื่อ), ไม่มีรูป (3 ข้อนี้ไม่ตรวจเมื่อปิดขั้นแล้ว), **ยอดในสต็อกไม่พอ (บอกยอดที่เหลือ) · ของในสต็อกปิดใช้ (เฉพาะเมื่อยังต้องตัด · `20261228000000`)** (ตรวจเสมอ), งานยกเลิก, ปล่อยไปแล้ว |
 
-`receive_job` ปล่อยเองเฉพาะในธุรกรรมที่รับงานตอนปิดขั้นนี้ · งานที่ค้างรออยู่ไม่หลุดเข้าไลน์ตอน `order_film` · `inbox_scan_all` เตือนแอดมิน `materials_late` เมื่อรอผลิตเกิน 2 วันทำงาน (แม้ยังไม่มีรายการ)
+**ฟิล์มเช็คที่รายการวัตถุดิบ (`20261229000000`):** รับงานเส้นทางที่ใช้ฟิล์ม (`private.uses_film`) ตอนเปิดขั้นรอผลิต → trigger `jobs_film_material` ใส่รายการฟิล์มให้ (`job_materials.key` = `dtf_film` / `dtg_film` / `screen_film` · `private.film_key`) · `set_job_materials` ไม่ลบรายการที่มี key = ลบไม่ได้ · ออกจากรอผลิต (ปล่อย / ส่งออก) ตอนรายการฟิล์มติ๊กแล้ว → trigger `jobs_film_from_materials` ตั้ง `dtf_film_received_at` = เวลาที่ติ๊ก + event `film_received` `{from: materials}` · ลูกค้าส่งฟิล์มเอง / ปิดขั้นรอผลิต = ไม่มีรายการ
+
+`receive_job` ปล่อยเองเฉพาะในธุรกรรมที่รับงานตอนปิดขั้นนี้ · `inbox_scan_all` เตือนแอดมิน `materials_late` เมื่อรอผลิตเกิน 2 วันทำงาน (แม้ยังไม่มีรายการ)
 
 ## สต็อกวัตถุดิบ (`20261222000000`)
 `stock_items` (กระดาษ `paper` นับเป็นเมตร มี `roll_m` เมตรต่อม้วน · ผ้า `fabric` นับเป็นหลา · ถุงแพ็ค `bag` นับเป็นใบ (จำนวนเต็ม) มี `roll_m` = ใบต่อแพ็ค รับเข้าเป็นแพ็ค (`20261226000000`) · ชื่อ + `variant` สี/หน้ากว้าง ห้ามซ้ำ · `on_hand` ห้ามติดลบ · `reorder_at` จุดสั่งซื้อ · `moved_at` รายการล่าสุด ว่าง = ยังไม่เคยมีรายการ) · `stock_moves` สมุดรายการ **ห้ามแก้/ลบ** (trigger) `count` / `receive` / `issue` / `return` / `void` · `qty` = ส่วนต่างที่บวก/ลบ · `balance` = ยอดหลังรายการ · `stock_costs` ราคาต่อหน่วยของรายการรับเข้า (RLS: owner · manager · admin) · อ่าน `stock_items` / `stock_moves` ได้: owner · manager · admin · production · supervisor (staff / QC ไม่เห็น) · Realtime ทั้ง 2 ตาราง
@@ -75,6 +77,8 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 ยอดลงถึงจุดสั่งซื้อ (จากเหนือจุด · รายการแรกที่ต่ำอยู่แล้ว · ยกจุดสั่งซื้อจนของต่ำกว่า) → kind `stock_low` · เหลือ 0 → kind `stock_out` (`job_id` ว่าง · audience admin · production · manager · กดแล้วเปิด `#/stock`) · `correct_event` (แจ้งว่ากดผิด) ใช้กับ event เบิก/คืนวัตถุดิบไม่ได้ ต้องยกเลิกรายการที่หน้าสต็อก
 
 ## ใบงานบริการ (`20261207000000`)
+**เส้นทางตามหมวดสินค้า (`20261230000000` · `20261231000000`):** trigger `jobs_guard_flat_dtf` (`private.guard_flat_dtf` · insert ที่รอผลิต / update `route_code` `product_type_code`): ผ้าผืน (`product_types.category = 'flat'`) เลือก `dtf` / `print_dtf` ไม่ได้ ต้อง `dtf_flat` (ตัด → เย็บ → รีดฟิล์ม → QC) / `print_dtf_flat` (พิมพ์ → รีด → ตัด → เย็บ → รีดฟิล์ม → QC) · สินค้าอื่นเลือกสองเส้นนี้ไม่ได้ · งานที่รับไว้ก่อนเดินต่อ / แบ่งงานได้ · ย้ายเส้นทางงานที่ผลิตอยู่ไม่มีฟังก์ชัน (ทำมือที่ฐาน + event `route_changed`)
+
 ใบ `svc_sew` `svc_print` `svc_press` `svc_dtf` → เส้นทาง `sew_only` `print_only` / `print_press_only` `press_only` `dtf_only` · trigger `jobs_guard_service` (insert / update ของ `spec` `route_code` `product_type_code`): เส้นทางต้องตรงใบ (`private.service_kind` → `service_route`) · เส้นทางเหล่านี้ใช้ได้เฉพาะใบงานบริการ + สินค้า `service` · `svc_sew` สินค้าของงาน = `spec.p.svc_sew.garment_code` · แก้ใบเปลี่ยนแบบบริการไม่ได้ · `svc_dtf` ลูกค้าส่งฟิล์มเอง = ตั้ง `dtf_film_ordered_at / eta / received_at` ตอนรับงาน · `revise_job_spec` เทียบสินค้าผ่าน `private.spec_product` · หน้ารับงานใส่รายการรอผลิตจาก `supplied` ด้วย `set_job_materials`
 
 ฟอร์ม `/confirmation` (ไฟล์ `production-confirmation.html` · build คัดลอกขึ้นเว็บ) ไม่มี key: กด "บันทึกเข้าระบบ" → `localStorage['pp142.confirmation.outbox']` → เปิด `#/board?confirmation=save` → `ConfirmationOutbox` เรียก `save_confirmation_draft` · หน้ารับงานกด "แก้ใบนี้ในฟอร์ม" → `localStorage['pp142.confirmation.inbox']` → ฟอร์มโหลดใบ (`app/src/data/confirmationDrafts.ts`)
@@ -123,8 +127,8 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 | ฟังก์ชัน | อาร์กิวเมนต์ | ใครเรียก | ทำอะไร / ปฏิเสธเมื่อ |
 |---|---|---|---|
 | `record_sample_result` | `p_job, p_pass, p_note, p_customer_confirmed_at` | admin · owner | ผ่าน → ผลิตจริงสถานีแรก (**งาน Develop** `jobs.develop` → `done` ทันที ไม่ผลิตจริง · คืนจักร + ยกเลิกการจองจักรล่วงหน้า · `20261127000000`) · ไม่ผ่าน (ต้องมี note) → ตัวอย่างรอบใหม่ + แจ้งเตือน |
-| `order_film` | `p_job, p_eta` | admin · owner | บันทึกสั่ง + วันคาดว่าได้รับ · เส้นทางที่ไม่ใช้ฟิล์ม → "ไม่ต้องสั่งฟิล์ม" |
-| `receive_film` | `p_job` | admin · owner | บันทึกได้รับ → ปลดล็อกสถานีรีดฟิล์ม · ทำได้ทุกช่วงของงาน |
+| `order_film` | `p_job, p_eta` | admin · owner | บันทึกสั่ง + วันคาดว่าได้รับ · ใช้กับงานที่ข้ามการเช็ควัตถุดิบ · ปฏิเสธ: เส้นทางที่ไม่ใช้ฟิล์ม "ไม่ต้องสั่งฟิล์ม", **งานรอผลิต** "เช็คฟิล์มที่รายการวัตถุดิบ" (`20261229000000`), ได้รับแล้ว, งานปิด |
+| `receive_film` | `p_job` | admin · owner | บันทึกได้รับ → ปลดล็อกสถานีรีดฟิล์ม · ทำได้หลังปล่อยเข้าไลน์ · ปฏิเสธ: **งานรอผลิต** "ติ๊กฟิล์มที่รายการวัตถุดิบ", ยังไม่สั่ง, ได้รับแล้ว, ยกเลิก |
 
 **รหัสคำขอ `p_request`** (`20261120070000` · `private.rpc_requests`): หน้าเว็บสร้าง 1 รหัสต่อการกรอก 1 ครั้ง (`app/src/data/requestId.ts`) · ส่งรหัสเดิมซ้ำ = ไม่บันทึกซ้ำ คืนผลเดิม (`record_qc` · `split_job` คืนใบลูกเดิม · `submit_delay_report` คืนรายงานเดิม) · ไม่ส่ง = ทำงานแบบเดิม
 
