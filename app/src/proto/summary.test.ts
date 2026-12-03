@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { roleSummary } from './summary'
 import type { Job } from './model'
+import type { Machine } from './sewing'
 
 const now = new Date(2026, 10, 17, 10)
 const yesterday = new Date(2026, 10, 16, 10)
@@ -71,4 +72,12 @@ it('งานพักที่เลยกำหนดด้วย ไม่ท
   const jobs: Job[] = [{ ...job, due: yesterday, status: 'hold' }]
   const urgent = roleSummary('staff', jobs, jobs, [], now).find(tile => tile.key === 'urgent')
   expect(urgent).toMatchObject({ value: 1, note: { vars: { hold: 1, late: 1 } } })
+})
+
+it('ฝ่ายผลิต: การ์ดจักรเสียบอกสถานะจริง ไม่ใช่คำอธิบายเมนู', () => {
+  const ok: Machine = { id: '1', code: 'SN-001', type: 'single', status: 'ready' }
+  const broken: Machine = { id: '2', code: 'SN-002', type: 'single', status: 'broken' }
+  expect(roleSummary('production', [job], [job], [ok], now).find(t => t.key === 'broken')?.note).toBe('จักรใช้ได้ทุกตัว')
+  expect(roleSummary('production', [job], [job], [ok, broken], now).find(t => t.key === 'broken')).toMatchObject({ value: 1, note: 'กดเพื่อดูกำหนดซ่อมเสร็จ' })
+  expect(roleSummary('production', [job], [job], [], now).find(t => t.key === 'broken')?.note).toBeUndefined()
 })

@@ -88,7 +88,8 @@ export function DueLabel({ job: j, now, long }: { job: Job; now: Date; long?: bo
   const days = dayDiff(j.due, now)
   const cls = isOverdue(j, now) ? 'font-semibold text-danger' : isDueSoon(j, now) ? 'font-semibold text-warn' : ''
   const rel = days < 0 ? t('เลยกำหนด {n} วัน', { n: -days }) : days === 0 ? t('วันนี้') : days === 1 ? t('พรุ่งนี้') : t('อีก {n} วัน', { n: days })
-  const short = days < 0 ? t('เลยกำหนด {n} วัน', { n: -days }) : days === 0 ? t('ส่งวันนี้') : days === 1 ? t('ส่งพรุ่งนี้') : t('ส่ง {date}', { date: day(j.due) })
+  const short = days < 0 ? t('เลยกำหนด {n} วัน', { n: -days }) : days === 0 ? t('ส่งวันนี้') : days === 1 ? t('ส่งพรุ่งนี้')
+    : isDueSoon(j, now) ? t('ส่ง {date} · อีก {n} วัน', { date: day(j.due), n: days }) : t('ส่ง {date}', { date: day(j.due) })
   return <span className={`shrink-0 ${cls}`}>{long ? `${day(j.due)} (${rel})` : short}</span>
 }
 
@@ -114,8 +115,9 @@ export function StatTile({ icon: Icon, label, value, note, noteOnPhone, dense, t
   const body = (
     <>
       <span className="flex w-full min-w-0 items-center gap-2">
-        <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${t.soft}`}><Icon className="size-5" /></span>
-        <span className="min-w-0 flex-1 text-sm leading-tight font-semibold text-muted"><Tr th={label} /></span>
+        <span className={`grid size-7 shrink-0 place-items-center rounded-lg sm:size-9 ${t.soft}`}><Icon className="size-4 sm:size-5" /></span>
+        {/* มือถือ: ชื่อบางใบยาว 2 บรรทัด · จองที่ 2 บรรทัดทุกใบ ตัวเลขในแถวเดียวกันจึงตรงกัน */}
+        <span className={`min-w-0 flex-1 text-sm leading-tight font-semibold text-muted ${dense ? '' : 'min-h-[2.8em] sm:min-h-0'}`}><Tr th={label} /></span>
         {dense && <span className={`shrink-0 text-2xl sm:hidden ${valueCls}`}>{value}</span>}
       </span>
       <span className={`mt-1.5 text-3xl ${valueCls} ${dense ? 'hidden sm:block' : 'block'}`}>{value}</span>

@@ -90,13 +90,16 @@ export function roleSummary(kind: SummaryKind, jobs: Job[], allJobs: Job[], mach
         urgentTile(jobs, now),
         { key: 'done', label: 'เสร็จวันนี้', value: allJobs.filter(j => isDoneToday(j, now)).length, tone: 'ok', icon: 'check', tab: 'board' },
       ]
-    case 'production':
+    case 'production': {
+      const broken = machines.filter(m => m.status === 'broken').length
       return [
         { key: 'inScope', label: 'งานในโรงงาน', value: active(jobs).length, tone: 'brand', icon: 'factory', tab: 'board' },
         urgentTile(jobs, now),
         { key: 'doing', label: 'กำลังทำ', value: doing(jobs).length, tone: 'info', icon: 'clock', tab: 'board' },
-        { key: 'broken', label: 'จักรเสีย', value: machines.filter(m => m.status === 'broken').length, tone: 'danger', icon: 'sewing', tab: 'sewing', sewingView: 'machines', note: 'แจ้งเสีย / กำหนดเวลาซ่อม' },
+        { key: 'broken', label: 'จักรเสีย', value: broken, tone: 'danger', icon: 'sewing', tab: 'sewing', sewingView: 'machines',
+          note: broken ? 'กดเพื่อดูกำหนดซ่อมเสร็จ' : machines.length ? 'จักรใช้ได้ทุกตัว' : undefined },
       ]
+    }
     default:
       return [
         { key: 'inScope', label: 'งานในโรงงาน', value: active(jobs).length, tone: 'brand', icon: 'factory', tab: 'board' },

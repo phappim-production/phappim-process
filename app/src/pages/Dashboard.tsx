@@ -373,7 +373,8 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
       <PageHeader title={myScope.titleT ?? myScope.title} today={today} updated={loadedAt} />
       {linkNotice}{doneNotice}{approvals}
       {receiveBar}
-      {!focusStation && <RoleSummary scope={myScope} jobs={allJobs} machines={machines} now={now}
+      {/* หน้าคิว/บอร์ด: มือถือย่อการ์ดตัวเลขเหลือแถวเตี้ย รายการงานจึงขึ้นในจอแรก */}
+      {!focusStation && <RoleSummary compact scope={myScope} jobs={allJobs} machines={machines} now={now}
         onPick={(t, v) => {
           if (!myScope.tabs.includes(t)) return
           setTab(t)
@@ -510,12 +511,13 @@ const SUMMARY_ICON: Record<SummaryIcon, typeof IconFactory> = {
   sewing: IconSewing, check: IconCheck, package: IconPackage, clipboard: IconClipboard,
 }
 
-function RoleSummary({ scope, jobs, machines, now, onPick }: {
+function RoleSummary({ scope, jobs, machines, now, onPick, compact }: {
   scope: BoardScope; jobs: Job[]; machines: Parameters<typeof roleSummary>[3]; now: Date; onPick: (tab: DashTab, view?: SewingView) => void
+  compact?: boolean
 }) {
   const tiles = useMemo(() => roleSummary(scope.summary, jobs.filter(j => jobInScope(j, scope)), jobs, machines, now),
     [scope, jobs, machines, now])
-  const dense = scope.summary === 'staff' || scope.summary === 'qc'
+  const dense = compact || scope.summary === 'staff' || scope.summary === 'qc'
   return (
     <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
       {tiles.map(t => (

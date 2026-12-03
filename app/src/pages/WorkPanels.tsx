@@ -4,6 +4,9 @@ import { TONE } from '../components/tone'
 import { IconClipboard, IconClock, IconSewing } from '../components/icons'
 import { WORK_END, WORK_START, byQueue, waitingAt, type Job } from '../proto/model'
 import { todoList } from '../proto/actions'
+import { StationIcon } from '../components/StationNav'
+import { STATION_THEME } from '../components/stationTheme'
+import { serviceLabel } from '../data/service'
 import { Tr } from '../i18n/Tr'
 import { useT } from '../i18n/lang'
 import { defaultPick, pickGroups, pickProblems } from '../proto/machinePick'
@@ -31,7 +34,7 @@ export function TodoPanel({ jobs, now, onOpen }: { jobs: Job[]; now: Date; onOpe
             <li key={a.job.id}>
               <button onClick={() => onOpen(a.job.id)} className="flex min-h-14 w-full items-center gap-3 px-5 py-2.5 text-left hover:bg-paper">
                 <span className={`h-9 w-1 shrink-0 rounded-full ${TONE[a.tone].dot}`} />
-                <MockupThumb job={a.job} />
+                <TodoThumb job={a.job} />
                 <span className="min-w-0 flex-1">
                   <span className={`block font-semibold ${a.tone === 'danger' ? 'text-danger' : 'text-ink'}`}><Tr th={a.word.th} vars={a.word.vars} /></span>
                   <span className="flex flex-wrap items-baseline gap-x-1.5 text-sm text-muted">
@@ -39,6 +42,7 @@ export function TodoPanel({ jobs, now, onOpen }: { jobs: Job[]; now: Date; onOpe
                     {a.job.rework && <Pill tone="danger">{t('งานแก้ {n}', { n: a.job.rework.qty.toLocaleString('th-TH') })}</Pill>}
                     <span className="min-w-0 truncate">{a.job.customer}</span>
                   </span>
+                  <span className="block truncate text-sm text-muted">{productQty(a.job, t)}</span>
                   <span className="mt-0.5 block text-sm sm:hidden"><DueLabel job={a.job} now={now} /></span>
                 </span>
                 <span className="hidden shrink-0 text-sm sm:inline"><DueLabel job={a.job} now={now} /></span>
@@ -54,6 +58,22 @@ export function TodoPanel({ jobs, now, onOpen }: { jobs: Job[]; now: Date; onOpe
         </button>
       )}
     </Card>
+  )
+}
+
+function productQty(j: Job, t: ReturnType<typeof useT>) {
+  const { service, product } = serviceLabel(j)
+  const name = service ? [t(service), product].filter(Boolean).join(' · ') : product
+  return `${name} · ${j.qty.toLocaleString('th-TH')} ${t(j.unit)}`
+}
+
+function TodoThumb({ job }: { job: Job }) {
+  if (job.mockupUrl || !job.station) return <MockupThumb job={job} />
+  const theme = STATION_THEME[job.station]
+  return (
+    <span className={`grid size-14 shrink-0 place-items-center rounded-xl ${theme.soft} ${theme.text}`}>
+      <StationIcon station={job.station} className="size-7" />
+    </span>
   )
 }
 

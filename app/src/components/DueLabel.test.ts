@@ -27,3 +27,15 @@ it('ยังไม่ถึงกำหนด / งานเสร็จแล�
   expect(label({ ...job, due: new Date('2026-11-24T00:00:00+07:00') })).toContain('ส่งพรุ่งนี้')
   expect(label({ ...job, phase: 'done' })).not.toContain('เลยกำหนด')
 })
+
+it('ใกล้กำหนด (อีก 2 วัน) บอกจำนวนวันต่อท้ายวันที่ ไม่ใช่แค่สีส้ม', () => {
+  const html = label({ ...job, due: new Date('2026-11-25T00:00:00+07:00') })
+  expect(html).toContain('อีก 2 วัน')
+  expect(html).toContain('text-warn')
+})
+
+it('ยังไกลกำหนด ขึ้นแค่วันที่ส่ง', () => {
+  const html = label({ ...job, due: new Date('2026-11-30T00:00:00+07:00') })
+  expect(html).toContain('ส่ง ')
+  expect(html).not.toContain('อีก')
+})

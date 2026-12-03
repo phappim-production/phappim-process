@@ -244,6 +244,7 @@ export function stationCounts(jobs: Job[], now: Date) {
       hold: here.filter(j => j.status === 'hold').length,
       out: here.filter(j => j.status === 'out').length,
       late: here.filter(j => isOverdue(j, now)).length,
+      holdLate: here.filter(j => j.status === 'hold' && isOverdue(j, now)).length,
     }
   })
 }
