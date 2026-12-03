@@ -134,6 +134,12 @@ export function isFormDraft(draft: Pick<ReceiveDraft, 'spec'>): boolean {
   const s = draft.spec
   return isRecord(s.h) && isRecord(s.p) && typeof s.product === 'string'
 }
+export function specDueTime(spec: unknown): string | undefined {
+  const h = isRecord(spec) && isRecord(spec.h) ? spec.h : null
+  const m = typeof h?.due_time === 'string' ? /^([01]\d|2[0-3]):([0-5]\d)/.exec(h.due_time.trim()) : null
+  return m ? `${m[1]}:${m[2]}` : undefined
+}
+
 export const FORM_LOCK_REASON = 'แก้ในฟอร์มใบยืนยัน แล้วบันทึกเข้าระบบใหม่'
 
 /** ปรับหัวใบและจำนวนเผื่อเสียใน spec ให้ตรงกับค่าที่แอดมินแก้หน้ารับงาน ก่อนส่งเข้า receive_job */

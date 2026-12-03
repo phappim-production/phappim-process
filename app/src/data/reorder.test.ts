@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { reorderFormData, reorderOf } from './confirmationDrafts'
-import { draftFromConfirmation, syncConfirmationSpec } from './confirmation'
+import { draftFromConfirmation, specDueTime, syncConfirmationSpec } from './confirmation'
 
 const oldSpec = {
   h: {
     doc_no: 'SC690100', rev: 2, job_name: 'เสื้อทีม', customer: 'ร้าน ก', issue_date: '2026-11-02',
-    due_date: '2026-11-20', sample: 'ขึ้นตัวอย่าง (ลูกค้าจ่ายค่าตัวอย่าง)', sample_date: '2026-11-08',
+    due_date: '2026-11-20', due_time: '10:30', sample: 'ขึ้นตัวอย่าง (ลูกค้าจ่ายค่าตัวอย่าง)', sample_date: '2026-11-08',
   },
   product: 'tshirt',
   p: { tshirt: { sizes: [{ label: 'แบบ 1', q: { M: 30, L: 20 }, img: 1 }], spare: 3 } },
@@ -23,6 +23,7 @@ describe('สั่งซ้ำจากงานเดิม', () => {
     expect(h.doc_no).toBe('')
     expect(h.rev).toBe('')
     expect(h.due_date).toBe('')
+    expect(h.due_time).toBe('')
     expect(h.sample).toBe('ไม่ขึ้นตัวอย่าง')
     expect('issue_date' in h).toBe(false)
     expect('sample_date' in h).toBe(false)
@@ -115,5 +116,16 @@ describe('ผลิตจริงจากตัวอย่าง (งาน D
     expect(d?.needsSample).toBe(false)
     expect(d?.develop).toBe(false)
     expect(d?.route).toBe('normal')
+  })
+})
+
+describe('เวลานัดส่งจากใบยืนยัน', () => {
+  it('อ่านเวลา HH:MM จากหัวใบ · ไม่มีหรือผิดรูปแบบ = ไม่มีเวลา', () => {
+    expect(specDueTime({ h: { due_time: '09:30' } })).toBe('09:30')
+    expect(specDueTime({ h: { due_time: ' 14:05:00 ' } })).toBe('14:05')
+    expect(specDueTime({ h: { due_time: '' } })).toBeUndefined()
+    expect(specDueTime({ h: { due_time: '25:00' } })).toBeUndefined()
+    expect(specDueTime({ h: {} })).toBeUndefined()
+    expect(specDueTime(null)).toBeUndefined()
   })
 })

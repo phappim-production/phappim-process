@@ -59,3 +59,11 @@ export function deliverySchedule(jobs: readonly Job[], now: Date, finishOf: (j: 
   deliveredToday.sort((a, b) => a.job.no.localeCompare(b.job.no))
   return { days: list, deliveredToday, summary }
 }
+
+// เรียงตามเวลานัดเฉพาะงานวันเดียวกัน · ไม่มีเวลา (ใบเก่า) อยู่ท้ายวันนั้นตามลำดับเดิม
+export function byDueTime<T>(items: readonly T[], dayOf: (item: T) => number, timeOf: (item: T) => string | undefined): T[] {
+  const NO_TIME = '99:99'
+  return items.map((item, i) => ({ item, i, d: dayOf(item), t: timeOf(item) ?? NO_TIME }))
+    .sort((a, b) => a.d - b.d || (a.t < b.t ? -1 : a.t > b.t ? 1 : 0) || a.i - b.i)
+    .map(x => x.item)
+}
