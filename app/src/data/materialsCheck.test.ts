@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_MATERIAL_ITEMS, addProblem, arrival, fromBangkokInput, materialsOutlook, releaseBlocker, stockNeeds, toBangkokInput, toMaterialItem, withItem, withoutItem, type MaterialItem } from './materialsCheck'
+import { MAX_MATERIAL_ITEMS, addProblem, arrival, fromBangkokInput, isFilmItem, materialsOutlook, releaseBlocker, stockNeeds, toBangkokInput, toMaterialItem, withItem, withoutItem, type MaterialItem } from './materialsCheck'
 import type { StockItem } from './stock'
 
 const item = (id: number, name: string, checked = false): MaterialItem => ({ id, name, checked_at: checked ? '2026-11-26T03:00:00Z' : null, eta: null })
@@ -124,7 +124,19 @@ describe('ของจากสต็อกที่จะตัดตอนป�
   })
   it('แปลงแถวจากฐานข้อมูล (numeric เป็นข้อความได้)', () => {
     expect(toMaterialItem({ id: 5, name: 'ผ้า', checked_at: null, eta: null, stock_item_id: '7', stock_qty: '12.5' }))
-      .toEqual({ id: 5, name: 'ผ้า', checked_at: null, eta: null, stock_item_id: 7, stock_qty: 12.5, from_stock: false })
+      .toEqual({ id: 5, name: 'ผ้า', checked_at: null, eta: null, stock_item_id: 7, stock_qty: 12.5, from_stock: false, key: null })
     expect(toMaterialItem({ id: 6, name: 'ด้าย', checked_at: null, eta: null, stock_item_id: null, stock_qty: null }).stock_qty).toBeNull()
+  })
+})
+
+describe('รายการฟิล์มที่ระบบใส่ให้', () => {
+  it('รู้จากรหัสรายการ ไม่ใช่ชื่อ (ชื่อที่แอดมินพิมพ์ว่าฟิล์มเองไม่นับ)', () => {
+    expect(isFilmItem({ key: 'dtf_film' })).toBe(true)
+    expect(isFilmItem({ key: 'dtg_film' })).toBe(true)
+    expect(isFilmItem({ key: 'screen_film' })).toBe(true)
+    expect(isFilmItem({ key: null })).toBe(false)
+    expect(isFilmItem({})).toBe(false)
+    expect(isFilmItem(toMaterialItem({ id: 1, name: 'ฟิล์ม DTF', key: 'dtf_film' }))).toBe(true)
+    expect(isFilmItem(toMaterialItem({ id: 2, name: 'ฟิล์ม DTF' }))).toBe(false)
   })
 })

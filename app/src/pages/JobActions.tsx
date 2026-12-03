@@ -54,7 +54,7 @@ async function loadDetail(id: string, station: StationCode | undefined, phase: J
   const none = Promise.resolve({ data: [], error: null })
   const [live, materials, photos, stock, moves, settings, stations, reasons] = await Promise.all([
     supabase.from('job_live').select('visit, qc_passed, sla, dtf_film_ordered_at, confirmation_pdf_path').eq('id', id).single(),
-    phase === 'materials' ? supabase.from('job_materials').select('id, name, checked_at, eta, stock_item_id, stock_qty, from_stock').eq('job_id', id).order('id') : none,
+    phase === 'materials' ? supabase.from('job_materials').select('id, name, checked_at, eta, stock_item_id, stock_qty, from_stock, key').eq('job_id', id).order('id') : none,
     phase === 'materials' ? supabase.from('job_material_photos').select('id, path').eq('job_id', id).order('id') : none,
     // พนักงานสถานี/QC ไม่เห็นงานรอผลิตอยู่แล้ว · RLS ของ stock_items กรองอีกชั้น
     phase === 'materials' ? supabase.from('stock_items').select('id, kind, name, variant, roll_m, reorder_at, on_hand, counted_at, moved_at, active') : none,

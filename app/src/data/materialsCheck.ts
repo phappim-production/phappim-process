@@ -9,7 +9,11 @@ export const MAX_MATERIAL_PHOTOS = 12
 
 export type MaterialItem = {
   id: number; name: string; checked_at: string | null; eta: string | null; stock_item_id?: number | null; stock_qty?: number | null; from_stock?: boolean
+  key?: string | null
 }
+
+// รายการฟิล์มที่ระบบใส่ให้งานที่ใช้ฟิล์ม · ลบไม่ได้ · ติ๊กแล้วปล่อยเข้าไลน์ = ได้รับฟิล์ม
+export const isFilmItem = (m: Pick<MaterialItem, 'key'>) => m.key === 'dtf_film' || m.key === 'dtg_film' || m.key === 'screen_film'
 export type MaterialPhoto = { id: number; path: string }
 export type MaterialLine = { name: string; eta: Date | null; checked: boolean }
 
@@ -75,6 +79,7 @@ export function toMaterialItem(r: Record<string, unknown>): MaterialItem {
     stock_item_id: r.stock_item_id === null || r.stock_item_id === undefined ? null : toNumber(r.stock_item_id),
     stock_qty: r.stock_qty === null || r.stock_qty === undefined ? null : toNumber(r.stock_qty),
     from_stock: r.from_stock === true,
+    key: typeof r.key === 'string' ? r.key : null,
   }
 }
 

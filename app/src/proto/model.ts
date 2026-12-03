@@ -269,15 +269,16 @@ export function isPastFilmPress(j: Job) {
   const stations = ROUTES[j.route].stations
   return stations.includes('dtf_press') && stations.indexOf(j.station) > stations.indexOf('dtf_press')
 }
+// งานรอผลิตเช็คฟิล์มที่รายการวัตถุดิบ (ติ๊กแล้วปล่อย = ได้รับฟิล์ม) ไม่นับว่ารอฟิล์มแยก
 export function needsFilm(j: Job) {
-  return usesFilm(j.route) && !j.film?.received && !isPastFilmPress(j)
+  return usesFilm(j.route) && j.phase !== 'materials' && !j.film?.received && !isPastFilmPress(j)
 }
 export function isWaitingFilm(j: Job) {
   return !!j.film && needsFilm(j)
 }
 // เส้นทางฟิล์มที่แอดมินยังไม่ได้บันทึกสั่ง และงานยังไม่ผ่านสถานีรีดฟิล์ม
 export function isFilmNotOrdered(j: Job) {
-  if (!usesFilm(j.route) || j.film || j.phase === 'done') return false
+  if (!usesFilm(j.route) || j.film || j.phase === 'done' || j.phase === 'materials') return false
   if (j.develop && j.phase === 'sample_review') return false
   if (j.phase !== 'production' || !j.station) return true
   const stations = ROUTES[j.route].stations
