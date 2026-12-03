@@ -1,6 +1,7 @@
 // pure function ทั้งหมด จึงทดสอบได้โดยไม่ต้องต่อฐานข้อมูล
 import type { Tone } from '../components/tone.ts'
 import { spaced } from '../proto/format.ts'
+import { ROUTES, type RouteCode } from '../proto/model.ts'
 import { thai, word, type When, type Word } from '../i18n/word.ts'
 
 export type EventRow = {
@@ -185,6 +186,13 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
     case 'job_split_from': return { title: word('แบ่งมาจาก {parent}', { parent: str(p.parent) }), detail: word('{n} ชิ้น', { n: num(p.qty) }), tone: 'neutral' }
     case 'queue_insert': return { title: word('แทรกคิวงานด่วน (ก่อน {no})', { no: str(p.before) }), detail: reason, tone: 'warn' }
     case 'queue_skip': return { title: word('เริ่มก่อนคิว{at}', { at }), detail: joined(reason, !!list(p.ahead) && word('ข้ามคิว {jobs}', { jobs: list(p.ahead) })), tone: 'warn' }
+    case 'route_changed': {
+      const route = (code: string): Word => ({ th: code in ROUTES ? ROUTES[code as RouteCode].name : code })
+      return {
+        title: word('เปลี่ยนเส้นทางผลิต'), tone: 'warn',
+        detail: joined(word('{from} → {to}', { from: route(str(p.from)), to: route(str(p.to)) }), !!st && word('ไปรอที่{station}', { station: { th: st } }), reason),
+      }
+    }
     case 'correction': return { title: word('แจ้งว่ารายการก่อนหน้ากดผิด'), detail: reason, tone: 'warn' }
     case 'confirmation_pdf': {
       const image = /\.(jpg|png|webp)$/i.test(str(p.path))
