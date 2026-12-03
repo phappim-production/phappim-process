@@ -10,7 +10,7 @@ import { draftLabel, formDataFromDraft, INBOX_KEY, type DraftRow } from '../data
 import { formInSameWindow, openFormWindow } from '../lib/install'
 import { specMockups } from '../data/jobMockups'
 import { CUSTOMER_FABRIC_HINT, SERVICE_ROUTES, customerFabric, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from '../data/service'
-import { ROUTES, STATION_NAME, type Job, type RouteCode } from '../proto/model'
+import { ROUTES, STATION_NAME, routeFitsCategory, type Job, type RouteCode } from '../proto/model'
 import { receiveForecast, type SewFloor } from '../proto/capacity'
 import { dueDateWarning, shortDate, thaiFullDate, yearOutOfRange } from '../proto/format'
 import { leadDueDate, leadLateDays, leadTimeFor } from '../proto/leadTime'
@@ -18,7 +18,7 @@ import { Dialog, fieldClass, primaryBtn, secondaryBtn } from '../components/Dial
 import { IconInbox } from '../components/icons'
 import { FilePick } from '../components/FilePick'
 
-type Product = { code: string; name: string; unit: string }
+type Product = { code: string; name: string; unit: string; category?: string | null }
 // vite.config.ts คัดลอกฟอร์มขึ้นเว็บนี้ · Cloudflare เสิร์ฟโดยไม่มี .html
 const CONFIRMATION_FORM = '/confirmation'
 const NEW_CONFIRMATION_FORM = '/confirmation?new=1'
@@ -45,7 +45,7 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
 
   useEffect(() => {
     let alive = true
-    void supabase?.from('product_types').select('code, name, unit').eq('active', true).order('sort').then(({ data, error: e }) => {
+    void supabase?.from('product_types').select('code, name, unit, category').eq('active', true).order('sort').then(({ data, error: e }) => {
       if (!alive) return
       if (e) setError(thaiError(e.message))
       else setProducts((data ?? []) as Product[])
@@ -101,17 +101,19 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
   const productLocked = fromForm && (!products || !!product)
   const fixedRoute = serviceRoute(draft.spec)
   // เส้นทางสถานีเดียวใช้กับใบงานบริการเท่านั้น (ฐานข้อมูลปฏิเสธสินค้าอื่น)
-  const routeChoices = (Object.keys(ROUTES) as RouteCode[]).filter(r => fixedRoute || draft.product === 'service' || !SERVICE_ROUTES.includes(r))
+  const routeChoices = (Object.keys(ROUTES) as RouteCode[]).filter(r => (fixedRoute || draft.product === 'service' || !SERVICE_ROUTES.includes(r)) && routeFitsCategory(r, product?.category))
+  // เลือก DTF ไว้แล้วเปลี่ยนสินค้า (เสื้อ ↔ ผ้าผืน) หรือสั่งซ้ำจากงานเก่า ใช้ DTF แบบที่สินค้านี้ใช้ได้ ไม่ส่งค่าที่ฐานข้อมูลจะปฏิเสธ
+  const route: RouteCode | null = draft.route === 'dtf' && !routeChoices.includes('dtf') ? 'dtf_flat' : draft.route === 'dtf_flat' && !routeChoices.includes('dtf_flat') ? 'dtf' : draft.route
   // เตือนอย่างเดียว ไม่บล็อกการส่งงานเข้า
-  const forecast = useMemo(() => product && draft.route && draft.qty > 0 && draft.needsSample !== null
-    ? receiveForecast(jobs, now, floor, { route: draft.route, qty: draft.qty, productCode: product.code, needsSample: draft.needsSample, develop: draft.develop, due: draft.due })
-    : null, [jobs, now, floor, product, draft.route, draft.qty, draft.needsSample, draft.develop, draft.due])
+  const forecast = useMemo(() => product && route && draft.qty > 0 && draft.needsSample !== null
+    ? receiveForecast(jobs, now, floor, { route, qty: draft.qty, productCode: product.code, needsSample: draft.needsSample, develop: draft.develop, due: draft.due })
+    : null, [jobs, now, floor, product, route, draft.qty, draft.needsSample, draft.develop, draft.due])
   const pdfIssue = signedFileProblem(pdf)
   const dueWarning = dueDateWarning(draft.due, now)
   const lead = draft.qty > 0 && !draft.develop ? leadTimeFor(now, draft.qty) : null
   const dueBeforeLead = !!lead && /^\d{4}-\d{2}-\d{2}$/.test(draft.due) && draft.due < lead.due
   const forecastOverLead = lead && forecast ? leadLateDays(forecast.finish, lead.due) : 0
-  const recipeIssue = product ? sewRecipeProblem(draft.route, floor.needsOf(product.code)) : null
+  const recipeIssue = product ? sewRecipeProblem(route, floor.needsOf(product.code)) : null
   // ใบที่เลือกจากรายการ ระบบจับคู่ใบกับงานด้วยเลขที่ใบ · เปลี่ยนเลขแล้วใบเดิมค้างในรายการและรับซ้ำได้
   const noLocked = !!picked && fromForm
   const missing = [
@@ -119,7 +121,7 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
     draft.qty <= 0 && 'จำนวน', !draft.due && 'กำหนดส่ง', yearOutOfRange(draft.due) && 'ปีของกำหนดส่ง (ใช้ ค.ศ.)',
     specYearProblem(draft) && `ปีของ${specYearProblem(draft)}ในใบยืนยัน (${FORM_LOCK_REASON})`,
     draft.spec.product === 'svc_sew' && !specProduct(draft.spec) && 'สินค้าที่จะเย็บ (เลือกในฟอร์มใบยืนยัน)',
-    !draft.route && 'เส้นทางผลิต', draft.needsSample === null && 'ขึ้นตัวอย่างหรือไม่', pdf && pdfIssue && 'ไฟล์ใบยืนยันที่ลูกค้าเซ็น',
+    !route && 'เส้นทางผลิต', draft.needsSample === null && 'ขึ้นตัวอย่างหรือไม่', pdf && pdfIssue && 'ไฟล์ใบยืนยันที่ลูกค้าเซ็น',
   ].filter(Boolean) as string[]
 
   async function readJson(file: File | undefined) {
@@ -136,7 +138,7 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
   }
 
   async function submit() {
-    if (missing.length || !product || !supabase || !draft.route || draft.needsSample === null) return
+    if (missing.length || !product || !supabase || !route || draft.needsSample === null) return
     if (dueWarning && !window.confirm(`${dueWarning}
 
 กำหนดส่ง ${thaiFullDate(draft.due)} ถูกต้อง รับงานต่อ?`)) return
@@ -157,7 +159,7 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
     const spec = syncConfirmationSpec(draft, product.name)
     const r = await rpc<string>('receive_job', {
       p_confirmation_no: draft.no.trim(), p_customer_name: draft.customer.trim(), p_job_name: draft.jobName.trim() || product.name,
-      p_product_type_code: product.code, p_qty: draft.qty, p_unit: unit, p_due_date: draft.due, p_route_code: draft.route,
+      p_product_type_code: product.code, p_qty: draft.qty, p_unit: unit, p_due_date: draft.due, p_route_code: route,
       p_confirmation_pdf_path: path, p_spare_qty: draft.spare, p_confirmation_rev: draft.rev, p_spec: spec,
       p_needs_sample: draft.needsSample, p_develop: draft.develop,
     })
@@ -243,7 +245,7 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
             {lead && dueBeforeLead && <span role="alert" className="text-sm font-medium text-warn">กำหนดส่งเร็วกว่าเวลาผลิตมาตรฐาน · ตกลงวันส่งกับลูกค้าหรือวางแผนเร่งงาน (ยังรับงานได้)</span>}
           </label>
           <label className={label}>เส้นทางผลิต
-            <select value={draft.route ?? ''} onChange={e => set('route', (e.target.value || null) as RouteCode | null)} className={fieldClass}
+            <select value={route ?? ''} onChange={e => set('route', (e.target.value || null) as RouteCode | null)} className={fieldClass}
               disabled={!!fixedRoute} aria-describedby={fixedRoute ? 'route-fixed' : undefined}>
               <option value="">เลือกเส้นทางผลิตของงานนี้</option>
               {routeChoices.map(r => <option key={r} value={r}>{ROUTES[r].name}</option>)}
@@ -251,8 +253,8 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
             {fixedRoute && <span id="route-fixed" className="text-sm font-normal text-muted">ใบงานบริการกำหนดเส้นทางเอง · {FORM_LOCK_REASON}</span>}
           </label>
         </div>
-        <p className="text-sm text-muted">{draft.route
-          ? `ลำดับสถานี: ${ROUTES[draft.route].stations.map(s => STATION_NAME[s]).join(' → ')}`
+        <p className="text-sm text-muted">{route
+          ? `ลำดับสถานี: ${ROUTES[route].stations.map(s => STATION_NAME[s]).join(' → ')}`
           : 'แอดมินเลือกเส้นทางเองทุกงาน (ระบบไม่เลือกให้ตามเทคนิคพิมพ์) · เลือกแล้วจะเห็นลำดับสถานี'}</p>
         {customerFabric(draft.spec) && <p className="rounded-xl bg-info-soft px-3 py-2 font-medium text-info">{CUSTOMER_FABRIC_HINT}</p>}
         {recipeIssue && <p role="alert" className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn">{recipeIssue}</p>}

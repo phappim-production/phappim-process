@@ -7,7 +7,7 @@ import { toJobs, type JobRow } from '../data/live'
 import { boardJobsFilter } from '../data/useFactoryData'
 import { AdminTodo } from '../pages/Overview'
 import { nextAction } from './actions'
-import { isFilmLate, isFilmNotOrdered, isWaitingFilm, needsFilm, queueHead, usesFilm, type Job } from './model'
+import { ROUTES, isFilmLate, isFilmNotOrdered, isWaitingFilm, needsFilm, queueHead, routeFitsCategory, usesFilm, type Job } from './model'
 
 const now = new Date('2026-11-24T10:00:00+07:00')
 const job: Job = {
@@ -66,6 +66,26 @@ describe('เส้นทางฟิล์มที่ยังไม่ได�
     expect(needsFilm({ ...job, film, station: 'sew' })).toBe(false)
     expect(needsFilm({ ...job, station: 'cut' })).toBe(true)
     expect(needsFilm({ ...job, film: { ...film, received: true } })).toBe(false)
+  })
+
+  it('DTF ผ้าผืน: เย็บก่อนรีดฟิล์ม · อยู่ที่เย็บยังต้องรอฟิล์ม · รีดฟิล์มเสร็จแล้วไม่ต้องรอ', () => {
+    const flat: Job = { ...job, route: 'dtf_flat', station: 'sew' }
+    expect(ROUTES.dtf_flat.stations).toEqual(['cut', 'sew', 'dtf_press', 'qc_pack'])
+    expect(usesFilm('dtf_flat')).toBe(true)
+    expect(needsFilm(flat)).toBe(true)
+    expect(isFilmNotOrdered(flat)).toBe(true)
+    expect(needsFilm({ ...flat, station: 'qc_pack' })).toBe(false)
+  })
+
+  it('เส้นทาง DTF ตามหมวดสินค้า: ผ้าผืนใช้ DTF ผ้าผืน · เสื้อผ้าใช้ DTF · ไม่รู้หมวดแสดงทุกเส้น', () => {
+    expect(routeFitsCategory('dtf', 'flat')).toBe(false)
+    expect(routeFitsCategory('dtf_flat', 'flat')).toBe(true)
+    expect(routeFitsCategory('dtf', 'garment')).toBe(true)
+    expect(routeFitsCategory('dtf_flat', 'garment')).toBe(false)
+    expect(routeFitsCategory('dtf_flat', 'bag')).toBe(false)
+    expect(routeFitsCategory('normal', 'flat')).toBe(true)
+    expect(routeFitsCategory('dtf', undefined)).toBe(true)
+    expect(routeFitsCategory('dtf_flat', null)).toBe(true)
   })
 
   it('พิมพ์ + DTF: ต้องสั่งฟิล์มตั้งแต่อยู่สถานีพิมพ์ · รีดฟิล์มเสร็จแล้วไม่ต้องรอฟิล์ม', () => {
