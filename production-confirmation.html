@@ -254,7 +254,7 @@ div[data-co-part].co-box{cursor:move;touch-action:none}
 .co-n{width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:12px;display:grid;place-items:center}
 @media (max-width:640px){.co-list li{grid-template-columns:26px minmax(0,1fr) auto}.co-list li select[data-cf="ref"],.co-list li input[data-cf="body"]{grid-column:2/3}.co-list li.has-img{grid-template-columns:26px auto minmax(0,1fr) auto}.co-list li.has-img input[data-cf="title"]{grid-column:3/4}.co-list li.has-img select[data-cf="ref"],.co-list li.has-img input[data-cf="body"]{grid-column:2/4}}
 .cmp .kv{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:10px;font-size:11px;line-height:1.35}
-.cmp .kv div{grid-template-columns:auto minmax(0,1fr);gap:5px;padding:2px 1px;align-items:start}
+.cmp .kv div{grid-template-columns:fit-content(55%) minmax(0,1fr);gap:5px;padding:2px 1px;align-items:start}
 .cmp .kv b{display:flex;align-items:flex-start;gap:2mm}
 .cmp .kv b .optimg{flex:none;width:11mm;height:11mm;margin:0}
 .cmp table.dt{font-size:10.5px;margin:4px 0 1px}
@@ -262,6 +262,8 @@ div[data-co-part].co-box{cursor:move;touch-action:none}
 .cmp .tlabel{font-size:10.5px;margin-top:4px}
 .cmp .cd-info p,.cmp .ds p{margin:0;font-size:10.5px}
 .cmp h3{font-size:12px;margin:6px 0 3px;padding:2px 8px}
+/* margin ของหัวข้อทะลุออกนอกกล่องหัวข้อ ตัวประมาณหน้าฉบับโรงงานวัดกล่องแล้วขาดหัวละ ~1.6 มม. */
+.fac .ds,.fac .fd-mock,.fac .close{display:flow-root}
 .cust .cd-mock{margin-top:4px;border:1px solid #bfc5be;border-radius:4px;padding:3mm 2mm 1mm;break-inside:avoid;page-break-inside:avoid}
 .cust .cd-mock .d-imgs{margin-top:0;gap:3mm 2.5mm}
 .cust .cd-mock .d-imgs figure{border:0;padding:0;border-radius:0}
