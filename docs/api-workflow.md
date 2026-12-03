@@ -1,6 +1,6 @@
 # API ของ workflow (ฟังก์ชันในฐานข้อมูล)
 
-> อัปเดต **25 พ.ย. 2569** · migration ล่าสุด `20261203000000_lead_split_cancel` · ผังภาพทั้งระบบ: https://claude.ai/artifact/8BX5yhE37UUUWH6GzQgrym
+> อัปเดต **3 ธ.ค. 2569** · migration ล่าสุด `20261228000000_material_stock_fixes` (ฐานจริงลงครบ) · ผังภาพทั้งระบบ: https://claude.ai/artifact/8BX5yhE37UUUWH6GzQgrym
 > หน้าเว็บเรียกด้วย `rpc('ชื่อฟังก์ชัน', { p_...: ... })` (`app/src/data/useFactoryData.ts`) · ข้อมูลงาน**เขียนตรงเข้าตารางไม่ได้** (RLS) ต้องผ่านฟังก์ชันเหล่านี้เท่านั้น
 > ทุกฟังก์ชันตรวจบทบาทด้วย `private.require_role(...)` (owner ผ่านเสมอ · **production ผ่านทุกที่ที่เขียน supervisor**) · ทุกการเปลี่ยนสถานะบันทึก 1 แถวใน `events` (แก้/ลบไม่ได้) · ข้อความ error เป็นภาษาไทย แสดงผู้ใช้ได้ตรงๆ
 > บทบาทที่ใช้จริง: **owner · admin · production · qc · manager · staff** (supervisor เลิกใช้แล้ว · ระบบยังรองรับ)
