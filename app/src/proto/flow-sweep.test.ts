@@ -47,6 +47,14 @@ describe('เส้นทางฟิล์มที่ยังไม่ได�
     expect(isWaitingFilm(job)).toBe(false)
   })
 
+  it('งานรอผลิตเช็คฟิล์มที่รายการวัตถุดิบ ไม่ขึ้นยังไม่สั่ง / รอฟิล์มแยก', () => {
+    const waiting = { ...job, phase: 'materials' as const, station: undefined }
+    expect(isFilmNotOrdered(waiting)).toBe(false)
+    expect(needsFilm(waiting)).toBe(false)
+    expect(isWaitingFilm({ ...waiting, film: { eta: now, received: false } })).toBe(false)
+    expect(needsFilm({ ...waiting, phase: 'production', station: 'cut' })).toBe(true)
+  })
+
   it('ส่งรีดฟิล์มให้บริษัทภายนอกแล้วรับกลับ งานผ่านรีดฟิล์มแล้วไม่ขึ้นรอฟิล์มอีก', () => {
     const film = { eta: new Date('2026-11-20T18:00:00+07:00'), received: false }
     expect(isWaitingFilm({ ...job, film, station: 'dtf_press' })).toBe(true)

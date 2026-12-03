@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { OUTSOURCEABLE, ROUTES, STATION_NAME, type Job } from '../proto/model'
-import { MAX_MATERIAL_NAME, MAX_MATERIAL_PHOTOS, addProblem, cleanName, arrival, fromBangkokInput, materialsOutlook, releaseBlocker, stockNeeds, toBangkokInput, toLine, withoutItem, type Arrival, type MaterialItem, type MaterialPhoto, type StockNeed } from '../data/materialsCheck'
+import { MAX_MATERIAL_NAME, MAX_MATERIAL_PHOTOS, addProblem, cleanName, arrival, isFilmItem, fromBangkokInput, materialsOutlook, releaseBlocker, stockNeeds, toBangkokInput, toLine, withoutItem, type Arrival, type MaterialItem, type MaterialPhoto, type StockNeed } from '../data/materialsCheck'
 import { yearOutOfRange } from '../proto/format'
 import { mockupProblem, mockupThumbUrl, shrinkImage, signMockups, uploadMockup } from '../data/mockups'
 import { leadTimeFor } from '../proto/leadTime'
@@ -197,7 +197,7 @@ function Checklist({ items, stock, issued, admin, busy, now, act }: {
                       </span>
                     </p>
                   )}
-                  {admin && (
+                  {admin && !isFilmItem(m) && (
                     <button type="button" disabled={busy} aria-label={`ลบ "${m.name}" ออกจากรายการ`}
                       onClick={() => void remove(m.name)}
                       className="grid size-12 shrink-0 place-items-center rounded-xl border border-line text-danger hover:bg-danger-soft disabled:opacity-60">
@@ -205,6 +205,9 @@ function Checklist({ items, stock, issued, admin, busy, now, act }: {
                     </button>
                   )}
                 </div>
+                {admin && isFilmItem(m) && (
+                  <p className="text-sm text-muted">ติ๊กเมื่อได้รับของ · ปล่อยเข้าไลน์แล้วรีดฟิล์มเริ่มได้เลย ไม่ต้องกดได้รับซ้ำ · รายการนี้ลบไม่ได้</p>
+                )}
                 {admin && !checked && editing !== m.id && (
                   <button type="button" disabled={busy} className={`${secondaryBtn} justify-self-start`} onClick={() => setEditing(m.id)}>
                     <IconClock className="size-5" />{m.eta ? 'เลื่อนวันที่คาดว่าได้รับ' : 'ใส่วันที่คาดว่าได้รับ'}
