@@ -1092,3 +1092,47 @@ test('ฟอร์มใบยืนยัน: เปิดดูจากระ
   assert.match(els.get('#doc').innerHTML, /ฉบับโรงงาน/)
   assert.equal(api.pdfBase(), 'ใบยืนยัน SC-V ลูกค้า ฉบับโรงงาน')
 })
+
+test('ฟอร์มใบยืนยัน: กางเกงทุกแบบเลือกขนาดยางเอวได้ 1 / 1.5 / 2 นิ้ว หรือพิมพ์เอง · ชุดที่ไม่มีกางเกงไม่ถาม', () => {
+  const { api } = boot()
+  const field = (key, v) => api.PRODUCTS[key].sections.flatMap(s => s.fields).find(f => f.id === 'waist_band' && api.visible(f, v))
+  for (const [key, withPants, noPants] of [
+    ['elephant', {}, null], ['muaythai', {}, null],
+    ['pajama', { style: 'แขนยาว-ขายาว' }, { style: 'ชุดนอนกระโปรง (เดรส)' }],
+    ['scrub', { set: 'กางเกงอย่างเดียว' }, { set: 'เสื้ออย่างเดียว' }],
+    ['sport', { set: 'เสื้อ + กางเกง' }, { set: 'เสื้ออย่างเดียว' }],
+    ['pe', { set: 'เสื้อ + กางเกงพละ' }, { set: 'เสื้ออย่างเดียว' }],
+    ['jacket', { set: 'เสื้อ + กางเกงวอร์ม' }, { set: 'เสื้ออย่างเดียว' }],
+    ['kids', { item: 'ชุดเซ็ตเสื้อ + กางเกง' }, { item: 'เดรส' }],
+  ]) {
+    const f = field(key, withPants)
+    assert.ok(f, key)
+    assert.deepEqual(f.options, ['1 นิ้ว', '1.5 นิ้ว', '2 นิ้ว'], key)
+    assert.equal(f.other, true, key)
+    if (noPants) assert.equal(field(key, noPants), undefined, key)
+  }
+  assert.equal(field('tshirt', {}), undefined)
+})
+
+test('ฟอร์มใบยืนยัน: ขนาดยางเอวพิมพ์ในฉบับโรงงาน (รวมขนาดที่พิมพ์เอง) · ฉบับลูกค้าไม่แสดง · ระบบได้รับ', () => {
+  const { api, store, els, v } = filled('elephant')
+  v.waist_band = 'อื่นๆ'
+  v.waist_band__other = '1.25 นิ้ว'
+  v.size_sets = ['FS / PS']
+  v.sizes = [{ label: 'ลายช้าง', q: { FS: '10' } }]
+  api.renderDoc()
+  assert.equal(els.get('#doc').innerHTML.includes('ขนาดยางเอว'), false)
+  api.setCopy('fac')
+  api.renderDoc()
+  assert.match(els.get('#doc').innerHTML, /ขนาดยางเอว<\/span><b>[^<]*1\.25 นิ้ว/)
+  api.saveToSystem()
+  assert.equal(sent(store).p.elephant.waist_band__other, '1.25 นิ้ว')
+})
+
+test('ฟอร์มใบยืนยัน: กางเกงมวยไทยเย็บตามมาตรฐานโรงงาน ยังเลือกขนาดยางเอวได้และพิมพ์ในฉบับโรงงาน', () => {
+  const { api, els, v } = filled('muaythai')
+  v.waist_band = '2 นิ้ว'
+  api.setCopy('fac')
+  api.renderDoc()
+  assert.match(els.get('#doc').innerHTML, /ขนาดยางเอว<\/span><b>[^<]*2 นิ้ว/)
+})

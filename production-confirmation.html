@@ -205,10 +205,10 @@ table.dt tfoot td{font-weight:700;background:#f7f8f6}
 .sign{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:10px}
 .sign.s3{grid-template-columns:repeat(3,1fr)}
 .sign>div{border:1px solid #bfc5be;border-radius:5px;padding:7px;text-align:center;font-size:11.5px}
-.sign .t{font-weight:700;margin-bottom:24px}
+.sign .t{font-weight:700;margin-bottom:18mm}
 .sign .ln{border-bottom:1px dotted #777;margin:0 6px 4px;height:1px}
 .sign .signed .t{margin-bottom:2px}
-.sign .signed img{display:block;margin:0 auto;max-width:100%;height:16mm;object-fit:contain}
+.sign .signed img{display:block;margin:0 auto;max-width:100%;height:18mm;object-fit:contain}
 .sign .sig-old{color:#b42318;font-size:10.5px}
 @media (max-width:900px){
   main.layout{grid-template-columns:minmax(0,1fr)}
@@ -275,7 +275,8 @@ div[data-co-part].co-box{cursor:move;touch-action:none}
 .cmp .d-note{font-size:10.5px;padding:4px 8px}
 .cmp .sign{margin-top:5px;gap:10px}
 .cmp .sign>div{padding:5px;font-size:11px}
-.cmp .sign .t{margin-bottom:16px}
+.cmp .sign .t{margin-bottom:16mm}
+.cmp .sign .signed .t{margin-bottom:2px}
 .cmp.tight .kv{font-size:10px}
 .cmp.tight table.dt{font-size:9.5px}
 .cmp.tight .d-terms,.fac .d-terms{font-size:8.6px;line-height:1.3;column-count:2;column-gap:6mm}
@@ -283,7 +284,8 @@ div[data-co-part].co-box{cursor:move;touch-action:none}
 .cmp.tight .d-terms li{break-inside:avoid}
 .cmp.tight .d-accept{font-size:9px}
 .cmp.tight .d-note{font-size:9.5px}
-.cmp.tight .sign .t{margin-bottom:12px}
+.cmp.tight .sign .t{margin-bottom:14mm}
+.cmp.tight .sign .signed .t{margin-bottom:2px}
 .fac .fd-mock .d-imgs{gap:3mm 2.5mm;margin-top:2px}
 .fac .fd-mock .d-imgs figure{padding:2px}
 .fac .fd-mock .d-imgs img{background:#fff}
@@ -488,6 +490,7 @@ function cmOf(text){
   const m=/(\d+(?:\.\d+)?)\s*(มม|ซม|นิ้ว|")?/.exec(String(text||'')); if(!m) return null;
   const n=+m[1]; return m[2]==='มม'?n/10:m[2]==='นิ้ว'||m[2]==='"'?n*2.54:n;
 }
+const WAIST_BAND = when => R('waist_band','ขนาดยางเอว',['1 นิ้ว','1.5 นิ้ว','2 นิ้ว'],{ other:true, otherPh:'เช่น 1.25 นิ้ว หรือ 3 ซม.', hint:'ความกว้างของยางยืดที่ขอบเอวกางเกง', ...(when?{ when }:{}) });
 const HEM_SIZE = key => R('edge_size','ขนาดพับ / ม้วนริม',['0.3 ซม.','0.6 ซม.','1 ซม.'],{ other:true, req:true, otherPh:'เช่น 1.5 ซม.', hint:'ความกว้างของริมที่พับหรือม้วนแล้วเย็บ', when:v=>HEM_SIZED.has(typeof key==='function'?key(v):v[key]) });
 const OPT_DESC = {
   'ทรงมวยไทยมาตรฐาน': 'ทรงดั้งเดิม ขาบาน ยาวกลางต้นขา',
@@ -782,7 +785,8 @@ const PRODUCTS = {
       ...COLLAR(),
       R('neck_fabric','ผ้าขอบคอ',['ผ้าเดียวกับตัว (พิมพ์ลาย)','ผ้าริบสีพื้น'],{ hint:'แถบผ้ารอบคอเสื้อ (ไม่ใช่ปก)' }), FIT,
       R('set','ชุด',['เสื้ออย่างเดียว','เสื้อ + กางเกง']),
-      T('pants_spec','สเปกกางเกง',{ req:true, wide:true, ph:'เช่น ขาสั้น เอวยางยืด มีเชือก กระเป๋าข้าง', when:v=>v.set==='เสื้อ + กางเกง' }) ],
+      T('pants_spec','สเปกกางเกง',{ req:true, wide:true, ph:'เช่น ขาสั้น เอวยางยืด มีเชือก กระเป๋าข้าง', when:v=>v.set==='เสื้อ + กางเกง' }),
+      WAIST_BAND(v=>v.set==='เสื้อ + กางเกง') ],
     printDef:['ซับลิเมชั่น พิมพ์ทั้งตัว (All-over)'],
   }),
   jersey: garment({ name:'เสื้อเจอร์ซีย์',
@@ -832,7 +836,8 @@ const PRODUCTS = {
       T('trim_color','สีที่แต่ง',{ req:true, when:v=>v.pe_style&&v.pe_style!=='สีเดียวทั้งตัว' }),
       R('cut','คอเสื้อ',['คอปก','คอกลม','คอวี']), ...COLLAR(),
       R('set','ชุด',['เสื้ออย่างเดียว','เสื้อ + กางเกงพละ']),
-      T('pants_spec','สเปกกางเกงพละ',{ req:true, wide:true, ph:'เช่น ขายาว เอวยางยืด แถบข้างสีกรม', when:v=>v.set==='เสื้อ + กางเกงพละ' }) ],
+      T('pants_spec','สเปกกางเกงพละ',{ req:true, wide:true, ph:'เช่น ขายาว เอวยางยืด แถบข้างสีกรม', when:v=>v.set==='เสื้อ + กางเกงพละ' }),
+      WAIST_BAND(v=>v.set==='เสื้อ + กางเกงพละ') ],
     sizes:['ไซซ์ตามรอบอก (นิ้ว)','ไซซ์ผู้ใหญ่','ไซซ์เด็ก'],
     methods:['งานปัก','ซิลค์สกรีน','DTF (ฟิล์มรีดร้อน)','ซับลิเมชั่น เฉพาะจุด'], printDef:['งานปัก'],
     printHint:'ปักตราโรงเรียน: ขึ้นบล็อกปัก 1 ครั้ง',
@@ -845,7 +850,8 @@ const PRODUCTS = {
       R('zip_type','ซิปหน้า',['ซิปพลาสติก (ฟันกระดูกงู)','ซิปไนลอน','ซิปโลหะ'],{ other:true, when:v=>/ซิป/.test(v.cut||'') }),
       T('zip_color','สีซิป / หัวซิป / ยี่ห้อ',{ req:true, ph:'เช่น ดำ YKK', when:v=>/ซิป/.test(v.cut||'') }),
       R('set','ชุด',['เสื้ออย่างเดียว','เสื้อ + กางเกงวอร์ม']),
-      T('pants_spec','สเปกกางเกงวอร์ม',{ req:true, wide:true, when:v=>v.set==='เสื้อ + กางเกงวอร์ม' }) ],
+      T('pants_spec','สเปกกางเกงวอร์ม',{ req:true, wide:true, when:v=>v.set==='เสื้อ + กางเกงวอร์ม' }),
+      WAIST_BAND(v=>v.set==='เสื้อ + กางเกงวอร์ม') ],
   }),
   hawaii: garment({ name:'เสื้อฮาวาย / เสื้อสงกรานต์',
     fabrics:['ผ้าไหมอิตาลี','ผ้าเรยอน','ผ้าคอตตอน'], fabricHint:'ขั้นต่ำ 100 ตัว · พิมพ์ผ้าก่อนตัดเย็บ',
@@ -865,7 +871,8 @@ const PRODUCTS = {
     fabrics:['ผ้านิวตัน (NEWTON)','ผ้าอินฟินิตี้ (INFINITY)','ผ้าปาเก้ (PAKE)','ผ้าอัลตราสมูท (ULTRASMOOTH)'],
     style:[ R('set','ชุด',['เสื้อ + กางเกง','เสื้ออย่างเดียว','กางเกงอย่างเดียว']), FIT,
       R('cut','คอเสื้อ',['คอวี'],{ other:true, when:v=>v.set!=='กางเกงอย่างเดียว' }),
-      R('pants','กางเกง',['เอวยางยืด + เชือกปรับ ทรงตรง'],{ other:true, when:v=>v.set!=='เสื้ออย่างเดียว' }) ],
+      R('pants','กางเกง',['เอวยางยืด + เชือกปรับ ทรงตรง'],{ other:true, when:v=>v.set!=='เสื้ออย่างเดียว' }),
+      WAIST_BAND(v=>v.set!=='เสื้ออย่างเดียว') ],
     styleAfter:[ POCKETS(POCKET_PANTS,{ id:'pant_pocket_rows', label:'กระเป๋ากางเกง', when:v=>v.set!=='เสื้ออย่างเดียว' }) ],
     methods:['งานปัก','ซิลค์สกรีน','DTF (ฟิล์มรีดร้อน)','ไม่มีลาย'], printDef:['งานปัก'], sizes:['ไซซ์ผู้ใหญ่'], measure:v=>v.set==='กางเกงอย่างเดียว'?'pants':v.set==='เสื้ออย่างเดียว'?'top':'set',
   }),
@@ -882,7 +889,8 @@ const PRODUCTS = {
   kids: garment({ name:'ชุดเด็ก / เสื้อผ้าเด็กอ่อน', measure:v=>/กางเกง|ชุดนอน/.test(v.item||'')?'set':'top',
     fabrics:['คอตตอน 100%','คอตตอนสแปนเด็กซ์','ไมโครเรียบ'],
     style:[ R('item','ชนิดชุด',['เสื้อยืด','บอดี้สูท','ชุดเซ็ตเสื้อ + กางเกง','ชุดนอน','เดรส'],{ other:true }),
-      C('closure','การปิด / เปิด',['กระดุมแป๊ก','ซิป','ยางยืด'],{ other:true }) ],
+      C('closure','การปิด / เปิด',['กระดุมแป๊ก','ซิป','ยางยืด'],{ other:true }),
+      WAIST_BAND(v=>/กางเกง|ชุดนอน/.test(v.item||'')) ],
     sizes:['ไซซ์เด็กเล็ก','ไซซ์เด็ก'],
   }),
   pajama: garment({ name:'ชุดนอน', unit:'ชุด',
@@ -890,14 +898,15 @@ const PRODUCTS = {
     style:[ R('style','แบบ',['แขนสั้น-ขาสั้น','แขนยาว-ขายาว','แขนสั้น-ขายาว','ชุดนอนกระโปรง (เดรส)','สายเดี่ยว','Braless'],{ other:true }),
       R('collar','คอ',['คอปกเชิ้ต (ปกฮาวาย)','คอกลม','คอวี']),
       C('details','รายละเอียด',['ขลิบขอบสีตัดกัน','เอวยางยืด + เชือกผูก'],{ other:true }),
-      T('piping_color','สีขลิบ',{ req:true, when:v=>(v.details||[]).includes('ขลิบขอบสีตัดกัน') }) ],
+      T('piping_color','สีขลิบ',{ req:true, when:v=>(v.details||[]).includes('ขลิบขอบสีตัดกัน') }),
+      WAIST_BAND(v=>!/กระโปรง|สายเดี่ยว|Braless/.test(v.style||'')) ],
     positions:[...POS_SHIRT,...POS_PANTS], sizes:['ไซซ์ผู้ใหญ่','FS / PS','ไซซ์เด็ก'], sizeChart:pajamaChart, measure:v=>/กระโปรง|สายเดี่ยว|Braless/.test(v.style||'')?'top':'set',
     styleAfter:[ POCKETS(POCKET_PANTS,{ id:'pant_pocket_rows', label:'กระเป๋ากางเกง', when:v=>!/กระโปรง|สายเดี่ยว|Braless/.test(v.style||'') }) ],
   }),
   elephant: garment({ name:'กางเกงช้าง',
     fabrics:['ผ้าไหมอิตาลี','ผ้าเรยอน'], fabricHint:'ขั้นต่ำ 100 ตัว',
     style:[ R('cut','ทรง',['ขาสั้น','ขายาว ขาจั๊ม','ขายาว ขาปล่อย']),
-      R('waist','เอว',['เอวยางยืด','เอวยางยืด + เชือกผูก']),
+      R('waist','เอว',['เอวยางยืด','เอวยางยืด + เชือกผูก']), WAIST_BAND(),
       R('pattern','ลายผ้า',['ลายผ้ามาตรฐานของโรงงาน','ลายพิมพ์เฉพาะ (Custom)']),
       T('pattern_code','รหัส / ชื่อลายมาตรฐาน',{ req:true, when:v=>v.pattern==='ลายผ้ามาตรฐานของโรงงาน' }) ],
     sizes:['FS / PS','Free size','ไซซ์ผู้ใหญ่'], sizeChart:ELEPHANT_CHART, measure:'pants', positions:POS_PANTS, personal:false, labels:false, pockets:POCKET_PANTS,
@@ -916,7 +925,7 @@ const PRODUCTS = {
       T('trim_color','สีขอบขา',{ req:true, when:v=>v.trim==='แต่งขอบสีตัดกัน' }) ],
     positions:['ขอบเอวด้านหน้า','ขาซ้าย','ขาขวา','ด้านหลัง'], personal:false, pockets:false, measure:'pants',
     methods:['งานปัก','ซับลิเมชั่น เฉพาะจุด','ซับลิเมชั่น พิมพ์ทั้งตัว (All-over)','DTF (ฟิล์มรีดร้อน)'], printDef:['งานปัก'],
-    sew:[ R('waist','ขอบเอว',['ยางยืดกว้างมาตรฐาน','ยางยืด 8 เส้น (ดั้งเดิม)','ยางยืด 6 เส้น'],{ other:true, hint:'ใส่ชื่อ / โลโก้บนขอบเอว ใช้ขอบกว้าง' }),
+    sew:[ R('waist','ขอบเอว',['ยางยืดกว้างมาตรฐาน','ยางยืด 8 เส้น (ดั้งเดิม)','ยางยืด 6 เส้น'],{ other:true, hint:'ใส่ชื่อ / โลโก้บนขอบเอว ใช้ขอบกว้าง' }), { ...WAIST_BAND(), keepStd:true },
       R('drawstring','เชือกผูกด้านใน',['ไม่มี','มี'],{ req:false, def:'ไม่มี' }), THREAD ],
   }),
   pet: garment({ name:'เสื้อผ้าสัตว์เลี้ยง', unit:'ชิ้น',
