@@ -1044,3 +1044,95 @@ test('ฟอร์มใบยืนยัน: กดบันทึกตอน
   assert.deepEqual(sent(store).mockups, [{ name: 'หน้า', ref: 'img-sys-2' }])
   assert.equal(api.sysCopies.has('data:image/jpeg;base64,QQ'), true, 'ส่งแล้วเตรียมสำเนาชุดใหม่ (ชุดเดิมระบบลบทิ้ง)')
 })
+
+test('ฟอร์มใบยืนยัน: แอดมินเลือกฉบับโรงงานในฟอร์มก่อนรับงาน เห็นครบทุกช่อง ช่องเซ็น 3 ช่องว่างทั้งหมด · สลับกลับเป็นฉบับลูกค้าแล้วเหมือนเดิม', () => {
+  const { api, els, s, v } = filled()
+  Object.assign(s.h, FACTORY_HEAD)
+  withFactoryDetails(v)
+  api.renderDoc()
+  const before = els.get('#doc').innerHTML
+  api.setCopy('fac')
+  api.renderDoc()
+  const fac = els.get('#doc').innerHTML
+  for (const t of FACTORY_TEXT) assert.ok(fac.includes(t), t)
+  assert.ok(fac.includes('<small>เสื้อยืด (คอกลม / คอวี) · ฉบับโรงงาน</small>'))
+  assert.match(fac, /เผื่อเสีย 7 ตัว/)
+  assert.match(fac, /กำหนดส่งงาน/)
+  assert.deepEqual(signBoxes(fac), ['ลูกค้า', 'ผู้อนุมัติ', 'ผู้ควบคุมการผลิต'])
+  assert.equal(fac.includes('class="signed"'), false)
+  api.setCopy('cust')
+  api.renderDoc()
+  assert.equal(els.get('#doc').innerHTML, before)
+})
+
+test('ฟอร์มใบยืนยัน: ชื่อไฟล์ PDF ฉบับโรงงานต่อท้าย "ฉบับโรงงาน" · ฉบับลูกค้าชื่อเดิม · ไฟล์ใบงาน (.json) ไม่เปลี่ยน', () => {
+  const { api } = filled()
+  assert.equal(api.pdfBase(), 'ใบยืนยัน SC-T1 ลูกค้า')
+  api.setCopy('fac')
+  assert.equal(api.pdfBase(), 'ใบยืนยัน SC-T1 ลูกค้า ฉบับโรงงาน')
+  assert.equal(api.fileBase(), 'ใบยืนยัน SC-T1 ลูกค้า')
+})
+
+test('ฟอร์มใบยืนยัน: ฉบับที่เลือกไม่เก็บลงใบ · เริ่มใบใหม่กลับเป็นฉบับลูกค้า · ค่าแปลกไม่เปลี่ยนฉบับ', () => {
+  const { api, s } = filled()
+  api.setCopy('fac')
+  api.setCopy('x')
+  assert.equal(api.copyKind, 'fac')
+  assert.equal('copyKind' in api.persistable(s), false)
+  assert.equal(JSON.stringify(api.persistable(s)).includes('fac'), false)
+  api.startOver(true)
+  assert.equal(api.copyKind, 'cust')
+})
+
+test('ฟอร์มใบยืนยัน: เปิดดูจากระบบเป็นฉบับโรงงานเสมอ ไม่ว่าฟอร์มเลือกฉบับไหน', () => {
+  const { api, store, els } = boot()
+  api.setCopy('cust')
+  store.set('pp142.confirmation.inbox', JSON.stringify({ view: true, h: { doc_no: 'SC-V', customer: 'ลูกค้า' }, product: 'tshirt', p: { tshirt: { spare: '3' } } }))
+  api.takeInbox()
+  assert.match(els.get('#doc').innerHTML, /ฉบับโรงงาน/)
+  assert.equal(api.pdfBase(), 'ใบยืนยัน SC-V ลูกค้า ฉบับโรงงาน')
+})
+
+test('ฟอร์มใบยืนยัน: กางเกงทุกแบบเลือกขนาดยางเอวได้ 1 / 1.5 / 2 นิ้ว หรือพิมพ์เอง · ชุดที่ไม่มีกางเกงไม่ถาม', () => {
+  const { api } = boot()
+  const field = (key, v) => api.PRODUCTS[key].sections.flatMap(s => s.fields).find(f => f.id === 'waist_band' && api.visible(f, v))
+  for (const [key, withPants, noPants] of [
+    ['elephant', {}, null], ['muaythai', {}, null],
+    ['pajama', { style: 'แขนยาว-ขายาว' }, { style: 'ชุดนอนกระโปรง (เดรส)' }],
+    ['scrub', { set: 'กางเกงอย่างเดียว' }, { set: 'เสื้ออย่างเดียว' }],
+    ['sport', { set: 'เสื้อ + กางเกง' }, { set: 'เสื้ออย่างเดียว' }],
+    ['pe', { set: 'เสื้อ + กางเกงพละ' }, { set: 'เสื้ออย่างเดียว' }],
+    ['jacket', { set: 'เสื้อ + กางเกงวอร์ม' }, { set: 'เสื้ออย่างเดียว' }],
+    ['kids', { item: 'ชุดเซ็ตเสื้อ + กางเกง' }, { item: 'เดรส' }],
+  ]) {
+    const f = field(key, withPants)
+    assert.ok(f, key)
+    assert.deepEqual(f.options, ['1 นิ้ว', '1.5 นิ้ว', '2 นิ้ว'], key)
+    assert.equal(f.other, true, key)
+    if (noPants) assert.equal(field(key, noPants), undefined, key)
+  }
+  assert.equal(field('tshirt', {}), undefined)
+})
+
+test('ฟอร์มใบยืนยัน: ขนาดยางเอวพิมพ์ในฉบับโรงงาน (รวมขนาดที่พิมพ์เอง) · ฉบับลูกค้าไม่แสดง · ระบบได้รับ', () => {
+  const { api, store, els, v } = filled('elephant')
+  v.waist_band = 'อื่นๆ'
+  v.waist_band__other = '1.25 นิ้ว'
+  v.size_sets = ['FS / PS']
+  v.sizes = [{ label: 'ลายช้าง', q: { FS: '10' } }]
+  api.renderDoc()
+  assert.equal(els.get('#doc').innerHTML.includes('ขนาดยางเอว'), false)
+  api.setCopy('fac')
+  api.renderDoc()
+  assert.match(els.get('#doc').innerHTML, /ขนาดยางเอว<\/span><b>[^<]*1\.25 นิ้ว/)
+  api.saveToSystem()
+  assert.equal(sent(store).p.elephant.waist_band__other, '1.25 นิ้ว')
+})
+
+test('ฟอร์มใบยืนยัน: กางเกงมวยไทยเย็บตามมาตรฐานโรงงาน ยังเลือกขนาดยางเอวได้และพิมพ์ในฉบับโรงงาน', () => {
+  const { api, els, v } = filled('muaythai')
+  v.waist_band = '2 นิ้ว'
+  api.setCopy('fac')
+  api.renderDoc()
+  assert.match(els.get('#doc').innerHTML, /ขนาดยางเอว<\/span><b>[^<]*2 นิ้ว/)
+})
