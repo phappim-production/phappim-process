@@ -154,3 +154,15 @@ describe('ไทม์ไลน์: QC + Packing เสร็จพร้อม�
     expect(eventLine(done({ visit: 2, rework: true }), names).detail).toBe('งานแก้')
   })
 })
+
+describe('ไทม์ไลน์: เปลี่ยนเส้นทางผลิต', () => {
+  it('บอกเส้นทางเดิม → ใหม่ (ชื่อไทย) · สถานีที่ไปรอ · เหตุผล', () => {
+    const e: EventRow = { id: 3, type: 'route_changed', phase: 'production', station_code: 'sew',
+      payload: { from: 'dtf', to: 'dtf_flat', from_station: 'dtf_press', reason: 'ผ้าผืนเย็บก่อนแล้วค่อยรีดฟิล์ม' }, by: null, at: '2026-12-03T05:00:00Z' }
+    expect(eventLine(e, names)).toEqual({ title: 'เปลี่ยนเส้นทางผลิต', detail: 'DTF → DTF ผ้าผืน · ไปรอที่sew · ผ้าผืนเย็บก่อนแล้วค่อยรีดฟิล์ม', tone: 'warn' })
+  })
+  it('รหัสเส้นทางที่ไม่รู้จักแสดงรหัสเดิม', () => {
+    const e: EventRow = { id: 4, type: 'route_changed', phase: 'production', station_code: null, payload: { from: 'old_x', to: 'dtf' }, by: null, at: '2026-12-03T05:00:00Z' }
+    expect(eventLine(e, names).detail).toBe('old_x → DTF')
+  })
+})
