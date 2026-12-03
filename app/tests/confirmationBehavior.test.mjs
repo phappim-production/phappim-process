@@ -1136,3 +1136,15 @@ test('ฟอร์มใบยืนยัน: กางเกงมวยไท
   api.renderDoc()
   assert.match(els.get('#doc').innerHTML, /ขนาดยางเอว<\/span><b>[^<]*2 นิ้ว/)
 })
+
+test('ฟอร์มใบยืนยัน: ใบแบบประหยัดกระดาษ ชื่อช่องยาวขึ้นบรรทัดใหม่ ไม่ดันค่าล้นขอบคอลัมน์ (คอลัมน์ชื่อไม่ใช่ auto)', () => {
+  const html = readFileSync(new URL('../../production-confirmation.html', import.meta.url), 'utf8')
+  const rule = /\.cmp \.kv div\{grid-template-columns:([^;]+);/.exec(html)
+  assert.ok(rule)
+  assert.match(rule[1], /^fit-content\(\d+%\) minmax\(0,1fr\)$/)
+})
+
+test('ฟอร์มใบยืนยัน: ฉบับโรงงาน กล่องหัวข้อเก็บ margin ของหัวข้อไว้ในกล่อง (ตัวประมาณจำนวนหน้าวัดได้ตรงกับ PDF)', () => {
+  const html = readFileSync(new URL('../../production-confirmation.html', import.meta.url), 'utf8')
+  assert.match(html, /\.fac \.ds,\.fac \.fd-mock,\.fac \.close\{display:flow-root\}/)
+})
