@@ -112,6 +112,7 @@ export function StationQueue({ station, jobs, role, myStations = [], machines, o
               onSewStart={onSewStart}
               full={machines?.full ? { th: 'เครื่องเต็ม {used}/{total} ({jobs}) · รอให้งานเสร็จ หรือพักงานที่ติดปัญหาก่อน', vars: { used: machines.used.length, total: machines.total, jobs: machines.used.map(u => u.no).join(', ') } } : undefined} canInsert={canInsert && i > 0}
                 busy={busy === j.id} run={run} />
+              {canNote && <NoteBox job={j} station={station} busy={busy === j.id} run={run} />}
             </QueueCard>
           ))}
         </section>
