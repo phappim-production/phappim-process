@@ -149,7 +149,7 @@ describe('สถานีตอนนี้ (หน้าภาพรวม)', (
     ]
     const rows = stationCounts(jobs, now)
     expect(rows[0].key).toBe('print')
-    expect(rows.find(r => r.key === 'cut')).toMatchObject({ waiting: 1, doing: 1, hold: 1, late: 1 })
+    expect(rows.find(r => r.key === 'cut')).toMatchObject({ waiting: 1, doing: 1, hold: 1, late: 1, holdLate: 1 })
     expect(rows.find(r => r.key === 'sew')).toMatchObject({ waiting: 0, doing: 1, hold: 0, late: 0 })
   })
 })

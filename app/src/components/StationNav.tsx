@@ -50,7 +50,7 @@ export function StationRail({ columns, counts, urgent, station, onPick }: {
           </span>
           <span className="text-sm font-semibold whitespace-nowrap">{t(name)}</span>
           <span className="flex items-baseline gap-1 text-sm">
-            <b className="text-lg tabular-nums">{n}</b>
+            <b className="text-lg tabular-nums">{n}</b><span className={on ? 'text-white/90' : 'text-muted'}>{t('งาน')}</span>
             {hot > 0 && <span className={`inline-flex items-center gap-0.5 font-bold ${on ? 'text-white' : 'text-danger'}`} title={t('เลยกำหนด / ติดปัญหา {n}', { n: hot })}><IconAlert className="size-4" /><span className="sr-only">{t('เลยกำหนด / ติดปัญหา {n}', { n: hot })}</span><span aria-hidden>{hot}</span></span>}
           </span>
         </button>
@@ -63,6 +63,8 @@ export function StationRail({ columns, counts, urgent, station, onPick }: {
         {chip('all', 'ทุกสถานี')}
         {waiting.map(c => chip(c.key, c.name))}
         {stations.map(s => chip(s, columns.find(c => c.key === s)!.name))}
+        {/* จอกว้าง: สถานีตามลำดับอยู่แถวเดียว ตัวอย่าง/ข้างนอก/เสร็จขึ้นแถวใหม่ แทนการล้นกลางแถว */}
+        {others.length > 0 && <li aria-hidden className="hidden md:-my-1 md:block md:basis-full" />}
         {others.map(c => chip(c.key, c.name))}
       </ol>
     </nav>

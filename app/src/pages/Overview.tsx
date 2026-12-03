@@ -322,7 +322,7 @@ export function StationNow({ jobs, now, stations }: { jobs: Job[]; now: Date; st
                 <span className={`relative flex items-center gap-2 px-3 py-2 font-semibold ${theme ? `${theme.solid} text-white` : 'bg-paper'}`}>
                   {theme && <StationPattern kind={theme.pattern} fadeFrom={0.3} />}
                   {station && <StationIcon station={station} className="relative size-5 shrink-0" />}
-                  <span className="relative min-w-0 truncate">{r.name}</span>
+                  <span className="relative min-w-0 leading-snug">{r.name}</span>
                 </span>
                 <span className="flex flex-col gap-1 px-3 py-2">
                 <span className="flex items-baseline gap-1.5">
@@ -332,9 +332,9 @@ export function StationNow({ jobs, now, stations }: { jobs: Job[]; now: Date; st
                 <span className="flex flex-wrap gap-x-2 text-sm">
                   {r.doing > 0 && <span className="text-info">ทำอยู่ {r.doing}</span>}
                   {r.waiting > 0 && <span className="text-muted">รอ {r.waiting}</span>}
-                  {r.hold > 0 && <span className="font-semibold text-danger">ติดปัญหา {r.hold}</span>}
+                  {r.hold > 0 && <span className="font-semibold text-danger"><span className="whitespace-nowrap">ติดปัญหา {r.hold}</span>{r.holdLate > 0 && <> <span className="whitespace-nowrap">(เลยกำหนด {r.holdLate})</span></>}</span>}
                   {r.out > 0 && <span className="text-info">ข้างนอก {r.out}</span>}
-                  {r.late > 0 && <span className="font-semibold text-danger">เลยกำหนด {r.late}</span>}
+                  {r.late - r.holdLate > 0 && <span className="font-semibold text-danger">เลยกำหนด {r.late - r.holdLate}</span>}
                   {r.waiting + r.doing + r.hold + r.out === 0 && <span className="text-muted">ว่าง</span>}
                 </span>
                 </span>
