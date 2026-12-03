@@ -68,7 +68,7 @@ body.preview main.layout{grid-template-columns:minmax(0,1fr)}
 .na-box{border:1px dashed var(--line);border-radius:8px;padding:8px 10px;color:var(--muted);background:#f7f8f6}
 .req{color:var(--warn);font-style:normal;margin-left:2px}
 .hint{color:var(--muted);font-size:13px;margin:-2px 0 6px}
-input[type=text],input[type=number],input[type=date],textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff}
+input[type=text],input[type=number],input[type=date],input[type=time],textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff}
 input:focus,textarea:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
 input:disabled{background:#f2f3f1;color:#9aa39d}
 .opts{--opt-min:190px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--opt-min),1fr));gap:8px}
@@ -364,7 +364,7 @@ const OTHER = 'อื่นๆ';
 // ช่องที่ขาดแล้วเอกสารใช้ไม่ได้จริง (หัวทุกหน้า PDF + ระบบใช้หาใบ) · ช่องอื่นแค่เตือน เพราะบางงานไม่ต้องใส่
 const MUST_FILL=['doc_no','customer'];
 // ช่องที่ระบบใช้ตั้งค่างาน (เลขใบ ลูกค้า วันที่ ตัวอย่าง จำนวน เทคนิค) กด "ไม่ใช้กับงานนี้" ไม่ได้
-const NA_BLOCK=['doc_no','customer','job_name','issue_date','due_date','sample','delivery','size_sets','print_method','qty','spare'];
+const NA_BLOCK=['doc_no','customer','job_name','issue_date','due_date','due_time','sample','delivery','size_sets','print_method','qty','spare'];
 const naAllowed=f=>f.req&&!NA_BLOCK.includes(f.id)&&!['sizeTable','images'].includes(f.type)&&!(f.type==='itemTable'&&f.cols.some(c=>c.sum));
 const isNA=(f,v)=>!!(v&&v[f.id+'__na']);
 const revising=()=>!!state.job_no&&state.job_no===String(state.h.doc_no||'').trim();
@@ -389,6 +389,7 @@ const HEADER = [
     { id:'sample', type:'radio', label:'ขึ้นตัวอย่าง', options:[SAMPLE_YES,SAMPLE_DEV,'ไม่ขึ้นตัวอย่าง'], req:true, hint:'ขึ้นตัวอย่างเฉพาะงานที่ตกลงกับลูกค้าแล้ว (มีค่าใช้จ่ายเพิ่ม)' },
     { id:'sample_date', type:'date', label:'วันนัดส่งตัวอย่าง', when:v=>v.sample===SAMPLE_YES||v.sample===SAMPLE_DEV },
     { id:'due_date', type:'date', label:'กำหนดส่งงาน', req:true },
+    { id:'due_time', type:'time', label:'เวลานัดส่งงาน', req:true, hint:'เวลาที่นัดลูกค้ารับของหรือส่งถึงลูกค้า' },
   ]},
   { title: 'ข้อมูลลูกค้า', fields: [
     { id:'customer', type:'text', label:'ชื่อลูกค้า / บริษัท', req:true, wide:true },
@@ -1349,7 +1350,7 @@ let state = load(TAB_LS, tabStore()) || load() || fresh();
 let missing = [];
 let coTab = 0;
 
-const ORDER_KEEP=['issue_date','due_date','admin','admin_phone','customer','contact','phone','delivery','address'];
+const ORDER_KEEP=['issue_date','due_date','due_time','admin','admin_phone','customer','contact','phone','delivery','address'];
 const nextDocNo = no => { const s=String(no||'').trim(), m=/^(.*-)(\d+)$/.exec(s); return m ? m[1]+String(+m[2]+1).padStart(m[2].length,'0') : s ? s+'-0002' : ''; };
 function showAfterSave(no, revise){
   const actions=revise
@@ -1567,7 +1568,7 @@ function fieldHTML(f,s,v){
   const val=v[f.id], a=`data-s="${s}" data-k="${f.id}"`;
   let b='';
   switch(f.type){
-    case 'text': case 'date': {
+    case 'text': case 'date': case 'time': {
       const lock=docLocked(f,s);
       b=`<input type="${f.type}" ${a} value="${esc(val)}" placeholder="${esc(f.ph||'')}" ${lock?'disabled':''}>`;
       if(lock) b+=`<div class="hint">งานที่รับแล้วเปลี่ยนเลขที่ใบไม่ได้ · ถ้าจะเริ่มใบใหม่ กดปุ่ม &quot;ล้างฟอร์ม&quot; ด้านบน</div>`;
@@ -2226,7 +2227,7 @@ function saveToSystem(){
   if(foreign.length){ alert('รูปที่ '+foreign.join(', ')+' เป็นรูปของใบ '+(state.mockup_no||'เลขเดิม')+' ใช้กับใบเลขที่ใหม่ไม่ได้\nลบรูปนั้นแล้วแนบไฟล์รูปใหม่ หรือเปลี่ยนเลขที่ใบกลับเป็นเลขเดิม'); return; }
   // จำนวนยังเท่าตัวอย่าง = มักลืมแก้เป็นจำนวนผลิตจริง · ถามแยกให้เห็นชัด
   if(!revise&&state.reorder?.develop&&state.reorder.qty>0&&totalQty()===state.reorder.qty&&!confirm('จำนวนรวม '+totalQty().toLocaleString('th-TH')+' '+prod().unit+' ยังเท่าจำนวนตัวอย่าง\n\nลูกค้าสั่งผลิต '+totalQty().toLocaleString('th-TH')+' '+prod().unit+' ใช่ไหม? ถ้าไม่ใช่ กดยกเลิกแล้วแก้จำนวนในตาราง')){ $('#fld_p_sizes,#fld_p_items,#fld_p_qty')?.scrollIntoView({block:'center'}); return; }
-  if(!revise&&state.reorder&&!confirm('บันทึก'+reorderName(state.reorder)+' '+String(state.h.doc_no).trim()+' (จาก'+reorderFrom(state.reorder)+')\n\nจำนวนรวม '+totalQty().toLocaleString('th-TH')+' · กำหนดส่ง '+(state.h.due_date?thDate(state.h.due_date):'—')+'\n'+(state.reorder.develop?'ชิ้นตัวอย่างไม่นับรวม · จำนวนนี้คือจำนวนผลิตจริงทั้งหมด ถูกต้อง?':'จำนวนและรายการในใบมาจากงานเดิม ตรวจแล้วถูกต้อง?'))) return;
+  if(!revise&&state.reorder&&!confirm('บันทึก'+reorderName(state.reorder)+' '+String(state.h.doc_no).trim()+' (จาก'+reorderFrom(state.reorder)+')\n\nจำนวนรวม '+totalQty().toLocaleString('th-TH')+' · กำหนดส่ง '+(dueText(state.h)||'—')+'\n'+(state.reorder.develop?'ชิ้นตัวอย่างไม่นับรวม · จำนวนนี้คือจำนวนผลิตจริงทั้งหมด ถูกต้อง?':'จำนวนและรายการในใบมาจากงานเดิม ตรวจแล้วถูกต้อง?'))) return;
   const copies=state.imgs.map((m,i)=>sysPath(m,i)?null:sysCopies.get(m.src));
   const payload={ app:'phappim-confirm', v:1, ...persistable(state), imgs:[], summary:{ qty:totalQty() }, ...systemCopy() };
   payload.mockups=state.imgs.map((m,i)=>{ const path=sysPath(m,i); return path?{ name:m.name||'', path }:{ name:m.name||'', ...copies[i] }; });
@@ -2352,7 +2353,7 @@ function negativeIn(f,v){
 function fieldIssue(f,v){
     const val=v[f.id]; let bad=false, why='', conflict=false;
     switch(f.type){
-      case 'text': case 'date': case 'textarea': bad=f.req&&!String(val??'').trim(); break;
+      case 'text': case 'date': case 'time': case 'textarea': bad=f.req&&!String(val??'').trim(); break;
       case 'number': bad=f.req&&!(num(val)>0);
         if(!bad&&f.minCm&&num(val)>0){ const inch=unitOf(f,v)==='นิ้ว';
           if(num(val)*(inch?2.54:1)<f.minCm-1e-9){ bad=true; conflict=true; why=`${f.label}ต่ำสุด ${f.minCm} ซม.${inch?` (${(f.minCm/2.54).toFixed(2)} นิ้ว)`:''} · แก้ตัวเลขให้ไม่ต่ำกว่านี้`; } }
@@ -2431,6 +2432,7 @@ $('#alert').addEventListener('click',e=>{ const a=e.target.closest('[data-goto]'
   if(document.body.classList.contains('preview')) togglePreview(false);
   document.getElementById(a.dataset.goto)?.scrollIntoView({behavior:'smooth',block:'center'}); });
 
+const dueText=h=>h.due_date?thDate(h.due_date)+(h.due_time?` เวลา ${h.due_time} น.`:''):'';
 function thDate(s){ if(!s) return '—'; const [y,m,d]=s.split('-'); return `${+d}/${+m}/${+y+543}`; }
 // ค่าที่แปลว่า "ไม่มี / ไม่ต้องทำ" ไม่พิมพ์ลง PDF เพื่อไม่ให้ฝ่ายผลิตสับสน
 const isNone = s => { const t=String(s??'').trim(); return !t || /^(-|—|ไม่มี|ไม่ต้อง)$/.test(t) || /^ไม่มี\s*\(/.test(t) || (/^ไม่มี/.test(t) && !/\(/.test(t)); };
@@ -2438,6 +2440,7 @@ function valText(f,v){
   const val=v[f.id], o=x=>x===OTHER?`${OTHER}: ${v[f.id+'__other']||''}`:x;
   switch(f.type){
     case 'date': return val?thDate(val):'';
+    case 'time': return val?`${val} น.`:'';
     case 'number': { const u=unitOf(f,v); return num(val)>0?`${val}${u?' '+u:''}`:''; }
     case 'radio': return val&&!isNone(val)?o(val):'';
     case 'check': return (val||[]).filter(x=>!isNone(x)).map(o).join(', ');
@@ -2461,7 +2464,7 @@ function lineSummary(){
   const h=state.h, v=scope('p'), P=prod(), typeId=TYPE_FIELD[state.product];
   const head=[h.doc_no,h.customer].map(x=>String(x||'').trim()).filter(Boolean).join(' ');
   const out=[head+(num(h.rev)>0?` (แก้ไขครั้งที่ ${h.rev})`:'')];
-  if(h.due_date) out.push('วันที่ส่งงาน '+lineDate(h.due_date));
+  if(h.due_date) out.push('วันที่ส่งงาน '+lineDate(h.due_date)+(h.due_time?` เวลา ${h.due_time} น.`:''));
   const type=productType(v), name=String(h.job_name||'').trim();
   out.push(name&&name!==type?`${type} · ${name}`:type);
   allSecs().forEach(sec=>sec.fields.forEach(f=>{
@@ -2533,7 +2536,7 @@ function renderDoc(){
     <img class="logo" src="${COMPANY.logo}" alt="${esc(COMPANY.name)}">
     <div class="tt">ใบยืนยันการผลิต<small>${esc(forCustomer?productType(v):P.name)}${forCustomer?'':' · ฉบับโรงงาน'}</small></div>
     <div class="no"><span class="big">${esc(h.doc_no||'—')}</span>${num(h.rev)>0?`<span class="rev">แก้ไขครั้งที่ ${esc(h.rev)}</span>`:''}</div>
-    <div class="job"><span>ลูกค้า <b>${esc(h.customer||'—')}</b></span><span>งาน <b>${esc(h.job_name||'—')}</b></span><span>จำนวน <b>${qty}</b></span>${!forCustomer&&h.due_date?`<span>กำหนดส่งงาน <b>${thDate(h.due_date)}</b></span>`:''}</div>
+    <div class="job"><span>ลูกค้า <b>${esc(h.customer||'—')}</b></span><span>งาน <b>${esc(h.job_name||'—')}</b></span><span>จำนวน <b>${qty}</b></span>${!forCustomer&&h.due_date?`<span>กำหนดส่งงาน <b>${dueText(h)}</b></span>`:''}</div>
   </div>`;
 
   const hk=(label,val,w)=>isNone(val)?'':`<div${w?' class="w"':''}><span>${label}</span><b>${esc(val)}</b></div>`;
@@ -2542,7 +2545,7 @@ function renderDoc(){
   const address=needsAddress(h.delivery)?hk('ที่อยู่จัดส่ง',hv('address'),true):'';
   const spare=num(v.spare)>0?` (+ เผื่อเสีย ${v.spare} ${P.unit})`:'';
   const hItems=forCustomer?[hk('ประเภทสินค้า',productType(v)), hk('จำนวนที่สั่ง',qty), hk('วันที่สั่งงาน',h.issue_date?thDate(h.issue_date):''), hk('ผู้ประสานงาน',coordinator), hk('การจัดส่ง',h.delivery), address].join(''):[hk('จำนวนรวม',qty+spare), hk('ผู้ติดต่อ',hv('contact')), hk('เบอร์โทร',hv('phone')),
-    hk('วันที่ออกใบ',h.issue_date?thDate(h.issue_date):''), hk('กำหนดส่งงาน',h.due_date?thDate(h.due_date):''), hk('วันนัดส่งตัวอย่าง',sampleDateShown(h)&&h.sample_date?thDate(h.sample_date):''),
+    hk('วันที่ออกใบ',h.issue_date?thDate(h.issue_date):''), hk('กำหนดส่งงาน',dueText(h)), hk('วันนัดส่งตัวอย่าง',sampleDateShown(h)&&h.sample_date?thDate(h.sample_date):''),
     hk('การรับสินค้า',h.delivery), hk('แอดมินผู้ดูแล',coordinator), address].join('');
   let x=forCustomer?'':`<section class="ds"><div class="kv">${hItems}</div></section>`;
 

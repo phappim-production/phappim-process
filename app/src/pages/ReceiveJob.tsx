@@ -5,7 +5,7 @@ import { rpc } from '../data/useFactoryData'
 import { thaiError } from '../data/live'
 import { uploadFile } from '../data/files'
 import { contentKey, signedUrls } from '../data/mockups'
-import { confirmationPath, draftFromConfirmation, FORM_LOCK_REASON, isFormDraft, SIGNED_ACCEPT, SIGNED_TYPES, signedExt, signedFileProblem, sewRecipeProblem, specYearProblem, syncConfirmationSpec, type ReceiveDraft } from '../data/confirmation'
+import { confirmationPath, draftFromConfirmation, FORM_LOCK_REASON, isFormDraft, SIGNED_ACCEPT, SIGNED_TYPES, signedExt, signedFileProblem, sewRecipeProblem, specDueTime, specYearProblem, syncConfirmationSpec, type ReceiveDraft } from '../data/confirmation'
 import { draftLabel, formDataFromDraft, INBOX_KEY, type DraftRow } from '../data/confirmationDrafts'
 import { formInSameWindow, openFormWindow } from '../lib/install'
 import { specMockups } from '../data/jobMockups'
@@ -97,6 +97,7 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
   const product = products?.find(p => p.code === draft.product)
   const unit = product ? serviceUnit(draft.spec, product.unit) : ''
   const fromForm = isFormDraft(draft)
+  const dueTime = specDueTime(draft.spec)
   // สินค้าในใบที่ไม่อยู่ในรายการ (ปิดใช้แล้ว) ต้องเลือกเองได้ ไม่อย่างนั้นรับงานไม่ได้เลย
   const productLocked = fromForm && (!products || !!product)
   const fixedRoute = serviceRoute(draft.spec)
@@ -141,7 +142,7 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
     if (missing.length || !product || !supabase || !route || draft.needsSample === null) return
     if (dueWarning && !window.confirm(`${dueWarning}
 
-กำหนดส่ง ${thaiFullDate(draft.due)} ถูกต้อง รับงานต่อ?`)) return
+กำหนดส่ง ${thaiFullDate(draft.due)}${dueTime ? ` เวลา ${dueTime} น.` : ''} ถูกต้อง รับงานต่อ?`)) return
     setError('')
     let path: string | null = null
     const ext = pdf && signedExt(pdf)
@@ -240,6 +241,7 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
           </label>
           <label className={label}>กำหนดส่ง
             <input type="date" value={draft.due} onChange={e => set('due', e.target.value)} className={fieldClass} aria-describedby={dueWarning ? 'due-warning' : undefined} />
+            {dueTime && <span className="text-sm font-normal text-muted">เวลานัดส่ง {dueTime} น. (จากใบยืนยัน)</span>}
             {dueWarning && <span id="due-warning" role="alert" className="text-sm font-medium text-warn">{dueWarning}</span>}
             {lead && <span className="text-sm font-normal text-muted">เวลาผลิต {lead.days} วันทำงาน นับจากวันที่ปล่อยเข้าไลน์การผลิต · ถ้าปล่อยวันนี้ ต้องผลิตเสร็จภายใน {shortDate(leadDueDate(lead.due))} (นับวันที่ปล่อยเป็นวันที่ 1 ไม่นับวันอาทิตย์)</span>}
             {lead && dueBeforeLead && <span role="alert" className="text-sm font-medium text-warn">กำหนดส่งเร็วกว่าเวลาผลิตมาตรฐาน · ตกลงวันส่งกับลูกค้าหรือวางแผนเร่งงาน (ยังรับงานได้)</span>}

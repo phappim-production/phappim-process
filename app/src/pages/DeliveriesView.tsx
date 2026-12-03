@@ -1,14 +1,15 @@
 import { serviceLabel } from '../data/service'
+import { specDueTime } from '../data/confirmation'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Card, CardHeader, Pill, StatTile, ViewSwitch } from '../components/ui'
 import type { Tone } from '../components/tone'
 import { IconAlert, IconCalendar, IconCheck, IconClock, IconPrinter, IconTruck } from '../components/icons'
-import { deliverySchedule, type DeliveryDay, type DeliveryItem, type DeliveryState } from '../proto/deliveries'
+import { byDueTime, deliverySchedule, type DeliveryDay, type DeliveryItem, type DeliveryState } from '../proto/deliveries'
 import { thaiDayDiff, type Job } from '../proto/model'
 import { shortDate, stageText } from '../proto/format'
 
-type Ship = { delivery?: string; address?: string }
+type Ship = { delivery?: string; address?: string; time?: string }
 type Filter = 'all' | 'notDone' | 'ready'
 
 const longDay = (d: Date) => d.toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'long', day: 'numeric', month: 'short' })
@@ -56,7 +57,7 @@ function useShipping(keys: string[]): { ship: Map<string, Ship>; failed: boolean
         for (const row of (data ?? []) as { id: string; spec: unknown }[]) {
           const h = row.spec && typeof row.spec === 'object' ? (row.spec as { h?: Record<string, unknown> }).h : undefined
           const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
-          out.set(row.id, { delivery: text(h?.delivery), address: text(h?.address) })
+          out.set(row.id, { delivery: text(h?.delivery), address: text(h?.address), time: specDueTime(row.spec) })
         }
       }
       if (alive) setState({ ship: out, failed: false })
@@ -79,6 +80,7 @@ function Row({ item, ship, now, showDate, onOpen }: { item: DeliveryItem; ship?:
         <span className="flex flex-wrap items-baseline gap-x-2">
           <b className="text-base">{j.no}</b>
           {(late || showDate) && <span className={`text-sm font-semibold whitespace-nowrap ${late ? 'text-danger' : 'text-muted'}`}>ส่ง {shortDate(j.due)}</span>}
+          {ship?.time && <span className="inline-flex items-center gap-1 text-sm font-semibold whitespace-nowrap text-ink"><IconClock className="size-4" />{ship.time} น.</span>}
         </span>
         <span className="grid min-w-0 gap-0.5">
           <span className={`truncate font-medium ${wrapOnPrint}`}>{j.customer}</span>
@@ -109,7 +111,7 @@ export function DeliveriesView({ jobs, now, finishOf, canDeliver, onOpen }: {
   const keys = useMemo(() => [...plan.days.flatMap(d => d.items), ...plan.deliveredToday].map(i => `${i.job.id}:${i.job.revision?.rev ?? 0}`).sort(), [plan])
   const { ship, failed } = useShipping(keys)
   const keep = (i: DeliveryItem) => filter === 'all' || (filter === 'ready' ? i.state === 'ready' : i.state !== 'ready')
-  const days = plan.days.map(d => ({ ...d, items: d.items.filter(keep) })).filter(d => d.items.length > 0)
+  const days = plan.days.map(d => ({ ...d, items: byDueTime(d.items.filter(keep), i => i.job.due.getTime(), i => ship.get(i.job.id)?.time) })).filter(d => d.items.length > 0)
   const { summary: s } = plan
 
   return (

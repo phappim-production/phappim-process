@@ -23,8 +23,8 @@ try {
         if (document.body.classList.contains('preview')) togglePreview(false)
         state = fresh(); state.pickOpen = false; state.product = k
         Object.assign(state.h, { doc_no: 'SC69' + String(Math.floor(Math.random() * 9000) + 1000), job_name: 'งานตัวอย่าง ' + PRODUCTS[k].name, admin: 'น้ำ',
-          sample: 'ไม่ขึ้นตัวอย่าง', due_date: '2026-12-15', customer: 'บริษัท ตัวอย่าง จำกัด', contact: 'คุณตัวอย่าง', phone: '080-000-0000' })
-        const fillText = f => f.type === 'date' ? '2026-12-01' : f.type === 'textarea' ? 'รายละเอียดตัวอย่างสำหรับ ' + f.label : 'ตัวอย่าง'
+          sample: 'ไม่ขึ้นตัวอย่าง', due_date: '2026-12-15', due_time: '10:00', customer: 'บริษัท ตัวอย่าง จำกัด', contact: 'คุณตัวอย่าง', phone: '080-000-0000' })
+        const fillText = f => f.type === 'date' ? '2026-12-01' : f.type === 'time' ? '10:00' : f.type === 'textarea' ? 'รายละเอียดตัวอย่างสำหรับ ' + f.label : 'ตัวอย่าง'
         for (let pass = 0; pass < 5; pass++) {
           layout().filter(sec => sec.fields).forEach(sec => {
             const v = scope(sec.s)
@@ -32,7 +32,7 @@ try {
               if (!visible(f, v) || f.type === 'images') return
               const val = v[f.id]
               switch (f.type) {
-                case 'text': case 'date': case 'textarea': if (!String(val ?? '').trim()) v[f.id] = fillText(f); break
+                case 'text': case 'date': case 'time': case 'textarea': if (!String(val ?? '').trim()) v[f.id] = fillText(f); break
                 case 'number': if (!(num(val) > 0)) v[f.id] = f.id === 'rev' ? '' : 5; break
                 case 'radio': if (f.id === 'collar' && (!val || val === 'ไม่มีปก')) v[f.id] = f.options.find(o => o !== 'ไม่มีปก'); else if (!val) v[f.id] = f.options[0]; break
                 case 'check': if (!(val || []).length) v[f.id] = [f.options[0]]; break

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { deliverySchedule, deliveryState } from './deliveries'
+import { byDueTime, deliverySchedule, deliveryState } from './deliveries'
 import type { Job } from './model'
 
 const now = new Date('2026-11-26T09:00:00+07:00')
@@ -69,4 +69,15 @@ it('ตารางส่งของ: เกิน 14 วันรวมไว�
   const r = deliverySchedule([job('B', { due: day('2027-01-20') }), job('A', { due: day('2027-01-05') }), job('D14', { due: day('2026-12-10') })], now, () => undefined)
   expect(r.days.map(d => d.kind)).toEqual(['day', 'later'])
   expect(r.days[1].items.map(i => i.job.no)).toEqual(['A', 'B'])
+})
+
+it('งานวันเดียวกันเรียงตามเวลานัด · ไม่มีเวลาอยู่ท้ายวันนั้น · ไม่ข้ามวัน', () => {
+  const rows = [
+    { id: 'a', day: 2, time: '09:00' },
+    { id: 'b', day: 1, time: undefined },
+    { id: 'c', day: 1, time: '15:30' },
+    { id: 'd', day: 1, time: '08:00' },
+    { id: 'e', day: 1, time: undefined },
+  ]
+  expect(byDueTime(rows, r => r.day, r => r.time).map(r => r.id)).toEqual(['d', 'c', 'b', 'e', 'a'])
 })

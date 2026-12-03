@@ -34,7 +34,7 @@ async function fillForm(product, no, set) {
     if (document.body.classList.contains('preview')) togglePreview(false)
     state = fresh(); state.pickOpen = false; state.product = k
     Object.assign(state.h, { doc_no: docNo, job_name: 'งานบริการ ' + docNo, admin: 'น้ำ', issue_date: '2026-11-26',
-      sample: 'ไม่ขึ้นตัวอย่าง', due_date: '2026-12-20', customer: 'ร้านลูกค้าส่งของ', contact: 'คุณบี', phone: '080-000-0000', delivery: 'ลูกค้ารับเองที่โรงงาน' })
+      sample: 'ไม่ขึ้นตัวอย่าง', due_date: '2026-12-20', due_time: '10:00', customer: 'ร้านลูกค้าส่งของ', contact: 'คุณบี', phone: '080-000-0000', delivery: 'ลูกค้ารับเองที่โรงงาน' })
     Object.assign(scope('p'), overrides)
     for (let pass = 0; pass < 5; pass++) {
       layout().filter(sec => sec.fields).forEach(sec => {

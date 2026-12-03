@@ -92,7 +92,7 @@ export function reorderFormData(spec: unknown, from: Reorder, images: readonly R
   if (!s.h || typeof s.h !== 'object' || Array.isArray(s.h) || !s.p || typeof s.p !== 'object' || typeof s.product !== 'string') return null
   const out: Record<string, unknown> = { ...s }
   for (const k of REORDER_DROP_KEYS) delete out[k]
-  const h: Record<string, unknown> = { ...(s.h as Record<string, unknown>), doc_no: '', rev: '', due_date: '', sample: NO_SAMPLE }
+  const h: Record<string, unknown> = { ...(s.h as Record<string, unknown>), doc_no: '', rev: '', due_date: '', due_time: '', sample: NO_SAMPLE }
   delete h.issue_date
   delete h.sample_date
   out.h = h
