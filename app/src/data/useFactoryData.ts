@@ -13,8 +13,8 @@ import type { Job, Vendor } from '../proto/model'
 import type { Booking, Machine, MachineType, Need } from '../proto/sewing'
 import {
   RPC_TIMEOUT_MS, SLOW_REPLY, withTimeout,
-  attachHolds, attachMaterials, attachOutRuns, attachSla, attachSpecSheets, sharedTypes, thaiError, toBookings, toJobs, toMachines, toNeeds, toVendors, type MaterialRow, type SpecAckRow, type SpecSheetRow, type OutRunRow,
-  type AssignmentRow, type BookingRow, type HoldRow, type JobRow, type MachineRow, type ProductRow, type ReworkRow, type SewEventRow, type SlaFlagRow,
+  attachHolds, attachMaterials, attachOutRuns, attachSla, attachSpecSheets, attachStationNotes, sharedTypes, thaiError, toBookings, toJobs, toMachines, toNeeds, toVendors, type MaterialRow, type SpecAckRow, type SpecSheetRow, type OutRunRow,
+  type AssignmentRow, type BookingRow, type HoldRow, type JobRow, type MachineRow, type ProductRow, type ReworkRow, type SewEventRow, type SlaFlagRow, type StationNoteRow,
 } from './live'
 
 export type FactoryData = { stationMachines: StationMachine[]; vendors: Vendor[]; jobs: Job[]; machines: Machine[]; bookings: Booking[]; needs: Record<string, Need[]>; products: ProductRow[]; shared: MachineType[] }
@@ -64,15 +64,17 @@ export async function fetchBoardJob(id: string, signal: AbortSignal): Promise<Jo
     return null
   }
   const row = result.data as JobRow
-  const [products, reworks, sewEvents] = await Promise.all([
+  const [products, reworks, sewEvents, notes] = await Promise.all([
     supabase.from('product_types').select('code, name').eq('code', row.product_type_code).abortSignal(signal),
     supabase.from('qc_results').select('job_id, failed, reasons, at').eq('job_id', id).gt('failed', 0).abortSignal(signal),
     supabase.from('events').select('job_id, type, payload, at').eq('job_id', id).eq('station_code', 'sew')
       .in('type', ['sewing_issue_reported', 'hold']).abortSignal(signal),
+    supabase.from('events').select('job_id, station_code, payload, at').eq('job_id', id).eq('type', 'station_note').abortSignal(signal),
   ])
   const failed = [products, reworks, sewEvents].find(response => response.error)
   if (failed?.error) throw new Error(failed.error.message)
-  const [job] = await withMockups(toJobs([row], products.data as ProductRow[], reworks.data as ReworkRow[], sewEvents.data as SewEventRow[]))
+  const jobs = toJobs([row], products.data as ProductRow[], reworks.data as ReworkRow[], sewEvents.data as SewEventRow[])
+  const [job] = await withMockups(attachStationNotes(jobs, notes.error ? [] : (notes.data ?? []) as StationNoteRow[]))
   return job ?? null
 }
 
@@ -108,12 +110,14 @@ async function load(): Promise<FactoryData> {
   if (failed?.error) throw new Error(failed.error.message)
   const ids = (jobs.data as JobRow[]).map(r => r.id)
   const waitingIds = (jobs.data as JobRow[]).filter(r => r.phase === 'materials').map(r => r.id)
-  const [reworks, sewEvents, specSheets, specAcks, materialRows] = await Promise.all([
+  const stationIds = (jobs.data as JobRow[]).filter(r => r.current_station).map(r => r.id)
+  const [reworks, sewEvents, specSheets, specAcks, materialRows, noteRows] = await Promise.all([
     forJobs(ids, part => client.from('qc_results').select('job_id, failed, reasons, at').in('job_id', part).gt('failed', 0)),
     forJobs(ids, part => client.from('events').select('job_id, type, payload, at').in('job_id', part).eq('station_code', 'sew').in('type', ['sewing_issue_reported', 'hold'])),
     forJobs(ids, part => client.from('mockup_sheets').select('id, job_id, rev').in('job_id', part).eq('status', 'approved')),
     forJobs(ids, part => client.from('mockup_acks').select('sheet_id, station_code').in('job_id', part)),
     forJobs(waitingIds, part => client.from('job_materials').select('job_id, name, eta, checked_at').in('job_id', part).order('id')),
+    forJobs(stationIds, part => client.from('events').select('job_id, station_code, payload, at').in('job_id', part).eq('type', 'station_note')),
   ])
   const late = [reworks, sewEvents].find(r => r.error)
   if (late?.error) throw new Error(late.error.message)
@@ -130,7 +134,9 @@ async function load(): Promise<FactoryData> {
   const shared = sharedTypes(statics.types)
   // อ่านรายการวัตถุดิบไม่ได้ = การ์ดขึ้นแค่ "รอเช็ควัตถุดิบ" ไม่ทำให้บอร์ดโหลดไม่ขึ้น
   const materials = materialRows.error ? [] : (materialRows.data ?? []) as MaterialRow[]
-  const held = attachMaterials(attachHolds(toJobs(jobs.data as JobRow[], statics.products, reworks.data as ReworkRow[], sewEvents.data as SewEventRow[]), holds.error ? [] : (holds.data ?? []) as HoldRow[]), materials)
+  // อ่านคอมเมนต์สถานีไม่ได้ = การ์ดไม่แสดงคอมเมนต์ ไม่ทำให้บอร์ดโหลดไม่ขึ้น
+  const notes = noteRows.error ? [] : (noteRows.data ?? []) as StationNoteRow[]
+  const held = attachStationNotes(attachMaterials(attachHolds(toJobs(jobs.data as JobRow[], statics.products, reworks.data as ReworkRow[], sewEvents.data as SewEventRow[]), holds.error ? [] : (holds.data ?? []) as HoldRow[]), materials), notes)
   return {
     stationMachines: toStationMachines(stationRows),
     vendors,

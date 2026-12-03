@@ -3,7 +3,7 @@ import { OUTSIDE_START_BLOCK, SLA_LABEL, STATION_NAME, doingFirst, filmLabel, is
 import { spaced } from '../proto/format'
 import { DueLabel, MockupThumb, Pill } from '../components/ui'
 import { dangerBtn, fieldClass, okBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
-import { IconAlert, IconCheck, IconChevronRight, IconClock, IconPause, IconPlay, IconUsers } from '../components/icons'
+import { IconAlert, IconCheck, IconChevronRight, IconClock, IconPause, IconPencil, IconPlay, IconUsers } from '../components/icons'
 import { scrollToDelayReport } from './delayReport'
 import { canCloseIssue, type EmployeeRole } from '../auth/access'
 import { TONE } from '../components/tone'
@@ -16,6 +16,7 @@ import { photoBlock } from '../data/stationPhotos'
 import { needsRevisionAck } from '../data/revisions'
 import { RevisionPill } from './Revision'
 import { Perforation, RouteTrack } from '../components/RouteTrack'
+import { requestSlot } from '../data/requestId'
 
 export type QueueCall = (name: string, args: Record<string, unknown>, reload?: boolean) => Promise<{ ok: true } | { ok: false; reason: string }>
 
@@ -28,6 +29,7 @@ export function StationQueue({ station, jobs, role, myStations = [], machines, o
   const staffAtSew = role === 'staff' && station === 'sew' && myStations.includes(station)
   const canPress = floor || (role === 'qc' && station === 'qc_pack') || (role === 'staff' && station !== 'sew' && myStations.includes(station))
   const canInsert = floor || role === 'manager'
+  const canNote = canPress || staffAtSew
   const working = jobs.filter(j => (j.phase === 'sample' || j.phase === 'production') && j.station === station && (j.status === 'doing' || j.status === 'hold')).sort(doingFirst)
   const queue = waitingAt(jobs, station)
   // งานที่บริษัทภายนอกกำลังทำสถานีนี้ (รวมงานที่ส่งออกหลายสถานีในรอบเดียว)
@@ -95,6 +97,7 @@ export function StationQueue({ station, jobs, role, myStations = [], machines, o
               {j.status === 'hold'
                 ? <HoldActions job={j} station={station} canResume={canCloseIssue(role, station)} busy={busy === j.id} run={run} />
                 : canPress && <WorkingActions job={j} station={station} busy={busy === j.id} run={run} onOpen={() => onOpen(j.id)} />}
+              {canNote && <NoteBox job={j} station={station} busy={busy === j.id} run={run} />}
             </QueueCard>
           ))}
         </section>
@@ -171,6 +174,7 @@ function QueueCard({ job: j, now, badge, first, onOpen, children, station, track
         {j.holdReason && <span className="text-base font-medium text-danger"><Tr inline th="สาเหตุ" />: {j.holdReason}</span>}
         </span>
       </button>
+      {station && <StationNoteList job={j} station={station} />}
       {track && <RouteTrack route={j.route} station={station} />}
       {track && children && <Perforation />}
       {children}
@@ -180,6 +184,56 @@ function QueueCard({ job: j, now, badge, first, onOpen, children, station, track
 
 type Run = (job: Job, steps: [string, Record<string, unknown>][], ok: Word) => Promise<boolean>
 const w = (th: string, vars?: Vars): Word => ({ th, vars })
+
+const NOTES_SHOWN = 3
+
+function StationNoteList({ job: j, station }: { job: Job; station: StationCode }) {
+  const notes = (j.stationNotes ?? []).filter(n => n.station === station)
+  if (!notes.length) return null
+  const shown = notes.slice(-NOTES_SHOWN).reverse()
+  return (
+    <div className="grid gap-1 rounded-xl bg-paper px-3 py-2">
+      <p className="flex items-center gap-1 text-sm font-semibold text-muted"><IconPencil className="size-4 shrink-0" /><Tr inline th="คอมเมนต์ที่สถานีนี้ {n} รายการ" vars={{ n: notes.length }} /></p>
+      <ul className="grid gap-1">
+        {shown.map(n => (
+          <li key={n.at.toISOString() + n.note} className="text-base break-words">
+            <span className="text-sm text-muted"><Tr inline th="{at} น." vars={{ at: { at: n.at, time: true } }} /></span> {n.note}
+          </li>
+        ))}
+      </ul>
+      {notes.length > NOTES_SHOWN && <p className="text-sm text-muted"><Tr inline th="ดูทั้งหมดในรายละเอียดงาน" /></p>}
+    </div>
+  )
+}
+
+// คอมเมนต์ไม่พักงาน ไม่เปลี่ยนสถานะ · ไว้จดปัญหาเล็กที่ยังทำต่อได้
+function NoteBox({ job: j, station, busy, run }: { job: Job; station: StationCode; busy: boolean; run: Run }) {
+  const [open, setOpen] = useState(false)
+  const [note, setNote] = useState('')
+  const [request] = useState(requestSlot)
+  const t = useT()
+  if (!open) {
+    return <button type="button" disabled={busy} className={secondaryBtn} onClick={() => setOpen(true)}><IconPencil className="size-5 shrink-0" /><Tr th="คอมเมนต์ (ไม่พักงาน)" /></button>
+  }
+  const text = note.trim()
+  return (
+    <div className="grid gap-2 rounded-xl bg-paper p-3">
+      <label className="grid gap-1 font-medium"><Tr th="คอมเมนต์ (ไม่บังคับ · งานยังทำต่อ)" />
+        <textarea rows={2} maxLength={500} disabled={busy} value={note} onChange={e => setNote(e.target.value)} placeholder={t('เช่น สีเพี้ยนเล็กน้อย · ผ้ามีรอยบางตัว · แจ้งแอดมินแล้ว')}
+          className="w-full rounded-xl border border-line px-3 py-2 text-base" />
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" disabled={busy || !text} className={primaryBtn}
+          onClick={async () => {
+            if (await run(j, [['add_station_note', { p_station: station, p_note: text, p_request: request.idFor(text) }]], w('{no} บันทึกคอมเมนต์แล้ว · งานยังทำต่อตามปกติ', { no: j.no }))) {
+              request.clear(); setNote(''); setOpen(false)
+            }
+          }}><Tr th={busy ? 'กำลังบันทึก…' : text ? 'บันทึกคอมเมนต์' : 'พิมพ์คอมเมนต์ก่อน'} /></button>
+        <button type="button" disabled={busy} className={secondaryBtn} onClick={() => { setOpen(false); setNote('') }}><Tr th="ยกเลิก" /></button>
+      </div>
+    </div>
+  )
+}
 
 // ปิดปัญหาได้เฉพาะฝ่ายผลิต / ผู้บริหาร · บทบาทอื่นเห็นว่าต้องรอใคร
 function HoldActions({ job: j, station, canResume, busy, run }: { job: Job; station: StationCode; canResume: boolean; busy: boolean; run: Run }) {
