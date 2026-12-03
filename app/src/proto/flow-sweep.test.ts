@@ -7,7 +7,7 @@ import { toJobs, type JobRow } from '../data/live'
 import { boardJobsFilter } from '../data/useFactoryData'
 import { AdminTodo } from '../pages/Overview'
 import { nextAction } from './actions'
-import { ROUTES, isFilmLate, isFilmNotOrdered, isWaitingFilm, needsFilm, queueHead, routeFitsCategory, usesFilm, type Job } from './model'
+import { ROUTES, flatPair, isFilmLate, isFilmNotOrdered, isWaitingFilm, needsFilm, queueHead, routeFitsCategory, usesFilm, type Job } from './model'
 
 const now = new Date('2026-11-24T10:00:00+07:00')
 const job: Job = {
@@ -86,6 +86,21 @@ describe('เส้นทางฟิล์มที่ยังไม่ได�
     expect(routeFitsCategory('normal', 'flat')).toBe(true)
     expect(routeFitsCategory('dtf', undefined)).toBe(true)
     expect(routeFitsCategory('dtf_flat', null)).toBe(true)
+    expect(routeFitsCategory('print_dtf', 'flat')).toBe(false)
+    expect(routeFitsCategory('print_dtf_flat', 'flat')).toBe(true)
+    expect(routeFitsCategory('print_dtf', 'garment')).toBe(true)
+    expect(routeFitsCategory('print_dtf_flat', 'garment')).toBe(false)
+    expect(flatPair('print_dtf')).toBe('print_dtf_flat')
+    expect(flatPair('print_dtf_flat')).toBe('print_dtf')
+    expect(flatPair('dtf')).toBe('dtf_flat')
+    expect(flatPair('normal')).toBeUndefined()
+  })
+
+  it('พิมพ์ + DTF ผ้าผืน: เย็บก่อนรีดฟิล์ม · ใช้ฟิล์ม', () => {
+    expect(ROUTES.print_dtf_flat.stations).toEqual(['print', 'press', 'cut', 'sew', 'dtf_press', 'qc_pack'])
+    expect(usesFilm('print_dtf_flat')).toBe(true)
+    expect(needsFilm({ ...job, route: 'print_dtf_flat', station: 'sew' })).toBe(true)
+    expect(needsFilm({ ...job, route: 'print_dtf_flat', station: 'qc_pack' })).toBe(false)
   })
 
   it('พิมพ์ + DTF: ต้องสั่งฟิล์มตั้งแต่อยู่สถานีพิมพ์ · รีดฟิล์มเสร็จแล้วไม่ต้องรอฟิล์ม', () => {

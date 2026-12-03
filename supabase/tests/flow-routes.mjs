@@ -5,7 +5,7 @@ const U = {
   admin: '00000000-0000-0000-0000-000000000011', qc: '00000000-0000-0000-0000-000000000012',
   prod: '00000000-0000-0000-0000-000000000013', manager: '00000000-0000-0000-0000-000000000014',
 }
-const ROUTES = ['normal', 'plain', 'dtf', 'dtg', 'screen', 'emb', 'print_emb', 'print_dtf', 'dtf_flat', 'cut_only']
+const ROUTES = ['normal', 'plain', 'dtf', 'dtg', 'screen', 'emb', 'print_emb', 'print_dtf', 'dtf_flat', 'print_dtf_flat', 'cut_only']
 
 export async function flowRouteTests({ db, ok }) {
   const one = async (sql, args = []) => (await db.query(sql, args)).rows[0]
@@ -78,7 +78,7 @@ export async function flowRouteTests({ db, ok }) {
         where = 'วัตถุดิบ'
         const mats = (await db.query(`select id, dept, key from public.job_materials where job_id = $1 order by id`, [id])).rows
         // งานที่ต้องสั่งฟิล์ม: แอดมินกด "บันทึกการสั่ง" + "ได้รับแล้ว" ในรายละเอียดงาน (ไม่ใช่รายการวัตถุดิบ)
-        if (['dtf', 'dtg', 'screen', 'print_dtf', 'dtf_flat'].includes(route)) {
+        if (['dtf', 'dtg', 'screen', 'print_dtf', 'dtf_flat', 'print_dtf_flat'].includes(route)) {
           await call(U.admin, `public.order_film('${id}', (current_date + 2))`)
           await call(U.admin, `public.receive_film('${id}')`)
         }
@@ -105,7 +105,7 @@ export async function flowRouteTests({ db, ok }) {
 
     for (const route of ROUTES) {
       for (const sample of [false, true]) {
-        const r = await walk(route, sample, route === 'dtf_flat' ? 'banner' : 'tshirt')
+        const r = await walk(route, sample, route === 'dtf_flat' || route === 'print_dtf_flat' ? 'banner' : 'tshirt')
         ok(`เส้นทาง ${route} ${sample ? 'ขึ้นตัวอย่าง' : 'ไม่ขึ้นตัวอย่าง'}: รับงาน → เสร็จ`, r.ok, r.why)
       }
     }

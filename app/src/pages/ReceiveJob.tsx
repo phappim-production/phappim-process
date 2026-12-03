@@ -10,7 +10,7 @@ import { draftLabel, formDataFromDraft, INBOX_KEY, type DraftRow } from '../data
 import { formInSameWindow, openFormWindow } from '../lib/install'
 import { specMockups } from '../data/jobMockups'
 import { CUSTOMER_FABRIC_HINT, SERVICE_ROUTES, customerFabric, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from '../data/service'
-import { ROUTES, STATION_NAME, routeFitsCategory, type Job, type RouteCode } from '../proto/model'
+import { ROUTES, STATION_NAME, flatPair, routeFitsCategory, type Job, type RouteCode } from '../proto/model'
 import { receiveForecast, type SewFloor } from '../proto/capacity'
 import { dueDateWarning, shortDate, thaiFullDate, yearOutOfRange } from '../proto/format'
 import { leadDueDate, leadLateDays, leadTimeFor } from '../proto/leadTime'
@@ -103,7 +103,7 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
   // เส้นทางสถานีเดียวใช้กับใบงานบริการเท่านั้น (ฐานข้อมูลปฏิเสธสินค้าอื่น)
   const routeChoices = (Object.keys(ROUTES) as RouteCode[]).filter(r => (fixedRoute || draft.product === 'service' || !SERVICE_ROUTES.includes(r)) && routeFitsCategory(r, product?.category))
   // เลือก DTF ไว้แล้วเปลี่ยนสินค้า (เสื้อ ↔ ผ้าผืน) หรือสั่งซ้ำจากงานเก่า ใช้ DTF แบบที่สินค้านี้ใช้ได้ ไม่ส่งค่าที่ฐานข้อมูลจะปฏิเสธ
-  const route: RouteCode | null = draft.route === 'dtf' && !routeChoices.includes('dtf') ? 'dtf_flat' : draft.route === 'dtf_flat' && !routeChoices.includes('dtf_flat') ? 'dtf' : draft.route
+  const route: RouteCode | null = draft.route && !routeChoices.includes(draft.route) ? flatPair(draft.route) ?? draft.route : draft.route
   // เตือนอย่างเดียว ไม่บล็อกการส่งงานเข้า
   const forecast = useMemo(() => product && route && draft.qty > 0 && draft.needsSample !== null
     ? receiveForecast(jobs, now, floor, { route, qty: draft.qty, productCode: product.code, needsSample: draft.needsSample, develop: draft.develop, due: draft.due })
