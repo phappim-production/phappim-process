@@ -133,6 +133,8 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
       const detail = note ? word(p.rework === true ? 'งานแก้ · หมายเหตุ: {note}' : 'หมายเหตุ: {note}', { note }) : p.rework === true ? word('งานแก้') : undefined
       return { title: word('{station}เสร็จ{sample}', { station: { th: spaced(st).trimStart() }, sample }), detail, tone: 'ok' }
     }
+    case 'station_note':
+      return { title: word('คอมเมนต์ที่{station}{sample}', { station: { th: spaced(st).trimEnd() }, sample }), detail: free(str(p.note)), tone: 'neutral' }
     case 'sample_sent': return { title: word('ส่งตัวอย่างให้แอดมิน{round}', { round }), tone: 'info' }
     case 'sample_result':
       return p.pass === true

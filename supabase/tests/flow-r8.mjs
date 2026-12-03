@@ -121,7 +121,7 @@ export async function flowR8Tests({ db, ok }) {
       const draft = await call('admin', 'save_confirmation_draft', [draftData])
       await db.query("insert into storage.objects values ('mockups',$1)", [photo])
       const args = {
-        start_station: [id], start_in_queue: [id, reason], note_queue_skip: [id, reason],
+        start_station: [id], start_in_queue: [id, reason], note_queue_skip: [id, reason], add_station_note: [id, null, reason],
         finish_station: [id], open_issue: [id, reason], close_issue: [id],
         submit_delay_report: [id, [delay.code], reason, '2099-01-02T10:00:00Z', null],
         start_sewing: [id], finish_sewing: [id], report_sewing_issue: [id, reason, false], resume_sewing: [id],

@@ -33,6 +33,7 @@ export type JobRow = {
   delivery_note?: string | null
 }
 export type ProductRow = { code: string; name: string }
+export type StationNoteRow = { job_id: string; station_code: string | null; payload: { note?: unknown } | null; at: string }
 export type ReworkRow = { job_id: string; failed: number; reasons: string[] | null; at: string }
 export type SewEventRow = { job_id: string; type: string; payload: { reason?: string } | null; at: string }
 export type MachineRow = { id: number; code: string; type_code: MachineType; status: MachineStatus; note: string | null; repair_eta: string | null; sort: number }
@@ -102,6 +103,19 @@ export function attachMaterials(jobs: Job[], rows: MaterialRow[]): Job[] {
     byJob.set(r.job_id, list)
   }
   return jobs.map(j => (j.phase === 'materials' && byJob.has(j.id) ? { ...j, materialLines: byJob.get(j.id) } : j))
+}
+
+export function attachStationNotes(jobs: Job[], rows: StationNoteRow[]): Job[] {
+  if (!rows.length) return jobs
+  const byJob = new Map<string, NonNullable<Job['stationNotes']>>()
+  for (const r of [...rows].sort((a, b) => a.at.localeCompare(b.at))) {
+    const note = typeof r.payload?.note === 'string' ? r.payload.note.trim() : ''
+    if (!note || !r.station_code || !isStationCode(r.station_code)) continue
+    const list = byJob.get(r.job_id) ?? []
+    list.push({ station: r.station_code, note, at: new Date(r.at) })
+    byJob.set(r.job_id, list)
+  }
+  return jobs.map(j => (byJob.has(j.id) ? { ...j, stationNotes: byJob.get(j.id) } : j))
 }
 
 export function attachHolds(jobs: Job[], holds: HoldRow[]): Job[] {

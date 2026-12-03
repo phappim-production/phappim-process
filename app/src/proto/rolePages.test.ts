@@ -1,4 +1,4 @@
-import { attachHolds } from '../data/live'
+import { attachHolds, attachStationNotes } from '../data/live'
 import { describe, expect, it } from 'vitest'
 import type { Job } from './model'
 import { myStationsOf, problemLists, queueBoard, reportable } from './rolePages'
@@ -62,5 +62,21 @@ describe('งานพัก: เรียงและนับเวลาจ�
     expect(attachHolds([job({ id: 'a', status: 'hold' }), job({ id: 'c', status: 'doing' })], [
       { job_id: 'a', opened_at: '2026-11-17T01:00:00Z' }, { job_id: 'a', opened_at: '2026-11-18T03:00:00Z' }, { job_id: 'c', opened_at: '2026-11-18T03:00:00Z' },
     ]).map(j => j.heldSince?.toISOString())).toEqual(['2026-11-18T03:00:00.000Z', undefined])
+  })
+})
+
+describe('คอมเมนต์ที่สถานีบนการ์ด', () => {
+  it('เรียงเก่า → ใหม่ · ข้ามข้อความว่าง สถานีไม่รู้จัก · งานที่ไม่มีคอมเมนต์ไม่เปลี่ยน', () => {
+    const a = job({ id: 'na' })
+    const b = job({ id: 'nb' })
+    const [withNotes, without] = attachStationNotes([a, b], [
+      { job_id: 'na', station_code: 'print', payload: { note: ' ใหม่กว่า ' }, at: '2026-12-03T05:00:00Z' },
+      { job_id: 'na', station_code: 'print', payload: { note: 'เก่ากว่า' }, at: '2026-12-03T04:00:00Z' },
+      { job_id: 'na', station_code: 'print', payload: { note: '   ' }, at: '2026-12-03T06:00:00Z' },
+      { job_id: 'na', station_code: 'mystery', payload: { note: 'สถานีแปลก' }, at: '2026-12-03T06:00:00Z' },
+      { job_id: 'na', station_code: null, payload: { note: 'ไม่มีสถานี' }, at: '2026-12-03T06:00:00Z' },
+    ])
+    expect(withNotes.stationNotes?.map(x => [x.station, x.note])).toEqual([['print', 'เก่ากว่า'], ['print', 'ใหม่กว่า']])
+    expect(without).toBe(b)
   })
 })

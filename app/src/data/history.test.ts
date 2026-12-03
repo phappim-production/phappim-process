@@ -166,3 +166,14 @@ describe('ไทม์ไลน์: เปลี่ยนเส้นทาง�
     expect(eventLine(e, names).detail).toBe('old_x → DTF')
   })
 })
+
+describe('ไทม์ไลน์: คอมเมนต์ที่สถานี', () => {
+  const note = (phase: string, payload: Record<string, unknown>): EventRow => ({ id: 11, type: 'station_note', phase, station_code: 'print', payload, by: null, at: '2026-12-03T04:00:00Z' })
+  it('บอกสถานีและข้อความ · สีปกติ (ไม่ใช่พักงาน)', () => {
+    expect(eventLine(note('production', { note: 'สีชมพูเพี้ยนเล็กน้อย', visit: 1, status: 'doing' }), names))
+      .toEqual({ title: 'คอมเมนต์ที่ print', detail: 'สีชมพูเพี้ยนเล็กน้อย', tone: 'neutral' })
+  })
+  it('ตอนขึ้นตัวอย่าง บอกว่าเป็นตัวอย่าง', () => {
+    expect(eventLine(note('sample', { note: 'ลองผ้าใหม่' }), names).title).toBe('คอมเมนต์ที่ print (ตัวอย่าง)')
+  })
+})
