@@ -100,7 +100,9 @@ export async function runConfirmationTests(client, browser, fixtures, { seed = 1
         }
       }
       const broken = Object.entries(OPT_IMG).filter(([, src]) => !/^data:image\/webp;base64,/.test(src)).map(([o]) => o)
-      const unused = Object.keys(OPT_IMG).filter(o => !out.some(x => x.option === o))
+      // ชื่อตัวเลือกเดิมก่อนเปลี่ยนชื่อ ยังต้องมีรูปให้ใบเก่าที่เปิดใหม่ (ไม่อยู่ในตัวเลือกปัจจุบันแล้ว)
+      const legacy = { 'ม้วนริม 0.6 ซม.': 'ม้วนริม', 'ม้วนริม 0.3 ซม.': 'ม้วนริม' }
+      const unused = Object.keys(OPT_IMG).filter(o => !out.some(x => x.option === o) && !(legacy[o] && OPT_IMG[o] === OPT_IMG[legacy[o]]))
       state = fresh()
       state.product = 'scarf'
       state.pickOpen = false

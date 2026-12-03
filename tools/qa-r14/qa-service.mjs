@@ -119,13 +119,16 @@ try {
       const [j] = await sql(`select id, phase, product_type_code, route_code, dtf_film_received_at from public.jobs where confirmation_no = $1`, [c.no])
       if (j.phase !== 'materials' || j.product_type_code !== c.job) throw new Error(JSON.stringify(j))
       if (c.film !== undefined && !!j.dtf_film_received_at !== c.film) throw new Error('ฟิล์ม ' + j.dtf_film_received_at)
-      const rows = await sql("select name, to_char(eta at time zone 'Asia/Bangkok', 'YYYY-MM-DD HH24:MI') eta from public.job_materials where job_id = $1 order by id", [j.id])
+      const rows = await sql("select name, to_char(eta at time zone 'Asia/Bangkok', 'YYYY-MM-DD HH24:MI') eta from public.job_materials where job_id = $1 and key is null order by id", [j.id])
+      const film = await sql("select name, checked_at from public.job_materials where job_id = $1 and key is not null", [j.id])
+      const wantFilm = c.film === false ? [{ name: 'ฟิล์ม DTF', checked_at: null }] : []
+      if (JSON.stringify(film) !== JSON.stringify(wantFilm)) throw new Error('รายการฟิล์มที่ระบบใส่ ' + JSON.stringify(film))
       if (rows.some(r => r.eta !== '2026-12-01 17:00')) throw new Error('วันคาดว่าได้รับ ' + JSON.stringify(rows))
       const items = rows.map(r => r.name)
       const want = ['ของลูกค้าตัวอย่าง 60 ชิ้น (สภาพดี)', ...(c.film ? ['ฟิล์ม DTF ของลูกค้า'] : [])]
       if (JSON.stringify(items) !== JSON.stringify(want)) throw new Error(JSON.stringify(items))
       c.id = j.id
-      return items.join(' · ') + ' · ของถึง 1 ธ.ค. 17:00'
+      return [...items, ...film.map(f => f.name + ' (ระบบใส่ · ติ๊กเมื่อได้รับ)')].join(' · ') + ' · ของถึง 1 ธ.ค. 17:00'
     })
   }
 
@@ -198,11 +201,18 @@ try {
 
   await step('release-goes-to-single-station', async () => {
     for (const [i, c] of cases.entries()) {
-      for (const m of await sql('select id from public.job_materials where job_id = $1', [c.id])) await as(id('admin1'), 'public.check_material($2::bigint, true)', [m.id])
+      for (const m of await sql('select id from public.job_materials where job_id = $1 and key is null', [c.id])) await as(id('admin1'), 'public.check_material($2::bigint, true)', [m.id])
       const [{ f }] = await sql('select private.mockup_folder($1) f', [c.no])
       const photo = `${f}/beef${i}.jpg`
       await sql("insert into private.file_objects (kind, path, size, content_type) values ('mockups', $1, 40, 'image/jpeg')", [photo])
       await as(id('admin1'), 'public.add_material_photos($2::uuid, $3::text[])', [c.id, [photo]])
+      const film = await sql('select id from public.job_materials where job_id = $1 and key is not null', [c.id])
+      if (film.length) {
+        let blocked = ''
+        try { await as(id('admin1'), 'public.release_job($2::uuid)', [c.id]) } catch (e) { blocked = e.message }
+        if (!/ยังไม่ได้ติ๊กวัตถุดิบ: ฟิล์ม DTF/.test(blocked)) throw new Error(`${c.no} ยังไม่ได้ติ๊กฟิล์มแต่ปล่อยได้: ${blocked}`)
+        for (const m of film) await as(id('admin1'), 'public.check_material($2::bigint, true)', [m.id])
+      }
       await as(id('admin1'), 'public.release_job($2::uuid)', [c.id])
       const [j] = await sql('select phase, current_station from public.job_live where id = $1', [c.id])
       if (j.phase !== 'production' || j.current_station !== c.station) throw new Error(`${c.no} ${JSON.stringify(j)}`)
@@ -220,12 +230,12 @@ try {
     await as(prod, 'public.finish_station($2::uuid, $3)', [fab.id, 'print'])
     const own = cases[4]
     await as(prod, 'public.start_in_queue($2::uuid, $3)', [own.id, 'ทดสอบงานบริการ'])
-    let blocked = ''
-    try { await as(prod, 'public.start_in_queue($2::uuid, $3)', [cases[5].id, 'ทดสอบงานบริการ']) } catch (e) { blocked = e.message }
-    if (!/ฟิล์ม/.test(blocked)) throw new Error('DTF โรงงานสั่งฟิล์มเริ่มได้ทั้งที่ยังไม่ได้รับฟิล์ม: ' + blocked)
+    const [filmJob] = await sql('select dtf_film_received_at from public.jobs where id = $1', [cases[5].id])
+    if (!filmJob.dtf_film_received_at) throw new Error('DTF โรงงานสั่งฟิล์ม: ติ๊กฟิล์มแล้วปล่อย แต่ระบบยังไม่บันทึกได้รับฟิล์ม')
+    await as(prod, 'public.start_in_queue($2::uuid, $3)', [cases[5].id, 'ทดสอบงานบริการ'])
     const where = Object.fromEntries((await sql('select confirmation_no, current_station from public.job_live where id = any($1::uuid[])', [[sew.id, fab.id]])).map(r => [r.confirmation_no, r.current_station]))
     if (where.SC889001 !== 'qc_pack' || where.SC889003 !== 'press') throw new Error(JSON.stringify(where))
-    return 'เย็บ → QC · พิมพ์ → รีด · DTF ลูกค้าส่งฟิล์มเริ่มได้ · DTF รอฟิล์มเริ่มไม่ได้'
+    return 'เย็บ → QC · พิมพ์ → รีด · DTF ลูกค้าส่งฟิล์มเริ่มได้ · DTF โรงงานจัดฟิล์ม: ไม่ติ๊กฟิล์มปล่อยไม่ได้ ติ๊กแล้วรีดฟิล์มเริ่มได้'
   })
 
   await step('normal-product-hides-service-routes', async () => {

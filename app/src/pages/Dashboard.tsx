@@ -284,8 +284,8 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
   const openVersion = openJob ? `${jobKey(openJob)}#${jobVersion(openJob.id)}` : ''
   const drawer = openJob && (
     <JobDrawer job={openJob} now={now} finish={openFinish} onClose={() => setOpenId(null)}
-      actions={<JobActions key={openJob.id} job={openJob} queueHead={queueHead(openJob, allJobs)} role={role} myStations={myScope.pressStations} version={openVersion} now={now} refresh={refresh} vendors={data.vendors} onCancelled={setClosedNotice} />}
-      history={<JobHistory key={openJob.id} jobId={openJob.id} unit={openJob.unit} role={role} version={openVersion} now={now} onChanged={refresh} />} />
+      actions={<JobActions key={`actions-${openJob.id}`} job={openJob} queueHead={queueHead(openJob, allJobs)} role={role} myStations={myScope.pressStations} version={openVersion} now={now} refresh={refresh} vendors={data.vendors} onCancelled={setClosedNotice} />}
+      history={<JobHistory key={`history-${openJob.id}`} jobId={openJob.id} unit={openJob.unit} role={role} version={openVersion} now={now} onChanged={refresh} />} />
   )
   const approvals = (role === 'admin' || role === 'manager' || role === 'owner') && (
     <FirstPieceQueue jobs={allJobs} now={now} call={call} onOpen={setOpenId} />
