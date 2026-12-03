@@ -540,6 +540,8 @@ test('ฟอร์มใบยืนยัน: ใบลูกค้าไม่
 })
 
 const signBoxes = html => [...html.matchAll(/<div class="t">([^<]*)<\/div>/g)].map(m => m[1])
+const SIGN_RE = /<div class="sg( signed)?"><div class="of">ในนาม ([^<]*)<\/div><div class="sgr"><div><div class="sp">(.*?)<\/div><div class="ln"><\/div><div class="t">([^<]*)<\/div><\/div><div><div class="sp">([^<]*)<\/div><div class="ln"><\/div><div class="dl">วันที่<\/div><\/div><\/div><\/div>/g
+const signBlocks = html => Object.fromEntries([...html.matchAll(SIGN_RE)].map(m => [m[4], { signed: !!m[1], party: m[2], mark: m[3], date: m[5] }]))
 
 test('ฟอร์มใบยืนยัน: ฉบับลูกค้าไม่พิมพ์กำหนดส่ง (วันส่งใช้ภายใน)', () => {
   const { api, els } = filled()
@@ -575,20 +577,22 @@ test('ฟอร์มใบยืนยัน: ฉบับโรงงานแ
   }
   const ok = open({ src: 'https://files.test/f/mockups/SC-SIG/sigab.png?sig=1', signed_on: '2026-11-26', rev: 1, current_rev: 1 })
   const doc = ok.els.get('#doc').innerHTML
-  assert.match(doc, /<div class="signed"><div class="t">ลูกค้า<\/div><img src="https:\/\/files\.test\/f\/mockups\/SC-SIG\/sigab\.png\?sig=1"/)
-  assert.match(doc, /วันที่ 26\/11\/2569/)
-  assert.equal((doc.match(/class="signed"/g) || []).length, 1)
+  const c = signBlocks(doc)['ลูกค้า']
+  assert.equal(c.signed, true)
+  assert.match(c.mark, /^<img src="https:\/\/files\.test\/f\/mockups\/SC-SIG\/sigab\.png\?sig=1" alt="ลายเซ็นลูกค้า">$/)
+  assert.equal(c.date, '26/11/2569')
+  assert.equal((doc.match(/class="sg signed"/g) || []).length, 1)
 
   const stale = open({ src: 'https://files.test/x.png', signed_on: '2026-11-20', rev: 0, current_rev: 2 }).els.get('#doc').innerHTML
-  assert.equal(stale.includes('class="signed"'), false)
+  assert.equal(stale.includes('class="sg signed"'), false)
   assert.match(stale, /ลูกค้าเซ็นใบครั้งที่ 0 · ใบนี้ \(ครั้งที่ 2\) ยังไม่ได้เซ็น/)
 
   const bad = open({ src: 'javascript:alert(1)', signed_on: '2026-11-26', rev: 0, current_rev: 0 }).els.get('#doc').innerHTML
-  assert.equal(bad.includes('class="signed"'), false)
+  assert.equal(bad.includes('class="sg signed"'), false)
 
   const { api, els } = filled()
   api.renderDoc()
-  assert.equal(els.get('#doc').innerHTML.includes('class="signed"'), false)
+  assert.equal(els.get('#doc').innerHTML.includes('class="sg signed"'), false)
 })
 
 test('ฟอร์มใบยืนยัน: ฉบับโรงงานแสดงลายเซ็นผู้อนุมัติในช่องผู้อนุมัติ · ผู้ควบคุมการผลิตยังว่างให้เซ็นในกระดาษ', () => {
@@ -601,20 +605,22 @@ test('ฟอร์มใบยืนยัน: ฉบับโรงงานแ
   const customer = { src: 'https://files.test/f/mockups/SC-SIG2/sigc.png?sig=1', signed_on: '2026-11-26', rev: 1, current_rev: 1 }
   const approver = { src: 'https://files.test/f/mockups/SC-SIG2/siga.png?sig=1', signed_on: '2026-11-27', rev: 1, current_rev: 1 }
   const both = open({ customer_sig: customer, approver_sig: approver })
-  assert.equal((both.match(/class="signed"/g) || []).length, 2)
-  assert.match(both, /<div class="signed"><div class="t">ลูกค้า<\/div><img src="https:\/\/files\.test\/f\/mockups\/SC-SIG2\/sigc\.png\?sig=1" alt="ลายเซ็นลูกค้า">วันที่ 26\/11\/2569/)
-  assert.match(both, /<div class="signed"><div class="t">ผู้อนุมัติ<\/div><img src="https:\/\/files\.test\/f\/mockups\/SC-SIG2\/siga\.png\?sig=1" alt="ลายเซ็นผู้อนุมัติ">วันที่ 27\/11\/2569/)
-  assert.match(both, /<div><div class="t">ผู้ควบคุมการผลิต<\/div><div class="ln"><\/div>/)
+  assert.equal((both.match(/class="sg signed"/g) || []).length, 2)
+  const b = signBlocks(both)
+  assert.deepEqual(b['ลูกค้า'], { signed: true, party: 'ลูกค้า', mark: '<img src="https://files.test/f/mockups/SC-SIG2/sigc.png?sig=1" alt="ลายเซ็นลูกค้า">', date: '26/11/2569' })
+  assert.deepEqual(b['ผู้อนุมัติ'], { signed: true, party: 'บริษัท ภาพพิมพ์142 จำกัด', mark: '<img src="https://files.test/f/mockups/SC-SIG2/siga.png?sig=1" alt="ลายเซ็นผู้อนุมัติ">', date: '27/11/2569' })
+  assert.deepEqual(b['ผู้ควบคุมการผลิต'], { signed: false, party: 'บริษัท ภาพพิมพ์142 จำกัด', mark: '', date: '' })
 
   const onlyApprover = open({ approver_sig: approver })
-  assert.equal((onlyApprover.match(/class="signed"/g) || []).length, 1)
-  assert.match(onlyApprover, /<div><div class="t">ลูกค้า<\/div><div class="ln"><\/div>/)
+  assert.equal((onlyApprover.match(/class="sg signed"/g) || []).length, 1)
+  assert.deepEqual(signBlocks(onlyApprover)['ลูกค้า'], { signed: false, party: 'ลูกค้า', mark: '', date: '' })
 
   const stale = open({ customer_sig: customer, approver_sig: { ...approver, rev: 0, current_rev: 1 } })
-  assert.equal((stale.match(/class="signed"/g) || []).length, 1)
+  assert.equal((stale.match(/class="sg signed"/g) || []).length, 1)
   assert.match(stale, /ผู้อนุมัติเซ็นใบครั้งที่ 0 · ใบนี้ \(ครั้งที่ 1\) ยังไม่ได้เซ็น/)
+  assert.equal(signBlocks(stale)['ผู้อนุมัติ'].date, '')
 
-  assert.equal(open({ approver_sig: { ...approver, src: 'javascript:alert(1)' } }).includes('class="signed"'), false)
+  assert.equal(open({ approver_sig: { ...approver, src: 'javascript:alert(1)' } }).includes('class="sg signed"'), false)
 })
 
 test('ฟอร์มใบยืนยัน: ฉบับโรงงานมีช่องเซ็น ลูกค้า + ผู้อนุมัติ + ผู้ควบคุมการผลิต', () => {
@@ -1059,7 +1065,7 @@ test('ฟอร์มใบยืนยัน: แอดมินเลือก
   assert.match(fac, /เผื่อเสีย 7 ตัว/)
   assert.match(fac, /กำหนดส่งงาน/)
   assert.deepEqual(signBoxes(fac), ['ลูกค้า', 'ผู้อนุมัติ', 'ผู้ควบคุมการผลิต'])
-  assert.equal(fac.includes('class="signed"'), false)
+  assert.equal(fac.includes('class="sg signed"'), false)
   api.setCopy('cust')
   api.renderDoc()
   assert.equal(els.get('#doc').innerHTML, before)
@@ -1147,4 +1153,24 @@ test('ฟอร์มใบยืนยัน: ใบแบบประหยั
 test('ฟอร์มใบยืนยัน: ฉบับโรงงาน กล่องหัวข้อเก็บ margin ของหัวข้อไว้ในกล่อง (ตัวประมาณจำนวนหน้าวัดได้ตรงกับ PDF)', () => {
   const html = readFileSync(new URL('../../production-confirmation.html', import.meta.url), 'utf8')
   assert.match(html, /\.fac \.ds,\.fac \.fd-mock,\.fac \.close\{display:flow-root\}/)
+})
+
+test('ฟอร์มใบยืนยัน: ช่องเซ็นแบบเส้น · หัว "ในนาม" ชื่อลูกค้าในใบ / บริษัท ภาพพิมพ์142 จำกัด · ชื่อตำแหน่งใต้เส้น · เส้นวันที่ข้างๆ', () => {
+  const { api, els, s } = filled()
+  s.h.customer = 'บริษัท ตัวอย่าง <จำกัด>'
+  api.renderDoc()
+  const cust = signBlocks(els.get('#doc').innerHTML)
+  assert.deepEqual(Object.keys(cust), ['ลูกค้า', 'ผู้อนุมัติ'])
+  assert.equal(cust['ลูกค้า'].party, 'บริษัท ตัวอย่าง &lt;จำกัด&gt;')
+  assert.equal(cust['ผู้อนุมัติ'].party, 'บริษัท ภาพพิมพ์142 จำกัด')
+  assert.ok(Object.values(cust).every(x => !x.signed && x.mark === '' && x.date === ''))
+  assert.equal(els.get('#doc').innerHTML.includes('(......'), false)
+  api.setCopy('fac')
+  api.renderDoc()
+  const fac = signBlocks(els.get('#doc').innerHTML)
+  assert.deepEqual(Object.keys(fac), ['ลูกค้า', 'ผู้อนุมัติ', 'ผู้ควบคุมการผลิต'])
+  assert.equal(fac['ผู้ควบคุมการผลิต'].party, 'บริษัท ภาพพิมพ์142 จำกัด')
+  s.h.customer = '  '
+  api.renderDoc()
+  assert.equal(signBlocks(els.get('#doc').innerHTML)['ลูกค้า'].party, 'ลูกค้า')
 })
