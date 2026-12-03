@@ -2608,7 +2608,7 @@ function renderDoc(){
       :cs?`<span class="sig-old">${t}เซ็นใบครั้งที่ ${esc(cs.rev)} · ใบนี้ (ครั้งที่ ${esc(cs.current)}) ยังไม่ได้เซ็น</span>`:'';
     return `<div class="sg${signed?' signed':''}"><div class="of">ในนาม ${esc(party(t))}</div><div class="sgr">`+
       `<div><div class="sp">${mark}</div><div class="ln"></div><div class="t">${t}</div></div>`+
-      `<div><div class="sp">${signed?thDate(cs.on):''}</div><div class="ln"></div><div class="dl">วันที่</div></div></div></div>`;
+      `<div><div class="sp">${h.issue_date?thDate(h.issue_date):''}</div><div class="ln"></div><div class="dl">วันที่</div></div></div></div>`;
   };
   x+=`<div class="close">${mockup?'':`<div class="d-mock">${esc(MOCKUP_NOTE)}</div>`}
     <div class="d-accept"><b>${esc(ACCEPT_TITLE)}</b>${esc(ACCEPT_TEXT)}</div>
