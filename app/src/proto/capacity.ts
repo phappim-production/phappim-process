@@ -98,6 +98,9 @@ export type Forecast = {
   finishDay: Map<string, number>          // วันทำงานนับจากตอนนี้
   load: Record<StationCode, StationLoad>
   bottleneck: StationCode
+  now: Record<StationCode, StationLoad>
+  upcoming: Record<StationCode, StationLoad>
+  nowBottleneck: StationCode
 }
 export type NewJob = { route: RouteCode; qty: number; productCode?: string; lead?: number }
 
@@ -113,9 +116,11 @@ function materialsReady(j: Job, now: Date): number {
 export function simulate(jobs: Job[], now: Date, extra?: NewJob, floor: SewFloor = { ready: {}, needsOf: () => [] }): Forecast & { extraFinishDay?: number; extraWaitAt?: StationCode } {
   const free = blank(() => 0)
   const load = blank<StationLoad>(() => ({ days: 0, qty: 0, jobs: 0, rate: 0 }))
+  const now_ = blank<StationLoad>(() => ({ days: 0, qty: 0, jobs: 0, rate: 0 }))
+  const upcoming = blank<StationLoad>(() => ({ days: 0, qty: 0, jobs: 0, rate: 0 }))
   const finishDay = new Map<string, number>()
 
-  type Run = { id: string; stations: StationCode[]; i: number; ready: number; order: number; filmDay: number; firstQty: number; qty: number; needs: Need[]; lineRate: number; isExtra: boolean }
+  type Run = { id: string; stations: StationCode[]; i: number; ready: number; order: number; filmDay: number; firstQty: number; qty: number; needs: Need[]; lineRate: number; isExtra: boolean; here?: boolean }
   let lines: SewLine[] = []
   const runs: Run[] = jobs.filter(j => j.phase !== 'done').sort(byQueue).map((j, order) => {
     // งาน Develop จบที่ตัวอย่าง ไม่เข้าคิวผลิตจริงของสถานีใด
@@ -138,14 +143,14 @@ export function simulate(jobs: Job[], now: Date, extra?: NewJob, floor: SewFloor
     if (inLine && reworkQty && j.station) {
       const fix: StationCode[] = j.station === 'qc_pack' ? ['qc_pack'] : [j.station, 'qc_pack']
       return {
-        id: j.id, stations: fix, isExtra: false, i: 0, order,
+        id: j.id, stations: fix, isExtra: false, here: true, i: 0, order,
         ready: j.status === 'hold' ? LEAD.hold : 0, filmDay,
         firstQty: j.status === 'doing' ? reworkQty / 2 : reworkQty, qty: reworkQty,
         needs: floor.needsOf(j.productCode), lineRate: lineRate(j.productCode),
       }
     }
     return {
-      id: j.id, stations, isExtra: false,
+      id: j.id, stations, isExtra: false, here: inLine,
       i: inLine ? Math.max(0, stations.indexOf(j.station ?? stations[0])) : 0,
       ready: inLine ? (j.status === 'hold' ? LEAD.hold : 0)
         : j.phase === 'materials' ? materialsReady(j, now) + (j.needsSample !== false ? LEAD.sample + LEAD.sampleReview : 0)
@@ -162,16 +167,26 @@ export function simulate(jobs: Job[], now: Date, extra?: NewJob, floor: SewFloor
   if (extra) runs.push({ id: '__new', stations: ROUTES[extra.route].stations, i: 0, ready: extra.lead ?? LEAD.newJob, order: Infinity, filmDay: 0, firstQty: extra.qty, qty: extra.qty, needs: floor.needsOf(extra.productCode), lineRate: lineRate(extra.productCode), isExtra: true })
 
   // ภาระงานของสถานี = ชิ้นที่ยังต้องผ่าน ÷ กำลังผลิตต่อวัน (ไม่รวมเวลารอสถานีก่อนหน้า จึงชี้คอขวดได้ตรง)
+  // รออยู่ตอนนี้ = งานที่อยู่หน้าสถานีจริง (รอเริ่ม / กำลังทำ / พัก) · จะเข้ามา = งานรอผลิต ขึ้นตัวอย่าง อยู่ข้างนอก และสถานีถัด ๆ ไปของงานในไลน์
+  const add = (into: Record<StationCode, StationLoad>, s: StationCode, qty: number, days: number) => { into[s].qty += qty; into[s].jobs += 1; into[s].days += days }
   for (const r of runs) {
     if (r.isExtra) continue
     r.stations.slice(r.i).forEach((s, k) => {
       const qty = k === 0 ? r.firstQty : r.qty
-      load[s].qty += qty; load[s].jobs += 1
-      load[s].days += s === 'sew' ? qty / (r.lineRate * linesFor(r.needs, floor.ready)) : qty / CAPACITY[s]
+      const days = s === 'sew' ? qty / (r.lineRate * linesFor(r.needs, floor.ready)) : qty / CAPACITY[s]
+      add(load, s, qty, days)
+      add(k === 0 && r.here ? now_ : upcoming, s, qty, days)
     })
   }
-  for (const s of keys()) load[s].rate = load[s].days > 0 ? load[s].qty / load[s].days : s === 'sew' ? SEW_LINE_RATE * linesFor(floor.needsOf(), floor.ready) : CAPACITY[s]
+  // ตัวอย่างทำ 1 ชิ้นให้ลูกค้ายืนยัน ไม่ใช่จำนวนสั่ง
+  for (const j of jobs) {
+    if (j.phase !== 'sample' || !j.station || j.status === 'out' || j.station === 'outside') continue
+    add(now_, j.station, 1, j.station === 'sew' ? 1 / (lineRate(j.productCode) * linesFor(floor.needsOf(j.productCode), floor.ready)) : 1 / CAPACITY[j.station])
+  }
+  const rateOf = (l: StationLoad, s: StationCode) => (l.days > 0 ? l.qty / l.days : s === 'sew' ? SEW_LINE_RATE * linesFor(floor.needsOf(), floor.ready) : CAPACITY[s])
+  for (const s of keys()) { load[s].rate = rateOf(load[s], s); now_[s].rate = rateOf(now_[s], s); upcoming[s].rate = rateOf(upcoming[s], s) }
   const bottleneck = keys().reduce((a, b) => (load[b].days > load[a].days ? b : a))
+  const nowBottleneck = keys().reduce((a, b) => (now_[b].days > now_[a].days ? b : a))
 
   let extraWaitAt: StationCode | undefined
   let longestWait = 0
@@ -207,7 +222,7 @@ export function simulate(jobs: Job[], now: Date, extra?: NewJob, floor: SewFloor
 
   const extraFinishDay = extra ? finishDay.get('__new') : undefined
   finishDay.delete('__new')
-  return { finishDay, load, bottleneck, extraFinishDay, extraWaitAt }
+  return { finishDay, load, bottleneck, now: now_, upcoming, nowBottleneck, extraFinishDay, extraWaitAt }
 }
 
 function remainingAt(j: Job) {
@@ -264,7 +279,7 @@ export function receiveForecast(jobs: Job[], now: Date, floor: SewFloor | undefi
 
 export type Verdict = { level: 'ok' | 'tight' | 'full'; title: string }
 export function verdict(f: Forecast, atRisk: number): Verdict {
-  const days = f.load[f.bottleneck].days
+  const days = f.now[f.nowBottleneck].days
   if (days > QUEUE_FULL_DAYS) return { level: 'full', title: 'คิวเต็ม · รับงานใหม่ได้เฉพาะงานที่กำหนดส่งไม่เร่ง' }
   if (days > QUEUE_OK_DAYS || atRisk > 0) return { level: 'tight', title: 'รับได้ แต่ต้องดูกำหนดส่ง' }
   return { level: 'ok', title: 'รับงานใหม่เพิ่มได้' }

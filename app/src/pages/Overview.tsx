@@ -91,7 +91,7 @@ function KpiRow({ jobs, now, atRisk }: { jobs: Job[]; now: Date; atRisk: number 
 
 function VerdictHero({ forecast, atRisk }: { forecast: Forecast; atRisk: number }) {
   const v = verdict(forecast, atRisk)
-  const b = forecast.load[forecast.bottleneck]
+  const b = forecast.now[forecast.nowBottleneck]
   const theme = {
     ok: { bg: 'border-l-ok', tone: 'ok' as Tone, label: 'รับได้' },
     tight: { bg: 'border-l-warn', tone: 'warn' as Tone, label: 'ระวัง' },
@@ -111,9 +111,9 @@ function VerdictHero({ forecast, atRisk }: { forecast: Forecast; atRisk: number 
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
-          <HeroStat label="คอขวดตอนนี้" value={STATION_NAME[forecast.bottleneck]} note={`งานค้าง ~${days(b.days)} วันทำงาน`} />
+          <HeroStat label="คอขวดตอนนี้" value={b.jobs ? STATION_NAME[forecast.nowBottleneck] : 'ไม่มีงานรอ'} note={`งานรออยู่ ~${days(b.days)} วันทำงาน`} />
           <HeroStat label="งานเสี่ยงไม่ทันกำหนด" value={`${atRisk} งาน`} note={atRisk ? 'ควรเคลียร์ก่อนรับงานด่วน' : 'ทุกงานคาดว่าทัน'} />
-          <HeroStat label="ชิ้นงานที่ต้องผ่านคอขวด" value={`${Math.round(b.qty).toLocaleString('th-TH')} ชิ้น`} note={`${b.jobs} งาน · ทำได้ ~${Math.round(b.rate)}/วัน`} />
+          <HeroStat label="ชิ้นงานที่รออยู่ที่คอขวด" value={`${Math.round(b.qty).toLocaleString('th-TH')} ชิ้น`} note={`${b.jobs} งาน · ทำได้ ~${Math.round(b.rate)}/วัน`} />
         </div>
       </div>
     </section>
@@ -247,21 +247,22 @@ function SewLineNote({ product, floor }: { product: string; floor: SewFloor }) {
 }
 
 function StationLoadCard({ forecast }: { forecast: Forecast }) {
-  const max = Math.max(QUEUE_FULL_DAYS + 2, ...Object.values(forecast.load).map(l => l.days))
+  const max = Math.max(QUEUE_FULL_DAYS + 2, ...Object.values(forecast.now).map(l => l.days))
   const order: StationCode[] = ['print', 'press', 'cut', 'dtf_press', 'emb', 'sew', 'qc_pack']
   return (
     <Card className="h-full">
-      <CardHeader icon={IconTrendingUp} title="งานค้างแต่ละสถานี" sub={`ต้องใช้กี่วันทำงานจึงเคลียร์งานที่มีอยู่ · เกิน ${QUEUE_OK_DAYS} วัน = ระวัง · เกิน ${QUEUE_FULL_DAYS} วัน = คิวเต็ม`} />
+      <CardHeader icon={IconTrendingUp} title="งานรอแต่ละสถานี" sub={`งานที่รออยู่หน้าสถานีตอนนี้ ต้องใช้กี่วันทำงานจึงเคลียร์ · เกิน ${QUEUE_OK_DAYS} วัน = ระวัง · เกิน ${QUEUE_FULL_DAYS} วัน = คิวเต็ม · งานที่จะเข้ามาบอกไว้ใต้แถบ (ไม่นับเป็นสี)`} />
       <ul className="grid gap-4 px-4 pb-5 sm:px-5">
         {order.map(s => {
-          const l = forecast.load[s]
+          const l = forecast.now[s]
+          const next = forecast.upcoming[s]
           const tone: Tone = l.days > QUEUE_FULL_DAYS ? 'danger' : l.days > QUEUE_OK_DAYS ? 'warn' : 'ok'
           return (
             <li key={s}>
               <div className="mb-1.5 flex items-baseline gap-2">
                 <span className={`grid size-7 shrink-0 place-items-center self-center rounded-lg ${STATION_THEME[s].soft} ${STATION_THEME[s].text}`}><StationIcon station={s} className="size-4" /></span>
                 <span className="font-semibold">{STATION_NAME[s]}</span>
-                {s === forecast.bottleneck && <Pill tone="danger">คอขวด</Pill>}
+                {s === forecast.nowBottleneck && l.days > QUEUE_OK_DAYS && <Pill tone="danger">คอขวด</Pill>}
                 <span className={`ml-auto font-bold tabular-nums ${TONE[tone].text}`}>{days(l.days)} วัน</span>
               </div>
               <div className="relative h-3 rounded-full bg-paper">
@@ -269,7 +270,8 @@ function StationLoadCard({ forecast }: { forecast: Forecast }) {
                 <div className="absolute -inset-y-1 w-0.5 bg-ink/25" style={{ left: `${(QUEUE_OK_DAYS / max) * 100}%` }} />
                 <div className="absolute -inset-y-1 w-0.5 bg-ink/25" style={{ left: `${(QUEUE_FULL_DAYS / max) * 100}%` }} />
               </div>
-              <div className="mt-1 text-sm text-muted">{l.jobs} งาน · {Math.round(l.qty).toLocaleString('th-TH')} ชิ้น · ทำได้ ~{Math.round(l.rate)}/วัน</div>
+              <div className="mt-1 text-sm text-muted">{l.jobs ? `รออยู่ ${l.jobs} งาน · ${Math.round(l.qty).toLocaleString('th-TH')} ชิ้น` : 'ไม่มีงานรอ'} · ทำได้ ~{Math.round(l.rate)}/วัน</div>
+              {next.jobs > 0 && <div className="text-sm text-muted">จะเข้ามาอีก {next.jobs} งาน · {Math.round(next.qty).toLocaleString('th-TH')} ชิ้น (~{days(next.days)} วัน)</div>}
             </li>
           )
         })}

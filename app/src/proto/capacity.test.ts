@@ -130,6 +130,48 @@ describe('คาดการณ์คิวโรงงาน', () => {
   })
 })
 
+describe('งานรอแต่ละสถานี: รออยู่ตอนนี้ / จะเข้ามา', () => {
+  it('งานรอผลิต 10,000 ชิ้นไม่นับเป็นงานรอ · นับเป็นจะเข้ามาทุกสถานีในเส้นทาง · ไม่ทำให้คิวเต็ม', () => {
+    const result = simulate([{ ...job, phase: 'materials', station: undefined, status: undefined, qty: 10_000 }], friday)
+    expect(Object.values(result.now).every(l => l.jobs === 0 && l.qty === 0)).toBe(true)
+    expect(result.upcoming.cut.qty).toBe(10_000)
+    expect(result.upcoming.qc_pack.qty).toBe(10_000)
+    expect(result.load.qc_pack.qty).toBe(10_000)
+    expect(verdict(result, 0).level).toBe('ok')
+  })
+
+  it('งานที่รอหน้าตัด = รออยู่ที่ตัด · สถานีถัดไปเป็นจะเข้ามา', () => {
+    const result = simulate([job], friday)
+    expect(result.now.cut).toMatchObject({ jobs: 1, qty: 80 })
+    expect(result.now.qc_pack.jobs).toBe(0)
+    expect(result.upcoming.qc_pack).toMatchObject({ jobs: 1, qty: 80 })
+    expect(result.upcoming.cut.jobs).toBe(0)
+    expect(result.nowBottleneck).toBe('cut')
+  })
+
+  it('งานพักที่สถานียังนับว่ารออยู่ · งานที่อยู่บริษัทภายนอกไม่นับว่ารอ', () => {
+    expect(simulate([{ ...job, status: 'hold' }], friday).now.cut.jobs).toBe(1)
+    const out = simulate([{ ...job, status: 'out', out: { stations: ['cut'], backAt: monday, qty: 80, rework: false } } as Job], friday)
+    expect(Object.values(out.now).every(l => l.jobs === 0)).toBe(true)
+    expect(out.upcoming.qc_pack.qty).toBe(80)
+  })
+
+  it('ขึ้นตัวอย่าง: รอที่สถานีแค่ 1 ชิ้น · จำนวนสั่งเป็นจะเข้ามา', () => {
+    const result = simulate([{ ...job, phase: 'sample', station: 'cut', qty: 300 }], friday)
+    expect(result.now.cut).toMatchObject({ jobs: 1, qty: 1 })
+    expect(result.upcoming.cut.qty).toBe(300)
+  })
+
+  it('รวม รออยู่ + จะเข้ามา = ภาระทั้งหมดเดิม (งานในไลน์)', () => {
+    const jobs: Job[] = [job, { ...job, id: 'j2', station: 'sew', qty: 40 }, { ...job, id: 'j3', phase: 'materials', station: undefined, status: undefined, qty: 500 }]
+    const result = simulate(jobs, friday)
+    for (const s of ['cut', 'sew', 'qc_pack'] as const) {
+      expect(result.now[s].qty + result.upcoming[s].qty).toBeCloseTo(result.load[s].qty)
+      expect(result.now[s].days + result.upcoming[s].days).toBeCloseTo(result.load[s].days)
+    }
+  })
+})
+
 describe('ไลน์เย็บตามจักรที่มี', () => {
   const ready = { single: 14, ovl4: 4, cover: 1, button: 1, buttonhole: 1 }
   const tee = [{ type: 'ovl4' as const, qty: 2 }, { type: 'cover' as const, qty: 1 }, { type: 'single' as const, qty: 1 }]
