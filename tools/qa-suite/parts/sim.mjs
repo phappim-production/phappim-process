@@ -10,7 +10,9 @@ const SERVICE = {
   press_only: { product: 'svc_press', spec: no => ({ product: 'svc_press', h: { doc_no: no }, p: {} }) },
   dtf_only: { product: 'svc_dtf', spec: no => ({ product: 'svc_dtf', h: { doc_no: no }, p: { svc_dtf: { film_source: 'โรงงานทำฟิล์ม' } } }) },
 }
-const ROUTES = ['normal', 'normal', 'dtf', 'print_emb', 'print_dtf', 'cut_only', 'outside', 'sew_only', 'print_only', 'print_press_only', 'press_only', 'dtf_only']
+const ROUTES = ['normal', 'normal', 'dtf', 'print_emb', 'print_dtf', 'dtf_flat', 'cut_only', 'outside', 'sew_only', 'print_only', 'print_press_only', 'press_only', 'dtf_only']
+// เส้นทางที่ใช้ได้กับสินค้าบางหมวดเท่านั้น (ฐานข้อมูลปฏิเสธเสื้อผ้า)
+const PRODUCT_OF = { dtf_flat: 'banner' }
 // คำตอบที่ถูกต้องตามกฎ (ไม่ใช่บั๊ก): เครื่อง/จักรเต็ม ต้องรอคิว
 const BUSY = /เต็ม|ไม่ว่าง|ไม่พอ|กำลังทำครบ|รอคิว/
 
@@ -64,10 +66,10 @@ export async function runSimulation(client, { seed = 1, days = 10, browser = nul
         await step({ actor: 'admin1', action: 'receive_job', jobNo: no, route, qty }, async () => {
           must(await client.rpc('admin1', 'receive_job', {
             p_confirmation_no: no, p_customer_name: `ลูกค้า ${no}`, p_job_name: `งาน ${no}`,
-            p_product_type_code: svc?.product ?? 'tshirt', p_qty: qty, p_unit: 'ตัว',
+            p_product_type_code: svc?.product ?? PRODUCT_OF[route] ?? 'tshirt', p_qty: qty, p_unit: 'ตัว',
             p_due_date: addDaysIso(today, rng.int(10, 30)), p_route_code: route,
             p_confirmation_pdf_path: null, p_spare_qty: 0, p_confirmation_rev: 0,
-            p_spec: svc ? svc.spec(no) : { product: 'tshirt', h: { doc_no: no }, p: {} },
+            p_spec: svc ? svc.spec(no) : { product: PRODUCT_OF[route] ?? 'tshirt', h: { doc_no: no }, p: {} },
             p_needs_sample: sample, p_develop: develop,
           }), `receive_job ${no}`)
           plan.set(no, { stallDays: d > 0 && rng.chance(0.2) ? rng.int(3, 5) : 0, sendOutEarly: d === 0 && k === 0 })
