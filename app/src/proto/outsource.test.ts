@@ -6,7 +6,7 @@ import { isOutLate, stationCounts, telHref, type Job, type OutRequest, type OutR
 import type { EmployeeRole } from '../auth/access'
 import { simulate } from './capacity'
 import { attachOutRequests, attachOutRuns, type OutRunRow } from '../data/live'
-import { ContactLinks, OutsourcePanel } from '../pages/OutsourcePanel'
+import { ContactLinks, OutsourcePanel, PlanForm } from '../pages/OutsourcePanel'
 
 const now = new Date('2026-11-18T09:00:00+07:00')
 const base: Job = {
@@ -86,11 +86,11 @@ describe('แผงส่งออกในรายละเอียดงา�
   })
 })
 
-describe('ฝ่ายผลิตขอส่งออก · ผู้บริหารอนุมัติ', () => {
+describe('ฝ่ายผลิตขอส่งออก · ผู้บริหารเลือกบริษัทและอนุมัติ', () => {
   const render = (job: Job, role: EmployeeRole) =>
     renderToStaticMarkup(createElement(OutsourcePanel, { job, vendors: [], role, now, refresh: async () => {} }))
   const request: OutRequest = {
-    id: 7, station: 'print', stations: ['print', 'press'], vendor: 'บ.รับพิมพ์', vendorId: 3, lastStation: 'press',
+    id: 7, station: 'print', stations: ['print', 'press'], lastStation: 'press',
     arriveAt: new Date('2026-11-18T09:00:00+07:00'), leadDays: 2, backAt: new Date('2026-11-20T15:00:00+07:00'),
     note: 'รถบริษัทไปส่ง', requestedBy: 'u1', requestedAt: new Date('2026-11-18T06:00:00+07:00'),
   }
@@ -101,7 +101,7 @@ describe('ฝ่ายผลิตขอส่งออก · ผู้บริ
     expect(html).toMatch(/>ขอส่งออกบริษัทภายนอก<\/button>/)
     expect(html).not.toMatch(/>ส่งออกบริษัทภายนอก<\/button>/)
     expect(html).not.toContain('แบ่งจำนวน')
-    expect(html).toContain('ผู้บริหารต้องอนุมัติก่อน')
+    expect(html).toContain('ผู้บริหารเลือกบริษัทและอนุมัติก่อน')
   })
 
   it('ผู้บริหารไม่มีปุ่มขอส่งออก · งานเริ่มแล้วฝ่ายผลิตขอไม่ได้', () => {
@@ -109,10 +109,10 @@ describe('ฝ่ายผลิตขอส่งออก · ผู้บริ
     expect(render({ ...base, status: 'doing' }, 'production')).toBe('')
   })
 
-  it('มีคำขอรอ: ผู้บริหารเห็นรายละเอียด + อนุมัติ / ไม่อนุมัติ', () => {
+  it('มีคำขอรอ: ผู้บริหารเห็นรายละเอียด + บอกว่าต้องเลือกบริษัท + อนุมัติ / ไม่อนุมัติ', () => {
     const html = render(asked, 'manager')
-    expect(html).toContain('รอผู้บริหารอนุมัติ')
-    expect(html).toContain('บ.รับพิมพ์')
+    expect(html).toContain('รอผู้บริหารเลือกบริษัทและอนุมัติ')
+    expect(html).toContain('ผู้บริหารเลือกตอนอนุมัติ')
     expect(html).toContain('พิมพ์งาน → รีดงาน')
     expect(html).toContain('รถบริษัทไปส่ง')
     expect(html).toMatch(/>อนุมัติส่งออก<\/button>/)
@@ -139,7 +139,52 @@ describe('ฝ่ายผลิตขอส่งออก · ผู้บริ
     expect(render({ ...asked, station: 'press' }, 'manager')).toContain('งานไม่ได้รอที่พิมพ์งานแล้ว')
   })
 
-  it('อ่านคำขอจากฐานติดกับงาน · ชื่อบริษัทจากรายการ', () => {
+  it('คำขอรุ่นแรกที่ฝ่ายผลิตเลือกบริษัทไว้: แสดงเป็นบริษัทที่เสนอ', () => {
+    const html = render({ ...asked, outRequest: { ...request, vendor: 'บ.รับพิมพ์', vendorId: 3 } }, 'manager')
+    expect(html).toContain('บริษัทที่ฝ่ายผลิตเสนอ')
+    expect(html).toContain('บ.รับพิมพ์')
+    expect(html).not.toContain('ผู้บริหารเลือกตอนอนุมัติ')
+  })
+
+  const form = (props: Partial<Parameters<typeof PlanForm>[0]>) => renderToStaticMarkup(createElement(PlanForm, {
+    job: base, vendors, from: 'print', busy: false, now, refresh: async () => {}, title: 'ฟอร์ม', saveLabel: 'บันทึก',
+    onSave: async () => true, onCancel: () => {}, ...props,
+  }))
+  const vendors = [{ id: 3, name: 'บ.รับพิมพ์', stations: ['print' as const], kind: 'outsource' as const }, { id: 4, name: 'บ.รับรีด', stations: ['press' as const], kind: 'outsource' as const }]
+
+  it('ฟอร์มขอส่งออกของฝ่ายผลิต: ไม่มีช่องเลือกบริษัท แต่ยังเลือกสถานีและกำหนดได้', () => {
+    const html = form({ vendors: [], vendorPick: 'none' })
+    expect(html).not.toContain('— เลือกบริษัท —')
+    expect(html).not.toContain('เพิ่มบริษัทใหม่')
+    expect(html).not.toContain('กรอกให้ครบก่อน')
+    expect(html).toContain('บริษัททำถึงสถานี')
+    expect(html).toContain('หมายเหตุ')
+  })
+
+  it('ฟอร์มอนุมัติของผู้บริหาร: ต้องเลือกบริษัท (เพิ่มบริษัทไม่ได้) · สถานีและหมายเหตุตามคำขอ · กำหนดเริ่มจากคำขอ', () => {
+    const html = form({ from: 'sew', vendorPick: 'list', fixedLast: 'sew', initial: request })
+    expect(html).toContain('— เลือกบริษัท —')
+    expect(html).toContain('ให้แอดมินเพิ่มบริษัทก่อน')
+    expect(html).not.toContain('เพิ่มบริษัทใหม่')
+    expect(html).not.toContain('บริษัททำถึงสถานี')
+    expect(html).not.toContain('หมายเหตุ')
+    expect(html).toMatch(/value="2"/)
+    expect(html).toContain('เลือกบริษัท</p>')
+    expect(html).toMatch(/disabled=""[^>]*>กรอกให้ครบก่อน/)
+    expect(form({ vendorPick: 'list', fixedLast: 'press', initial: request })).toMatch(/<option value="3" selected="">บ.รับพิมพ์/)
+    const preset = form({ vendorPick: 'list', fixedLast: 'press', initial: request, initialVendor: 4 })
+    expect(preset).toMatch(/<option value="4" selected="">บ.รับรีด/)
+    expect(preset).not.toContain('กรอกให้ครบก่อน')
+  })
+
+  it('อ่านคำขอจากฐานติดกับงาน · ชื่อบริษัทจากรายการ · คำขอใหม่ไม่มีบริษัท', () => {
+    const [none] = attachOutRequests([base], [{
+      id: 8, job_id: base.id, station_code: 'print', stations: ['print'], vendor_id: null, last_station: 'print',
+      arrive_at: '2026-11-18T02:00:00Z', lead_days: 1, back_at: '2026-11-20T08:00:00Z', note: 'ด่วน', requested_by: null, requested_at: '2026-11-17T23:00:00Z',
+    }], [{ id: 3, name: 'บ.รับพิมพ์', stations: ['print'], kind: 'outsource' }])
+    expect(none.outRequest).toMatchObject({ id: 8, note: 'ด่วน' })
+    expect(none.outRequest?.vendor).toBeUndefined()
+    expect(none.outRequest?.vendorId).toBeUndefined()
     const [j] = attachOutRequests([base], [{
       id: 7, job_id: base.id, station_code: 'print', stations: ['print', 'press'], vendor_id: 3, last_station: 'press',
       arrive_at: '2026-11-18T02:00:00Z', lead_days: '2', back_at: '2026-11-20T08:00:00Z', note: null, requested_by: 'u1', requested_at: '2026-11-17T23:00:00Z',

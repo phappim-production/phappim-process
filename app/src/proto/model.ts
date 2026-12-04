@@ -136,9 +136,9 @@ export type OutRun = {
   sentAt: Date; arriveAt: Date; leadDays: number; backAt: Date; note?: string
   phone?: string; mapUrl?: string
 }
-// ฝ่ายผลิตขอส่งออก รอผู้บริหารอนุมัติ (outsource_requests status = pending)
+// ฝ่ายผลิตขอส่งออก รอผู้บริหารเลือกบริษัทและอนุมัติ (outsource_requests status = pending) · คำขอรุ่นแรกมีบริษัทที่ฝ่ายผลิตเลือกไว้
 export type OutRequest = {
-  id: number; station: StationCode; stations: StationCode[]; vendor: string; vendorId: number; lastStation: StationCode
+  id: number; station: StationCode; stations: StationCode[]; vendor?: string; vendorId?: number; lastStation: StationCode
   arriveAt: Date; leadDays: number; backAt: Date; note?: string; requestedBy?: string; requestedAt: Date
 }
 // kind: outsource = รับงานไปทำแทน · supplier = ร้านขายวัตถุดิบ/ฟิล์ม (ไม่ขึ้นในรายการส่งออก)

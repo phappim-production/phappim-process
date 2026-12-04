@@ -48,7 +48,7 @@ export type OutRunRow = {
   sent_at: string; arrive_at: string; lead_days: number | string; back_at: string; note: string | null
 }
 export type OutRequestRow = {
-  id: number; job_id: string; station_code: StationCode; stations: StationCode[]; vendor_id: number; last_station: StationCode
+  id: number; job_id: string; station_code: StationCode; stations: StationCode[]; vendor_id: number | null; last_station: StationCode
   arrive_at: string; lead_days: number | string; back_at: string; note: string | null; requested_by: string | null; requested_at: string
 }
 export function attachOutRequests(jobs: Job[], rows: OutRequestRow[], vendors: Vendor[]): Job[] {
@@ -59,9 +59,10 @@ export function attachOutRequests(jobs: Job[], rows: OutRequestRow[], vendors: V
     const r = byJob.get(j.id)
     if (!r) return j
     const req: OutRequest = {
-      id: Number(r.id), station: r.station_code, stations: r.stations, vendorId: Number(r.vendor_id), vendor: names.get(Number(r.vendor_id)) ?? 'บริษัทภายนอก',
+      id: Number(r.id), station: r.station_code, stations: r.stations,
       lastStation: r.last_station, arriveAt: new Date(r.arrive_at), leadDays: Number(r.lead_days), backAt: new Date(r.back_at), requestedAt: new Date(r.requested_at),
     }
+    if (r.vendor_id != null) { req.vendorId = Number(r.vendor_id); req.vendor = names.get(Number(r.vendor_id)) ?? 'บริษัทภายนอก' }
     if (r.note) req.note = r.note
     if (r.requested_by) req.requestedBy = r.requested_by
     return { ...j, outRequest: req }

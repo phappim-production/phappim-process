@@ -20,8 +20,8 @@ const fromLocal = (s: string) => (s ? new Date(s) : null)
 const stationList = (s: StationCode[]) => s.map(x => STATION_NAME[x]).join(' → ')
 const stationWords = (s: StationCode[]): Word => ({ th: s.map((_, i) => `{s${i}}`).join(' → '), vars: Object.fromEntries(s.map((x, i) => [`s${i}`, { th: STATION_NAME[x] }])) })
 
-export function OutsourcePanel({ job: j, vendors, role, now, refresh }: {
-  job: Job; vendors: Vendor[]; role: EmployeeRole; now: Date; refresh: () => Promise<void>
+export function OutsourcePanel({ job: j, vendors, role, now, refresh, onDone }: {
+  job: Job; vendors: Vendor[]; role: EmployeeRole; now: Date; refresh: () => Promise<void>; onDone?: (text: string) => void
 }) {
   const admin = role === 'admin' || role === 'owner'
   const [mode, setMode] = useState<'send' | 'ask' | 'forward' | 'plan' | 'receive' | 'split' | null>(null)
@@ -36,8 +36,9 @@ export function OutsourcePanel({ job: j, vendors, role, now, refresh }: {
     const r = await rpc(name, args)
     if (r.ok) await refresh()
     setBusy(false)
-    setNotice(r.ok ? { ok: true, text: ok } : { ok: false, text: r.reason })
-    if (r.ok) setMode(null)
+    // ส่งออก/อนุมัติแล้วสถานะงานเปลี่ยน แผงรายละเอียดโหลดใหม่และแผงนี้ถูกสร้างใหม่ ข้อความสำเร็จจึงฝากแผงแม่แสดง
+    setNotice(r.ok ? (onDone ? null : { ok: true, text: ok }) : { ok: false, text: r.reason })
+    if (r.ok) { setMode(null); onDone?.(ok) }
     return r.ok
   }
 
@@ -105,8 +106,9 @@ export function OutsourcePanel({ job: j, vendors, role, now, refresh }: {
       )}
 
       {seesPending && pending && (
-        <PendingRequest job={j} request={pending} role={role} busy={busy} now={now}
-          onApprove={() => act('approve_send_out', { p_req: pending.id }, `อนุมัติแล้ว · ส่ง ${j.no} ออก ${pending.vendor} · ปุ่มเริ่มงานที่โรงงานจะกดไม่ได้จนกว่ารับของกลับ`)}
+        <PendingRequest job={j} request={pending} role={role} vendors={vendors} busy={busy} now={now} refresh={refresh}
+          onApprove={p => act('approve_send_out', { p_req: pending.id, p_vendor: p.vendor, p_arrive_at: p.arrive, p_lead_days: p.days, p_back_at: p.back },
+            `อนุมัติแล้ว · ส่ง ${j.no} ออก ${vendors.find(v => v.id === p.vendor)?.name ?? 'บริษัทภายนอก'} · ปุ่มเริ่มงานที่โรงงานจะกดไม่ได้จนกว่ารับของกลับ`)}
           onReject={reason => act('reject_send_out', { p_req: pending.id, p_reason: reason }, `ไม่อนุมัติส่งออก ${j.no} · แจ้งฝ่ายผลิตพร้อมเหตุผลแล้ว`)}
           onCancel={() => act('cancel_send_out_request', { p_req: pending.id }, `ยกเลิกคำขอส่งออก ${j.no} แล้ว`)} />
       )}
@@ -116,7 +118,7 @@ export function OutsourcePanel({ job: j, vendors, role, now, refresh }: {
           {canAsk && <button type="button" className={primaryBtn} onClick={() => setMode('ask')}>ขอส่งออกบริษัทภายนอก</button>}
           {canSplit && <button type="button" className={secondaryBtn} onClick={() => setMode('split')}>แบ่งจำนวน (ส่งออกบางส่วน)</button>}
           <p className="text-sm text-muted sm:col-span-2">{canAsk
-            ? 'ผู้บริหารต้องอนุมัติก่อน งานจึงออกจริง · ระหว่างรอ สถานียังกดเริ่มงานได้ตามปกติ (เริ่มแล้วจะอนุมัติไม่ได้)'
+            ? 'ผู้บริหารเลือกบริษัทและอนุมัติก่อน งานจึงออกจริง · ระหว่างรอ สถานียังกดเริ่มงานได้ตามปกติ (เริ่มแล้วจะอนุมัติไม่ได้)'
             : waiting
             ? 'งานยังรอผลิต: ส่งออกได้เลยไม่ต้องเช็ควัตถุดิบ (บริษัทจัดหาเอง) · ระบบปล่อยเข้าไลน์ให้ เวลาผลิตเริ่มนับวันนี้'
             : 'ส่งออกได้ตอนงานยังไม่เริ่มสถานีนี้ · ส่งบางส่วน ให้กด "แบ่งจำนวน" ก่อน แล้วส่งออกงานที่แบ่ง'}</p>
@@ -129,11 +131,11 @@ export function OutsourcePanel({ job: j, vendors, role, now, refresh }: {
             `ส่ง ${j.no} ออกแล้ว${waiting ? ' (ไม่ต้องเช็ควัตถุดิบ · เวลาผลิตเริ่มนับวันนี้)' : ''} · ปุ่มเริ่มงานที่โรงงานจะกดไม่ได้จนกว่ารับของกลับ`)} />
       )}
       {!out && mode === 'ask' && sendFrom && (
-        <PlanForm job={j} vendors={vendors} from={sendFrom} busy={busy} now={now} refresh={refresh} noAddVendor
-          title={`ขอส่ง ${j.no} ออกบริษัทภายนอก (ผู้บริหารอนุมัติก่อน)`} saveLabel="ส่งคำขอให้ผู้บริหาร" onCancel={() => setMode(null)}
+        <PlanForm job={j} vendors={[]} from={sendFrom} busy={busy} now={now} refresh={refresh} vendorPick="none"
+          title={`ขอส่ง ${j.no} ออกบริษัทภายนอก (ผู้บริหารเลือกบริษัทและอนุมัติ)`} saveLabel="ส่งคำขอให้ผู้บริหาร" onCancel={() => setMode(null)}
           onSave={async p => {
             // รหัสคำขอเดิมจนกว่าส่งสำเร็จ กดซ้ำตอนเน็ตช้าจึงไม่เกิดคำขอซ้ำ
-            const ok = await act('request_send_out', { p_job: j.id, p_vendor: p.vendor, p_last_station: p.last, p_arrive_at: p.arrive, p_lead_days: p.days, p_back_at: p.back, p_note: p.note || null, p_request: askRequest.idFor(JSON.stringify(p)) },
+            const ok = await act('request_send_out', { p_job: j.id, p_last_station: p.last, p_arrive_at: p.arrive, p_lead_days: p.days, p_back_at: p.back, p_note: p.note || null, p_request: askRequest.idFor(JSON.stringify(p)) },
               `ส่งคำขอส่งออก ${j.no} แล้ว · รอผู้บริหารอนุมัติ (แจ้งในกล่องจดหมาย)`)
             if (ok) askRequest.clear()
             return ok
@@ -152,11 +154,12 @@ export function OutsourcePanel({ job: j, vendors, role, now, refresh }: {
   )
 }
 
-type Plan = { vendor: number; last: StationCode; arrive: string; days: number; back: string; note: string }
+type Plan = { vendor: number | null; last: StationCode; arrive: string; days: number; back: string; note: string }
 
-function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel, planOnly, noAddVendor, initial, onSave, onCancel }: {
+export function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel, planOnly, vendorPick = 'add', fixedLast, initialVendor, initial, backFollowsDays, onSave, onCancel }: {
   job: Job; vendors: Vendor[]; from: StationCode; busy: boolean; now: Date; refresh: () => Promise<void>
-  title: string; saveLabel: string; planOnly?: boolean; noAddVendor?: boolean; initial?: { arriveAt: Date; leadDays: number; backAt: Date }
+  title: string; saveLabel: string; planOnly?: boolean; vendorPick?: 'add' | 'list' | 'none'; fixedLast?: StationCode; initialVendor?: number
+  initial?: { arriveAt: Date; leadDays: number; backAt: Date }; backFollowsDays?: boolean
   onSave: (p: Plan) => Promise<boolean>; onCancel: () => void
 }) {
   // งานแก้ทำเฉพาะสถานีต้นเหตุ
@@ -165,14 +168,15 @@ function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel,
   const outsourcers = vendors.filter(v => v.kind === 'outsource')
   const matching = outsourcers.filter(v => v.stations.includes(from))
   const others = outsourcers.filter(v => !v.stations.includes(from))
-  const [vendor, setVendor] = useState<number | ''>(matching.length === 1 ? matching[0].id : '')
+  const pick = planOnly ? 'none' : vendorPick
+  const [vendor, setVendor] = useState<number | ''>(outsourcers.some(v => v.id === initialVendor) ? initialVendor ?? '' : matching.length === 1 ? matching[0].id : '')
   const chosen = outsourcers.find(v => v.id === vendor)
-  const [last, setLast] = useState<StationCode>(span[0])
+  const [last, setLast] = useState<StationCode>(fixedLast ?? span[0])
   const start = initial?.arriveAt ?? new Date(Math.ceil(now.getTime() / 1_800_000) * 1_800_000)
   const [arrive, setArrive] = useState(toLocal(start))
   const [days, setDays] = useState(String(initial?.leadDays ?? 1))
   const [back, setBack] = useState(toLocal(initial?.backAt ?? defaultBack(start, 1)))
-  const [backTouched, setBackTouched] = useState(!!initial)
+  const [backTouched, setBackTouched] = useState(!!initial && !backFollowsDays)
   const [note, setNote] = useState('')
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState('')
@@ -183,7 +187,7 @@ function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel,
     if (!backTouched && ad && Number.isFinite(Number(d))) setBack(toLocal(defaultBack(ad, Number(d))))
   }
   const a = fromLocal(arrive), b = fromLocal(back), n = Number(days)
-  const problem = !planOnly && vendor === '' ? 'เลือกบริษัท'
+  const problem = pick !== 'none' && vendor === '' ? 'เลือกบริษัท'
     : !a ? 'ใส่วันเวลาที่ของถึงบริษัท'
     : !(n >= 0 && n <= 60) ? 'จำนวนวันที่บริษัทใช้ 0–60 วัน'
     : !b ? 'ใส่วันเวลาที่คาดว่าของถึงที่ต่อไป'
@@ -200,7 +204,7 @@ function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel,
   return (
     <div className="grid gap-3 rounded-xl bg-paper p-3">
       <p className="font-semibold">{title}</p>
-      {!planOnly && (
+      {pick !== 'none' && (
         <>
           <label className="grid gap-1 font-medium">บริษัท
             <select value={vendor} onChange={e => setVendor(e.target.value ? Number(e.target.value) : '')} className={fieldClass}>
@@ -217,7 +221,7 @@ function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel,
               )}
             </select>
           </label>
-          {chosen && (
+          {chosen && (chosen.specialty || chosen.address || chosen.contact || chosen.phone || chosen.mapUrl) && (
             <div className="grid gap-1 rounded-xl border border-line bg-card px-3 py-2 text-sm">
               {chosen.specialty && <p><span className="text-muted">รับงาน </span>{chosen.specialty}</p>}
               {chosen.address && <p className="text-muted">{chosen.address}</p>}
@@ -225,7 +229,7 @@ function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel,
               <ContactLinks phone={chosen.phone} mapUrl={chosen.mapUrl} />
             </div>
           )}
-          {noAddVendor ? <p className="text-sm text-muted">ไม่มีบริษัทที่ต้องการ ให้แอดมินเพิ่มบริษัทก่อน</p> : adding ? (
+          {pick === 'list' ? <p className="text-sm text-muted">ไม่มีบริษัทที่ต้องการ ให้แอดมินเพิ่มบริษัทก่อน</p> : adding ? (
             <div className="grid gap-2">
               <div className="flex gap-2">
                 <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="ชื่อบริษัทใหม่" aria-label="ชื่อบริษัทใหม่" className={fieldClass} />
@@ -234,12 +238,14 @@ function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel,
               {addError && <p role="alert" className="text-danger">{addError}</p>}
             </div>
           ) : <button type="button" className="min-h-11 justify-self-start font-semibold text-brand underline" onClick={() => setAdding(true)}>+ เพิ่มบริษัทใหม่</button>}
-          <label className="grid gap-1 font-medium">บริษัททำถึงสถานี
-            <select value={last} onChange={e => setLast(e.target.value as StationCode)} className={fieldClass} disabled={span.length < 2}>
-              {span.map((s, i) => <option key={s} value={s}>{span.slice(0, i + 1).map(x => STATION_NAME[x]).join(' → ')}</option>)}
-            </select>
-          </label>
         </>
+      )}
+      {!planOnly && !fixedLast && (
+        <label className="grid gap-1 font-medium">บริษัททำถึงสถานี
+          <select value={last} onChange={e => setLast(e.target.value as StationCode)} className={fieldClass} disabled={span.length < 2}>
+            {span.map((s, i) => <option key={s} value={s}>{span.slice(0, i + 1).map(x => STATION_NAME[x]).join(' → ')}</option>)}
+          </select>
+        </label>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1 font-medium">ของถึงบริษัท (วัน เวลา)
@@ -252,7 +258,7 @@ function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel,
       <label className="grid gap-1 font-medium">คาดว่าของถึง{planOnly ? 'ที่ต่อไป' : ' โรงงาน / บริษัทถัดไป'} (วัน เวลา)
         <input type="datetime-local" value={back} onChange={e => { setBack(e.target.value); setBackTouched(true) }} className={fieldClass} />
       </label>
-      {!planOnly && (
+      {!planOnly && !fixedLast && (
         <label className="grid gap-1 font-medium">หมายเหตุ (ไม่บังคับ)
           <input value={note} onChange={e => setNote(e.target.value)} placeholder="เช่น ส่งรถบริษัท · คนรับของ" className={fieldClass} />
         </label>
@@ -260,7 +266,7 @@ function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel,
       {problem && <p className="flex items-center gap-2 text-sm font-medium text-warn"><IconAlert className="size-4" />{problem}</p>}
       <div className="grid grid-cols-2 gap-2">
         <button type="button" disabled={busy || !!problem} className={primaryBtn}
-          onClick={() => a && b && void onSave({ vendor: Number(vendor), last, arrive: a.toISOString(), days: n, back: b.toISOString(), note: note.trim() })}>
+          onClick={() => a && b && void onSave({ vendor: vendor === '' ? null : vendor, last, arrive: a.toISOString(), days: n, back: b.toISOString(), note: note.trim() })}>
           {busy ? 'กำลังบันทึก…' : problem ? 'กรอกให้ครบก่อน' : saveLabel}
         </button>
         <button type="button" disabled={busy} className={secondaryBtn} onClick={onCancel}>ยกเลิก</button>
@@ -269,11 +275,12 @@ function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel,
   )
 }
 
-function PendingRequest({ job: j, request: r, role, busy, now, onApprove, onReject, onCancel }: {
-  job: Job; request: OutRequest; role: EmployeeRole; busy: boolean; now: Date
-  onApprove: () => Promise<boolean>; onReject: (reason: string) => Promise<boolean>; onCancel: () => Promise<boolean>
+function PendingRequest({ job: j, request: r, role, vendors, busy, now, refresh, onApprove, onReject, onCancel }: {
+  job: Job; request: OutRequest; role: EmployeeRole; vendors: Vendor[]; busy: boolean; now: Date; refresh: () => Promise<void>
+  onApprove: (p: Plan) => Promise<boolean>; onReject: (reason: string) => Promise<boolean>; onCancel: () => Promise<boolean>
 }) {
   const t = useT()
+  const [approving, setApproving] = useState(false)
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
   const decider = role === 'manager' || role === 'owner'
@@ -284,9 +291,11 @@ function PendingRequest({ job: j, request: r, role, busy, now, onApprove, onReje
   const waitedHours = Math.floor((now.getTime() - r.requestedAt.getTime()) / 3_600_000)
   return (
     <div className="mb-3 grid gap-3 rounded-xl border border-warn/40 bg-warn-soft p-3">
-      <p className="flex items-center gap-2 font-semibold text-warn"><IconAlert className="size-5 shrink-0" />ฝ่ายผลิตขอส่งออก · รอผู้บริหารอนุมัติ</p>
+      <p className="flex items-center gap-2 font-semibold text-warn"><IconAlert className="size-5 shrink-0" />ฝ่ายผลิตขอส่งออก · รอผู้บริหารเลือกบริษัทและอนุมัติ</p>
       <dl className="grid gap-1">
-        <div className="flex flex-wrap gap-x-2"><dt className="text-muted">บริษัท</dt><dd className="font-bold">{r.vendor}</dd></div>
+        {r.vendor
+          ? <div className="flex flex-wrap gap-x-2"><dt className="text-muted">บริษัทที่ฝ่ายผลิตเสนอ</dt><dd className="font-bold">{r.vendor}</dd></div>
+          : <div className="flex flex-wrap gap-x-2"><dt className="text-muted">บริษัท</dt><dd className="font-semibold text-warn">ผู้บริหารเลือกตอนอนุมัติ</dd></div>}
         <div className="flex flex-wrap gap-x-2"><dt className="text-muted">ทำ</dt><dd className="font-semibold">{stationList(r.stations)} · {j.qty.toLocaleString('th-TH')} {j.unit}</dd></div>
         <div className="flex flex-wrap gap-x-2"><dt className="text-muted">ของถึงบริษัท</dt><dd>{t('{at} น. · ใช้ {n} วัน', { at: { at: r.arriveAt, time: true }, n: r.leadDays })}</dd></div>
         <div className="flex flex-wrap gap-x-2"><dt className="text-muted">คาดว่าของกลับ</dt><dd className="font-semibold">{t('{at} น.', { at: { at: r.backAt, time: true } })}</dd></div>
@@ -294,9 +303,15 @@ function PendingRequest({ job: j, request: r, role, busy, now, onApprove, onReje
         <div className="flex flex-wrap gap-x-2"><dt className="text-muted">ขอเมื่อ</dt><dd>{t('{at} น.', { at: { at: r.requestedAt, time: true } })}{waitedHours >= 1 ? ` · รอมา ${waitedHours} ชม.` : ''}</dd></div>
       </dl>
       {decider && blocked && <p role="alert" className="font-medium text-danger">{blocked}</p>}
-      {decider && !rejecting && (
+      {decider && approving && !blocked && (
+        <PlanForm job={j} vendors={vendors} from={r.station} busy={busy} now={now} refresh={refresh} vendorPick="list"
+          fixedLast={r.lastStation} initialVendor={r.vendorId} initial={r} backFollowsDays
+          title="เลือกบริษัท แล้วอนุมัติส่งออก (ปรับกำหนดได้)" saveLabel="อนุมัติส่งออก" onCancel={() => setApproving(false)}
+          onSave={async p => { const ok = await onApprove(p); if (ok) setApproving(false); return ok }} />
+      )}
+      {decider && !rejecting && !(approving && !blocked) && (
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" disabled={busy || !!blocked} className={okBtn} onClick={() => void onApprove()}>
+          <button type="button" disabled={busy || !!blocked} className={okBtn} onClick={() => setApproving(true)}>
             <IconCheck className="size-5" />{busy ? 'กำลังบันทึก…' : blocked ? 'อนุมัติไม่ได้' : 'อนุมัติส่งออก'}
           </button>
           <button type="button" disabled={busy} className={dangerBtn} onClick={() => setRejecting(true)}>ไม่อนุมัติ</button>

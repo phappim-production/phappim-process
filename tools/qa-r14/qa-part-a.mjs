@@ -133,6 +133,7 @@ async function runA1(ctx) {
     await t.fillInput('[data-s="h"][data-k="issue_date"]', '2099-01-01')
     await t.fillInput('[data-s="h"][data-k="admin"]', 'แอดมิน 1')
     await t.fillInput('[data-s="h"][data-k="due_date"]', '2099-01-20')
+    await t.fillInput('[data-s="h"][data-k="due_time"]', '10:00')
     await t.fillInput('[data-s="h"][data-k="customer"]', 'บจก. สยามจำลอง')
     await t.fillInput('[data-s="h"][data-k="contact"]', 'คุณสมชาย')
     await t.fillInput('[data-s="h"][data-k="phone"]', '0812345678')
@@ -249,6 +250,7 @@ async function runA1(ctx) {
     await t.fillInput('[data-s="h"][data-k="issue_date"]', '2099-01-01')
     await t.fillInput('[data-s="h"][data-k="admin"]', 'แอดมิน 1')
     await t.fillInput('[data-s="h"][data-k="due_date"]', '2099-01-21')
+    await t.fillInput('[data-s="h"][data-k="due_time"]', '14:30')
     await t.fillInput('[data-s="h"][data-k="customer"]', 'ลูกค้าป้ายผ้าจำลอง')
     await t.fillInput('[data-s="h"][data-k="contact"]', 'คุณสมศรี')
     await t.fillInput('[data-s="h"][data-k="phone"]', '0898765432')
@@ -312,6 +314,7 @@ async function runA1(ctx) {
           job_name: 'งานจำลอง ' + p,
           issue_date: '2099-01-01',
           due_date: '2099-01-22',
+          due_time: '09:00',
           sample: 'ไม่ขึ้นตัวอย่าง',
           admin: 'แอดมิน 1',
           contact: 'ผู้ติดต่อ',
