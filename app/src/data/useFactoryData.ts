@@ -13,7 +13,7 @@ import type { Job, Vendor } from '../proto/model'
 import type { Booking, Machine, MachineType, Need } from '../proto/sewing'
 import {
   RPC_TIMEOUT_MS, SLOW_REPLY, withTimeout,
-  attachHolds, attachMaterials, attachOutRuns, attachSla, attachSpecSheets, attachStationNotes, sharedTypes, thaiError, toBookings, toJobs, toMachines, toNeeds, toVendors, type MaterialRow, type SpecAckRow, type SpecSheetRow, type OutRunRow,
+  attachHolds, attachMaterials, attachOutRequests, attachOutRuns, attachSla, attachSpecSheets, attachStationNotes, sharedTypes, thaiError, toBookings, toJobs, toMachines, toNeeds, toVendors, type MaterialRow, type SpecAckRow, type SpecSheetRow, type OutRunRow, type OutRequestRow,
   type AssignmentRow, type BookingRow, type HoldRow, type JobRow, type MachineRow, type ProductRow, type ReworkRow, type SewEventRow, type SlaFlagRow, type StationNoteRow,
 } from './live'
 
@@ -98,6 +98,7 @@ async function load(): Promise<FactoryData> {
   // ฐานข้อมูลที่ยังไม่มีคอลัมน์ machines (migration ยังไม่ลง) = ไม่จำกัดเครื่อง ไม่ทำให้หน้าโหลดไม่ขึ้น
   const stationCall = stationMachineRows.get().catch(() => [])
   const holdCall = supabase.from('issues').select('job_id, opened_at').is('closed_at', null)
+  const requestCall = supabase.from('outsource_requests').select('id, job_id, station_code, stations, vendor_id, last_station, arrive_at, lead_days, back_at, note, requested_by, requested_at').eq('status', 'pending')
   const [statics, jobs, machines, assignments, bookings, outRuns] = await Promise.all([
     boardStatics.get(),
     supabase.from('job_live').select(JOB_COLUMNS).neq('phase', 'cancelled').or(boardJobsFilter(new Date())),
@@ -128,6 +129,8 @@ async function load(): Promise<FactoryData> {
   const revisions = await revisionCall
   const stationRows = await stationCall
   const holds = await holdCall
+  // ฐานที่ยังไม่มีตารางคำขอส่งออก (migration ยังไม่ลง) = ไม่มีคำขอ ไม่ทำให้บอร์ดโหลดไม่ขึ้น
+  const requests = await requestCall
   // อ่านสเปกกำกับไม่ได้ = การ์ดไม่มีป้ายรับทราบ ไม่ทำให้บอร์ดโหลดไม่ขึ้น
   const specs = specSheets.error || specAcks.error ? { sheets: [], acks: [] } : { sheets: specSheets.data as SpecSheetRow[], acks: specAcks.data as SpecAckRow[] }
   const vendors = toVendors(statics.vendors)
@@ -140,7 +143,7 @@ async function load(): Promise<FactoryData> {
   return {
     stationMachines: toStationMachines(stationRows),
     vendors,
-    jobs: await withMockups(attachRevisions(attachPhotoGates(attachSpecSheets(attachSla(attachOutRuns(held, outRuns.data as OutRunRow[], vendors),
+    jobs: await withMockups(attachRevisions(attachPhotoGates(attachSpecSheets(attachSla(attachOutRequests(attachOutRuns(held, outRuns.data as OutRunRow[], vendors), requests.error ? [] : (requests.data ?? []) as OutRequestRow[], vendors),
       sla.error ? [] : (sla.data ?? []) as SlaFlagRow[]), specs.sheets, specs.acks), photoFlags.error ? [] : (photoFlags.data ?? []) as PhotoFlagRow[]),
       revisions.error ? [] : (revisions.data ?? []) as RevisionFlagRow[])),
     machines: toMachines(machines.data as MachineRow[], assignments.data as AssignmentRow[]),

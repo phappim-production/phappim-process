@@ -2,9 +2,10 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { defaultBack, outSpan } from './outsource'
-import { isOutLate, stationCounts, telHref, type Job, type OutRun } from './model'
+import { isOutLate, stationCounts, telHref, type Job, type OutRequest, type OutRun } from './model'
+import type { EmployeeRole } from '../auth/access'
 import { simulate } from './capacity'
-import { attachOutRuns, type OutRunRow } from '../data/live'
+import { attachOutRequests, attachOutRuns, type OutRunRow } from '../data/live'
 import { ContactLinks, OutsourcePanel } from '../pages/OutsourcePanel'
 
 const now = new Date('2026-11-18T09:00:00+07:00')
@@ -29,7 +30,7 @@ describe('ส่งงานออกบริษัทภายนอก', () =
 
   it('งานรอเริ่มที่รีดฟิล์ม: แอดมินเห็นปุ่มส่งออกทั้งงาน · เริ่มแล้วไม่เห็น', () => {
     const atPress: Job = { ...base, route: 'dtf', station: 'dtf_press', qty: 60 }
-    const view = (job: Job, admin = true) => renderToStaticMarkup(createElement(OutsourcePanel, { job, vendors: [], admin, now, refresh: async () => {} }))
+    const view = (job: Job, admin = true) => renderToStaticMarkup(createElement(OutsourcePanel, { job, vendors: [], role: admin ? 'admin' : 'production', now, refresh: async () => {} }))
     expect(view(atPress)).toMatch(/>ส่งออกบริษัทภายนอก<\/button>/)
     expect(view(atPress, false)).not.toMatch(/>ส่งออกบริษัทภายนอก<\/button>/)
     expect(view({ ...atPress, status: 'doing' })).not.toMatch(/>ส่งออกบริษัทภายนอก<\/button>/)
@@ -62,8 +63,8 @@ describe('ส่งงานออกบริษัทภายนอก', () =
 })
 
 describe('แผงส่งออกในรายละเอียดงาน', () => {
-  const render = (job: Job, admin: boolean) =>
-    renderToStaticMarkup(createElement(OutsourcePanel, { job, vendors: [], admin, now, refresh: async () => {} }))
+  const render = (job: Job, admin: boolean | EmployeeRole) =>
+    renderToStaticMarkup(createElement(OutsourcePanel, { job, vendors: [], role: admin === true ? 'admin' : admin === false ? 'staff' : admin, now, refresh: async () => {} }))
 
   it('แอดมินเห็นปุ่มส่งออกและแบ่งจำนวน เมื่องานยังไม่เริ่มสถานี', () => {
     const html = render(base, true)
@@ -82,6 +83,70 @@ describe('แผงส่งออกในรายละเอียดงา�
     expect(html).toContain('พิมพ์งาน → รีดงาน → ตัดงาน')
     expect(html).toContain('รับเข้า')
     expect(html).toContain('ส่งต่อบริษัทอื่น')
+  })
+})
+
+describe('ฝ่ายผลิตขอส่งออก · ผู้บริหารอนุมัติ', () => {
+  const render = (job: Job, role: EmployeeRole) =>
+    renderToStaticMarkup(createElement(OutsourcePanel, { job, vendors: [], role, now, refresh: async () => {} }))
+  const request: OutRequest = {
+    id: 7, station: 'print', stations: ['print', 'press'], vendor: 'บ.รับพิมพ์', vendorId: 3, lastStation: 'press',
+    arriveAt: new Date('2026-11-18T09:00:00+07:00'), leadDays: 2, backAt: new Date('2026-11-20T15:00:00+07:00'),
+    note: 'รถบริษัทไปส่ง', requestedBy: 'u1', requestedAt: new Date('2026-11-18T06:00:00+07:00'),
+  }
+  const asked: Job = { ...base, outRequest: request }
+
+  it('ฝ่ายผลิตเห็นปุ่มขอส่งออก ไม่เห็นปุ่มส่งออกตรง และไม่เห็นแบ่งจำนวน', () => {
+    const html = render(base, 'production')
+    expect(html).toMatch(/>ขอส่งออกบริษัทภายนอก<\/button>/)
+    expect(html).not.toMatch(/>ส่งออกบริษัทภายนอก<\/button>/)
+    expect(html).not.toContain('แบ่งจำนวน')
+    expect(html).toContain('ผู้บริหารต้องอนุมัติก่อน')
+  })
+
+  it('ผู้บริหารไม่มีปุ่มขอส่งออก · งานเริ่มแล้วฝ่ายผลิตขอไม่ได้', () => {
+    expect(render(base, 'manager')).toBe('')
+    expect(render({ ...base, status: 'doing' }, 'production')).toBe('')
+  })
+
+  it('มีคำขอรอ: ผู้บริหารเห็นรายละเอียด + อนุมัติ / ไม่อนุมัติ', () => {
+    const html = render(asked, 'manager')
+    expect(html).toContain('รอผู้บริหารอนุมัติ')
+    expect(html).toContain('บ.รับพิมพ์')
+    expect(html).toContain('พิมพ์งาน → รีดงาน')
+    expect(html).toContain('รถบริษัทไปส่ง')
+    expect(html).toMatch(/>อนุมัติส่งออก<\/button>/)
+    expect(html).toMatch(/>ไม่อนุมัติ<\/button>/)
+    expect(html).not.toContain('ยกเลิกคำขอ')
+  })
+
+  it('มีคำขอรอ: ฝ่ายผลิตยกเลิกได้ ขอซ้ำไม่ได้ · แอดมินส่งเองได้ · พนักงานไม่เห็น', () => {
+    const prod = render(asked, 'production')
+    expect(prod).toContain('ยกเลิกคำขอ')
+    expect(prod).not.toContain('ขอส่งออกบริษัทภายนอก<')
+    expect(prod).not.toContain('อนุมัติส่งออก<')
+    const admin = render(asked, 'admin')
+    expect(admin).toMatch(/>ส่งออกบริษัทภายนอก<\/button>/)
+    expect(admin).toContain('คำขอนี้จะปิดเอง')
+    expect(admin).not.toContain('อนุมัติส่งออก<')
+    expect(render(asked, 'staff')).toBe('')
+  })
+
+  it('สถานีเริ่มงานแล้ว / งานย้ายสถานี: ปุ่มอนุมัติกดไม่ได้และบอกเหตุผล', () => {
+    const started = render({ ...asked, status: 'doing' }, 'manager')
+    expect(started).toContain('สถานีเริ่มงานแล้ว (กำลังทำ) อนุมัติไม่ได้')
+    expect(started).toMatch(/disabled=""[^>]*>.*อนุมัติไม่ได้/)
+    expect(render({ ...asked, station: 'press' }, 'manager')).toContain('งานไม่ได้รอที่พิมพ์งานแล้ว')
+  })
+
+  it('อ่านคำขอจากฐานติดกับงาน · ชื่อบริษัทจากรายการ', () => {
+    const [j] = attachOutRequests([base], [{
+      id: 7, job_id: base.id, station_code: 'print', stations: ['print', 'press'], vendor_id: 3, last_station: 'press',
+      arrive_at: '2026-11-18T02:00:00Z', lead_days: '2', back_at: '2026-11-20T08:00:00Z', note: null, requested_by: 'u1', requested_at: '2026-11-17T23:00:00Z',
+    }], [{ id: 3, name: 'บ.รับพิมพ์', stations: ['print'], kind: 'outsource' }])
+    expect(j.outRequest).toMatchObject({ id: 7, vendor: 'บ.รับพิมพ์', leadDays: 2, lastStation: 'press', requestedBy: 'u1' })
+    expect(j.outRequest?.note).toBeUndefined()
+    expect(attachOutRequests([base], [], [])[0]).toBe(base)
   })
 })
 
@@ -107,7 +172,7 @@ describe('ข้อมูลติดต่อบริษัท', () => {
 
   it('งานข้างนอกแสดงปุ่มโทรบริษัท', () => {
     const html = renderToStaticMarkup(createElement(OutsourcePanel, {
-      job: { ...base, status: 'out', out: run({ phone: '0810000001', mapUrl: 'https://maps.app.goo.gl/x' }) }, vendors: [], admin: true, now, refresh: async () => {},
+      job: { ...base, status: 'out', out: run({ phone: '0810000001', mapUrl: 'https://maps.app.goo.gl/x' }) }, vendors: [], role: 'admin', now, refresh: async () => {},
     }))
     expect(html).toContain('tel:0810000001')
   })
@@ -121,13 +186,13 @@ describe('เส้นทางผลิตข้างนอกทั้งห�
   })
 
   it('แอดมินเห็นปุ่มส่งออกที่งานรอสั่งผลิตข้างนอก', () => {
-    const html = renderToStaticMarkup(createElement(OutsourcePanel, { job: outside, vendors: [], admin: true, now, refresh: async () => {} }))
+    const html = renderToStaticMarkup(createElement(OutsourcePanel, { job: outside, vendors: [], role: 'admin', now, refresh: async () => {} }))
     expect(html).toContain('ส่งออกบริษัทภายนอก')
   })
 
   it('รับกลับแล้วบอกว่าไปรอที่ QC + Packing', () => {
     const html = renderToStaticMarkup(createElement(OutsourcePanel, {
-      job: { ...outside, status: 'out', out: run({ stations: ['outside'] }) }, vendors: [], admin: true, now, refresh: async () => {},
+      job: { ...outside, status: 'out', out: run({ stations: ['outside'] }) }, vendors: [], role: 'admin', now, refresh: async () => {},
     }))
     expect(html).toContain('ของถึงโรงงานแล้ว · รับเข้า')
     expect(html).not.toContain('ส่งต่อบริษัทอื่น')

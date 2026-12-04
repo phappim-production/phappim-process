@@ -154,6 +154,8 @@ const inboxDescriptions: Record<InboxKind, string> = {
   first_piece_rejected: 'เมื่อชิ้นแรกไม่ผ่าน · หัวหน้าสถานี พนักงานสถานี ฝ่ายผลิต',
   stock_low: 'เมื่อวัตถุดิบเหลือถึงจุดสั่งซื้อ (เบิก · นับ · ยกจุดสั่งซื้อ) · แอดมิน ฝ่ายผลิต ผู้บริหาร',
   stock_out: 'เมื่อวัตถุดิบหมด (เหลือ 0) · แอดมิน ฝ่ายผลิต ผู้บริหาร',
+  outsource_request: 'เมื่อฝ่ายผลิตขอส่งงานออกบริษัทภายนอก · ผู้บริหาร',
+  outsource_decided: 'เมื่อผู้บริหารอนุมัติ (ฝ่ายผลิต แอดมิน) หรือไม่อนุมัติ (ฝ่ายผลิต) คำขอส่งออก',
 }
 
 export function InboxTab({ data, controls }: TabProps<'inbox'>) {

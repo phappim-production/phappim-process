@@ -98,6 +98,7 @@ export type Job = {
   delivered?: { at: Date; note: string }  // แอดมินบันทึกส่งให้ลูกค้าแล้ว (เฉพาะงานเสร็จ)
   queue?: number             // jobs.queue_seq · แทรกงานด่วนได้
   out?: OutRun
+  outRequest?: OutRequest
   sla?: SlaLevel             // ไม่มี = ยังไม่ถึง 80% ของเวลาผลิต
   lead?: { days: number; due: string }  // เวลาผลิตทั้งงาน (วันทำงาน) · due = วันที่ไทยที่ต้องเสร็จ
   specSheet?: { id: string; rev: number; acked: StationCode[] }
@@ -134,6 +135,11 @@ export type OutRun = {
   id: number; vendor: string; vendorId: number; stations: StationCode[]; qty: number; rework: boolean
   sentAt: Date; arriveAt: Date; leadDays: number; backAt: Date; note?: string
   phone?: string; mapUrl?: string
+}
+// ฝ่ายผลิตขอส่งออก รอผู้บริหารอนุมัติ (outsource_requests status = pending)
+export type OutRequest = {
+  id: number; station: StationCode; stations: StationCode[]; vendor: string; vendorId: number; lastStation: StationCode
+  arriveAt: Date; leadDays: number; backAt: Date; note?: string; requestedBy?: string; requestedAt: Date
 }
 // kind: outsource = รับงานไปทำแทน · supplier = ร้านขายวัตถุดิบ/ฟิล์ม (ไม่ขึ้นในรายการส่งออก)
 export type Vendor = {

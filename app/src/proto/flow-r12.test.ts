@@ -74,9 +74,10 @@ describe('C14 ผลิตข้างนอกทั้งหมด', () => {
   it.each(['admin', 'owner', 'production', 'manager', 'staff'] as const)('รายละเอียดงานรอส่งออกของ %s', role => {
     const admin = role === 'admin' || role === 'owner'
     const html = renderToStaticMarkup(createElement(OutsourcePanel, {
-      job, now, admin, vendors: [], refresh: async () => {},
+      job, now, role, vendors: [], refresh: async () => {},
     }))
-    expect(/<button\b[^>]*>[^<]*ส่งออกบริษัทภายนอก/.test(html)).toBe(admin)
+    expect(/<button\b[^>]*>ส่งออกบริษัทภายนอก/.test(html)).toBe(admin)
+    expect(/<button\b[^>]*>ขอส่งออกบริษัทภายนอก/.test(html)).toBe(role === 'production')
     const queue = renderToStaticMarkup(createElement(StationQueue, {
       station: 'outside', jobs: [job], role, myStations: ['outside'], now,
       call: async () => ({ ok: true as const }), onOpen: () => {},

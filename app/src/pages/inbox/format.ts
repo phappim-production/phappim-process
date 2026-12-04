@@ -22,6 +22,8 @@ export type InboxKind =
   | 'first_piece_rejected'
   | 'stock_low'
   | 'stock_out'
+  | 'outsource_request'
+  | 'outsource_decided'
 
 export type InboxItem = {
   id: number
@@ -68,6 +70,8 @@ export const KIND_LABELS: Record<InboxKind, string> = {
   first_piece_rejected: 'ชิ้นแรกไม่ผ่าน',
   stock_low: 'วัตถุดิบใกล้หมด',
   stock_out: 'วัตถุดิบหมด',
+  outsource_request: 'ขอส่งออกรออนุมัติ',
+  outsource_decided: 'ผลคำขอส่งออก',
 }
 
 export function kindTone(kind: InboxKind): Tone {

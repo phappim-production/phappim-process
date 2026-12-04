@@ -1,5 +1,5 @@
 // แยกเป็น pure function เพื่อทดสอบได้โดยไม่ต้องต่อ Supabase
-import { isStationCode, thaiDay, thaiWorkEnd, usesFilm, type OutRun, type Vendor, type Dept, type Job, type Phase, type RouteCode, type SlaLevel, type StationCode, type StationStatus } from '../proto/model.ts'
+import { isStationCode, thaiDay, thaiWorkEnd, usesFilm, type OutRequest, type OutRun, type Vendor, type Dept, type Job, type Phase, type RouteCode, type SlaLevel, type StationCode, type StationStatus } from '../proto/model.ts'
 import type { Booking, Machine, MachineStatus, MachineType, Need } from '../proto/sewing.ts'
 
 export type JobRow = {
@@ -46,6 +46,26 @@ export type VendorRow = {
 export type OutRunRow = {
   id: number; job_id: string; vendor_id: number; stations: StationCode[]; qty: number; is_rework: boolean
   sent_at: string; arrive_at: string; lead_days: number | string; back_at: string; note: string | null
+}
+export type OutRequestRow = {
+  id: number; job_id: string; station_code: StationCode; stations: StationCode[]; vendor_id: number; last_station: StationCode
+  arrive_at: string; lead_days: number | string; back_at: string; note: string | null; requested_by: string | null; requested_at: string
+}
+export function attachOutRequests(jobs: Job[], rows: OutRequestRow[], vendors: Vendor[]): Job[] {
+  if (!rows.length) return jobs
+  const names = new Map(vendors.map(v => [v.id, v.name]))
+  const byJob = new Map(rows.map(r => [r.job_id, r]))
+  return jobs.map(j => {
+    const r = byJob.get(j.id)
+    if (!r) return j
+    const req: OutRequest = {
+      id: Number(r.id), station: r.station_code, stations: r.stations, vendorId: Number(r.vendor_id), vendor: names.get(Number(r.vendor_id)) ?? 'บริษัทภายนอก',
+      lastStation: r.last_station, arriveAt: new Date(r.arrive_at), leadDays: Number(r.lead_days), backAt: new Date(r.back_at), requestedAt: new Date(r.requested_at),
+    }
+    if (r.note) req.note = r.note
+    if (r.requested_by) req.requestedBy = r.requested_by
+    return { ...j, outRequest: req }
+  })
 }
 export function toVendors(rows: VendorRow[]): Vendor[] {
   return rows.map(r => {
