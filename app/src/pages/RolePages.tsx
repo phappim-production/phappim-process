@@ -275,7 +275,7 @@ function OutRequestList({ jobs, names, onOpen }: { jobs: Job[]; names?: Map<stri
   return (
     <Card>
       <CardHeader icon={IconPackage} tone={asked.length ? 'warn' : 'ok'} title={`ขอส่งออกรออนุมัติ (${asked.length})`}
-        sub="ฝ่ายผลิตขอส่งงานออกบริษัทภายนอก · งานจะออกจริงเมื่อกดอนุมัติ · เปิดงานเพื่ออนุมัติ / ไม่อนุมัติ" />
+        sub="ฝ่ายผลิตขอส่งงานออกบริษัทภายนอก · เปิดงานเพื่อเลือกบริษัทแล้วอนุมัติ / ไม่อนุมัติ · งานออกจริงเมื่อกดอนุมัติ" />
       <div className="px-4 pb-4">
         {asked.length ? (
           <ul className="grid gap-2">
@@ -291,7 +291,7 @@ function OutRequestList({ jobs, names, onOpen }: { jobs: Job[]; names?: Map<stri
                         <Pill tone="neutral">{r.stations.map(x => STATION_NAME[x]).join(' → ')}</Pill>
                         {j.phase !== 'materials' && j.status !== 'queued' && <Pill tone="danger">สถานีเริ่มงานแล้ว</Pill>}
                       </span>
-                      <span className="truncate">{r.vendor} · คาดว่าของกลับ {at(r.backAt)} น.</span>
+                      <span className="truncate">{r.vendor ?? 'ยังไม่เลือกบริษัท'} · คาดว่าของกลับ {at(r.backAt)} น.</span>
                       <span className="text-sm text-muted">{j.customer} · ขอเมื่อ {at(r.requestedAt)} · {r.requestedBy ? names?.get(r.requestedBy) ?? 'ฝ่ายผลิต' : 'ฝ่ายผลิต'}</span>
                     </span>
                     <span className="font-semibold text-brand">ตรวจ</span>

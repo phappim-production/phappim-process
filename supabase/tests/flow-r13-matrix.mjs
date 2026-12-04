@@ -29,7 +29,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
     const out = await receive('MATRIX-OUT', 'plain')
     const outRun = await rpc('admin', 'send_out', [out, vendor, 'cut', ...dates])
     const asked = await receive('MATRIX-ASKED', 'plain')
-    const askId = await rpc('production', 'request_send_out', [asked, vendor, 'cut', ...dates])
+    const askId = await rpc('production', 'request_send_out', [asked, 'cut', ...dates])
     const nextVendor = await rpc('admin', 'add_vendor', ['บริษัทเย็บจำลอง C15', ['sew']])
     const film = await receive('MATRIX-FILM', 'dtf')
     const filmOrdered = await receive('MATRIX-FILM-ORDERED', 'dtf')
@@ -106,8 +106,8 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       note_queue_skip: [plant, [later, reason]],
       add_vendor: [admin, ['บริษัททดสอบสิทธิ์ C15', ['outside']]],
       send_out: [admin, [queued, vendor, 'cut', ...dates]],
-      request_send_out: [production, [queued, vendor, 'cut', ...dates]],
-      approve_send_out: [['owner', 'manager'], [askId]],
+      request_send_out: [production, [queued, 'cut', ...dates]],
+      approve_send_out: [['owner', 'manager'], [askId, vendor]],
       reject_send_out: [['owner', 'manager'], [askId, reason]],
       cancel_send_out_request: [production, [askId]],
       forward_out: [admin, [outRun, nextVendor, 'sew', ...dates]],

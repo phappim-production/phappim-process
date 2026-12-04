@@ -163,11 +163,11 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
     case 'job_cancelled': return { title: st ? word('ยกเลิกงาน (อยู่ที่{station})', { station: { th: st } }) : word('ยกเลิกงาน'), detail: reason, tone: 'danger' }
     case 'outsource_requested':
       return {
-        title: word('ขอส่งออก {vendor} · รอผู้บริหารอนุมัติ', { vendor: str(p.vendor) }), tone: 'warn',
+        title: str(p.vendor) ? word('ขอส่งออก {vendor} · รอผู้บริหารอนุมัติ', { vendor: str(p.vendor) }) : word('ขอส่งออก · รอผู้บริหารเลือกบริษัทและอนุมัติ'), tone: 'warn',
         detail: joined(!!list(p.stations) && word('ทำ {stations}', { stations: stationPath(p.stations, n) }), !!str(p.arrive_at) && word('ถึงบริษัท {at}', { at: date(p.arrive_at) }),
           p.lead_days != null && word('ใช้ {n} วัน', { n: num(p.lead_days) }), !!str(p.back_at) && word('คาดว่าของกลับ {at}', { at: date(p.back_at) }), free(str(p.note))),
       }
-    case 'outsource_request_rejected': return { title: word('ไม่อนุมัติส่งออก {vendor}', { vendor: str(p.vendor) }), detail: reason, tone: 'warn' }
+    case 'outsource_request_rejected': return { title: str(p.vendor) ? word('ไม่อนุมัติส่งออก {vendor}', { vendor: str(p.vendor) }) : word('ไม่อนุมัติส่งออก'), detail: reason, tone: 'warn' }
     case 'outsource_request_cancelled': return { title: word('ยกเลิกคำขอส่งออก'), tone: 'neutral' }
     case 'outsource_sent':
       return {
