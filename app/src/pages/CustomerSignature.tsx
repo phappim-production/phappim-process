@@ -112,6 +112,7 @@ function CropDialog({ job, rev, attached, first, pending, onClose, onSaved }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [broken, setBroken] = useState(false)
+  const [heldHint, setHeldHint] = useState<string | null>(null)
   const [fetching, setFetching] = useState('')
   const [pdf, setPdf] = useState<{ doc: PdfDoc; page: number; name: string } | null>(null)
   const img = useRef<HTMLImageElement>(null)
@@ -188,18 +189,22 @@ function CropDialog({ job, rev, attached, first, pending, onClose, onSaved }: {
     measure()
     e.currentTarget.setPointerCapture(e.pointerId)
     start.current = p
+    setHeldHint(hint)
     setBox({ x: p.x, y: p.y, w: 0, h: 0 })
   }
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const s = start.current, p = point(e)
     if (s && p) setBox({ x: s.x, y: s.y, w: p.x - s.x, h: p.y - s.y })
   }
-  const up = () => { start.current = null }
+  const up = () => { start.current = null; setHeldHint(null) }
 
   const crop = box && dims ? cropOnImage(box, dims.shown, dims.natural) : null
   const problem = file ? mockupProblem(file) : null
   const dateProblem = !/^\d{4}-\d{2}-\d{2}$/.test(signedOn) ? `ใส่วันที่${SIGNER_NAME[who]}เซ็น` : signedOn > today ? `วันที่${SIGNER_NAME[who]}เซ็นอยู่ในอนาคต` : ''
   const why = !file ? 'เลือกรูปใบที่ลูกค้าเซ็นก่อน' : problem ?? (broken ? 'เปิดรูปนี้ไม่ได้ เลือกรูปอื่น' : !crop ? `ลากกรอบรอบลายเซ็น${SIGNER_NAME[who]}บนรูปก่อน` : dateProblem)
+  const hint = why || 'ลากใหม่ได้ ถ้ากรอบยังไม่พอดี'
+  // ระหว่างลาก ข้อความใต้รูปห้ามเปลี่ยน · หน้าต่างบนมือถือชิดล่างและเลื่อนอยู่ ความสูงที่เปลี่ยนทำให้รูปเลื่อนใต้นิ้ว กรอบเลยกระตุก
+  const shownHint = heldHint ?? hint
 
   async function save() {
     if (why || !img.current || !crop) return
@@ -267,12 +272,12 @@ function CropDialog({ job, rev, attached, first, pending, onClose, onSaved }: {
         <label className="grid gap-1 font-medium">วันที่{SIGNER_NAME[who]}เซ็น (วันที่เขียนข้างลายเซ็นในใบ)
           <input type="date" className={fieldClass} value={signedOn} max={today} onChange={e => setSignedOn(e.target.value)} />
         </label>
-        {why && file && !problem && <p className="text-sm text-muted">{why}</p>}
+        {!problem && !broken && <p className="text-sm text-muted">{shownHint}</p>}
         {error && <p role="alert" className="text-danger">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={secondaryBtn} disabled={busy} title={busy ? 'รอบันทึกลายเซ็นให้เสร็จก่อน' : undefined} onClick={close}>{saved.length ? 'ปิด' : 'ยกเลิก'}</button>
           <button type="button" className={primaryBtn} disabled={!!why || busy} title={why || undefined} onClick={() => void save()}>
-            {busy ? 'กำลังบันทึกลายเซ็น…' : why ? `บันทึกลายเซ็น${SIGNER_NAME[who]} (${why})` : `บันทึกลายเซ็น${SIGNER_NAME[who]}`}
+            {busy ? 'กำลังบันทึกลายเซ็น…' : `บันทึกลายเซ็น${SIGNER_NAME[who]}`}
           </button>
         </div>
       </div>
