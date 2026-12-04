@@ -59,7 +59,7 @@ const queueView = (station: StationCode, role: EmployeeRole, list = jobs) => ren
   station, role, jobs: list, now, call: async () => ({ ok: true as const }), onOpen: () => {},
 }))
 const outsourceView = (job: Job, role: EmployeeRole) => renderToStaticMarkup(createElement(OutsourcePanel, {
-  job, vendors, now, admin: role === 'admin' || role === 'owner', refresh: async () => {},
+  job, vendors, now, role, refresh: async () => {},
 }))
 const section = (html: string, label: string) =>
   html.match(new RegExp('<section aria-labelledby="' + label + '"[^>]*>(.*?)</section>', 's'))?.[1] ?? ''
@@ -174,6 +174,7 @@ describe('R5 ปุ่มตามสถานะและบทบาท', () =
     for (const job of jobs) {
       const html = outsourceView(job, role)
       expect(/>ส่งออกบริษัทภายนอก<\/button>/.test(html), job.id).toBe(admin && ['A', 'B', 'H', 'J', 'P'].includes(job.id))
+      expect(/>ขอส่งออกบริษัทภายนอก<\/button>/.test(html), job.id).toBe(role === 'production' && ['A', 'B', 'H', 'J', 'P'].includes(job.id))
       expect(html.includes('แบ่งจำนวน (ส่งออกบางส่วน)'), job.id).toBe(admin && ['A', 'B', 'J', 'P'].includes(job.id))
       expect(html.includes('ของถึงโรงงานแล้ว · รับเข้า'), job.id).toBe(admin && ['F', 'G', 'I'].includes(job.id))
       expect(html.includes('แก้กำหนด'), job.id).toBe(admin && ['F', 'G', 'I'].includes(job.id))

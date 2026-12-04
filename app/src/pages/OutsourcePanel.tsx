@@ -2,7 +2,8 @@ import { invalidateStatic } from '../data/staticCache'
 import { useState } from 'react'
 import { rpc } from '../data/useFactoryData'
 import { requestSlot } from '../data/requestId'
-import { OUTSOURCEABLE, ROUTES, STATION_NAME, isOutLate, telHref, type Job, type StationCode, type Vendor } from '../proto/model'
+import { OUTSOURCEABLE, ROUTES, STATION_NAME, isOutLate, telHref, type Job, type OutRequest, type StationCode, type Vendor } from '../proto/model'
+import type { EmployeeRole } from '../auth/access'
 import { defaultBack, outSpan } from '../proto/outsource'
 import { wholeCount } from '../proto/format'
 import { Tr } from '../i18n/Tr'
@@ -19,11 +20,13 @@ const fromLocal = (s: string) => (s ? new Date(s) : null)
 const stationList = (s: StationCode[]) => s.map(x => STATION_NAME[x]).join(' → ')
 const stationWords = (s: StationCode[]): Word => ({ th: s.map((_, i) => `{s${i}}`).join(' → '), vars: Object.fromEntries(s.map((x, i) => [`s${i}`, { th: STATION_NAME[x] }])) })
 
-export function OutsourcePanel({ job: j, vendors, admin, now, refresh }: {
-  job: Job; vendors: Vendor[]; admin: boolean; now: Date; refresh: () => Promise<void>
+export function OutsourcePanel({ job: j, vendors, role, now, refresh }: {
+  job: Job; vendors: Vendor[]; role: EmployeeRole; now: Date; refresh: () => Promise<void>
 }) {
-  const [mode, setMode] = useState<'send' | 'forward' | 'plan' | 'receive' | 'split' | null>(null)
+  const admin = role === 'admin' || role === 'owner'
+  const [mode, setMode] = useState<'send' | 'ask' | 'forward' | 'plan' | 'receive' | 'split' | null>(null)
   const [splitRequest] = useState(requestSlot)
+  const [askRequest] = useState(requestSlot)
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const t = useT()
@@ -43,9 +46,14 @@ export function OutsourcePanel({ job: j, vendors, admin, now, refresh }: {
   // รอผลิต: ส่งออกจากสถานีแรกได้เลย ไม่ต้องเช็ควัตถุดิบ (บริษัทจัดหาเอง)
   const waiting = j.phase === 'materials'
   const sendFrom = waiting ? ROUTES[j.route].stations[0] : st
-  const canSend = admin && !!sendFrom && OUTSOURCEABLE.includes(sendFrom) && (waiting || (inStation && j.status === 'queued'))
+  const sendable = !!sendFrom && OUTSOURCEABLE.includes(sendFrom) && (waiting || (inStation && j.status === 'queued'))
+  const canSend = admin && sendable
+  const pending = j.out ? undefined : j.outRequest
+  const canAsk = role === 'production' && sendable && !pending
+  const seesPending = !!pending && (admin || role === 'production' || role === 'manager')
   const canSplit = admin && j.phase === 'production' && j.status === 'queued' && !j.rework && st !== 'qc_pack' && j.qty > 1
-  if (!j.out && !canSend && !canSplit) return null
+  // ผู้บริหารอนุมัติ/ไม่อนุมัติแล้วแผงไม่มีปุ่มเหลือ แต่ต้องยังเห็นผลที่เพิ่งกด
+  if (!j.out && !canSend && !canSplit && !canAsk && !seesPending && !notice) return null
 
   const out = j.out
   const late = isOutLate(j, now)
@@ -55,7 +63,7 @@ export function OutsourcePanel({ job: j, vendors, admin, now, refresh }: {
 
   return (
     <section className={`rounded-2xl border bg-card p-4 shadow-card ${late ? 'border-danger/50' : 'border-line'}`}>
-      <h3 className="mb-3 flex items-center gap-2 font-semibold"><IconPackage className="size-5 shrink-0" /><Tr inline th={out ? 'อยู่ที่บริษัทภายนอก' : 'ส่งออกบริษัทภายนอก / แบ่งงาน'} /></h3>
+      <h3 className="mb-3 flex items-center gap-2 font-semibold"><IconPackage className="size-5 shrink-0" /><Tr inline th={out ? 'อยู่ที่บริษัทภายนอก' : canSplit ? 'ส่งออกบริษัทภายนอก / แบ่งงาน' : 'ส่งออกบริษัทภายนอก'} /></h3>
       {notice && <p role={notice.ok ? 'status' : 'alert'} className={`mb-3 rounded-xl px-3 py-2 font-medium ${notice.ok ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger'}`}>{notice.text}</p>}
 
       {out && (
@@ -96,11 +104,20 @@ export function OutsourcePanel({ job: j, vendors, admin, now, refresh }: {
         </div>
       )}
 
-      {!out && mode === null && (
+      {seesPending && pending && (
+        <PendingRequest job={j} request={pending} role={role} busy={busy} now={now}
+          onApprove={() => act('approve_send_out', { p_req: pending.id }, `อนุมัติแล้ว · ส่ง ${j.no} ออก ${pending.vendor} · ปุ่มเริ่มงานที่โรงงานจะกดไม่ได้จนกว่ารับของกลับ`)}
+          onReject={reason => act('reject_send_out', { p_req: pending.id, p_reason: reason }, `ไม่อนุมัติส่งออก ${j.no} · แจ้งฝ่ายผลิตพร้อมเหตุผลแล้ว`)}
+          onCancel={() => act('cancel_send_out_request', { p_req: pending.id }, `ยกเลิกคำขอส่งออก ${j.no} แล้ว`)} />
+      )}
+      {!out && mode === null && (canSend || canSplit || canAsk) && (
         <div className="grid gap-2 sm:grid-cols-2">
           {canSend && <button type="button" className={primaryBtn} onClick={() => setMode('send')}>ส่งออกบริษัทภายนอก</button>}
+          {canAsk && <button type="button" className={primaryBtn} onClick={() => setMode('ask')}>ขอส่งออกบริษัทภายนอก</button>}
           {canSplit && <button type="button" className={secondaryBtn} onClick={() => setMode('split')}>แบ่งจำนวน (ส่งออกบางส่วน)</button>}
-          <p className="text-sm text-muted sm:col-span-2">{waiting
+          <p className="text-sm text-muted sm:col-span-2">{canAsk
+            ? 'ผู้บริหารต้องอนุมัติก่อน งานจึงออกจริง · ระหว่างรอ สถานียังกดเริ่มงานได้ตามปกติ (เริ่มแล้วจะอนุมัติไม่ได้)'
+            : waiting
             ? 'งานยังรอผลิต: ส่งออกได้เลยไม่ต้องเช็ควัตถุดิบ (บริษัทจัดหาเอง) · ระบบปล่อยเข้าไลน์ให้ เวลาผลิตเริ่มนับวันนี้'
             : 'ส่งออกได้ตอนงานยังไม่เริ่มสถานีนี้ · ส่งบางส่วน ให้กด "แบ่งจำนวน" ก่อน แล้วส่งออกงานที่แบ่ง'}</p>
         </div>
@@ -110,6 +127,17 @@ export function OutsourcePanel({ job: j, vendors, admin, now, refresh }: {
           title={`ส่ง ${j.no} ออกบริษัทภายนอก`} saveLabel="บันทึกส่งออก" onCancel={() => setMode(null)}
           onSave={p => act('send_out', { p_job: j.id, p_vendor: p.vendor, p_last_station: p.last, p_arrive_at: p.arrive, p_lead_days: p.days, p_back_at: p.back, p_note: p.note || null },
             `ส่ง ${j.no} ออกแล้ว${waiting ? ' (ไม่ต้องเช็ควัตถุดิบ · เวลาผลิตเริ่มนับวันนี้)' : ''} · ปุ่มเริ่มงานที่โรงงานจะกดไม่ได้จนกว่ารับของกลับ`)} />
+      )}
+      {!out && mode === 'ask' && sendFrom && (
+        <PlanForm job={j} vendors={vendors} from={sendFrom} busy={busy} now={now} refresh={refresh} noAddVendor
+          title={`ขอส่ง ${j.no} ออกบริษัทภายนอก (ผู้บริหารอนุมัติก่อน)`} saveLabel="ส่งคำขอให้ผู้บริหาร" onCancel={() => setMode(null)}
+          onSave={async p => {
+            // รหัสคำขอเดิมจนกว่าส่งสำเร็จ กดซ้ำตอนเน็ตช้าจึงไม่เกิดคำขอซ้ำ
+            const ok = await act('request_send_out', { p_job: j.id, p_vendor: p.vendor, p_last_station: p.last, p_arrive_at: p.arrive, p_lead_days: p.days, p_back_at: p.back, p_note: p.note || null, p_request: askRequest.idFor(JSON.stringify(p)) },
+              `ส่งคำขอส่งออก ${j.no} แล้ว · รอผู้บริหารอนุมัติ (แจ้งในกล่องจดหมาย)`)
+            if (ok) askRequest.clear()
+            return ok
+          }} />
       )}
       {!out && mode === 'split' && (
         <SplitForm job={j} busy={busy} onCancel={() => setMode(null)}
@@ -126,9 +154,9 @@ export function OutsourcePanel({ job: j, vendors, admin, now, refresh }: {
 
 type Plan = { vendor: number; last: StationCode; arrive: string; days: number; back: string; note: string }
 
-function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel, planOnly, initial, onSave, onCancel }: {
+function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel, planOnly, noAddVendor, initial, onSave, onCancel }: {
   job: Job; vendors: Vendor[]; from: StationCode; busy: boolean; now: Date; refresh: () => Promise<void>
-  title: string; saveLabel: string; planOnly?: boolean; initial?: { arriveAt: Date; leadDays: number; backAt: Date }
+  title: string; saveLabel: string; planOnly?: boolean; noAddVendor?: boolean; initial?: { arriveAt: Date; leadDays: number; backAt: Date }
   onSave: (p: Plan) => Promise<boolean>; onCancel: () => void
 }) {
   // งานแก้ทำเฉพาะสถานีต้นเหตุ
@@ -197,7 +225,7 @@ function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel,
               <ContactLinks phone={chosen.phone} mapUrl={chosen.mapUrl} />
             </div>
           )}
-          {adding ? (
+          {noAddVendor ? <p className="text-sm text-muted">ไม่มีบริษัทที่ต้องการ ให้แอดมินเพิ่มบริษัทก่อน</p> : adding ? (
             <div className="grid gap-2">
               <div className="flex gap-2">
                 <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="ชื่อบริษัทใหม่" aria-label="ชื่อบริษัทใหม่" className={fieldClass} />
@@ -237,6 +265,61 @@ function PlanForm({ job: j, vendors, from, busy, now, refresh, title, saveLabel,
         </button>
         <button type="button" disabled={busy} className={secondaryBtn} onClick={onCancel}>ยกเลิก</button>
       </div>
+    </div>
+  )
+}
+
+function PendingRequest({ job: j, request: r, role, busy, now, onApprove, onReject, onCancel }: {
+  job: Job; request: OutRequest; role: EmployeeRole; busy: boolean; now: Date
+  onApprove: () => Promise<boolean>; onReject: (reason: string) => Promise<boolean>; onCancel: () => Promise<boolean>
+}) {
+  const t = useT()
+  const [rejecting, setRejecting] = useState(false)
+  const [reason, setReason] = useState('')
+  const decider = role === 'manager' || role === 'owner'
+  const moved = r.station !== (j.phase === 'materials' ? ROUTES[j.route].stations[0] : j.station)
+  const started = !moved && j.phase !== 'materials' && j.status !== 'queued'
+  const blocked = moved ? `งานไม่ได้รอที่${STATION_NAME[r.station]}แล้ว อนุมัติไม่ได้ · กด "ไม่อนุมัติ" แล้วให้ฝ่ายผลิตขอใหม่`
+    : started ? `สถานีเริ่มงานแล้ว (${j.status === 'hold' ? 'พักงาน' : 'กำลังทำ'}) อนุมัติไม่ได้ · กด "ไม่อนุมัติ" ถ้าไม่ต้องส่งแล้ว` : null
+  const waitedHours = Math.floor((now.getTime() - r.requestedAt.getTime()) / 3_600_000)
+  return (
+    <div className="mb-3 grid gap-3 rounded-xl border border-warn/40 bg-warn-soft p-3">
+      <p className="flex items-center gap-2 font-semibold text-warn"><IconAlert className="size-5 shrink-0" />ฝ่ายผลิตขอส่งออก · รอผู้บริหารอนุมัติ</p>
+      <dl className="grid gap-1">
+        <div className="flex flex-wrap gap-x-2"><dt className="text-muted">บริษัท</dt><dd className="font-bold">{r.vendor}</dd></div>
+        <div className="flex flex-wrap gap-x-2"><dt className="text-muted">ทำ</dt><dd className="font-semibold">{stationList(r.stations)} · {j.qty.toLocaleString('th-TH')} {j.unit}</dd></div>
+        <div className="flex flex-wrap gap-x-2"><dt className="text-muted">ของถึงบริษัท</dt><dd>{t('{at} น. · ใช้ {n} วัน', { at: { at: r.arriveAt, time: true }, n: r.leadDays })}</dd></div>
+        <div className="flex flex-wrap gap-x-2"><dt className="text-muted">คาดว่าของกลับ</dt><dd className="font-semibold">{t('{at} น.', { at: { at: r.backAt, time: true } })}</dd></div>
+        {r.note && <div className="flex flex-wrap gap-x-2"><dt className="text-muted">หมายเหตุ</dt><dd>{r.note}</dd></div>}
+        <div className="flex flex-wrap gap-x-2"><dt className="text-muted">ขอเมื่อ</dt><dd>{t('{at} น.', { at: { at: r.requestedAt, time: true } })}{waitedHours >= 1 ? ` · รอมา ${waitedHours} ชม.` : ''}</dd></div>
+      </dl>
+      {decider && blocked && <p role="alert" className="font-medium text-danger">{blocked}</p>}
+      {decider && !rejecting && (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" disabled={busy || !!blocked} className={okBtn} onClick={() => void onApprove()}>
+            <IconCheck className="size-5" />{busy ? 'กำลังบันทึก…' : blocked ? 'อนุมัติไม่ได้' : 'อนุมัติส่งออก'}
+          </button>
+          <button type="button" disabled={busy} className={dangerBtn} onClick={() => setRejecting(true)}>ไม่อนุมัติ</button>
+        </div>
+      )}
+      {decider && rejecting && (
+        <div className="grid gap-2">
+          <label className="grid gap-1 font-medium">เหตุผลที่ไม่อนุมัติ (ฝ่ายผลิตจะเห็น)
+            <input value={reason} onChange={e => setReason(e.target.value)} placeholder="เช่น ตัดในโรงงานทัน ไม่ต้องส่ง" className={fieldClass} />
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" disabled={busy || !reason.trim()} className={dangerBtn}
+              onClick={() => void onReject(reason.trim()).then(ok => { if (ok) { setRejecting(false); setReason('') } })}>
+              {busy ? 'กำลังบันทึก…' : reason.trim() ? 'ยืนยันไม่อนุมัติ' : 'ใส่เหตุผลก่อน'}
+            </button>
+            <button type="button" disabled={busy} className={secondaryBtn} onClick={() => setRejecting(false)}>กลับ</button>
+          </div>
+        </div>
+      )}
+      {role === 'production' && (
+        <button type="button" disabled={busy} className={secondaryBtn} onClick={() => void onCancel()}>{busy ? 'กำลังบันทึก…' : 'ยกเลิกคำขอ'}</button>
+      )}
+      {role === 'admin' && <p className="text-sm text-muted">แอดมินกด "ส่งออกบริษัทภายนอก" เองได้เลย · คำขอนี้จะปิดเอง</p>}
     </div>
   )
 }

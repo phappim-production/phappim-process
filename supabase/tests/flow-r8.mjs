@@ -128,6 +128,7 @@ export async function flowR8Tests({ db, ok }) {
         record_qc: [id, 1], send_rework: [id, 2, reason, 'cut'], record_sample_result: [id, true, null, null],
         order_film: [id, day], receive_film: [id], move_job_ahead: [id, state === 'A' ? b : a, reason],
         send_out: [id, vendors[0].id, station ?? 'cut'], forward_out: [run ?? 0, vendors[2].id, state === 'F' ? 'press' : 'sew'],
+        request_send_out: [id, vendors[0].id, station ?? 'cut'], approve_send_out: [0], reject_send_out: [0, reason], cancel_send_out_request: [0],
         receive_back: [run ?? 0, reason], update_out_plan: [run ?? 0], split_job: [id, 2],
         attach_confirmation_pdf: [id, 'TEST-R5/confirmation.pdf'], correct_event: [id, first, reason],
         set_job_machines: [id, 'single', 2], set_job_mockup: [id, photo],
@@ -160,7 +161,7 @@ export async function flowR8Tests({ db, ok }) {
       }
       assert.deepEqual(functions.filter(name => !Object.hasOwn(args, name)), [])
       for (const name of functions) {
-        const tail = ['send_out', 'forward_out', 'update_out_plan'].includes(name) ? plan : ''
+        const tail = ['send_out', 'request_send_out', 'forward_out', 'update_out_plan'].includes(name) ? plan : ''
         const beforeEvents = (await events(id)).length
         for (const role of Object.keys(actors)) {
           const cell = await isolated('r8_probe', async () => {

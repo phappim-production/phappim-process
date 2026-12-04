@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { canCloseIssue, type EmployeeRole } from '../auth/access'
 import { Card, CardHeader, DueLabel, MockupThumb, Pill } from '../components/ui'
 import { dangerBtn, fieldClass, primaryBtn, secondaryBtn } from '../components/Dialog'
-import { IconAlert, IconChevronRight, IconClock, IconFlag, IconLayers } from '../components/icons'
+import { IconAlert, IconChevronRight, IconClock, IconFlag, IconLayers, IconPackage } from '../components/icons'
 import { eventWords, type EventRow } from '../data/history'
 import { Tr } from '../i18n/Tr'
 import { useLang, useT, type Word } from '../i18n/lang'
@@ -269,6 +269,44 @@ export function MyHistoryView({ jobs, onOpen }: { jobs: Job[]; onOpen: (id: stri
 
 type ReviewData = Awaited<ReturnType<typeof loadReviews>>
 
+function OutRequestList({ jobs, names, onOpen }: { jobs: Job[]; names?: Map<string, string>; onOpen: (id: string) => void }) {
+  const asked = jobs.filter(j => j.outRequest && !j.out).sort((a, b) => a.outRequest!.requestedAt.getTime() - b.outRequest!.requestedAt.getTime())
+  const at = (d: Date) => d.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  return (
+    <Card>
+      <CardHeader icon={IconPackage} tone={asked.length ? 'warn' : 'ok'} title={`ขอส่งออกรออนุมัติ (${asked.length})`}
+        sub="ฝ่ายผลิตขอส่งงานออกบริษัทภายนอก · งานจะออกจริงเมื่อกดอนุมัติ · เปิดงานเพื่ออนุมัติ / ไม่อนุมัติ" />
+      <div className="px-4 pb-4">
+        {asked.length ? (
+          <ul className="grid gap-2">
+            {asked.map(j => {
+              const r = j.outRequest!
+              return (
+                <li key={r.id}>
+                  <button type="button" onClick={() => onOpen(j.id)} className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-line bg-card p-3 text-left hover:bg-paper">
+                    <MockupThumb job={j} />
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <b className="text-lg">{j.no}</b>
+                        <Pill tone="neutral">{r.stations.map(x => STATION_NAME[x]).join(' → ')}</Pill>
+                        {j.phase !== 'materials' && j.status !== 'queued' && <Pill tone="danger">สถานีเริ่มงานแล้ว</Pill>}
+                      </span>
+                      <span className="truncate">{r.vendor} · คาดว่าของกลับ {at(r.backAt)} น.</span>
+                      <span className="text-sm text-muted">{j.customer} · ขอเมื่อ {at(r.requestedAt)} · {r.requestedBy ? names?.get(r.requestedBy) ?? 'ฝ่ายผลิต' : 'ฝ่ายผลิต'}</span>
+                    </span>
+                    <span className="font-semibold text-brand">ตรวจ</span>
+                    <IconChevronRight className="size-4 shrink-0 text-muted" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        ) : <p className="text-muted">ไม่มีคำขอส่งออกรออนุมัติ</p>}
+      </div>
+    </Card>
+  )
+}
+
 export function ReviewsView({ jobs, now, role, call, onOpen }: {
   jobs: Job[]; now: Date; role: EmployeeRole; call: QueueCall; onOpen: (id: string) => void
 }) {
@@ -303,6 +341,7 @@ export function ReviewsView({ jobs, now, role, call, onOpen }: {
     <>
       <p className="text-muted">รายการที่ผู้บริหารควรรู้ · กดรับทราบแล้วรายการหายไป งานไม่หยุดรอ</p>
       <NoticeLine notice={notice} />
+      <OutRequestList jobs={jobs} names={state.status === 'ready' ? state.data.names : undefined} onOpen={onOpen} />
       <IssuesView jobs={jobs} now={now} role={role} stations={null} call={call} onOpen={onOpen} heldOnly />
       {state.status === 'loading' && <Card className="p-5"><p role="status" className="text-muted">กำลังโหลดรายการ…</p></Card>}
       {state.status === 'error' && (

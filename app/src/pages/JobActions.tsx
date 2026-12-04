@@ -144,7 +144,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
       {admin && <ReviseConfirmation job={j} hasPdf={!!d.pdfPath} refresh={refresh} />}
       {admin && !j.develop && <ReorderJob job={j} />}
       {notice && <NoticeBox notice={notice} />}
-      <OutsourcePanel job={j} vendors={vendors} admin={admin} now={now} refresh={refresh} />
+      <OutsourcePanel job={j} vendors={vendors} role={role} now={now} refresh={refresh} />
       {j.phase === 'done' && <Delivery job={j} admin={admin} busy={busy} now={now} act={act} />}
       {j.phase === 'materials' && <MaterialsCheck job={j} items={d.materials} photos={d.photos} stock={d.stock} issued={d.issued} checkOn={d.checkOn} admin={admin} busy={busy} now={now} act={act} />}
       {canOpenPage(role, 'stock') && <JobStockUse jobId={j.id} version={version} prices={canSeeStockPrice(role)} />}
