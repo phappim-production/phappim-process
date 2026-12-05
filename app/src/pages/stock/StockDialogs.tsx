@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Dialog, dangerBtn, fieldClass, primaryBtn, secondaryBtn } from '../../components/Dialog'
 import { IconCircleX, IconClipboardCheck, IconIssue, IconMinus, IconPackage, IconPlus, IconReturn, IconTruck } from '../../components/icons'
-import { KIND_ICON } from './stockVisuals'
+import { KindIcon } from './KindIcon'
 import {
-  ISSUE_REASONS, KIND_SHORT, amountText, packParts, MAX_QTY, MAX_ROLL_M, MAX_ROLLS, MOVE_NAME, RECEIVE_UNIT, STOCK_KINDS, UNIT, VARIANT_LABEL, fmtQty, isPacked, isWhole,
+  ISSUE_REASONS, kindName, kindShort, amountText, packParts, MAX_QTY, MAX_ROLL_M, MAX_ROLLS, MOVE_NAME, receiveUnit, stockKinds, unitOf, variantLabel, fmtQty, isPacked, isWhole,
   itemLabel, openPack, packSizeText, paperTotal, parseQty, qtyProblem, signedQty, type StockItem, type StockKind, type StockMove,
 } from '../../data/stock'
 import { findJobs, type StockJob, type Supplier } from './useStock'
@@ -12,7 +12,7 @@ import { uploadBills } from '../../data/stockBills'
 
 export type Run = (name: string, args: Record<string, unknown>, done: string, onFail: (reason: string) => void) => Promise<{ data: unknown } | null>
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
+export function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
   const id = useId()
   return (
     <div className="grid gap-1">
@@ -23,11 +23,11 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   )
 }
 
-function Problem({ text }: { text: string }) {
+export function Problem({ text }: { text: string }) {
   return text ? <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 font-medium text-danger">{text}</p> : null
 }
 
-function Actions({ busy, label, onClose, disabled, busyLabel = 'กำลังบันทึก…' }: {
+export function Actions({ busy, label, onClose, disabled, busyLabel = 'กำลังบันทึก…' }: {
   busy: boolean; label: string; onClose: () => void; disabled?: boolean; busyLabel?: string
 }) {
   return (
@@ -38,15 +38,14 @@ function Actions({ busy, label, onClose, disabled, busyLabel = 'กำลัง�
   )
 }
 
-function Current({ item }: { item: StockItem }) {
-  const Kind = KIND_ICON[item.kind]
+export function Current({ item }: { item: StockItem }) {
   return (
     <div className="flex items-center gap-3 rounded-xl bg-paper px-3 py-2">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-card text-brand"><Kind className="size-6" /></span>
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-card text-brand"><KindIcon kind={item.kind} className="size-6" /></span>
       <div className="min-w-0 flex-1">
         <p className="font-semibold break-words">{itemLabel(item)}</p>
         <p className="text-sm text-muted">เหลือในระบบ <span className="font-bold text-ink tabular-nums">{amountText(item, item.on_hand)}</span>
-          {(packParts(item, item.on_hand)?.full ?? 0) > 0 && ` (${fmtQty(item.on_hand)} ${UNIT[item.kind]})`}</p>
+          {(packParts(item, item.on_hand)?.full ?? 0) > 0 && ` (${fmtQty(item.on_hand)} ${unitOf(item.kind)})`}</p>
       </div>
     </div>
   )
@@ -79,18 +78,22 @@ function QuickPacks({ item, max, onPick }: { item: StockItem; max: number; onPic
     <div className="flex flex-wrap gap-2" role="group" aria-label="เลือกจำนวนเร็ว">
       {picks.map(q => (
         <button key={q} type="button" onClick={() => onPick(q)} className="min-h-12 rounded-full border border-line bg-card px-3 text-sm font-semibold text-brand hover:bg-brand-soft">
-          {amountText(item, q)} ({fmtQty(q)} {UNIT[item.kind]})
+          {amountText(item, q)} ({fmtQty(q)} {unitOf(item.kind)})
         </button>
       ))}
     </div>
   )
 }
 
-const ITEM_TEXT: Record<StockKind, { name: string; nameHint: string; variantHint: string; pack: string }> = {
+type ItemText = { name: string; nameHint: string; variantHint: string; pack: string }
+const ITEM_TEXT: Record<string, ItemText> = {
   fabric: { name: 'ชื่อผ้า', nameHint: 'เช่น ไมโครเรียบ ไมโครสปอร์ต (ใช้ชื่อเดียวกับในใบยืนยัน)', variantHint: 'สีเดียวกันรวมเป็นรายการเดียว เช่น ขาว ดำ', pack: '' },
   paper: { name: 'ชื่อกระดาษ', nameHint: 'เช่น กระดาษซับลิเมชั่น 100 แกรม', variantHint: 'เช่น 44 นิ้ว · 64 นิ้ว', pack: 'ความยาวต่อม้วน (เมตร)' },
   bag: { name: 'ชื่อถุง', nameHint: 'เช่น ถุงแพ็ค 1:1', variantHint: 'ขนาดละรายการ เช่น 17×25 ซม.', pack: 'จำนวนใบต่อแพ็ค' },
   sack: { name: 'ชื่อกระสอบ', nameHint: 'เช่น ถุงกระสอบ', variantHint: 'ขนาดละรายการ เช่น 55×94 ซม.', pack: '' },
+}
+const itemText = (kind: StockKind): ItemText => ITEM_TEXT[kind] ?? {
+  name: `ชื่อ${kindName(kind)}`, nameHint: '', variantHint: `แยกรายการตาม${variantLabel(kind)}`, pack: `จำนวน${unitOf(kind)}ต่อ${receiveUnit(kind)}`,
 }
 
 export function ItemDialog({ item, kind: initialKind, busy, run, onClose }: {
@@ -103,12 +106,12 @@ export function ItemDialog({ item, kind: initialKind, busy, run, onClose }: {
   const [reorder, setReorder] = useState(item ? String(item.reorder_at) : '')
   const [active, setActive] = useState(item?.active ?? true)
   const [problem, setProblem] = useState('')
-  const unit = UNIT[kind]
-  const text = ITEM_TEXT[kind]
+  const unit = unitOf(kind)
+  const text = itemText(kind)
 
   async function save(e: FormEvent) {
     e.preventDefault()
-    const bad = !name.trim() ? `ใส่${text.name} ${text.nameHint}`
+    const bad = !name.trim() ? `ใส่${text.name}${text.nameHint ? ` ${text.nameHint}` : ''}`
       : isPacked(kind) ? qtyProblem(roll, text.pack, { max: MAX_ROLL_M, whole: isWhole(kind) }) : null
     const badReorder = reorder.trim() ? qtyProblem(reorder, 'จุดสั่งซื้อ', { zero: true, whole: isWhole(kind) }) : null
     if (bad || badReorder) { setProblem(bad ?? badReorder ?? ''); return }
@@ -124,22 +127,22 @@ export function ItemDialog({ item, kind: initialKind, busy, run, onClose }: {
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         {!item && (
           <div role="group" aria-label="ชนิดของ" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {STOCK_KINDS.map(k => (
-              <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setProblem('') }}
-                className={`min-h-12 rounded-xl border px-3 font-semibold ${kind === k ? 'border-brand bg-brand text-white' : 'border-line bg-card text-ink hover:bg-paper'}`}>
-                {KIND_SHORT[k]}
+            {stockKinds().map(({ code }) => (
+              <button key={code} type="button" aria-pressed={kind === code} onClick={() => { setKind(code); setProblem('') }}
+                className={`min-h-12 rounded-xl border px-3 font-semibold break-words ${kind === code ? 'border-brand bg-brand text-white' : 'border-line bg-card text-ink hover:bg-paper'}`}>
+                {kindShort(code)}
               </button>
             ))}
           </div>
         )}
-        <Field label={text.name} hint={text.nameHint}>
+        <Field label={text.name} hint={text.nameHint || undefined}>
           {id => <input id={id} value={name} onChange={e => setName(e.target.value)} maxLength={80} className={fieldClass} />}
         </Field>
-        <Field label={`${VARIANT_LABEL[kind]} (ไม่บังคับ)`} hint={text.variantHint}>
+        <Field label={`${variantLabel(kind)} (ไม่บังคับ)`} hint={text.variantHint}>
           {id => <input id={id} value={variant} onChange={e => setVariant(e.target.value)} maxLength={40} className={fieldClass} />}
         </Field>
         {isPacked(kind) && (
-          <Field label={text.pack} hint={`ใช้คำนวณตอนรับเข้าเป็น${RECEIVE_UNIT[kind]}`}>
+          <Field label={text.pack} hint={`ใช้คำนวณตอนรับเข้าเป็น${receiveUnit(kind)}`}>
             {id => numberInput(id, roll, setRoll, !isWhole(kind), 'เช่น 100')}
           </Field>
         )}
@@ -167,8 +170,8 @@ export function CountDialog({ item, busy, run, onClose }: { item: StockItem; bus
   const [problem, setProblem] = useState('')
   const packed = isPacked(item.kind) && !!item.roll_m
   const whole = isWhole(item.kind)
-  const pack = RECEIVE_UNIT[item.kind]
-  const unit = UNIT[item.kind]
+  const pack = receiveUnit(item.kind)
+  const unit = unitOf(item.kind)
   const total = packed ? paperTotal(parseQty(rolls) ?? 0, parseQty(meters) ?? 0, item.roll_m ?? 0) : parseQty(qty)
   const diff = total === null ? null : Math.round((total - item.on_hand) * 100) / 100
   const fullLabel = item.kind === 'bag' ? 'แพ็คเต็ม (ยังไม่แกะ)' : 'ม้วนเต็ม (ยังไม่เปิด)'
@@ -183,7 +186,7 @@ export function CountDialog({ item, busy, run, onClose }: { item: StockItem; bus
       : qtyProblem(qty, 'ยอดที่นับได้', { zero: true, whole })
     if (bad || total === null) { setProblem(bad ?? 'ใส่ยอดที่นับได้'); return }
     if (total > MAX_QTY) { setProblem('ยอดรวมมากเกินไป · ตรวจตัวเลขอีกครั้ง'); return }
-    if (await run('count_stock', { p_item: item.id, p_qty: total, p_note: note }, `บันทึกการนับ ${itemLabel(item)} = ${fmtQty(total)} ${UNIT[item.kind]} แล้ว`, setProblem)) onClose()
+    if (await run('count_stock', { p_item: item.id, p_qty: total, p_note: note }, `บันทึกการนับ ${itemLabel(item)} = ${fmtQty(total)} ${unitOf(item.kind)} แล้ว`, setProblem)) onClose()
   }
 
   return (
@@ -201,7 +204,7 @@ export function CountDialog({ item, busy, run, onClose }: { item: StockItem; bus
         )}
         {total !== null && diff !== null && (
           <p className="font-medium" role="status">
-            รวม <span className="tabular-nums">{fmtQty(total)} {UNIT[item.kind]}</span>
+            รวม <span className="tabular-nums">{fmtQty(total)} {unitOf(item.kind)}</span>
             {diff !== 0 && <span className={diff < 0 ? 'text-danger' : 'text-ok'}> (ต่างจากในระบบ {signedQty(diff)})</span>}
           </p>
         )}
@@ -213,8 +216,8 @@ export function CountDialog({ item, busy, run, onClose }: { item: StockItem; bus
   )
 }
 
-export function ReceiveDialog({ item, suppliers, busy, run, onClose, onWarn }: {
-  item: StockItem; suppliers: Supplier[]; busy: boolean; run: Run; onClose: () => void; onWarn: (text: string) => void
+export function ReceiveDialog({ item, suppliers, pricing, busy, run, onClose, onWarn }: {
+  item: StockItem; suppliers: Supplier[]; pricing: boolean; busy: boolean; run: Run; onClose: () => void; onWarn: (text: string) => void
 }) {
   const [qty, setQty] = useState('')
   const [bills, setBills] = useState<File[]>([])
@@ -225,7 +228,7 @@ export function ReceiveDialog({ item, suppliers, busy, run, onClose, onWarn }: {
   const [problem, setProblem] = useState('')
   const listId = useId()
   const paper = isPacked(item.kind)
-  const unit = RECEIVE_UNIT[item.kind]
+  const unit = receiveUnit(item.kind)
   const n = parseQty(qty)
   const meters = paper && n !== null && item.roll_m ? paperTotal(n, 0, item.roll_m) : null
   const p = parseQty(price)
@@ -234,10 +237,10 @@ export function ReceiveDialog({ item, suppliers, busy, run, onClose, onWarn }: {
   async function save(e: FormEvent) {
     e.preventDefault()
     const bad = qtyProblem(qty, `จำนวน${unit}ที่รับ`, { whole: paper || isWhole(item.kind), max: paper ? MAX_ROLLS : MAX_QTY })
-      ?? (!supplier.trim() ? 'ใส่ชื่อร้านที่ซื้อ' : null)
-      ?? qtyProblem(price, `ราคาต่อ${unit} (บาท)`, { zero: true })
+      ?? (pricing && !supplier.trim() ? 'ใส่ชื่อร้านที่ซื้อ' : null)
+      ?? (pricing ? qtyProblem(price, `ราคาต่อ${unit} (บาท)`, { zero: true }) : null)
     if (bad || n === null) { setProblem(bad ?? ''); return }
-    const got = paper ? `${fmtQty(n)} ${unit} (${fmtQty(meters ?? 0)} ${UNIT[item.kind]})` : `${fmtQty(n)} ${unit}`
+    const got = paper ? `${fmtQty(n)} ${unit} (${fmtQty(meters ?? 0)} ${unitOf(item.kind)})` : `${fmtQty(n)} ${unit}`
     setProblem('')
     // อัปโหลดรูปก่อน: อัปโหลดไม่ผ่าน = ยังไม่บันทึกรับเข้า ลองใหม่ได้ทั้งชุด
     let paths: string[] = []
@@ -248,9 +251,9 @@ export function ReceiveDialog({ item, suppliers, busy, run, onClose, onWarn }: {
       if (!up.ok) { setProblem(up.reason); return }
       paths = up.paths
     }
-    const done = `รับ ${itemLabel(item)} ${got} เข้าสต็อกแล้ว`
+    const done = `รับ ${itemLabel(item)} ${got} เข้าสต็อกแล้ว${pricing ? '' : ' · รอแอดมินใส่ราคา'}`
     const r = await run('receive_stock', {
-      p_item: item.id, p_qty: paper ? null : n, p_rolls: paper ? n : null, p_supplier: supplier, p_unit_price: p, p_note: note,
+      p_item: item.id, p_qty: paper ? null : n, p_rolls: paper ? n : null, p_supplier: supplier.trim() || null, p_unit_price: pricing ? p : null, p_note: note,
     }, done, setProblem)
     if (!r) return
     onClose()
@@ -265,10 +268,10 @@ export function ReceiveDialog({ item, suppliers, busy, run, onClose, onWarn }: {
     <Dialog title="รับของเข้า" icon={IconTruck} onClose={() => { if (!busy && !uploading) onClose() }}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
-        <Field label={`จำนวนที่รับ (${unit})`} hint={paper && item.roll_m ? `${packSizeText(item)}${meters !== null ? ` · รวม ${fmtQty(meters)} ${UNIT[item.kind]}` : ''}` : undefined}>
+        <Field label={`จำนวนที่รับ (${unit})`} hint={paper && item.roll_m ? `${packSizeText(item)}${meters !== null ? ` · รวม ${fmtQty(meters)} ${unitOf(item.kind)}` : ''}` : undefined}>
           {id => paper ? stepInput(id, qty, setQty, unit, 1) : numberInput(id, qty, setQty, !isWhole(item.kind))}
         </Field>
-        <Field label="ร้านที่ซื้อ" hint="เลือกร้านเดิม หรือพิมพ์ชื่อร้านใหม่ (ระบบเพิ่มให้)">
+        <Field label={pricing ? 'ร้านที่ซื้อ' : 'ร้านที่ส่งของ (ไม่บังคับ)'} hint={pricing ? 'เลือกร้านเดิม หรือพิมพ์ชื่อร้านใหม่ (ระบบเพิ่มให้)' : 'ไม่รู้ชื่อร้าน เว้นไว้ได้ · แอดมินใส่ทีหลัง'}>
           {id => (
             <>
               <input id={id} value={supplier} onChange={e => setSupplier(e.target.value)} list={listId} maxLength={100} autoComplete="off" className={fieldClass} />
@@ -276,11 +279,15 @@ export function ReceiveDialog({ item, suppliers, busy, run, onClose, onWarn }: {
             </>
           )}
         </Field>
-        <Field label={`ราคาต่อ${unit} (บาท)`} hint={n !== null && p !== null ? `รวม ${fmtQty(Math.round(n * p * 100) / 100)} บาท · ฝ่ายผลิตไม่เห็นราคา` : 'ฝ่ายผลิตไม่เห็นราคา'}>
-          {id => numberInput(id, price, setPrice)}
-        </Field>
+        {pricing ? (
+          <Field label={`ราคาต่อ${unit} (บาท)`} hint={n !== null && p !== null ? `รวม ${fmtQty(Math.round(n * p * 100) / 100)} บาท · ฝ่ายผลิตไม่เห็นราคา` : 'ฝ่ายผลิตไม่เห็นราคา'}>
+            {id => numberInput(id, price, setPrice)}
+          </Field>
+        ) : (
+          <p className="rounded-xl bg-warn-soft px-3 py-2 text-sm font-medium text-warn">ไม่ต้องใส่ราคา · แอดมินใส่ราคาและรูปบิลทีหลัง · เก็บบิลส่งของไว้ให้แอดมิน</p>
+        )}
         <Field label="หมายเหตุ (ไม่บังคับ)" hint="เช่น เลขที่บิล">{id => <input id={id} value={note} onChange={e => setNote(e.target.value)} maxLength={300} className={fieldClass} />}</Field>
-        <PickBills files={bills} onChange={setBills} disabled={busy || uploading} />
+        {pricing && <PickBills files={bills} onChange={setBills} disabled={busy || uploading} />}
         <Problem text={problem} />
         <Actions busy={busy || uploading} busyLabel={uploading ? 'กำลังอัปโหลดรูป…' : 'กำลังบันทึก…'} label="บันทึกรับเข้า" onClose={onClose} />
       </form>
@@ -351,7 +358,7 @@ export function IssueDialog({ item, busy, run, onClose }: { item: StockItem; bus
   const [reason, setReason] = useState('')
   const [note, setNote] = useState('')
   const [problem, setProblem] = useState('')
-  const unit = UNIT[item.kind]
+  const unit = unitOf(item.kind)
   const n = parseQty(qty)
   const after = n === null ? null : Math.round((item.on_hand - n) * 100) / 100
 
@@ -411,7 +418,7 @@ export function OpenPackDialog({ item, busy, run, onClose }: { item: StockItem; 
   const [problem, setProblem] = useState('')
   const pack = openPack(item)
   if (!pack) return null
-  const unit = UNIT[item.kind]
+  const unit = unitOf(item.kind)
   const after = Math.round((item.on_hand - pack.qty) * 100) / 100
 
   async function save(e: FormEvent) {
@@ -427,10 +434,10 @@ export function OpenPackDialog({ item, busy, run, onClose }: { item: StockItem; 
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <div className="rounded-xl bg-brand-soft px-3 py-3">
-          <p className="text-lg font-bold text-brand">เบิก 1 {RECEIVE_UNIT[item.kind]} = {fmtQty(pack.qty)} {unit}</p>
+          <p className="text-lg font-bold text-brand">เบิก 1 {receiveUnit(item.kind)} = {fmtQty(pack.qty)} {unit}</p>
           <p className="text-sm text-muted">{pack.short ?? `เหลือหลังเบิก ${amountText(item, after)}`}</p>
         </div>
-        <p className="text-sm text-muted">ใช้ตอนแกะ{RECEIVE_UNIT[item.kind]}ใหม่ขึ้นใช้งาน ไม่ต้องแยกว่างานไหนใช้เท่าไร · ถ้ากดผิด ยกเลิกได้ในประวัติ</p>
+        <p className="text-sm text-muted">ใช้ตอนแกะ{receiveUnit(item.kind)}ใหม่ขึ้นใช้งาน ไม่ต้องแยกว่างานไหนใช้เท่าไร · ถ้ากดผิด ยกเลิกได้ในประวัติ</p>
         <Field label="หมายเหตุ (ไม่บังคับ)">{id => <input id={id} value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="เช่น เครื่องพิมพ์ 1" className={fieldClass} />}</Field>
         <Problem text={problem} />
         <Actions busy={busy} label={`บันทึก${pack.label}`} onClose={onClose} disabled={!!pack.short} />
@@ -442,7 +449,7 @@ export function OpenPackDialog({ item, busy, run, onClose }: { item: StockItem; 
 export function VoidDialog({ move, item, busy, run, onClose }: { move: StockMove; item: StockItem | undefined; busy: boolean; run: Run; onClose: () => void }) {
   const [reason, setReason] = useState('')
   const [problem, setProblem] = useState('')
-  const unit = item ? UNIT[item.kind] : ''
+  const unit = item ? unitOf(item.kind) : ''
   async function save(e: FormEvent) {
     e.preventDefault()
     if (!reason.trim()) { setProblem('ใส่เหตุผลที่ยกเลิก เช่น ใส่จำนวนผิด'); return }
@@ -472,7 +479,7 @@ export function ReturnDialog({ move, item, job, left, busy, run, onClose }: {
   const [qty, setQty] = useState('')
   const [note, setNote] = useState('')
   const [problem, setProblem] = useState('')
-  const unit = UNIT[item.kind]
+  const unit = unitOf(item.kind)
   const whole = isWhole(item.kind)
   const n = parseQty(qty)
 

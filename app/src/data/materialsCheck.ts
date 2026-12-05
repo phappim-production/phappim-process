@@ -1,7 +1,7 @@
 // ตรงกับ public.set_job_materials / add_job_material / add_material_photos / release_job ในฐานข้อมูล
 import { thaiDay } from '../proto/model.ts'
 import { yearOutOfRange } from '../proto/format.ts'
-import { UNIT, fmtQty, itemLabel, toNumber, type StockItem } from './stock.ts'
+import { unitOf, fmtQty, itemLabel, toNumber, type StockItem } from './stock.ts'
 
 export const MAX_MATERIAL_ITEMS = 30
 export const MAX_MATERIAL_NAME = 80
@@ -115,7 +115,7 @@ export function stockProblem(needs: readonly StockNeed[]): string | null {
     if (!n.item.active) return `"${itemLabel(n.item)}" ปิดใช้ในสต็อกแล้ว · เลือกของอื่น หรือเลิกตัดสต็อกรายการนี้ก่อนปล่อยเข้าไลน์`
     if (n.cut > n.item.on_hand) {
       const already = n.done > 0 ? ` · เบิกไปแล้ว ${fmtQty(n.done)} · ต้องตัดอีก ${fmtQty(n.cut)}` : ''
-      return `สต็อก "${itemLabel(n.item)}" เหลือ ${fmtQty(n.item.on_hand)} ${UNIT[n.item.kind]} ไม่พอ (งานนี้ใช้ ${fmtQty(n.qty)}${already}) · รับเข้า หรือนับสต็อกใหม่ หรือแก้จำนวนก่อนปล่อยเข้าไลน์`
+      return `สต็อก "${itemLabel(n.item)}" เหลือ ${fmtQty(n.item.on_hand)} ${unitOf(n.item.kind)} ไม่พอ (งานนี้ใช้ ${fmtQty(n.qty)}${already}) · รับเข้า หรือนับสต็อกใหม่ หรือแก้จำนวนก่อนปล่อยเข้าไลน์`
     }
   }
   return null

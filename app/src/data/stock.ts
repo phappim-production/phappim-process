@@ -1,9 +1,14 @@
 import type { Tone } from '../components/tone'
 
-export type StockKind = 'paper' | 'fabric' | 'bag' | 'sack'
+export type StockKind = string
+export type StockKindInfo = {
+  code: StockKind; name: string; short: string | null; unit: string; pack_unit: string | null; whole: boolean
+  variant_label: string; built_in: boolean; active: boolean
+}
 export type StockItem = {
   id: number; kind: StockKind; name: string; variant: string; roll_m: number | null
   reorder_at: number; on_hand: number; counted_at: string | null; moved_at: string | null; active: boolean
+  ordered_at: string | null; order_eta: string | null; order_note: string | null
 }
 export type StockMoveType = 'count' | 'receive' | 'issue' | 'return' | 'void'
 export type StockMove = {
@@ -16,14 +21,31 @@ export type StockPhoto = { id: number; move_id: number; path: string }
 export const MAX_BILL_PHOTOS = 6
 export const BILL_FOLDER = 'stock-bills'
 
-export const STOCK_KINDS: readonly StockKind[] = ['fabric', 'paper', 'bag', 'sack']
-export const KIND_NAME: Record<StockKind, string> = { fabric: 'ผ้า', paper: 'กระดาษซับลิเมชั่น', bag: 'ถุงแพ็ค', sack: 'ถุงกระสอบ' }
-export const KIND_SHORT: Record<StockKind, string> = { fabric: 'ผ้า', paper: 'กระดาษ', bag: 'ถุงแพ็ค', sack: 'กระสอบ' }
-export const UNIT: Record<StockKind, string> = { fabric: 'หลา', paper: 'เมตร', bag: 'ใบ', sack: 'ใบ' }
-export const RECEIVE_UNIT: Record<StockKind, string> = { fabric: 'หลา', paper: 'ม้วน', bag: 'แพ็ค', sack: 'ใบ' }
-export const VARIANT_LABEL: Record<StockKind, string> = { fabric: 'สี', paper: 'หน้ากว้าง', bag: 'ขนาด', sack: 'ขนาด' }
-export const isPacked = (kind: StockKind) => kind === 'paper' || kind === 'bag'
-export const isWhole = (kind: StockKind) => kind === 'bag' || kind === 'sack'
+const builtIn = (code: string, name: string, short: string | null, unit: string, pack_unit: string | null, whole: boolean, variant_label: string): StockKindInfo =>
+  ({ code, name, short, unit, pack_unit, whole, variant_label, built_in: true, active: true })
+export const BUILT_IN_KINDS: readonly StockKindInfo[] = [
+  builtIn('fabric', 'ผ้า', null, 'หลา', null, false, 'สี'), builtIn('paper', 'กระดาษซับลิเมชั่น', 'กระดาษ', 'เมตร', 'ม้วน', false, 'หน้ากว้าง'),
+  builtIn('bag', 'ถุงแพ็ค', null, 'ใบ', 'แพ็ค', true, 'ขนาด'), builtIn('sack', 'ถุงกระสอบ', 'กระสอบ', 'ใบ', null, true, 'ขนาด'),
+]
+
+// ชนิดของอยู่ในตาราง stock_kinds (แอดมินเพิ่มเองได้) · โหลดแล้วตั้งที่นี่ทีเดียว ก่อนโหลดใช้ชนิดตั้งต้น
+let kindMap = new Map(BUILT_IN_KINDS.map(k => [k.code, k]))
+export function setStockKinds(list: readonly StockKindInfo[]): void {
+  if (list.length) kindMap = new Map(list.map(k => [k.code, k]))
+}
+export function stockKinds({ withInactive = false } = {}): StockKindInfo[] {
+  return [...kindMap.values()].filter(k => withInactive || k.active)
+}
+export function kindInfo(kind: StockKind): StockKindInfo {
+  return kindMap.get(kind) ?? { code: kind, name: kind, short: null, unit: '', pack_unit: null, whole: false, variant_label: 'ขนาด', built_in: false, active: false }
+}
+export const unitOf = (kind: StockKind) => kindInfo(kind).unit
+export const receiveUnit = (kind: StockKind) => kindInfo(kind).pack_unit ?? kindInfo(kind).unit
+export const kindName = (kind: StockKind) => kindInfo(kind).name
+export const kindShort = (kind: StockKind) => kindInfo(kind).short ?? kindInfo(kind).name
+export const variantLabel = (kind: StockKind) => kindInfo(kind).variant_label
+export const isPacked = (kind: StockKind) => kindInfo(kind).pack_unit !== null
+export const isWhole = (kind: StockKind) => kindInfo(kind).whole
 export const MAX_QTY = 9_999_999
 export const MAX_ROLL_M = 100_000
 export const MAX_ROLLS = 10_000
@@ -52,10 +74,20 @@ export function toNumber(v: unknown): number {
 
 export function toStockItem(r: Record<string, unknown>): StockItem {
   return {
-    id: toNumber(r.id), kind: STOCK_KINDS.find(k => k === r.kind) ?? 'fabric', name: String(r.name ?? ''), variant: String(r.variant ?? ''),
+    id: toNumber(r.id), kind: String(r.kind ?? ''), name: String(r.name ?? ''), variant: String(r.variant ?? ''),
     roll_m: r.roll_m === null || r.roll_m === undefined ? null : toNumber(r.roll_m), reorder_at: toNumber(r.reorder_at),
     on_hand: toNumber(r.on_hand), counted_at: typeof r.counted_at === 'string' ? r.counted_at : null,
     moved_at: typeof r.moved_at === 'string' ? r.moved_at : null, active: r.active !== false,
+    ordered_at: typeof r.ordered_at === 'string' ? r.ordered_at : null, order_eta: typeof r.order_eta === 'string' ? r.order_eta : null,
+    order_note: typeof r.order_note === 'string' && r.order_note !== '' ? r.order_note : null,
+  }
+}
+
+export function toStockKind(r: Record<string, unknown>): StockKindInfo {
+  const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null)
+  return {
+    code: String(r.code ?? ''), name: String(r.name ?? ''), short: text(r.short), unit: String(r.unit ?? ''), pack_unit: text(r.pack_unit),
+    whole: r.whole === true, variant_label: text(r.variant_label) ?? 'ขนาด', built_in: r.built_in === true, active: r.active !== false,
   }
 }
 
@@ -103,19 +135,19 @@ export function stockLevel(i: Pick<StockItem, 'on_hand' | 'reorder_at' | 'moved_
 export function rollsText(i: Pick<StockItem, 'kind' | 'roll_m' | 'on_hand'>): string | null {
   if (!isPacked(i.kind) || !i.roll_m) return null
   const packs = i.on_hand / i.roll_m
-  return `ประมาณ ${packs.toLocaleString('th-TH', { maximumFractionDigits: 1 })} ${RECEIVE_UNIT[i.kind]}`
+  return `ประมาณ ${packs.toLocaleString('th-TH', { maximumFractionDigits: 1 })} ${receiveUnit(i.kind)}`
 }
 
 export function packSizeText(i: Pick<StockItem, 'kind' | 'roll_m'>): string | null {
   if (!isPacked(i.kind) || !i.roll_m) return null
-  return `${RECEIVE_UNIT[i.kind]}ละ ${fmtQty(i.roll_m)} ${UNIT[i.kind]}`
+  return `${receiveUnit(i.kind)}ละ ${fmtQty(i.roll_m)} ${unitOf(i.kind)}`
 }
 
 export type OpenPack = { label: string; qty: number; short: string | null }
 // เปิดม้วน/แพ็คใหม่ = เบิกทั้งม้วนครั้งเดียว ไม่ต้องจดว่าแต่ละงานใช้กี่เมตร
 export function openPack(i: Pick<StockItem, 'kind' | 'roll_m' | 'on_hand' | 'active'>): OpenPack | null {
   if (!i.active || !isPacked(i.kind) || !i.roll_m) return null
-  const pack = RECEIVE_UNIT[i.kind]
+  const pack = receiveUnit(i.kind)
   return {
     label: `เปิด${pack}ใหม่`,
     qty: i.roll_m,
@@ -184,16 +216,20 @@ export function paperTotal(rolls: number, meters: number, rollM: number): number
 }
 
 // ตรงกับเงื่อนไขใน void_stock_move · ฐานข้อมูลตรวจซ้ำ
-export function voidBlocker(m: StockMove, moves: readonly StockMove[], item: StockItem | undefined, can: { receive: boolean; issue: boolean }): string | null {
+export type VoidRights = { receive: boolean; issue: boolean; receiveUnpriced?: boolean }
+// รับเข้าที่ยังไม่มีราคา ฝ่ายผลิต/QC ยกเลิกเองได้ · ใส่ราคาแล้วต้องให้แอดมินยกเลิก
+export function voidBlocker(m: StockMove, moves: readonly StockMove[], item: StockItem | undefined, can: VoidRights, unpriced = false): string | null {
   if (m.type === 'count') return 'การนับยกเลิกไม่ได้ · นับใหม่อีกครั้งแทน'
   if (m.type === 'void') return 'รายการนี้เป็นการยกเลิกอยู่แล้ว'
   if (moves.some(x => x.void_of === m.id)) return 'ยกเลิกไปแล้ว'
-  if (m.type === 'receive' && !can.receive) return 'ยกเลิกรับเข้าได้เฉพาะแอดมิน'
+  if (m.type === 'receive' && !can.receive && !(unpriced && can.receiveUnpriced)) {
+    return unpriced ? 'ยกเลิกรับเข้าได้เฉพาะแอดมิน ฝ่ายผลิต และ QC' : 'ยกเลิกรับเข้าที่ใส่ราคาแล้วได้เฉพาะแอดมิน'
+  }
   if (m.type === 'issue' && !can.issue) return 'ยกเลิกการเบิกได้เฉพาะฝ่ายผลิต'
   if (m.type === 'return' && !can.issue) return 'ยกเลิกการคืนได้เฉพาะฝ่ายผลิต'
   if (m.type === 'issue' && activeReturns(m.id, moves) > 0) return 'มีการคืนของแล้ว · ยกเลิกรายการคืนก่อน'
   if (moves.some(x => x.item_id === m.item_id && x.type === 'count' && x.id > m.id)) return 'นับสต็อกหลังรายการนี้แล้ว · ถ้ายอดไม่ตรงให้นับใหม่'
-  if (item && item.on_hand - m.qty < 0) return `ของถูกเบิกไปแล้ว เหลือ ${fmtQty(item.on_hand)} ${UNIT[item.kind]} · นับใหม่แทน`
+  if (item && item.on_hand - m.qty < 0) return `ของถูกเบิกไปแล้ว เหลือ ${fmtQty(item.on_hand)} ${unitOf(item.kind)} · นับใหม่แทน`
   return null
 }
 
@@ -217,7 +253,7 @@ export function toUsageRow(r: Record<string, unknown>): UsageRow {
   const maybe = (v: unknown) => (v === null || v === undefined ? null : toNumber(v))
   return {
     job_id: String(r.job_id ?? ''), no: String(r.confirmation_no ?? ''), customer: String(r.customer_name ?? ''), job: String(r.job_name ?? ''),
-    item_id: toNumber(r.item_id), item: String(r.item ?? ''), kind: STOCK_KINDS.find(k => k === r.kind) ?? 'fabric',
+    item_id: toNumber(r.item_id), item: String(r.item ?? ''), kind: String(r.kind ?? ''),
     unit: String(r.unit ?? ''), qty: toNumber(r.qty), unit_cost: maybe(r.unit_cost), cost: maybe(r.cost),
   }
 }
@@ -234,6 +270,34 @@ export function groupUsage(rows: readonly UsageRow[]): UsageJob[] {
     jobs.set(r.job_id, j)
   }
   return [...jobs.values()]
+}
+
+export type DiffRow = { month: string; item_id: number; item: string; unit: string; counts: number; lost: number; found: number; unit_cost: number | null; lost_cost: number | null }
+export type DiffMonth = { month: string; rows: DiffRow[]; lostCost: number; missingCost: boolean }
+
+export function toDiffRow(r: Record<string, unknown>): DiffRow {
+  const maybe = (v: unknown) => (v === null || v === undefined ? null : toNumber(v))
+  return {
+    month: String(r.month ?? '').slice(0, 7), item_id: toNumber(r.item_id), item: String(r.item ?? ''), unit: String(r.unit ?? ''),
+    counts: toNumber(r.counts), lost: toNumber(r.lost), found: toNumber(r.found), unit_cost: maybe(r.unit_cost), lost_cost: maybe(r.lost_cost),
+  }
+}
+
+// เดือนใหม่ก่อน · ต้นทุนรวมเฉพาะของที่หาย (ของที่เจอเพิ่มไม่หักลบ เพราะมักเป็นรับเข้าที่ลืมบันทึก)
+export function groupDiffs(rows: readonly DiffRow[]): DiffMonth[] {
+  const months = new Map<string, DiffMonth>()
+  for (const r of rows) {
+    const m = months.get(r.month) ?? { month: r.month, rows: [], lostCost: 0, missingCost: false }
+    m.rows.push(r)
+    m.lostCost = Math.round((m.lostCost + (r.lost_cost ?? 0)) * 100) / 100
+    if (r.lost > 0 && r.lost_cost === null) m.missingCost = true
+    months.set(r.month, m)
+  }
+  return [...months.values()].sort((a, b) => b.month.localeCompare(a.month))
+}
+
+export function monthLabel(month: string): string {
+  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString('th-TH', { timeZone: 'UTC', month: 'long', year: 'numeric' })
 }
 
 export function fmtBaht(n: number): string {
@@ -254,20 +318,20 @@ export function packParts(i: Pick<StockItem, 'kind' | 'roll_m'>, qty: number): {
 
 export function amountText(i: Pick<StockItem, 'kind' | 'roll_m'>, qty: number): string {
   const parts = packParts(i, qty)
-  const unit = UNIT[i.kind]
-  if (parts && qty <= 0) return `0 ${RECEIVE_UNIT[i.kind]}`
+  const unit = unitOf(i.kind)
+  if (parts && qty <= 0) return `0 ${receiveUnit(i.kind)}`
   if (!parts || parts.full === 0) return `${fmtQty(qty)} ${unit}`
-  const packs = `${fmtQty(parts.full)} ${RECEIVE_UNIT[i.kind]}`
+  const packs = `${fmtQty(parts.full)} ${receiveUnit(i.kind)}`
   return parts.loose ? `${packs} + ${fmtQty(parts.loose)} ${unit}` : packs
 }
 
 export type QtyView = { main: string; unit: string; sub: string | null }
 
 export function qtyView(i: Pick<StockItem, 'kind' | 'roll_m' | 'on_hand'>): QtyView {
-  const unit = UNIT[i.kind]
+  const unit = unitOf(i.kind)
   const parts = packParts(i, i.on_hand)
   if (!parts) return { main: fmtQty(i.on_hand), unit, sub: null }
-  const pack = RECEIVE_UNIT[i.kind]
+  const pack = receiveUnit(i.kind)
   if (i.on_hand <= 0) return { main: '0', unit: pack, sub: `0 ${unit}` }
   if (parts.full === 0) return { main: fmtQty(i.on_hand), unit, sub: `ไม่ถึง 1 ${pack}` }
   const total = `${fmtQty(i.on_hand)} ${unit}`
@@ -291,6 +355,19 @@ export function levelText(i: StockItem): string {
   return short > 0 ? `ขาดอีก ${amountText(i, short)} ถึงขั้นต่ำ` : 'เหลือเท่าขั้นต่ำ · ควรสั่ง'
 }
 
+export type OrderState = { text: string; late: boolean }
+export function orderState(i: Pick<StockItem, 'ordered_at' | 'order_eta'>, today: string): OrderState | null {
+  if (!i.ordered_at) return null
+  if (!i.order_eta) return { text: 'สั่งแล้ว รอของ', late: false }
+  const day = thaiDay(i.order_eta)
+  if (i.order_eta < today) return { text: `สั่งแล้ว · เลยวันที่คาดว่าของถึง (${day})`, late: true }
+  return { text: i.order_eta === today ? 'สั่งแล้ว รอของ · คาดว่าถึงวันนี้' : `สั่งแล้ว รอของ · คาดว่าถึง ${day}`, late: false }
+}
+
+function thaiDay(isoDate: string): string {
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString('th-TH', { timeZone: 'UTC', day: 'numeric', month: 'short' })
+}
+
 export function needsOrder(items: readonly StockItem[]): StockItem[] {
   return sortItems(items.filter(i => i.active && (stockLevel(i) === 'out' || stockLevel(i) === 'low')))
 }
@@ -303,5 +380,5 @@ export function stockChoices(stock: readonly StockItem[], keep: number | null = 
 export function pickProblem(item: StockItem | undefined, qtyText: string): string | null {
   if (!item) return 'เลือกของจากสต็อกก่อน'
   if (!item.active) return `"${itemLabel(item)}" ปิดใช้ในสต็อกแล้ว · เลือกรายการอื่น`
-  return qtyProblem(qtyText, `จำนวน${UNIT[item.kind]}ที่งานนี้ใช้`, { whole: isWhole(item.kind) })
+  return qtyProblem(qtyText, `จำนวน${unitOf(item.kind)}ที่งานนี้ใช้`, { whole: isWhole(item.kind) })
 }

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { fieldClass, primaryBtn, secondaryBtn } from '../../components/Dialog'
 import { IconIssue } from '../../components/icons'
-import { UNIT, amountText, fmtQty, isWhole, itemLabel, parseQty, pickProblem, stockChoices, type StockItem } from '../../data/stock'
+import { unitOf, amountText, fmtQty, isWhole, itemLabel, parseQty, pickProblem, stockChoices, type StockItem } from '../../data/stock'
 
 type Act = (name: string, args: Record<string, unknown>, ok: string, withJob?: boolean) => Promise<boolean>
 
@@ -27,7 +27,7 @@ export function StockPickFields({ stock, itemId, qtyText, keep = null, issued, o
         {stockChoices(stock, keep).map(s => <option key={s.id} value={s.id}>{itemLabel(s)} · เหลือ {amountText(s, s.on_hand)}</option>)}
       </select>
       {item && (<>
-        <label htmlFor={qtyId} className="font-medium">จำนวนที่งานนี้ใช้ ({UNIT[item.kind]})</label>
+        <label htmlFor={qtyId} className="font-medium">จำนวนที่งานนี้ใช้ ({unitOf(item.kind)})</label>
         <input ref={qtyRef} id={qtyId} value={qtyText} inputMode={isWhole(item.kind) ? 'numeric' : 'decimal'} onChange={e => onQty(e.target.value)}
           placeholder={item.kind === 'fabric' ? 'เช่น 40' : item.kind === 'bag' ? 'เช่น 120' : item.kind === 'sack' ? 'เช่น 10' : 'เช่น 150'} className={fieldClass} />
         <StockHint item={item} qty={qty} done={Math.max(0, issued.get(item.id) ?? 0)} />
@@ -53,7 +53,7 @@ const cutOf = (qty: number, done: number) => Math.max(0, Math.round((qty - done)
 // แสดงเป็นม้วน/แพ็คเฉพาะเมื่อต่างจากหน่วยฐาน ("40 เมตร (40 เมตร)" ไม่ต้องซ้ำ)
 const packedText = (item: StockItem, qty: number) => {
   const text = amountText(item, qty)
-  return text === `${fmtQty(qty)} ${UNIT[item.kind]}` ? null : text
+  return text === `${fmtQty(qty)} ${unitOf(item.kind)}` ? null : text
 }
 
 export function MaterialStockRow({ materialId, name, itemId, qty, stock, issued, admin, busy, act }: {
@@ -86,7 +86,7 @@ function UsageLine({ item, qty, done, name }: { item: StockItem | undefined; qty
   const short = cut > item.on_hand
   const blocked = short || (cut > 0 && !item.active)
   const of = itemLabel(item) === name ? '' : `${itemLabel(item)} `
-  const amount = (n: number) => `${amountText(item, n)}${packedText(item, n) ? ` (${fmtQty(n)} ${UNIT[item.kind]})` : ''}`
+  const amount = (n: number) => `${amountText(item, n)}${packedText(item, n) ? ` (${fmtQty(n)} ${unitOf(item.kind)})` : ''}`
   return (
     <p className={`text-sm font-medium ${blocked ? 'text-danger' : 'text-brand'}`}>
       {cut <= 0 ? `ฝ่ายผลิตเบิก${of}ให้งานนี้ครบแล้ว (${amount(done)}) · ปล่อยแล้วไม่ตัดเพิ่ม`

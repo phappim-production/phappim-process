@@ -80,8 +80,8 @@ describe('วันเวลาที่คาดว่าได้รับ', (
 })
 
 describe('ของจากสต็อกที่จะตัดตอนปล่อยเข้าไลน์', () => {
-  const fabric: StockItem = { id: 7, kind: 'fabric', name: 'ผ้าไมโคร', variant: 'ขาว', roll_m: null, reorder_at: 0, on_hand: 100, counted_at: null, moved_at: '2026-12-01T00:00:00Z', active: true }
-  const bag: StockItem = { id: 3, kind: 'bag', name: 'ถุงแพ็ค', variant: '20×30', roll_m: 100, reorder_at: 0, on_hand: 250, counted_at: null, moved_at: '2026-12-01T00:00:00Z', active: true }
+  const fabric: StockItem = { id: 7, kind: 'fabric', name: 'ผ้าไมโคร', variant: 'ขาว', roll_m: null, reorder_at: 0, on_hand: 100, counted_at: null, moved_at: '2026-12-01T00:00:00Z', active: true, ordered_at: null, order_eta: null, order_note: null }
+  const bag: StockItem = { id: 3, kind: 'bag', name: 'ถุงแพ็ค', variant: '20×30', roll_m: 100, reorder_at: 0, on_hand: 250, counted_at: null, moved_at: '2026-12-01T00:00:00Z', active: true, ordered_at: null, order_eta: null, order_note: null }
   const fromStock = (id: number, name: string, stockId: number, qty: number | null): MaterialItem => ({ ...item(id, name, true), stock_item_id: stockId, stock_qty: qty })
 
   it('รวมจำนวนตามของ เรียงตามรหัสของเหมือนฐานข้อมูล · รายการพิมพ์เองไม่นับ', () => {
