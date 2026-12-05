@@ -92,6 +92,8 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
     await rows("insert into private.file_objects (kind,path,size,content_type) values ('mockups','stock-bills/matrix0.jpg',40,'image/jpeg')")
     const [stockPhoto] = await rows("insert into public.stock_move_photos (move_id,path) values ($1,'stock-bills/matrix0.jpg') returning id", [stockReceive.id])
     const stock = [...production, 'admin']
+    const [orderedItem] = await rows("insert into public.stock_items (kind,name,on_hand,ordered_at,order_eta) values ('fabric','ผ้าสั่งแล้วทดสอบสิทธิ์',0,now(),current_date + 3) returning id")
+    const orderEta = new Date(Date.now() + 7 * 3600_000 + 7 * 86400_000).toISOString().slice(0, 10)
     const [{ version: standardVersion }] = await rows('select version from public.placement_standard')
     const rowsToTest = {
       save_confirmation_draft: [admin, [data]],
@@ -168,6 +170,12 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       add_stock_material: [admin, [waiting, stockItem.id, 1]],
       return_stock: [[...production, 'qc'], [stockReturnable.id, 1]],
       stock_usage: [[...admin, 'manager'], ['2026-01-01', '2026-12-31']],
+      stock_count_diff: [[...admin, 'manager'], ['2026-01-01', '2026-12-31']],
+      save_stock_kind: [admin, [null, 'หมึกทดสอบสิทธิ์', 'ขวด']],
+      set_stock_cost: [admin, [stockReceive.id, 10, 'ร้านทดสอบสิทธิ์']],
+      stock_unpriced: [[...stock, 'manager', 'qc'], []],
+      mark_stock_ordered: [admin, [stockItem.id, orderEta]],
+      cancel_stock_order: [admin, [orderedItem.id]],
       save_placement_standard: [admin, [{ sizes: [{ id: 'M' }], rules: {} }, standardVersion]],
       save_job_placement: [admin, [queued, 0, 'tee', '#ffffff', { placements: [], logos: {}, standard: {} }]],
     }
@@ -197,7 +205,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 76)
+    assert.equal(result.length, 82)
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())
     return result.length + ' RPC × ' + probes.length + ' บัญชี'

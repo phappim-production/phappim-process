@@ -1,5 +1,5 @@
 import { JobStockUse } from './stock/JobStockUse'
-import { useStockPulse } from './stock/useStock'
+import { STOCK_ITEM_COLUMNS, loadStockKinds, useStockPulse } from './stock/useStock'
 import { specFabric, toStockItem, toStockMove, usedByItem, type SpecFabric, type StockItem } from '../data/stock'
 import { DELAY_REPORT_ID } from './delayReport'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -57,12 +57,13 @@ async function loadDetail(id: string, station: StationCode | undefined, phase: J
     phase === 'materials' ? supabase.from('job_materials').select('id, name, checked_at, eta, stock_item_id, stock_qty, from_stock, key').eq('job_id', id).order('id') : none,
     phase === 'materials' ? supabase.from('job_material_photos').select('id, path').eq('job_id', id).order('id') : none,
     // พนักงานสถานี/QC ไม่เห็นงานรอผลิตอยู่แล้ว · RLS ของ stock_items กรองอีกชั้น
-    phase === 'materials' ? supabase.from('stock_items').select('id, kind, name, variant, roll_m, reorder_at, on_hand, counted_at, moved_at, active') : none,
+    phase === 'materials' ? supabase.from('stock_items').select(STOCK_ITEM_COLUMNS) : none,
     phase === 'materials' ? supabase.from('stock_moves').select('item_id, type, qty').eq('job_id', id) : none,
     phase === 'materials' ? supabase.from('production_settings').select('materials_check') : none,
     phase === 'materials' ? supabase.from('jobs').select('spec').eq('id', id) : none,
     station ? stationInfo.get() : Promise.resolve([]),
     reasonCodes.get(),
+    phase === 'materials' ? loadStockKinds().catch(() => []) : null,
   ])
   const failed = [live, materials, photos, stock, moves, settings, spec].find(r => r.error)
   if (failed?.error) throw new Error(failed.error.message)

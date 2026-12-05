@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { IconPackage } from '../../components/icons'
 import { rpc } from '../../data/useFactoryData'
-import { UNIT, fmtBaht, fmtQty, itemLabel, toStockItem, toStockMove, toUsageRow, usedByItem, type StockItem } from '../../data/stock'
+import { unitOf, fmtBaht, fmtQty, itemLabel, toStockItem, toStockMove, toUsageRow, usedByItem, type StockItem } from '../../data/stock'
+import { STOCK_ITEM_COLUMNS, loadStockKinds } from './useStock'
 
 type Row = Record<string, unknown>
 type Used = { item: StockItem | undefined; qty: number; cost: number | null }
@@ -22,8 +23,9 @@ async function load(jobId: string, withCost: boolean) {
   const used = usedByItem(list)
   if (!used.size) return { used: [] as Used[], count: list.length, total: null, priced: false, costFailed: false }
   const [items, cost] = await Promise.all([
-    supabase.from('stock_items').select('id, kind, name, variant, roll_m, reorder_at, on_hand, counted_at, moved_at, active').in('id', [...used.keys()]),
+    supabase.from('stock_items').select(STOCK_ITEM_COLUMNS).in('id', [...used.keys()]),
     withCost ? costs(jobId) : Promise.resolve(null),
+    loadStockKinds().catch(() => []),
   ])
   if (items.error) throw new Error(items.error.message)
   const byId = new Map(((items.data ?? []) as Row[]).map(toStockItem).map(i => [i.id, i]))
@@ -55,7 +57,7 @@ export function JobStockUse({ jobId, version, prices = false }: { jobId: string;
             <li key={item?.id ?? `x${i}`} className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 rounded-xl bg-paper px-3 py-2">
               <span className="min-w-0 break-words">{item ? itemLabel(item) : 'รายการที่ไม่พบ'}</span>
               <span className="font-bold tabular-nums">
-                {fmtQty(qty)} {item ? UNIT[item.kind] : ''}
+                {fmtQty(qty)} {item ? unitOf(item.kind) : ''}
                 {state.priced && <span className="ml-2 text-sm font-normal text-muted">{cost === null ? 'ไม่มีราคา' : `${fmtBaht(cost)} บาท`}</span>}
               </span>
             </li>

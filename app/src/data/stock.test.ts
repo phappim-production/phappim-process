@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { amountText, fabricKey, openPack, fabricSuggestions, specFabric, pickProblem, stockChoices, gauge, levelText, needsOrder, packParts, qtyView, bangkokDate, groupUsage, packSizeText, returnable, toUsageRow, usedByItem, fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, rollsText, signedQty, sortItems, stockLevel, toStockItem, toStockMove, voidBlocker, type StockItem, type StockMove } from './stock'
+import { afterEach, describe, expect, it } from 'vitest'
+import { BUILT_IN_KINDS, amountText, fabricKey, groupDiffs, isPacked, isWhole, kindShort, openPack, orderState, receiveUnit, setStockKinds, stockKinds, toDiffRow, toStockKind, unitOf, fabricSuggestions, specFabric, pickProblem, stockChoices, gauge, levelText, needsOrder, packParts, qtyView, bangkokDate, groupUsage, packSizeText, returnable, toUsageRow, usedByItem, fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, rollsText, signedQty, sortItems, stockLevel, toStockItem, toStockMove, voidBlocker, type StockItem, type StockMove } from './stock'
 
 const item = (over: Partial<StockItem> = {}): StockItem => ({
-  id: 1, kind: 'fabric', name: 'ไมโครเรียบ', variant: 'ขาว', roll_m: null, reorder_at: 50, on_hand: 100, counted_at: '2026-11-30T03:00:00Z', moved_at: '2026-11-30T03:00:00Z', active: true, ...over,
+  id: 1, kind: 'fabric', name: 'ไมโครเรียบ', variant: 'ขาว', roll_m: null, reorder_at: 50, on_hand: 100, counted_at: '2026-11-30T03:00:00Z', moved_at: '2026-11-30T03:00:00Z', active: true,
+  ordered_at: null, order_eta: null, order_note: null, ...over,
 })
 const move = (over: Partial<StockMove> = {}): StockMove => ({
   id: 10, item_id: 1, type: 'issue', qty: -10, balance: 90, rolls: null, job_id: null, reason: 'ทดสอบเครื่อง', supplier_id: null,
@@ -71,7 +72,9 @@ describe('ตัวเลข', () => {
 describe('แปลงแถวจากฐานข้อมูล', () => {
   it('numeric ที่มาเป็นข้อความกลายเป็นตัวเลข · กระดาษเก็บเมตรต่อม้วน', () => {
     const i = toStockItem({ id: 3, kind: 'paper', name: 'กระดาษ', variant: '44 นิ้ว', roll_m: '100.00', reorder_at: '150', on_hand: '287.50', counted_at: null, moved_at: 'x', active: true })
-    expect(i).toEqual({ id: 3, kind: 'paper', name: 'กระดาษ', variant: '44 นิ้ว', roll_m: 100, reorder_at: 150, on_hand: 287.5, counted_at: null, moved_at: 'x', active: true })
+    expect(i).toEqual({ id: 3, kind: 'paper', name: 'กระดาษ', variant: '44 นิ้ว', roll_m: 100, reorder_at: 150, on_hand: 287.5, counted_at: null, moved_at: 'x', active: true,
+      ordered_at: null, order_eta: null, order_note: null })
+    expect(toStockItem({ id: 4, kind: 'fabric', ordered_at: 'x', order_eta: '2026-12-08', order_note: '' })).toMatchObject({ ordered_at: 'x', order_eta: '2026-12-08', order_note: null })
     const m = toStockMove({ id: 9, item_id: 3, type: 'receive', qty: '300', balance: '300', rolls: 3, job_id: null, reason: null, supplier_id: 4, note: '', void_of: null, by: 'u', at: 'x' })
     expect(m.qty).toBe(300)
     expect(m.note).toBeNull()
@@ -119,9 +122,9 @@ describe('ถุงแพ็ค', () => {
     expect(rollsText(bag)).toBe('ประมาณ 2.5 แพ็ค')
     expect(packSizeText(item())).toBeNull()
   })
-  it('อ่านชนิด bag จากฐาน · ชนิดแปลกกลับเป็นผ้า', () => {
+  it('อ่านชนิดจากฐานตามจริง · ชนิดที่แอดมินเพิ่มก็เก็บรหัสไว้', () => {
     expect(toStockItem({ id: 1, kind: 'bag', roll_m: 100 }).kind).toBe('bag')
-    expect(toStockItem({ id: 1, kind: 'x' }).kind).toBe('fabric')
+    expect(toStockItem({ id: 1, kind: 'k3' }).kind).toBe('k3')
   })
 })
 
@@ -140,6 +143,68 @@ describe('ถุงกระสอบ', () => {
   })
   it('อ่านชนิด sack จากฐาน', () => {
     expect(toStockItem({ id: 1, kind: 'sack', roll_m: null }).kind).toBe('sack')
+  })
+})
+
+describe('ชนิดของที่แอดมินเพิ่มเอง', () => {
+  afterEach(() => setStockKinds(BUILT_IN_KINDS))
+  const tape = toStockKind({ code: 'k1', name: 'เทปกาว', short: null, unit: 'ม้วน', pack_unit: 'ลัง', whole: true, variant_label: 'หน้ากว้าง', built_in: false, active: true })
+  const ink = toStockKind({ code: 'k2', name: 'หมึก', short: '', unit: 'ขวด', pack_unit: '', whole: false, variant_label: null, built_in: false, active: false })
+  it('อ่านแถวจากฐาน · ช่องว่างเป็นไม่มี · ชื่อช่องแยกตั้งต้นเป็นขนาด', () => {
+    expect(ink).toEqual({ code: 'k2', name: 'หมึก', short: null, unit: 'ขวด', pack_unit: null, whole: false, variant_label: 'ขนาด', built_in: false, active: false })
+  })
+  it('หน่วยมาจากชนิดในฐาน', () => {
+    setStockKinds([...BUILT_IN_KINDS, tape, ink])
+    expect([unitOf('k1'), receiveUnit('k1'), isPacked('k1'), isWhole('k1'), kindShort('k1')]).toEqual(['ม้วน', 'ลัง', true, true, 'เทปกาว'])
+    expect([receiveUnit('k2'), isPacked('k2')]).toEqual(['ขวด', false])
+    expect(kindShort('paper')).toBe('กระดาษ')
+    expect(amountText(item({ kind: 'k1', roll_m: 72 }), 150)).toBe('2 ลัง + 6 ม้วน')
+  })
+  it('แท็บแสดงเฉพาะชนิดที่เปิดใช้ ตามลำดับจากฐาน', () => {
+    setStockKinds([...BUILT_IN_KINDS, tape, ink])
+    expect(stockKinds().map(k => k.code)).toEqual(['fabric', 'paper', 'bag', 'sack', 'k1'])
+    expect(stockKinds({ withInactive: true }).map(k => k.code)).toContain('k2')
+  })
+  it('ยังโหลดไม่เสร็จใช้ชนิดตั้งต้น · ชนิดที่ไม่รู้จักไม่มีหน่วย', () => {
+    setStockKinds([])
+    expect(unitOf('fabric')).toBe('หลา')
+    expect([unitOf('k9'), isPacked('k9')]).toEqual(['', false])
+  })
+})
+
+describe('สั่งแล้ว รอของ', () => {
+  it('ยังไม่สั่ง = ไม่มีสถานะ', () => {
+    expect(orderState({ ordered_at: null, order_eta: null }, '2026-12-05')).toBeNull()
+  })
+  it('บอกวันที่คาดว่าถึง · วันนี้ · เลยวันแล้วเป็นสีแดง', () => {
+    const at = '2026-12-04T03:00:00Z'
+    expect(orderState({ ordered_at: at, order_eta: '2026-12-08' }, '2026-12-05')).toEqual({ text: 'สั่งแล้ว รอของ · คาดว่าถึง 8 ธ.ค.', late: false })
+    expect(orderState({ ordered_at: at, order_eta: '2026-12-05' }, '2026-12-05')?.text).toBe('สั่งแล้ว รอของ · คาดว่าถึงวันนี้')
+    expect(orderState({ ordered_at: at, order_eta: '2026-12-03' }, '2026-12-05')).toEqual({ text: 'สั่งแล้ว · เลยวันที่คาดว่าของถึง (3 ธ.ค.)', late: true })
+  })
+})
+
+describe('ยกเลิกรับเข้าที่ยังไม่มีราคา', () => {
+  const recv = move({ type: 'receive', qty: 10, reason: null })
+  const prod = { receive: false, issue: true, receiveUnpriced: true }
+  it('ฝ่ายผลิตยกเลิกรับเข้าที่ยังไม่มีราคาได้', () => {
+    expect(voidBlocker(recv, [], item({ on_hand: 100 }), prod, true)).toBeNull()
+  })
+  it('ใส่ราคาแล้วต้องให้แอดมินยกเลิก', () => {
+    expect(voidBlocker(recv, [], item({ on_hand: 100 }), prod, false)).toBe('ยกเลิกรับเข้าที่ใส่ราคาแล้วได้เฉพาะแอดมิน')
+  })
+})
+
+describe('รายงานส่วนต่างตอนนับ', () => {
+  const row = (month: string, item_id: number, lost: number, lost_cost: number | null) => toDiffRow({
+    month: `${month}-01`, item_id, item: `ของ ${item_id}`, unit: 'เมตร', counts: 1, lost, found: 0, unit_cost: lost_cost === null ? null : 10, lost_cost,
+  })
+  it('อ่านเดือนเป็น ปี-เดือน', () => {
+    expect(row('2026-12', 1, 5, 50).month).toBe('2026-12')
+  })
+  it('รวมมูลค่าของหายต่อเดือน เดือนใหม่ก่อน · ของหายที่ไม่มีราคาเตือน', () => {
+    const out = groupDiffs([row('2026-11', 1, 5, 50), row('2026-12', 1, 2, 20), row('2026-12', 2, 3, null), row('2026-12', 3, 0, 0)])
+    expect(out.map(m => [m.month, m.lostCost, m.missingCost])).toEqual([['2026-12', 20, true], ['2026-11', 50, false]])
   })
 })
 
@@ -272,7 +337,7 @@ describe('แสดงยอดเป็นแพ็ค/ม้วน', () => {
 })
 
 describe('เลือกของจากสต็อกในเช็คลิสต์รอผลิต', () => {
-  const base = { variant: '', roll_m: null, reorder_at: 0, on_hand: 10, counted_at: null, moved_at: '2026-12-01T00:00:00Z' }
+  const base = { variant: '', roll_m: null, reorder_at: 0, on_hand: 10, counted_at: null, moved_at: '2026-12-01T00:00:00Z', ordered_at: null, order_eta: null, order_note: null }
   const open: StockItem = { ...base, id: 1, kind: 'fabric', name: 'ผ้า ก', active: true }
   const closed: StockItem = { ...base, id: 2, kind: 'fabric', name: 'ผ้า ข', active: false }
   const bagItem: StockItem = { ...base, id: 3, kind: 'bag', name: 'ถุง', roll_m: 100, active: true }

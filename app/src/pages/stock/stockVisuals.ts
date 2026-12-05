@@ -1,11 +1,12 @@
 import type { ComponentType } from 'react'
 import type { Tone } from '../../components/tone'
-import { IconBag, IconCircleX, IconClipboardCheck, IconFabric, IconIssue, IconPaperRoll, IconReturn, IconSack, IconTruck } from '../../components/icons'
+import { IconBag, IconCircleX, IconClipboardCheck, IconFabric, IconIssue, IconPackage, IconPaperRoll, IconReturn, IconSack, IconTruck } from '../../components/icons'
 import type { StockKind, StockLevel, StockMoveType } from '../../data/stock'
 
 type Icon = ComponentType<{ className?: string }>
 
-export const KIND_ICON: Record<StockKind, Icon> = { fabric: IconFabric, paper: IconPaperRoll, bag: IconBag, sack: IconSack }
+const KIND_ICON: Record<string, Icon> = { fabric: IconFabric, paper: IconPaperRoll, bag: IconBag, sack: IconSack }
+export const kindIcon = (kind: StockKind): Icon => KIND_ICON[kind] ?? IconPackage
 
 export const MOVE_ICON: Record<StockMoveType, Icon> = {
   count: IconClipboardCheck, receive: IconTruck, issue: IconIssue, return: IconReturn, void: IconCircleX,

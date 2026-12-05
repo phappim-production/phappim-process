@@ -4,8 +4,8 @@ import { TONE } from '../../components/tone'
 import { fieldClass, secondaryBtn } from '../../components/Dialog'
 import { IconCircleX, IconReturn } from '../../components/icons'
 import {
-  MOVE_NAME, RECEIVE_UNIT, UNIT, bangkokDate, fmtQty, itemLabel, returnable, signedQty, sortItems, voidBlocker,
-  type StockMove, type StockMoveType, type StockPhoto,
+  MOVE_NAME, receiveUnit, unitOf, bangkokDate, fmtQty, itemLabel, returnable, signedQty, sortItems, voidBlocker,
+  type StockMove, type StockMoveType, type StockPhoto, type VoidRights,
 } from '../../data/stock'
 import { BillPhotos } from './BillPhotos'
 import { HISTORY_LIMIT, type StockData } from './useStock'
@@ -23,15 +23,17 @@ function dayLabel(key: string, today: string): string {
   return key === today ? `วันนี้ · ${date}` : key === yesterday ? `เมื่อวาน · ${date}` : date
 }
 
-export function StockHistory({ data, today, itemId, onItem, prices, canVoid, can, onVoid, onReturn, busy, onAttach, onRemove }: {
+export function StockHistory({ data, today, itemId, onItem, prices, canVoid, can, onVoid, onReturn, busy, onAttach, onRemove, onPrice }: {
   data: StockData; today: string; itemId: number | 'all'; onItem: (id: number | 'all') => void; prices: boolean
-  canVoid: boolean; can: { receive: boolean; issue: boolean }; onVoid: (m: StockMove) => void; onReturn: (m: StockMove) => void; busy: boolean
+  canVoid: boolean; can: VoidRights; onVoid: (m: StockMove) => void; onReturn: (m: StockMove) => void; busy: boolean
+  onPrice: ((m: StockMove) => void) | null
   onAttach: (move: number, paths: string[]) => Promise<boolean>; onRemove: (photo: StockPhoto) => Promise<boolean>
 }) {
   const [type, setType] = useState<TypeFilter>('all')
   const items = useMemo(() => sortItems(data.items), [data.items])
   const moves = data.moves.filter(m => (itemId === 'all' || m.item_id === itemId) && (type === 'all' || m.type === type))
   const voided = new Set(data.moves.map(m => m.void_of).filter((id): id is number => id !== null))
+  const unpriced = new Set(data.unpriced.map(u => u.move_id))
   const days: [string, StockMove[]][] = []
   for (const m of moves) {
     const key = bangkokDate(new Date(m.at))
@@ -66,17 +68,19 @@ export function StockHistory({ data, today, itemId, onItem, prices, canVoid, can
           <ul className="grid gap-2">
             {list.map(m => {
               const item = data.items.find(i => i.id === m.item_id)
-              const unit = item ? UNIT[item.kind] : ''
+              const unit = item ? unitOf(item.kind) : ''
               const job = m.job_id ? data.jobs.get(m.job_id) : undefined
               const price = data.prices.get(m.id)
-              const blocker = canVoid ? voidBlocker(m, data.moves, item, can) : null
+              const waitingPrice = unpriced.has(m.id)
+              const blocker = canVoid ? voidBlocker(m, data.moves, item, can, waitingPrice) : null
               const isVoided = voided.has(m.id)
               const origin = m.void_of ? data.moves.find(x => x.id === m.void_of) : undefined
               const issued = m.return_of ? data.moves.find(x => x.id === m.return_of) : undefined
               const left = can.issue && item?.active ? returnable(m, data.moves) : 0
               const Move = MOVE_ICON[m.type]
               const tone = TONE[MOVE_QTY_TONE[m.type]]
-              const supplier = data.suppliers.find(s => s.id === m.supplier_id)?.name
+              const supplierId = m.supplier_id ?? data.priceSuppliers.get(m.id)
+              const supplier = data.suppliers.find(s => s.id === supplierId)?.name
               return (
                 <li key={m.id}>
                   <Card className={`flex gap-3 p-3 sm:p-4 ${isVoided ? 'opacity-60' : ''}`}>
@@ -94,9 +98,13 @@ export function StockHistory({ data, today, itemId, onItem, prices, canVoid, can
                       </p>
                       {m.type === 'receive' && (
                         <p className="text-sm">
-                          {m.rolls && item ? `${fmtQty(m.rolls)} ${RECEIVE_UNIT[item.kind]} · ` : ''}ร้าน {supplier ?? '-'}
-                          {prices && price !== undefined && item && ` · ${fmtQty(price)} บาท/${RECEIVE_UNIT[item.kind]} · รวม ${fmtQty(Math.round(price * (m.rolls ?? m.qty) * 100) / 100)} บาท`}
+                          {m.rolls && item ? `${fmtQty(m.rolls)} ${receiveUnit(item.kind)} · ` : ''}ร้าน {supplier ?? '-'}
+                          {prices && price !== undefined && item && ` · ${fmtQty(price)} บาท/${receiveUnit(item.kind)} · รวม ${fmtQty(Math.round(price * (m.rolls ?? m.qty) * 100) / 100)} บาท`}
+                          {waitingPrice && !isVoided && <span className="font-semibold text-warn"> · รอแอดมินใส่ราคา</span>}
                         </p>
+                      )}
+                      {waitingPrice && !isVoided && onPrice && (
+                        <button type="button" className={`${secondaryBtn} justify-self-start`} onClick={() => onPrice(m)}>ใส่ราคา</button>
                       )}
                       {m.type === 'receive' && prices && (
                         <BillPhotos photos={data.photos.get(m.id) ?? []} canEdit={can.receive && !isVoided} busy={busy}
