@@ -209,12 +209,17 @@ try {
     await t.waitText('85 บาท/หลา')
   })
 
-  await step('staff-and-qc-cannot-open', async () => {
-    for (const role of ['staff_single', 'qc']) {
+  await step('staff-cannot-open-qc-sees-no-price', async () => {
+    for (const role of ['staff_single', 'staff_qc']) {
       await t.goto(role, '#/stock', 1440)
       await t.waitText('บทบาทของคุณเปิดหน้านี้ไม่ได้')
       assert.equal(await t.ev(() => document.body.innerText.includes('ไมโครเรียบ')), false, role)
     }
+    await t.goto('qc', '#/stock', 1440)
+    await t.waitText('ไมโครเรียบ · ขาว')
+    await t.clickButton('ประวัติ', { exact: true })
+    await t.waitText('รับเข้า · ไมโครเรียบ · ขาว', 10000)
+    assert.equal(await t.ev(() => document.body.innerText.includes('บาท')), false)
   })
 
   await step('no-overflow-375-768-1440', async () => {
