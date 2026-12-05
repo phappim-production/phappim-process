@@ -27,7 +27,7 @@ const menus: Record<EmployeeRole, string[][]> = {
     ['#/', 'ภาพรวมใบงาน'], ['#/deliveries', 'กำหนดส่งลูกค้า'], ['#/jobs', 'จัดการใบงาน'], ['#/board', 'ติดตามสถานี'],
     ['#/production-queue', 'คิวการผลิต'], ['#/reports', 'รายงาน'], ['#/stock', 'สต็อกวัตถุดิบ'],
   ],
-  manager, production, supervisor: production, staff, qc: staff,
+  manager, production, supervisor: production, staff, qc: [...staff, ['#/stock', 'สต็อกวัตถุดิบ']],
 }
 
 describe('เมนูตามบทบาท', () => {

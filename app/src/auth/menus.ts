@@ -119,6 +119,7 @@ export function roleMenu(role: EmployeeRole): MenuGroup[] {
         item('#/board', 'คิวงานสถานี', 'queue', 'คิวงาน'),
         item('#/history', 'ประวัติการทำงาน', 'clock', 'ประวัติ'),
         item('#/report', 'รายงานปัญหา', 'flag', 'ปัญหา'),
+        ...(role === 'qc' ? [STOCK] : []),
         INBOX,
       ] }]
   }

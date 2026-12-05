@@ -22,6 +22,8 @@ export const PERMISSIONS: Permission[] = [
   { key: 'mockup_edit', name: 'ม็อคอัพกำกับสเปก: อัปโหลดภาพ · ทำร่าง · อนุมัติใช้ผลิตเอง', roles: { owner: true, admin: true } },
   { key: 'mockup_approve', name: 'ม็อคอัพกำกับสเปก: อนุมัติ · ส่งกลับแก้ (ฉบับที่ส่งมาตรวจ)', roles: { owner: true, admin: true, manager: 'งานเริ่มผลิตแล้วก็ได้', production: 'ก่อนเริ่มผลิต' } },
   { key: 'mockup_ack', name: 'ม็อคอัพกำกับสเปก: รับทราบสเปก', roles: { owner: true, production: true, supervisor: true, qc: 'QC + Packing', staff: 'สถานีที่จับคู่' } },
+  { key: 'stock', name: 'สต็อกวัตถุดิบ: นับ · เบิก · คืน', roles: { owner: true, admin: 'นับ', production: true, qc: true } },
+  { key: 'stock_receive', name: 'สต็อกวัตถุดิบ: รับเข้า · ดูราคา', roles: { owner: true, manager: 'ดูราคา', admin: true } },
   { key: 'overview', name: 'ดูภาพรวมทั้งโรงงาน', roles: { owner: true, manager: true, admin: true } },
   { key: 'reports', name: 'ดูรายงาน', roles: { owner: true, manager: true, admin: true, production: true, supervisor: true } },
   { key: 'review', name: 'รับทราบรายการรอผู้บริหาร', roles: { owner: true, manager: true } },
