@@ -188,7 +188,7 @@ function ViewTabs({ view, onView, items, report }: { view: View; onView: (v: Vie
     ...(report ? [['report', 'ใช้ต่องาน', IconChart] as [View, string, Icon]] : []),
   ]
   return (
-    <div role="group" aria-label="หมวด" className={`grid gap-1 rounded-2xl border border-line bg-card p-1 ${report ? 'grid-cols-5' : 'grid-cols-4'}`}>
+    <div role="group" aria-label="หมวด" className={`grid gap-1 rounded-2xl border border-line bg-card p-1 ${report ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-5'}`}>
       {tabs.map(([key, label, Tab]) => {
         const need = isKind(key) ? items.filter(i => i.kind === key && i.active && needs(i)) : []
         const out = need.some(i => stockLevel(i) === 'out')
