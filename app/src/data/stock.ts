@@ -111,6 +111,45 @@ export function packSizeText(i: Pick<StockItem, 'kind' | 'roll_m'>): string | nu
   return `${RECEIVE_UNIT[i.kind]}ละ ${fmtQty(i.roll_m)} ${UNIT[i.kind]}`
 }
 
+export type OpenPack = { label: string; qty: number; short: string | null }
+// เปิดม้วน/แพ็คใหม่ = เบิกทั้งม้วนครั้งเดียว ไม่ต้องจดว่าแต่ละงานใช้กี่เมตร
+export function openPack(i: Pick<StockItem, 'kind' | 'roll_m' | 'on_hand' | 'active'>): OpenPack | null {
+  if (!i.active || !isPacked(i.kind) || !i.roll_m) return null
+  const pack = RECEIVE_UNIT[i.kind]
+  return {
+    label: `เปิด${pack}ใหม่`,
+    qty: i.roll_m,
+    short: i.on_hand < i.roll_m ? `เหลือไม่ถึง 1 ${pack} · ถ้ามีของจริง กด "นับ" ก่อน` : null,
+  }
+}
+
+// ชื่อผ้าในใบยืนยันกับในสต็อกเขียนต่างกันได้ ("ผ้าโซลอน" / "โซล่อน" / "ไมโครเรียบ (พิมพ์ลาย)") · เทียบแบบไม่สน "ผ้า" วรรณยุกต์ วงเล็บ ช่องว่าง
+export function fabricKey(name: string): string {
+  return name.normalize('NFC').replace(/\(.*?\)/g, '').replace(/^\s*ผ้า/, '').replace(/[\u0E48-\u0E4B\s]/g, '').toLowerCase()
+}
+
+export type SpecFabric = { name: string; color: string }
+export function specFabric(spec: unknown): SpecFabric | null {
+  if (!spec || typeof spec !== 'object') return null
+  const { product, p } = spec as { product?: unknown; p?: unknown }
+  if (typeof product !== 'string' || !p || typeof p !== 'object') return null
+  const part = (p as Record<string, unknown>)[product]
+  if (!part || typeof part !== 'object') return null
+  const { fabric, fabric__other: other, fabric_color: color } = part as { fabric?: unknown; fabric__other?: unknown; fabric_color?: unknown }
+  const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
+  const name = text(fabric) === 'อื่นๆ' ? text(other) : text(fabric)
+  return name ? { name, color: text(color) } : null
+}
+
+export function fabricSuggestions(fabric: SpecFabric | null, stock: readonly StockItem[], taken: ReadonlySet<number>): StockItem[] {
+  if (!fabric || !fabricKey(fabric.name)) return []
+  const key = fabricKey(fabric.name)
+  const color = fabricKey(fabric.color)
+  const sameColor = (i: StockItem) => !!color && fabricKey(i.variant).includes(color)
+  return sortItems(stock.filter(i => i.kind === 'fabric' && i.active && !taken.has(i.id) && fabricKey(i.name) === key))
+    .sort((a, b) => Number(sameColor(b)) - Number(sameColor(a)))
+}
+
 const LEVEL_ORDER: Record<StockLevel, number> = { out: 0, low: 1, uncounted: 2, ok: 3 }
 export function sortItems(items: readonly StockItem[]): StockItem[] {
   return [...items].sort((a, b) =>

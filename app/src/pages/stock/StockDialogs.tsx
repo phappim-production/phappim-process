@@ -4,7 +4,7 @@ import { IconCircleX, IconClipboardCheck, IconIssue, IconMinus, IconPackage, Ico
 import { KIND_ICON } from './stockVisuals'
 import {
   ISSUE_REASONS, KIND_SHORT, amountText, packParts, MAX_QTY, MAX_ROLL_M, MAX_ROLLS, MOVE_NAME, RECEIVE_UNIT, STOCK_KINDS, UNIT, VARIANT_LABEL, fmtQty, isPacked, isWhole,
-  itemLabel, packSizeText, paperTotal, parseQty, qtyProblem, signedQty, type StockItem, type StockKind, type StockMove,
+  itemLabel, openPack, packSizeText, paperTotal, parseQty, qtyProblem, signedQty, type StockItem, type StockKind, type StockMove,
 } from '../../data/stock'
 import { findJobs, type StockJob, type Supplier } from './useStock'
 import { PickBills } from './BillPhotos'
@@ -401,6 +401,39 @@ export function IssueDialog({ item, busy, run, onClose }: { item: StockItem; bus
         <Field label="หมายเหตุ (ไม่บังคับ)">{id => <input id={id} value={note} onChange={e => setNote(e.target.value)} maxLength={300} className={fieldClass} />}</Field>
         <Problem text={problem} />
         <Actions busy={busy} label="บันทึกเบิก" onClose={onClose} />
+      </form>
+    </Dialog>
+  )
+}
+
+export function OpenPackDialog({ item, busy, run, onClose }: { item: StockItem; busy: boolean; run: Run; onClose: () => void }) {
+  const [note, setNote] = useState('')
+  const [problem, setProblem] = useState('')
+  const pack = openPack(item)
+  if (!pack) return null
+  const unit = UNIT[item.kind]
+  const after = Math.round((item.on_hand - pack.qty) * 100) / 100
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (!pack) return
+    if (pack.short) { setProblem(pack.short); return }
+    if (await run('issue_stock', { p_item: item.id, p_qty: pack.qty, p_job: null, p_reason: pack.label, p_note: note },
+      `${pack.label}: ${itemLabel(item)} ${fmtQty(pack.qty)} ${unit} แล้ว`, setProblem)) onClose()
+  }
+
+  return (
+    <Dialog title={pack.label} icon={IconPackage} onClose={onClose}>
+      <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
+        <Current item={item} />
+        <div className="rounded-xl bg-brand-soft px-3 py-3">
+          <p className="text-lg font-bold text-brand">เบิก 1 {RECEIVE_UNIT[item.kind]} = {fmtQty(pack.qty)} {unit}</p>
+          <p className="text-sm text-muted">{pack.short ?? `เหลือหลังเบิก ${amountText(item, after)}`}</p>
+        </div>
+        <p className="text-sm text-muted">ใช้ตอนแกะ{RECEIVE_UNIT[item.kind]}ใหม่ขึ้นใช้งาน ไม่ต้องแยกว่างานไหนใช้เท่าไร · ถ้ากดผิด ยกเลิกได้ในประวัติ</p>
+        <Field label="หมายเหตุ (ไม่บังคับ)">{id => <input id={id} value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="เช่น เครื่องพิมพ์ 1" className={fieldClass} />}</Field>
+        <Problem text={problem} />
+        <Actions busy={busy} label={`บันทึก${pack.label}`} onClose={onClose} disabled={!!pack.short} />
       </form>
     </Dialog>
   )
