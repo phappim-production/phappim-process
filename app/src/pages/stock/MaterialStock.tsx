@@ -23,7 +23,7 @@ export function StockPickFields({ stock, itemId, qtyText, keep = null, issued, o
       {item && (<>
         <label htmlFor={qtyId} className="font-medium">จำนวนที่งานนี้ใช้ ({UNIT[item.kind]})</label>
         <input id={qtyId} value={qtyText} inputMode={isWhole(item.kind) ? 'numeric' : 'decimal'} onChange={e => onQty(e.target.value)}
-          placeholder={item.kind === 'fabric' ? 'เช่น 40' : item.kind === 'bag' ? 'เช่น 120' : 'เช่น 150'} className={fieldClass} />
+          placeholder={item.kind === 'fabric' ? 'เช่น 40' : item.kind === 'bag' ? 'เช่น 120' : item.kind === 'sack' ? 'เช่น 10' : 'เช่น 150'} className={fieldClass} />
         <StockHint item={item} qty={qty} done={Math.max(0, issued.get(item.id) ?? 0)} />
       </>)}
     </div>

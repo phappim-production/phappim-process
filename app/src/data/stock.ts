@@ -1,6 +1,6 @@
 import type { Tone } from '../components/tone'
 
-export type StockKind = 'paper' | 'fabric' | 'bag'
+export type StockKind = 'paper' | 'fabric' | 'bag' | 'sack'
 export type StockItem = {
   id: number; kind: StockKind; name: string; variant: string; roll_m: number | null
   reorder_at: number; on_hand: number; counted_at: string | null; moved_at: string | null; active: boolean
@@ -16,14 +16,14 @@ export type StockPhoto = { id: number; move_id: number; path: string }
 export const MAX_BILL_PHOTOS = 6
 export const BILL_FOLDER = 'stock-bills'
 
-export const STOCK_KINDS: readonly StockKind[] = ['fabric', 'paper', 'bag']
-export const KIND_NAME: Record<StockKind, string> = { fabric: 'ผ้า', paper: 'กระดาษซับลิเมชั่น', bag: 'ถุงแพ็ค' }
-export const KIND_SHORT: Record<StockKind, string> = { fabric: 'ผ้า', paper: 'กระดาษ', bag: 'ถุงแพ็ค' }
-export const UNIT: Record<StockKind, string> = { fabric: 'หลา', paper: 'เมตร', bag: 'ใบ' }
-export const RECEIVE_UNIT: Record<StockKind, string> = { fabric: 'หลา', paper: 'ม้วน', bag: 'แพ็ค' }
-export const VARIANT_LABEL: Record<StockKind, string> = { fabric: 'สี', paper: 'หน้ากว้าง', bag: 'ขนาด' }
-export const isPacked = (kind: StockKind) => kind !== 'fabric'
-export const isWhole = (kind: StockKind) => kind === 'bag'
+export const STOCK_KINDS: readonly StockKind[] = ['fabric', 'paper', 'bag', 'sack']
+export const KIND_NAME: Record<StockKind, string> = { fabric: 'ผ้า', paper: 'กระดาษซับลิเมชั่น', bag: 'ถุงแพ็ค', sack: 'ถุงกระสอบ' }
+export const KIND_SHORT: Record<StockKind, string> = { fabric: 'ผ้า', paper: 'กระดาษ', bag: 'ถุงแพ็ค', sack: 'กระสอบ' }
+export const UNIT: Record<StockKind, string> = { fabric: 'หลา', paper: 'เมตร', bag: 'ใบ', sack: 'ใบ' }
+export const RECEIVE_UNIT: Record<StockKind, string> = { fabric: 'หลา', paper: 'ม้วน', bag: 'แพ็ค', sack: 'ใบ' }
+export const VARIANT_LABEL: Record<StockKind, string> = { fabric: 'สี', paper: 'หน้ากว้าง', bag: 'ขนาด', sack: 'ขนาด' }
+export const isPacked = (kind: StockKind) => kind === 'paper' || kind === 'bag'
+export const isWhole = (kind: StockKind) => kind === 'bag' || kind === 'sack'
 export const MAX_QTY = 9_999_999
 export const MAX_ROLL_M = 100_000
 export const MAX_ROLLS = 10_000

@@ -125,6 +125,24 @@ describe('ถุงแพ็ค', () => {
   })
 })
 
+describe('ถุงกระสอบ', () => {
+  const sack = item({ kind: 'sack', name: 'ถุงกระสอบ', variant: '55×94 ซม.', roll_m: null, on_hand: 10 })
+  it('นับเป็นใบ ไม่มีแพ็ค', () => {
+    expect(packSizeText(sack)).toBeNull()
+    expect(rollsText(sack)).toBeNull()
+    expect(packParts(sack, 10)).toBeNull()
+    expect(amountText(sack, 10)).toBe('10 ใบ')
+    expect(qtyView(sack)).toMatchObject({ main: '10', unit: 'ใบ', sub: null })
+  })
+  it('จำนวนเบิกให้งานต้องเป็นจำนวนเต็ม', () => {
+    expect(pickProblem(sack, '1.5')).toMatch(/จำนวนเต็ม/)
+    expect(pickProblem(sack, '3')).toBeNull()
+  })
+  it('อ่านชนิด sack จากฐาน', () => {
+    expect(toStockItem({ id: 1, kind: 'sack', roll_m: null }).kind).toBe('sack')
+  })
+})
+
 describe('คืนของ', () => {
   const issue = move({ id: 20, qty: -30, job_id: 'j1' })
   const back = move({ id: 21, type: 'return', qty: 10, job_id: 'j1', return_of: 20, reason: null })

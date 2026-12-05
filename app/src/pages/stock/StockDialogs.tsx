@@ -90,6 +90,7 @@ const ITEM_TEXT: Record<StockKind, { name: string; nameHint: string; variantHint
   fabric: { name: 'ชื่อผ้า', nameHint: 'เช่น ไมโครเรียบ ไมโครสปอร์ต (ใช้ชื่อเดียวกับในใบยืนยัน)', variantHint: 'สีเดียวกันรวมเป็นรายการเดียว เช่น ขาว ดำ', pack: '' },
   paper: { name: 'ชื่อกระดาษ', nameHint: 'เช่น กระดาษซับลิเมชั่น 100 แกรม', variantHint: 'เช่น 44 นิ้ว · 64 นิ้ว', pack: 'ความยาวต่อม้วน (เมตร)' },
   bag: { name: 'ชื่อถุง', nameHint: 'เช่น ถุงแพ็ค 1:1', variantHint: 'ขนาดละรายการ เช่น 17×25 ซม.', pack: 'จำนวนใบต่อแพ็ค' },
+  sack: { name: 'ชื่อกระสอบ', nameHint: 'เช่น ถุงกระสอบ', variantHint: 'ขนาดละรายการ เช่น 55×94 ซม.', pack: '' },
 }
 
 export function ItemDialog({ item, kind: initialKind, busy, run, onClose }: {
@@ -122,7 +123,7 @@ export function ItemDialog({ item, kind: initialKind, busy, run, onClose }: {
     <Dialog title={item ? `แก้ไข ${itemLabel(item)}` : 'เพิ่มรายการสต็อก'} icon={IconPackage} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         {!item && (
-          <div role="group" aria-label="ชนิดของ" className="grid grid-cols-3 gap-2">
+          <div role="group" aria-label="ชนิดของ" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {STOCK_KINDS.map(k => (
               <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setProblem('') }}
                 className={`min-h-12 rounded-xl border px-3 font-semibold ${kind === k ? 'border-brand bg-brand text-white' : 'border-line bg-card text-ink hover:bg-paper'}`}>
@@ -232,7 +233,7 @@ export function ReceiveDialog({ item, suppliers, busy, run, onClose, onWarn }: {
 
   async function save(e: FormEvent) {
     e.preventDefault()
-    const bad = qtyProblem(qty, `จำนวน${unit}ที่รับ`, { whole: paper, max: paper ? MAX_ROLLS : MAX_QTY })
+    const bad = qtyProblem(qty, `จำนวน${unit}ที่รับ`, { whole: paper || isWhole(item.kind), max: paper ? MAX_ROLLS : MAX_QTY })
       ?? (!supplier.trim() ? 'ใส่ชื่อร้านที่ซื้อ' : null)
       ?? qtyProblem(price, `ราคาต่อ${unit} (บาท)`, { zero: true })
     if (bad || n === null) { setProblem(bad ?? ''); return }
@@ -265,7 +266,7 @@ export function ReceiveDialog({ item, suppliers, busy, run, onClose, onWarn }: {
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <Field label={`จำนวนที่รับ (${unit})`} hint={paper && item.roll_m ? `${packSizeText(item)}${meters !== null ? ` · รวม ${fmtQty(meters)} ${UNIT[item.kind]}` : ''}` : undefined}>
-          {id => paper ? stepInput(id, qty, setQty, unit, 1) : numberInput(id, qty, setQty)}
+          {id => paper ? stepInput(id, qty, setQty, unit, 1) : numberInput(id, qty, setQty, !isWhole(item.kind))}
         </Field>
         <Field label="ร้านที่ซื้อ" hint="เลือกร้านเดิม หรือพิมพ์ชื่อร้านใหม่ (ระบบเพิ่มให้)">
           {id => (

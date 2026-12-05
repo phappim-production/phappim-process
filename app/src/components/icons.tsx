@@ -72,6 +72,7 @@ export const IconExternal = icon(<><path d="M14 4h6v6" /><path d="M20 4 10 14" /
 export const IconPaperRoll = icon(<><ellipse cx="6" cy="9.5" rx="3" ry="6" /><ellipse cx="6" cy="9.5" rx="1" ry="2" /><path d="M6 3.5h11" /><path d="M17 3.5a3 6 0 0 1 0 12" /><path d="M6 15.5h11" /><path d="M11 15.5V21h9v-5.5" /></>)
 export const IconFabric = icon(<><path d="M15 4h3l3 4-3 2v10H6V10L3 8l3-4h3" /><path d="M9 4a3 3 0 0 0 6 0" /></>)
 export const IconBag = icon(<><path d="M6 7h12l1 13H5z" /><path d="M9 10V6a3 3 0 0 1 6 0v4" /></>)
+export const IconSack = icon(<><path d="M9 3h6l-1.5 4h-3z" /><path d="M10.5 7C6 9 4.5 13 5 17a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3c.5-4-1-8-5.5-10" /><path d="M9 7h6" /></>)
 export const IconIssue = icon(<><path d="M12 15V4" /><path d="m7 9 5-5 5 5" /><path d="M4 20h16" /></>)
 export const IconReturn = icon(<><path d="M9 14 4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-4" /></>)
 export const IconClipboardCheck = icon(<><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="m9 14 2 2 4-4" /></>)
