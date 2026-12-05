@@ -17,12 +17,13 @@ export type AutoUpdateState = {
   hasOpenDialog: boolean
   isEditing: boolean
   updating?: boolean
+  savingForm?: boolean
 }
 
 export function canAutoUpdate(state: AutoUpdateState): boolean {
   if (!state.needRefresh || state.updating) return false
   if (state.elapsedMs < AUTO_UPDATE_DELAY_MS) return false
-  if (state.hasOpenDialog || state.isEditing) return false
+  if (state.hasOpenDialog || state.isEditing || state.savingForm) return false
   return true
 }
 

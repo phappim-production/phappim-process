@@ -1,33 +1,36 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { draftLabel, formDataFromDraft, formDataFromJob, OUTBOX_KEY, takeOutbox } from '../src/data/confirmationDrafts.ts'
+import { claimOutbox, draftLabel, finishOutbox, formDataFromDraft, formDataFromJob, OUTBOX_KEY } from '../src/data/confirmationDrafts.ts'
 import { developChoice, sampleChoice, syncConfirmationSpec } from '../src/data/confirmation.ts'
 import { eventLine } from '../src/data/history.ts'
 
 const memory = init => {
   const m = new Map(Object.entries(init))
-  return { getItem: k => m.get(k) ?? null, removeItem: k => m.delete(k), size: () => m.size }
+  return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k), has: k => m.has(k) }
 }
 
-test('ใบจากฟอร์ม: อ่านแล้วลบออก (บันทึกครั้งเดียว)', () => {
+test('ใบจากฟอร์ม: จองแล้วยังอยู่ในกล่องจนบันทึกเสร็จ · เสร็จแล้วลบออก (บันทึกครั้งเดียว)', () => {
   const store = memory({ [OUTBOX_KEY]: JSON.stringify({ h: { doc_no: ' SC-1 ' }, p: {} }) })
-  const item = takeOutbox(store)
-  assert.equal(item?.no, 'SC-1')
-  assert.equal(store.size(), 0)
-  assert.equal(takeOutbox(store), null)
+  const claim = claimOutbox(store, 'A')
+  assert.equal(claim?.item?.no, 'SC-1')
+  assert.equal(store.has(OUTBOX_KEY), true)
+  finishOutbox(store, claim.item, true)
+  assert.equal(store.has(OUTBOX_KEY), false)
+  assert.equal(claimOutbox(store, 'A'), null)
 })
 
 test('ใบจากฟอร์ม: ไม่มีเลขที่ใบ / ไม่ใช่ JSON / ไม่ใช่ใบยืนยัน = ไม่บันทึก', () => {
-  assert.equal(takeOutbox(memory({ [OUTBOX_KEY]: JSON.stringify({ h: { doc_no: '  ' } }) })), null)
-  assert.equal(takeOutbox(memory({ [OUTBOX_KEY]: '{oops' })), null)
-  assert.equal(takeOutbox(memory({ [OUTBOX_KEY]: '[1,2]' })), null)
-  assert.equal(takeOutbox(memory({})), null)
+  assert.equal(claimOutbox(memory({ [OUTBOX_KEY]: JSON.stringify({ h: { doc_no: '  ' } }) }), 'A'), null)
+  assert.equal(claimOutbox(memory({ [OUTBOX_KEY]: '{oops' }), 'A'), null)
+  assert.equal(claimOutbox(memory({ [OUTBOX_KEY]: '[1,2]' }), 'A'), null)
+  assert.equal(claimOutbox(memory({}), 'A'), null)
 })
 
 test('ใบจากฟอร์ม: เบราว์เซอร์ปิด localStorage ไม่ทำให้หน้าพัง', () => {
-  const broken = { getItem: () => { throw new Error('blocked') }, removeItem: () => {} }
-  assert.equal(takeOutbox(broken), null)
+  const broken = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') }, removeItem: () => {} }
+  assert.equal(claimOutbox(broken, 'A'), null)
+  assert.doesNotThrow(() => finishOutbox(broken, { sig: 'x', no: 'SC-1' }, true))
 })
 
 test('รายการใบในหน้ารับงาน: เลขที่ใบ · ลูกค้า · วันที่บันทึก', () => {

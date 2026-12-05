@@ -34,6 +34,10 @@ describe('appUpdateModel', () => {
     expect(canAutoUpdate({ needRefresh: true, elapsedMs: 180_000, hasOpenDialog: false, isEditing: true })).toBe(false)
   })
 
+  it('ไม่โหลดเองระหว่างแท็บไหนก็ตามกำลังบันทึกใบยืนยันจากฟอร์ม', () => {
+    expect(canAutoUpdate({ needRefresh: true, elapsedMs: 180_000, hasOpenDialog: false, isEditing: false, savingForm: true })).toBe(false)
+  })
+
   it('โหลดเองได้เมื่อมีรุ่นใหม่ค้าง >= 2 นาที ไม่มีฟอร์มเปิด และไม่ได้พิมพ์อยู่', () => {
     expect(canAutoUpdate({ needRefresh: true, elapsedMs: 120_000, hasOpenDialog: false, isEditing: false })).toBe(true)
   })
