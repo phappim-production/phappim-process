@@ -8,10 +8,10 @@ import {
 } from '../../components/icons'
 import { rpc } from '../../data/useFactoryData'
 import {
-  KIND_SHORT, LEVEL, STOCK_KINDS, amountText, bangkokDate, gauge, itemLabel, levelText, needsOrder, packSizeText, qtyView, returnable, sortItems, stockLevel,
+  KIND_SHORT, LEVEL, STOCK_KINDS, UNIT, amountText, fmtQty, bangkokDate, gauge, itemLabel, levelText, needsOrder, openPack, packSizeText, qtyView, returnable, sortItems, stockLevel,
   type StockItem, type StockKind, type StockMove,
 } from '../../data/stock'
-import { CountDialog, IssueDialog, ItemDialog, ReceiveDialog, ReturnDialog, VoidDialog, type Run } from './StockDialogs'
+import { CountDialog, IssueDialog, ItemDialog, OpenPackDialog, ReceiveDialog, ReturnDialog, VoidDialog, type Run } from './StockDialogs'
 import { StockHistory } from './StockHistory'
 import { StockReport } from './StockReport'
 import { useStock } from './useStock'
@@ -20,7 +20,7 @@ import { KIND_ICON, LEVEL_BAR, LEVEL_EDGE, LEVEL_NUMBER } from './stockVisuals'
 type View = StockKind | 'history' | 'report'
 type Filter = 'all' | 'need' | 'ok' | 'uncounted'
 type Open =
-  | { kind: 'item'; item: StockItem | null } | { kind: 'count' | 'receive' | 'issue'; item: StockItem }
+  | { kind: 'item'; item: StockItem | null } | { kind: 'count' | 'receive' | 'issue' | 'open'; item: StockItem }
   | { kind: 'void' | 'return'; move: StockMove } | null
 type Icon = ComponentType<{ className?: string }>
 
@@ -121,6 +121,7 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
       {open?.kind === 'count' && <CountDialog item={open.item} busy={busy} run={run} onClose={close} />}
       {open?.kind === 'receive' && <ReceiveDialog item={open.item} suppliers={data.suppliers} busy={busy} run={run} onClose={close} onWarn={warn} />}
       {open?.kind === 'issue' && <IssueDialog item={open.item} busy={busy} run={run} onClose={close} />}
+      {open?.kind === 'open' && <OpenPackDialog item={open.item} busy={busy} run={run} onClose={close} />}
       {open?.kind === 'void' && <VoidDialog move={open.move} item={itemOf(open.move.item_id)} busy={busy} run={run} onClose={close} />}
       {open?.kind === 'return' && returnItem && (
         <ReturnDialog move={open.move} item={returnItem} job={open.move.job_id ? data.jobs.get(open.move.job_id) : undefined}
@@ -211,7 +212,7 @@ function ViewTabs({ view, onView, items, report }: { view: View; onView: (v: Vie
 
 function ItemList({ items, kind, filter, onFilter, showInactive, onShowInactive, edit, canCount, issue, receive, onOpen, onHistory, onAdd }: {
   items: StockItem[]; kind: StockKind; filter: Filter; onFilter: (f: Filter) => void; showInactive: boolean; onShowInactive: (v: boolean) => void
-  edit: boolean; canCount: boolean; issue: boolean; receive: boolean; onOpen: (kind: 'item' | 'count' | 'receive' | 'issue', item: StockItem) => void
+  edit: boolean; canCount: boolean; issue: boolean; receive: boolean; onOpen: (kind: 'item' | 'count' | 'receive' | 'issue' | 'open', item: StockItem) => void
   onHistory: (item: StockItem) => void; onAdd: () => void
 }) {
   const active = items.filter(i => i.active)
@@ -282,7 +283,7 @@ function IconButton({ label, icon: Btn, onClick }: { label: string; icon: Icon; 
 
 function ItemCard({ item, edit, canCount, issue, receive, onOpen, onHistory }: {
   item: StockItem; edit: boolean; canCount: boolean; issue: boolean; receive: boolean
-  onOpen: (kind: 'item' | 'count' | 'receive' | 'issue', item: StockItem) => void; onHistory: (item: StockItem) => void
+  onOpen: (kind: 'item' | 'count' | 'receive' | 'issue' | 'open', item: StockItem) => void; onHistory: (item: StockItem) => void
 }) {
   const level = stockLevel(item)
   const view = qtyView(item)
@@ -292,6 +293,7 @@ function ItemCard({ item, edit, canCount, issue, receive, onOpen, onHistory }: {
   const pack = packSizeText(item)
   const tone = LEVEL[level].tone
   const primary = item.active && (issue ? 'issue' : receive ? 'receive' : null)
+  const opener = primary === 'issue' ? openPack(item) : null
   return (
     <li>
       <Card className={`grid h-full content-start gap-3 border-l-[6px] p-4 ${item.active ? LEVEL_EDGE[level] : 'border-l-line opacity-70'}`}>
@@ -350,6 +352,12 @@ function ItemCard({ item, edit, canCount, issue, receive, onOpen, onHistory }: {
           <IconButton label="ประวัติ" icon={IconHistory} onClick={() => onHistory(item)} />
           {edit && <IconButton label="แก้ไข" icon={IconPencil} onClick={() => onOpen('item', item)} />}
         </div>
+        {opener && !empty && (
+          <button type="button" className={`${secondaryBtn} w-full`} disabled={!!opener.short} onClick={() => onOpen('open', item)}>
+            <IconPackage className="size-5" />{opener.label} ({fmtQty(opener.qty)} {UNIT[item.kind]})
+          </button>
+        )}
+        {opener?.short && !empty && <p className="text-sm text-muted">{opener.short}</p>}
         {primary === 'issue' && empty && <p className="text-sm text-muted">ไม่มีของเหลือในระบบ · รับเข้า หรือกด "นับ" ถ้ามีของจริง</p>}
       </Card>
     </li>

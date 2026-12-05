@@ -1,6 +1,6 @@
 import { JobStockUse } from './stock/JobStockUse'
 import { useStockPulse } from './stock/useStock'
-import { toStockItem, toStockMove, usedByItem, type StockItem } from '../data/stock'
+import { specFabric, toStockItem, toStockMove, usedByItem, type SpecFabric, type StockItem } from '../data/stock'
 import { DELAY_REPORT_ID } from './delayReport'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
@@ -44,7 +44,7 @@ type Lead = {
 }
 type Detail = {
   qcPassed: number; sla: Lead; filmOrdered: boolean; pdfPath: string | null
-  materials: MaterialItem[]; photos: MaterialPhoto[]; stock: StockItem[]; issued: Map<number, number>; checkOn: boolean; steps: Substep[]; done: Map<string, unknown>; reasons: Reason[]
+  materials: MaterialItem[]; photos: MaterialPhoto[]; stock: StockItem[]; issued: Map<number, number>; checkOn: boolean; fabric: SpecFabric | null; steps: Substep[]; done: Map<string, unknown>; reasons: Reason[]
 }
 type Notice = { ok: boolean; text: Word } | null
 const CONFIRMATION_FORM = '/confirmation'
@@ -52,7 +52,7 @@ const CONFIRMATION_FORM = '/confirmation'
 async function loadDetail(id: string, station: StationCode | undefined, phase: Job['phase']): Promise<Detail> {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
   const none = Promise.resolve({ data: [], error: null })
-  const [live, materials, photos, stock, moves, settings, stations, reasons] = await Promise.all([
+  const [live, materials, photos, stock, moves, settings, spec, stations, reasons] = await Promise.all([
     supabase.from('job_live').select('visit, qc_passed, sla, dtf_film_ordered_at, confirmation_pdf_path').eq('id', id).single(),
     phase === 'materials' ? supabase.from('job_materials').select('id, name, checked_at, eta, stock_item_id, stock_qty, from_stock, key').eq('job_id', id).order('id') : none,
     phase === 'materials' ? supabase.from('job_material_photos').select('id, path').eq('job_id', id).order('id') : none,
@@ -60,10 +60,11 @@ async function loadDetail(id: string, station: StationCode | undefined, phase: J
     phase === 'materials' ? supabase.from('stock_items').select('id, kind, name, variant, roll_m, reorder_at, on_hand, counted_at, moved_at, active') : none,
     phase === 'materials' ? supabase.from('stock_moves').select('item_id, type, qty').eq('job_id', id) : none,
     phase === 'materials' ? supabase.from('production_settings').select('materials_check') : none,
+    phase === 'materials' ? supabase.from('jobs').select('spec').eq('id', id) : none,
     station ? stationInfo.get() : Promise.resolve([]),
     reasonCodes.get(),
   ])
-  const failed = [live, materials, photos, stock, moves, settings].find(r => r.error)
+  const failed = [live, materials, photos, stock, moves, settings, spec].find(r => r.error)
   if (failed?.error) throw new Error(failed.error.message)
   const row = live.data as { visit: number; qc_passed: number; sla: Lead | null; dtf_film_ordered_at: string | null; confirmation_pdf_path: string | null }
   const subs = await supabase.from('job_substeps').select('substep_key, value').eq('job_id', id).eq('visit', row.visit)
@@ -76,6 +77,7 @@ async function loadDetail(id: string, station: StationCode | undefined, phase: J
     issued: usedByItem(((moves.data ?? []) as Record<string, unknown>[]).map(toStockMove)),
     // ไม่มีแถว = ค่าตั้งต้นของ release_job (เปิด)
     checkOn: ((settings.data ?? []) as { materials_check?: boolean }[])[0]?.materials_check !== false,
+    fabric: specFabric(((spec.data ?? []) as { spec?: unknown }[])[0]?.spec),
     steps: stations.find(s => s.code === station)?.substeps ?? [],
     done: new Map((subs.data as { substep_key: string; value: unknown }[]).map(s => [s.substep_key, s.value])),
     reasons: reasons.filter(r => r.active),
@@ -146,7 +148,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
       {notice && <NoticeBox notice={notice} />}
       <OutsourcePanel job={j} vendors={vendors} role={role} now={now} refresh={refresh} onDone={text => setNotice({ ok: true, text: { th: text } })} />
       {j.phase === 'done' && <Delivery job={j} admin={admin} busy={busy} now={now} act={act} />}
-      {j.phase === 'materials' && <MaterialsCheck job={j} items={d.materials} photos={d.photos} stock={d.stock} issued={d.issued} checkOn={d.checkOn} admin={admin} busy={busy} now={now} act={act} />}
+      {j.phase === 'materials' && <MaterialsCheck job={j} items={d.materials} photos={d.photos} stock={d.stock} issued={d.issued} checkOn={d.checkOn} fabric={d.fabric} admin={admin} busy={busy} now={now} act={act} />}
       {canOpenPage(role, 'stock') && <JobStockUse jobId={j.id} version={version} prices={canSeeStockPrice(role)} />}
       {needsFilm(j) && (
         <Film job={j} ordered={d.filmOrdered} admin={admin} busy={busy} now={now}

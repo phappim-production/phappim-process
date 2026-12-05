@@ -5,16 +5,16 @@ import { yearOutOfRange } from '../proto/format'
 import { mockupProblem, mockupThumbUrl, shrinkImage, signMockups, uploadMockup } from '../data/mockups'
 import { leadTimeFor } from '../proto/leadTime'
 import { fieldClass, okBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
-import { IconCamera, IconCheck, IconClock, IconX } from '../components/icons'
+import { IconCamera, IconCheck, IconClock, IconIssue, IconX } from '../components/icons'
 import { Tr } from '../i18n/Tr'
 import { MaterialStockRow, StockPickFields } from './stock/MaterialStock'
-import { amountText, itemLabel, parseQty, pickProblem, stockChoices, type StockItem } from '../data/stock'
+import { amountText, fabricSuggestions, itemLabel, parseQty, pickProblem, stockChoices, type SpecFabric, type StockItem } from '../data/stock'
 import { useT, type Word } from '../i18n/lang'
 
 type Act = (name: string, args: Record<string, unknown>, ok: Word | string, withJob?: boolean) => Promise<boolean>
 
-export function MaterialsCheck({ job, items, photos, stock, issued, checkOn, admin, busy, now, act }: {
-  job: Job; items: MaterialItem[]; photos: MaterialPhoto[]; stock: StockItem[]; issued: ReadonlyMap<number, number>; checkOn: boolean
+export function MaterialsCheck({ job, items, photos, stock, issued, checkOn, fabric = null, admin, busy, now, act }: {
+  job: Job; items: MaterialItem[]; photos: MaterialPhoto[]; stock: StockItem[]; issued: ReadonlyMap<number, number>; checkOn: boolean; fabric?: SpecFabric | null
   admin: boolean; busy: boolean; now: Date; act: Act
 }) {
   const urls = usePhotoUrls(photos)
@@ -40,7 +40,7 @@ export function MaterialsCheck({ job, items, photos, stock, issued, checkOn, adm
           </p>
         )}
       </div>
-      <Checklist items={items} stock={stock} issued={issued} admin={admin} busy={busy} now={now} act={act} />
+      <Checklist items={items} stock={stock} issued={issued} fabric={fabric} admin={admin} busy={busy} now={now} act={act} />
       <Photos job={job} photos={photos} urls={urls} admin={admin} busy={busy} act={act} />
       {admin && <Release key={blocker ?? 'ready'} job={job} blocker={blocker} needs={needs} busy={busy} now={now} act={act} />}
     </section>
@@ -90,8 +90,8 @@ function EtaEditor({ item, busy, act, onDone }: { item: MaterialItem; busy: bool
   )
 }
 
-function Checklist({ items, stock, issued, admin, busy, now, act }: {
-  items: MaterialItem[]; stock: StockItem[]; issued: ReadonlyMap<number, number>; admin: boolean; busy: boolean; now: Date; act: Act
+function Checklist({ items, stock, issued, fabric, admin, busy, now, act }: {
+  items: MaterialItem[]; stock: StockItem[]; issued: ReadonlyMap<number, number>; fabric: SpecFabric | null; admin: boolean; busy: boolean; now: Date; act: Act
 }) {
   const [typed, setTyped] = useState('')
   const [eta, setEta] = useState('')
@@ -110,6 +110,7 @@ function Checklist({ items, stock, issued, admin, busy, now, act }: {
   const inputId = useId()
   const etaId = useId()
   const [saved, setSaved] = useState<{ from: string; names: string[] } | null>(null)
+  const suggest = fabricSuggestions(fabric, stock, new Set(items.flatMap(m => m.stock_item_id ? [m.stock_item_id] : [])))
   // busy จากหน้าแม่ยังไม่ทันเปลี่ยนตอนกด Enter รัว จึงกันด้วย ref ในตัวเอง
   const adding = useRef(false)
   const loaded = items.map(m => m.name)
@@ -223,6 +224,19 @@ function Checklist({ items, stock, issued, admin, busy, now, act }: {
       {admin && (
         <form onSubmit={e => void add(e)} className="grid gap-2 rounded-xl border border-line p-3">
           <p className="font-medium">เพิ่มรายการวัตถุดิบ</p>
+          {canPick && fabric && suggest.length > 0 && (
+            <div className="grid gap-2 rounded-xl bg-brand-soft p-3">
+              <p className="font-medium text-brand">ใบยืนยันใช้ {itemLabel({ name: fabric.name, variant: fabric.color })} · มีในสต็อก</p>
+              {suggest.map(s => (
+                <button key={s.id} type="button" disabled={busy} aria-pressed={picking && pick === s.id}
+                  onClick={() => { setFromStock(true); setPick(s.id); setProblem('') }}
+                  className={`${secondaryBtn} justify-self-start text-left`}>
+                  <IconIssue className="size-5 shrink-0" />ตัดจากสต็อก: {itemLabel(s)} (เหลือ {amountText(s, s.on_hand)})
+                </button>
+              ))}
+              <p className="text-sm text-muted">กดแล้วใส่จำนวนหลาที่งานนี้ใช้ · ระบบตัดสต็อกตอนปล่อยเข้าไลน์</p>
+            </div>
+          )}
           {canPick && (
             <div role="group" aria-label="ที่มาของวัตถุดิบ" className="grid grid-cols-2 gap-2">
               {([[true, 'เลือกจากสต็อก'], [false, 'พิมพ์ชื่อเอง']] as const).map(([value, label]) => (

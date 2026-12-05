@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amountText, pickProblem, stockChoices, gauge, levelText, needsOrder, packParts, qtyView, bangkokDate, groupUsage, packSizeText, returnable, toUsageRow, usedByItem, fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, rollsText, signedQty, sortItems, stockLevel, toStockItem, toStockMove, voidBlocker, type StockItem, type StockMove } from './stock'
+import { amountText, fabricKey, openPack, fabricSuggestions, specFabric, pickProblem, stockChoices, gauge, levelText, needsOrder, packParts, qtyView, bangkokDate, groupUsage, packSizeText, returnable, toUsageRow, usedByItem, fmtQty, itemLabel, paperTotal, parseQty, qtyProblem, rollsText, signedQty, sortItems, stockLevel, toStockItem, toStockMove, voidBlocker, type StockItem, type StockMove } from './stock'
 
 const item = (over: Partial<StockItem> = {}): StockItem => ({
   id: 1, kind: 'fabric', name: 'ไมโครเรียบ', variant: 'ขาว', roll_m: null, reorder_at: 50, on_hand: 100, counted_at: '2026-11-30T03:00:00Z', moved_at: '2026-11-30T03:00:00Z', active: true, ...over,
@@ -140,6 +140,53 @@ describe('ถุงกระสอบ', () => {
   })
   it('อ่านชนิด sack จากฐาน', () => {
     expect(toStockItem({ id: 1, kind: 'sack', roll_m: null }).kind).toBe('sack')
+  })
+})
+
+describe('เปิดม้วน/แพ็คใหม่', () => {
+  it('กระดาษเบิกทั้งม้วนตามความยาวต่อม้วน', () => {
+    expect(openPack(item({ kind: 'paper', roll_m: 100, on_hand: 250 }))).toEqual({ label: 'เปิดม้วนใหม่', qty: 100, short: null })
+  })
+  it('ถุงแพ็คเบิกทั้งแพ็ค', () => {
+    expect(openPack(item({ kind: 'bag', roll_m: 50, on_hand: 50 }))?.label).toBe('เปิดแพ็คใหม่')
+  })
+  it('เหลือไม่ถึงม้วนบอกให้นับก่อน', () => {
+    expect(openPack(item({ kind: 'paper', roll_m: 100, on_hand: 40 }))?.short).toMatch(/เหลือไม่ถึง 1 ม้วน.*นับ/)
+  })
+  it('ผ้า กระสอบ ของที่ไม่มีขนาดม้วน หรือปิดใช้ ไม่มีปุ่มนี้', () => {
+    expect(openPack(item({ kind: 'fabric', roll_m: null, on_hand: 100 }))).toBeNull()
+    expect(openPack(item({ kind: 'sack', roll_m: null, on_hand: 10 }))).toBeNull()
+    expect(openPack(item({ kind: 'paper', roll_m: null, on_hand: 100 }))).toBeNull()
+    expect(openPack(item({ kind: 'paper', roll_m: 100, on_hand: 300, active: false }))).toBeNull()
+  })
+})
+
+describe('เสนอผ้าจากสต็อกตามใบยืนยัน', () => {
+  it('ชื่อผ้าเขียนต่างกันได้: คำว่าผ้า วรรณยุกต์ วงเล็บ ช่องว่าง', () => {
+    expect(fabricKey('ผ้าโซลอน')).toBe(fabricKey('โซล่อน'))
+    expect(fabricKey('ไมโครเรียบ (พิมพ์ลาย)')).toBe(fabricKey('ผ้า ไมโครเรียบ'))
+    expect(fabricKey('ผ้าไหมอิตาลี')).not.toBe(fabricKey('ไมโครเรียบ'))
+  })
+  it('อ่านผ้าของสินค้าที่เลือกในใบ', () => {
+    expect(specFabric({ product: 'tshirt', p: { tshirt: { fabric: ' ผ้าไหมอิตาลี ', fabric_color: 'ขาว' }, polo: { fabric: 'ไมโครเรียบ' } } }))
+      .toEqual({ name: 'ผ้าไหมอิตาลี', color: 'ขาว' })
+    expect(specFabric({ product: 'tshirt', p: { tshirt: { fabric: 'อื่นๆ', fabric__other: 'โซล่อน' } } })).toEqual({ name: 'โซล่อน', color: '' })
+    expect(specFabric({ product: 'tshirt', p: { tshirt: { fabric: 'อื่นๆ' } } })).toBeNull()
+    expect(specFabric({ product: 'tshirt', p: { tshirt: {} } })).toBeNull()
+    expect(specFabric(null)).toBeNull()
+  })
+  const silkWhite = item({ id: 11, kind: 'fabric', name: 'ไหมอิตาลี', variant: 'ขาว', on_hand: 100 })
+  const silkBlack = item({ id: 12, kind: 'fabric', name: 'ผ้าไหมอิตาลี', variant: 'ดำ', on_hand: 100 })
+  const micro = item({ id: 13, kind: 'fabric', name: 'ไมโครเรียบ', on_hand: 100 })
+  const off = item({ id: 14, kind: 'fabric', name: 'ไหมอิตาลี', variant: 'แดง', active: false })
+  const stock = [silkBlack, micro, off, silkWhite]
+  it('เสนอเฉพาะผ้าชื่อเดียวกันที่เปิดใช้ · สีตรงใบขึ้นก่อน', () => {
+    expect(fabricSuggestions({ name: 'ผ้าไหมอิตาลี', color: 'ขาว' }, stock, new Set()).map(i => i.id)).toEqual([11, 12])
+  })
+  it('ไม่เสนอผ้าที่อยู่ในรายการแล้ว หรือใบไม่มีผ้า', () => {
+    expect(fabricSuggestions({ name: 'ผ้าไหมอิตาลี', color: '' }, stock, new Set([11, 12]))).toEqual([])
+    expect(fabricSuggestions(null, stock, new Set())).toEqual([])
+    expect(fabricSuggestions({ name: 'ผ้าคอตตอน', color: '' }, stock, new Set())).toEqual([])
   })
 })
 
