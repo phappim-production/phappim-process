@@ -1,5 +1,5 @@
 import { useCallback, useState, type ComponentType } from 'react'
-import { canIssueStock, canReceiveStock, canSeeStockPrice, canUseStock, type EmployeeRole } from '../../auth/access'
+import { canCountStock, canIssueStock, canReceiveStock, canSeeStockPrice, canUseStock, type EmployeeRole } from '../../auth/access'
 import { Card, Pill } from '../../components/ui'
 import { TONE } from '../../components/tone'
 import { primaryBtn, secondaryBtn } from '../../components/Dialog'
@@ -42,6 +42,7 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const edit = canUseStock(role)
+  const canCount = canCountStock(role)
   const issue = canIssueStock(role)
   const receive = canReceiveStock(role)
   const warn = useCallback((text: string) => setNotice({ ok: false, text }), [])
@@ -104,13 +105,13 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
       {view === 'report' ? (
         <StockReport />
       ) : view === 'history' ? (
-        <StockHistory data={data} today={bangkokDate(loadedAt)} itemId={historyItem} onItem={setHistoryItem} prices={prices} canVoid={edit} can={{ receive, issue }}
+        <StockHistory data={data} today={bangkokDate(loadedAt)} itemId={historyItem} onItem={setHistoryItem} prices={prices} canVoid={canCount} can={{ receive, issue }}
           onVoid={move => setOpen({ kind: 'void', move })} onReturn={move => setOpen({ kind: 'return', move })} busy={busy}
           onAttach={(move, paths) => run('add_stock_photos', { p_move: move, p_paths: paths }, `แนบรูปบิล ${paths.length} รูปแล้ว`, warn).then(Boolean)}
           onRemove={photo => run('remove_stock_photo', { p_id: photo.id }, 'ลบรูปบิลแล้ว', warn).then(Boolean)} />
       ) : (
         <ItemList items={data.items.filter(i => i.kind === view)} kind={view} filter={filter} onFilter={setFilter} showInactive={showInactive}
-          onShowInactive={setShowInactive} edit={edit} issue={issue} receive={receive}
+          onShowInactive={setShowInactive} edit={edit} canCount={canCount} issue={issue} receive={receive}
           onOpen={(kind, item) => setOpen(kind === 'item' ? { kind, item } : { kind, item })}
           onHistory={item => { setHistoryItem(item.id); setView('history') }}
           onAdd={() => setOpen({ kind: 'item', item: null })} />
@@ -208,9 +209,9 @@ function ViewTabs({ view, onView, items, report }: { view: View; onView: (v: Vie
   )
 }
 
-function ItemList({ items, kind, filter, onFilter, showInactive, onShowInactive, edit, issue, receive, onOpen, onHistory, onAdd }: {
+function ItemList({ items, kind, filter, onFilter, showInactive, onShowInactive, edit, canCount, issue, receive, onOpen, onHistory, onAdd }: {
   items: StockItem[]; kind: StockKind; filter: Filter; onFilter: (f: Filter) => void; showInactive: boolean; onShowInactive: (v: boolean) => void
-  edit: boolean; issue: boolean; receive: boolean; onOpen: (kind: 'item' | 'count' | 'receive' | 'issue', item: StockItem) => void
+  edit: boolean; canCount: boolean; issue: boolean; receive: boolean; onOpen: (kind: 'item' | 'count' | 'receive' | 'issue', item: StockItem) => void
   onHistory: (item: StockItem) => void; onAdd: () => void
 }) {
   const active = items.filter(i => i.active)
@@ -233,6 +234,7 @@ function ItemList({ items, kind, filter, onFilter, showInactive, onShowInactive,
         <p className="font-semibold">ยังไม่มี{KIND_SHORT[kind]}ในสต็อก</p>
         {edit && <p className="text-sm text-muted">เพิ่มรายการ แล้วกด "นับ" ใส่ยอดที่นับได้จริง</p>}
         {edit && <button type="button" className={primaryBtn} onClick={onAdd}><IconPlus className="size-5" />เพิ่มรายการ</button>}
+        {!edit && <p className="text-sm text-muted">ให้แอดมินหรือฝ่ายผลิตเพิ่มรายการก่อน</p>}
       </Card>
     )
   }
@@ -251,7 +253,7 @@ function ItemList({ items, kind, filter, onFilter, showInactive, onShowInactive,
         <Card className="p-5"><p className="text-muted">ไม่มีรายการในกลุ่มนี้</p></Card>
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
-          {shown.map(item => <ItemCard key={item.id} item={item} edit={edit} issue={issue} receive={receive} onOpen={onOpen} onHistory={onHistory} />)}
+          {shown.map(item => <ItemCard key={item.id} item={item} edit={edit} canCount={canCount} issue={issue} receive={receive} onOpen={onOpen} onHistory={onHistory} />)}
         </ul>
       )}
       {inactive > 0 && (
@@ -278,8 +280,8 @@ function IconButton({ label, icon: Btn, onClick }: { label: string; icon: Icon; 
   )
 }
 
-function ItemCard({ item, edit, issue, receive, onOpen, onHistory }: {
-  item: StockItem; edit: boolean; issue: boolean; receive: boolean
+function ItemCard({ item, edit, canCount, issue, receive, onOpen, onHistory }: {
+  item: StockItem; edit: boolean; canCount: boolean; issue: boolean; receive: boolean
   onOpen: (kind: 'item' | 'count' | 'receive' | 'issue', item: StockItem) => void; onHistory: (item: StockItem) => void
 }) {
   const level = stockLevel(item)
@@ -344,7 +346,7 @@ function ItemCard({ item, edit, issue, receive, onOpen, onHistory }: {
           )}
           {!primary && <span className="flex-1" />}
           {receive && primary === 'issue' && <IconButton label="รับเข้า" icon={IconTruck} onClick={() => onOpen('receive', item)} />}
-          {edit && item.active && <IconButton label="นับ" icon={IconClipboardCheck} onClick={() => onOpen('count', item)} />}
+          {canCount && item.active && <IconButton label="นับ" icon={IconClipboardCheck} onClick={() => onOpen('count', item)} />}
           <IconButton label="ประวัติ" icon={IconHistory} onClick={() => onHistory(item)} />
           {edit && <IconButton label="แก้ไข" icon={IconPencil} onClick={() => onOpen('item', item)} />}
         </div>

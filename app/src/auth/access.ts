@@ -79,7 +79,7 @@ export function canOpenPage(role: EmployeeRole, page: PageKey): boolean {
     case 'deliveries':
       return role !== 'staff' && role !== 'qc'
     case 'stock':
-      return role !== 'staff' && role !== 'qc'
+      return role !== 'staff'
     default:
       return true
   }
@@ -97,9 +97,9 @@ export const canSeeMockupDraft = (role: EmployeeRole) => ['owner', 'manager', 'a
 
 // ตรงกับ save_stock_item / count_stock / issue_stock / receive_stock และ RLS ของ stock_costs
 export const canUseStock = (role: EmployeeRole) => role === 'admin' || role === 'production' || role === 'owner'
+export const canCountStock = (role: EmployeeRole) => canUseStock(role) || role === 'qc'
 export const canReceiveStock = (role: EmployeeRole) => role === 'admin' || role === 'owner'
-// ตอนนี้คนตัดสต็อกคือฝ่ายผลิต (ตรงกับ issue_stock / void_stock_move ของรายการเบิก)
-export const canIssueStock = (role: EmployeeRole) => role === 'production' || role === 'owner'
+export const canIssueStock = (role: EmployeeRole) => role === 'production' || role === 'qc' || role === 'owner'
 export const canSeeStockPrice = (role: EmployeeRole) => role === 'admin' || role === 'manager' || role === 'owner'
 
 // สิ่งที่แต่ละบทบาททำได้ในระบบ · ให้คนเพิ่งได้บัญชีรู้ทันทีว่าตัวเองมีหน้าที่อะไร (ฐานข้อมูลบังคับสิทธิ์จริงอีกชั้น)
@@ -108,7 +108,7 @@ export const ROLE_CAN: Record<EmployeeRole, string[]> = {
   admin: ['รับงานใหม่ และบันทึกใบยืนยันการผลิต', 'แนบใบที่ลูกค้าเซ็น (PDF / รูป) · บันทึกฟิล์ม / ผลตัวอย่าง', 'ตามงานและตอบลูกค้าว่างานถึงไหน'],
   production: ['เริ่ม / เสร็จ / พักงาน ทุกสถานีผลิต', 'จ่ายจักร จองจักร และแจ้งจักรเสีย', 'แทรกงานด่วนเข้าคิว (ต้องใส่เหตุผล)'],
   supervisor: ['เริ่ม / เสร็จ / พักงาน ในเฟสที่ดูแล', 'แทรกงานด่วนเข้าคิว (ต้องใส่เหตุผล)'],
-  qc: ['ตรวจ QC + Packing และบันทึกจำนวนผ่าน', 'ส่งชิ้นที่ไม่ผ่านกลับไปแก้'],
+  qc: ['ตรวจ QC + Packing และบันทึกจำนวนผ่าน', 'ส่งชิ้นที่ไม่ผ่านกลับไปแก้', 'นับ เบิก และคืนวัตถุดิบในหน้าสต็อก'],
   manager: ['ดูภาพรวมและรายงานทั้งโรงงาน', 'แทรกงานด่วนเข้าคิว (ต้องใส่เหตุผล)'],
   staff: ['เริ่ม / เสร็จ / พักงาน เฉพาะสถานีที่เจ้าของจับคู่ให้', 'รายงานปัญหาของงานที่สถานีตัวเอง'],
 }
