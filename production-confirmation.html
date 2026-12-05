@@ -1360,7 +1360,7 @@ function showAfterSave(no, revise){
        <button class="btn" data-act="clearall">ล้างฟอร์มทั้งหมด</button>`
     : `<button class="btn primary" data-act="next">ทำสินค้าถัดไป (ใช้ข้อมูลลูกค้าเดิม)</button>
        <button class="btn" data-act="clearall">ล้างฟอร์มทั้งหมด</button>`;
-  $('#afterSave').innerHTML=`<div class="after-save" role="status"><b>${revise?`ส่งการแก้ใบ ${esc(no)} เข้างานแล้ว · อย่าลืมส่งออก PDF ใบแก้ไขให้ลูกค้าเซ็น`:`ส่งใบ ${esc(no)} เข้าระบบแล้ว · ทำสินค้าอื่นต่อได้เลย`}</b>
+  $('#afterSave').innerHTML=`<div class="after-save" role="status"><b>${revise?`ส่งการแก้ใบ ${esc(no)} ไปหน้าระบบแล้ว · อย่าลืมส่งออก PDF ใบแก้ไขให้ลูกค้าเซ็น`:`ส่งใบ ${esc(no)} ไปหน้าระบบแล้ว · รอหน้าระบบขึ้นแถบเขียว "บันทึกใบยืนยัน … เข้าระบบแล้ว"`}</b>
     <div class="row">${actions}</div></div>`;
 }
 function startOver(keepOrder){
@@ -2050,8 +2050,7 @@ document.addEventListener('click',e=>{
   if(act==='restoreprev'){ restorePrev(); }
   if(act==='dropreorder'){ delete state.reorder; save(); $('#afterSave').innerHTML=''; toast('ใบนี้ไม่ผูกกับงานเดิมแล้ว · หน้ารับงานต้องเลือกเส้นทางเอง'); }
   if(act==='dropprev'){ $('#afterSave').innerHTML=''; try{ localStorage.removeItem(PREV); }catch(e){} }
-  if(act==='next'){ startOver(true); }
-  if(act==='clearall'){ startOver(false); }
+  if(act==='next'||act==='clearall'){ const kept=stashUnsaved(); startOver(act==='next'); if(kept) showKept(kept, true); }
   if(act==='open'){ if(!(state.h.doc_no||state.h.customer)||confirm('เปิดไฟล์แล้วข้อมูลที่กรอกอยู่จะถูกแทนที่ ดำเนินการต่อ?')) $('#openFile').click(); }
   if(act==='savefile'&&restoring){ toast('กำลังโหลดรูปจากเครื่อง รอสักครู่แล้วกดอีกครั้ง'); return; }
   if(act==='savefile'){ const { sent_sig, pickOpen, ...keep }=state; const blob=new Blob([JSON.stringify({ app:'phappim-confirm', v:1, ...keep, imgs:keep.imgs.map(({ref,...m})=>m), summary:{ qty:totalQty() }, sys:systemCopy() })],{type:'application/json'});
@@ -2154,6 +2153,10 @@ function warnOtherTab(){
 addEventListener('storage', e=>{
   if(e.key===LS&&e.newValue) warnOtherTab();
   if(e.key===RELINK_RES&&e.newValue) applyRelink(e.newValue);
+  if(e.key===SAVED_KEY&&e.newValue&&state.sent_sig===formSig(state)&&systemSaved()){
+    const b=$('#afterSave .after-save b');
+    if(b) b.textContent=revising()?'ระบบบันทึกการแก้ใบ '+state.h.doc_no+' แล้ว · อย่าลืมส่งออก PDF ใบแก้ไขให้ลูกค้าเซ็น':'ระบบบันทึกใบ '+state.h.doc_no+' แล้ว · ทำสินค้าอื่นต่อได้เลย';
+  }
 });
 // แอปบนหน้าจอโฮมของ iPhone/iPad เก็บข้อมูลแยกจาก Safari · ฟอร์มเปิดในหน้าเดิมของแอป จึงส่งกลับหน้าระบบในหน้าเดิมด้วย (ตรงกับ formInSameWindow ในแอป)
 const IN_APP=typeof navigator!=='undefined'&&navigator.standalone===true;
@@ -2242,6 +2245,7 @@ function saveToSystem(){
     try{ const {imgs,...rest}=persistable(state); localStorage.setItem(LS, JSON.stringify({...rest,imgs:[]})); localStorage.setItem(OUTBOX, outbox); }
     catch(e2){ alert('บันทึกไม่สำเร็จ (พื้นที่เบราว์เซอร์เต็ม) ให้ใช้ "บันทึกไฟล์" แทน'); return; }
   }
+  try{ localStorage.setItem(SENT, boxSig(outbox)); }catch(e){}
   state.sent_sig=formSig(state); save();
   showAfterSave(state.h.doc_no, revise);
   state.imgs.forEach((m,i)=>{ if(!sysPath(m,i)) sysCopies.delete(m.src); });
@@ -2263,6 +2267,10 @@ const formSig = s => hashText(JSON.stringify([s.h, s.p, s.product, s.callouts, (
 function hashText(t){ let a=0x811c9dc5, b=0x01000193; for(let i=0;i<t.length;i++){ const c=t.charCodeAt(i); a=Math.imul(a^c,0x01000193)>>>0; b=Math.imul(b^c,0x5bd1e995)>>>0; } return a.toString(36)+'.'+b.toString(36)+'.'+t.length; }
 // ปุ่ม "เปิดฟอร์มใบยืนยัน (ใบใหม่)" ส่ง ?new มา · ใบที่กรอกค้างในเครื่องเก็บแยกไว้เปิดคืนได้ ไม่ทิ้งเงียบๆ
 const PREV=LS+'.prev';
+// หน้าระบบจดใบที่บันทึกสำเร็จ (ชื่อ key และวิธีคิด sig ตรงกับ app/src/data/confirmationDrafts.ts) · ส่งแล้วแต่ยังไม่ยืนยัน = ห้ามล้างใบทิ้ง
+const SAVED_KEY='pp142.confirmation.saved', SENT=LS+'.sent';
+const boxSig=t=>{ let a=0x811c9dc5; for(let i=0;i<t.length;i++) a=Math.imul(a^t.charCodeAt(i),0x01000193)>>>0; return a.toString(36)+'.'+t.length; };
+function systemSaved(){ try{ const a=JSON.parse(localStorage.getItem(SAVED_KEY)||'null'), sent=localStorage.getItem(SENT); return !!a&&!!sent&&a.sig===sent; }catch(e){ return false; } }
 // ส่วนสินค้า (p) มีค่าตั้งต้นทันทีที่วาดฟอร์ม จึงดูแค่หัวใบกับรูป
 const hasWork = s => Object.entries(s.h||{}).some(([k,v])=>k!=='issue_date'&&String(v??'').trim()) || (s.imgs||[]).length>0;
 // แอปบน iPad/iPhone ออกจากฟอร์มทันทีหลังบันทึก จึงไม่เห็นปุ่มทำสินค้าถัดไป · หน้าระบบส่ง ?next กลับมาแทน
@@ -2275,14 +2283,28 @@ function takeNew(){
   const q=new URLSearchParams(location.search); if(!q.has('new')) return;
   q.delete('new'); history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);
   if(!hasWork(state)) return;
-  if(state.sent_sig===formSig(state)) return startOver(false);
+  const sent=state.sent_sig===formSig(state);
+  if(sent&&systemSaved()) return startOver(false);
   const old=state;
+  stashPrev(old);
+  state=fresh(); coTab=0; missing=[]; rerender(); scrollTo(0,0);
+  showKept(old, sent);
+}
+function stashPrev(old){
   try{ localStorage.setItem(PREV, JSON.stringify(persistable(old))); }
   catch(e){ try{ const {imgs,...rest}=old; localStorage.setItem(PREV, JSON.stringify({...rest,imgs:[]})); }catch(e2){} }
-  state=fresh(); coTab=0; missing=[]; rerender(); scrollTo(0,0);
+}
+// กดทำสินค้าถัดไป / ล้างฟอร์ม ก่อนหน้าระบบยืนยันว่าบันทึกแล้ว · เก็บใบไว้ให้เปิดคืนแล้วกดบันทึกซ้ำได้
+function stashUnsaved(){
+  if(!hasWork(state)||state.sent_sig!==formSig(state)||systemSaved()) return null;
+  const old=state; stashPrev(old); return old;
+}
+function showKept(old, sent){
   const name=[old.h.doc_no, old.h.customer].map(x=>String(x||'').trim()).filter(Boolean).join(' · ');
-  $('#afterSave').innerHTML=`<div class="after-save" role="status"><b>เริ่มใบใหม่แล้ว · ใบที่กรอกค้างไว้${name?' ('+esc(name)+')':''} เก็บแยกไว้ให้</b>
-    <div class="row"><button class="btn" data-act="restoreprev">เปิดใบที่กรอกค้างกลับมา</button><button class="btn" data-act="dropprev">ไม่ใช้ใบเดิมแล้ว</button></div></div>`;
+  $('#afterSave').innerHTML=`<div class="after-save" role="status"><b>${sent
+    ?`เริ่มใบใหม่แล้ว · ใบ${name?' '+esc(name):''} กดบันทึกเข้าระบบแล้วแต่หน้าระบบยังไม่ยืนยันว่าบันทึกสำเร็จ จึงเก็บแยกไว้ให้ · ถ้าไม่เห็นใบนี้ในหน้ารับงาน เปิดกลับมาแล้วกด "บันทึกเข้าระบบ" อีกครั้ง`
+    :`เริ่มใบใหม่แล้ว · ใบที่กรอกค้างไว้${name?' ('+esc(name)+')':''} เก็บแยกไว้ให้`}</b>
+    <div class="row"><button class="btn" data-act="restoreprev">เปิดใบ${sent?'นี้':'ที่กรอกค้าง'}กลับมา</button><button class="btn" data-act="dropprev">ไม่ใช้ใบเดิมแล้ว</button></div></div>`;
 }
 function restorePrev(){
   const s=load(PREV); if(!s){ $('#afterSave').innerHTML=''; return toast('ไม่พบใบที่กรอกค้างไว้'); }

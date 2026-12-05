@@ -1,5 +1,5 @@
 // bucket ไม่เปิดสาธารณะ (งานลูกค้า) → ขอลิงก์ชั่วคราวทีละชุด แล้วจำไว้ใช้ซ้ำจนใกล้หมดอายุ
-import { deleteImages, getImage } from './imageStore'
+import { getImage } from './imageStore'
 import type { Job } from '../proto/model'
 import { MAX_UPLOAD_BYTES, filesUrl, signFiles, uploadFile } from './files'
 import type { FormMockup, JobMockup } from './jobMockups'
@@ -206,9 +206,10 @@ export async function uploadMockup(no: string, blob: Blob, thumb: ThumbDeps = {}
 }
 
 // รูปที่มีในระบบแล้วใช้ path เดิม · รูปใหม่อัปโหลดเข้าโฟลเดอร์ของใบ · รูปไหนไม่ผ่าน = ไม่ส่งทั้งชุด (เลขรูปของแต่ละแบบต้องไม่เลื่อน)
-type FormImageDeps = { read?: (ref: string) => Promise<string | null>; forget?: (refs: readonly string[]) => Promise<void>; upload?: typeof uploadMockup }
+type FormImageDeps = { read?: (ref: string) => Promise<string | null>; upload?: typeof uploadMockup }
 
-export async function uploadFormMockups(no: string, items: readonly FormMockup[], deps: FormImageDeps = {}): Promise<{ ok: true; list: JobMockup[] } | { ok: false; reason: string }> {
+// ref ที่อัปโหลดแล้วยังอยู่ในเครื่องจนผู้เรียกบันทึกใบสำเร็จ (used) · หน้าโหลดใหม่กลางทางแล้วบันทึกซ้ำได้ครบรูป
+export async function uploadFormMockups(no: string, items: readonly FormMockup[], deps: FormImageDeps = {}): Promise<{ ok: true; list: JobMockup[]; used: string[] } | { ok: false; reason: string }> {
   const list: JobMockup[] = []
   const used: string[] = []
   for (const [i, m] of items.entries()) {
@@ -222,8 +223,7 @@ export async function uploadFormMockups(no: string, items: readonly FormMockup[]
     list.push({ name: m.name, path: up.path })
     if (m.ref) used.push(m.ref)
   }
-  await (deps.forget ?? deleteImages)(used)
-  return { ok: true, list }
+  return { ok: true, list, used }
 }
 
 // ลิงก์ 1 ชั่วโมงสำหรับเปิดใบในฟอร์ม · ขอไม่ได้ = รูปว่าง ฟอร์มยังเปิดได้

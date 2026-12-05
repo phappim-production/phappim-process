@@ -3,13 +3,14 @@ import { supabase } from '../lib/supabase'
 import { rpc } from '../data/useFactoryData'
 import { thaiError } from '../data/live'
 import { reviseArgs } from '../data/confirmation'
-import { SAVE_HASH, asNewDraft, recentlyTaken, takeOutbox } from '../data/confirmationDrafts'
+import { SAVE_HASH, asNewDraft, claimOutbox, finishOutbox, recentlyTaken, tabId, type OutboxItem } from '../data/confirmationDrafts'
 import { dataUrlBlob, mockupDataUrl, mockupFolder, uploadFormMockups, uploadMockup } from '../data/mockups'
+import { deleteImages } from '../data/imageStore'
 import { cardPath, formMockups, type JobMockup } from '../data/jobMockups'
 import { formInSameWindow } from '../lib/install'
 
 type Revised = { ok: 'revised'; no: string; rev: number; changed: boolean; picSaved: boolean; mockupRev: number | null; stale: number; parts: string[]; warning?: string | undefined }
-type Result = { ok: true; no: string; id: string; warning?: string | undefined; reused?: boolean } | { ok: false; text: string } | { ok: 'elsewhere'; no: string } | Revised
+type Result = { ok: true; no: string; id: string; warning?: string | undefined; reused?: boolean } | { ok: false; text: string } | { ok: 'elsewhere'; no: string } | { ok: 'saving'; no: string } | Revised
 type ReviseReply = { changed: boolean; rev?: number; mockup_rev?: number | null; mockup_stale?: number; parts?: string[] | null }
 
 async function saveRevision(no: string, sent: Record<string, unknown>): Promise<Revised | { ok: false; text: string } | { ok: 'cancelled' }> {
@@ -24,16 +25,19 @@ async function saveRevision(no: string, sent: Record<string, unknown>): Promise<
   const { mockups: _m, ...data } = sent
   const items = formMockups(sent.mockups)
   let list: JobMockup[] | null = null
+  let used: string[] = []
   if (items) {
-    const up = items.length ? await uploadFormMockups(no, items) : { ok: true as const, list: [] }
+    const up = items.length ? await uploadFormMockups(no, items) : { ok: true as const, list: [], used: [] }
     if (!up.ok) return fail(`รูปม็อคอัพยังเข้าระบบไม่ได้ (${up.reason}) · ลองกด "บันทึกการแก้เข้างาน" ในฟอร์มอีกครั้ง`)
     list = up.list
+    used = up.used
     data.mockups = list
   }
   const args = reviseArgs(data)
   if (!args) return fail('ข้อมูลจากฟอร์มไม่ใช่ใบยืนยันการผลิต')
   const r = await rpc<ReviseReply>('revise_job_spec', { p_job: id, ...args })
   if (!r.ok) return fail(r.reason)
+  await deleteImages(used)
   let warning: string | undefined
   let picSaved = false
   const card = list ? cardPath(list, mockupFolder(no)) : null
@@ -56,6 +60,9 @@ async function saveRevision(no: string, sent: Record<string, unknown>): Promise<
   }
 }
 
+// ใบที่แท็บนี้กำลังบันทึก · เปลี่ยน hash ระหว่างรออัปโหลดรูปต้องไม่บันทึกใบเดิมซ้อน
+const inFlight = new Set<string>()
+
 // บันทึกด้วยบัญชีที่ล็อกอินในหน้าระบบ เพราะฟอร์มไม่มีการล็อกอิน
 export function ConfirmationOutbox({ onReceive, onRevised }: { onReceive: (draftId: string) => void; onRevised: () => Promise<void> }) {
   const [result, setResult] = useState<Result | null>(null)
@@ -66,20 +73,35 @@ export function ConfirmationOutbox({ onReceive, onRevised }: { onReceive: (draft
   useEffect(() => {
     let alive = true
     async function check() {
-      if (!window.location.hash.includes(SAVE_HASH)) return
+      const store = window.localStorage
+      const fromForm = window.location.hash.includes(SAVE_HASH)
       // เอา ?confirmation=save ออก ไม่อย่างนั้นรีเฟรชแล้วจะพยายามบันทึกซ้ำ
-      window.history.replaceState(null, '', window.location.hash.split('?')[0])
-      const item = takeOutbox(window.localStorage)
-      if (!item) {
-        const other = recentlyTaken(window.localStorage)
+      if (fromForm) window.history.replaceState(null, '', window.location.hash.split('?')[0])
+      const claim = claimOutbox(store, tabId(window.sessionStorage), Date.now(), !fromForm)
+      if (!claim || 'busy' in claim) {
+        if (!fromForm) return
+        const other = claim ? claim.busy : recentlyTaken(store)
         if (alive && other) { setResult({ ok: 'elsewhere', no: other }); return }
         if (alive) setResult({ ok: false, text: 'ไม่พบใบยืนยันที่ส่งมาจากฟอร์ม ให้กด "บันทึกเข้าระบบ" ในฟอร์มอีกครั้ง' })
         return
       }
+      const { item } = claim
+      if (inFlight.has(item.sig)) return
+      inFlight.add(item.sig)
+      try {
+        await saveItem(item)
+      } finally {
+        inFlight.delete(item.sig)
+      }
+    }
+    async function saveItem(item: OutboxItem) {
+      const store = window.localStorage
+      if (alive) setResult({ ok: 'saving', no: item.no })
       let sent = item.data
       if (sent.revise_job === true) {
         const done = await saveRevision(item.no, sent)
         if (done.ok !== 'cancelled') {
+          finishOutbox(store, item, done.ok === 'revised')
           if (done.ok === 'revised' && (done.changed || done.picSaved)) await revised.current()
           if (alive) setResult(done)
           return
@@ -92,9 +114,11 @@ export function ConfirmationOutbox({ onReceive, onRevised }: { onReceive: (draft
       const items = formMockups(mockups)
       const pic = items ? null : mockupDataUrl(mockup)
       let warning: string | undefined
+      let used: string[] = []
       if (items) {
-        const up = items.length ? await uploadFormMockups(item.no, items) : { ok: true as const, list: [] }
+        const up = items.length ? await uploadFormMockups(item.no, items) : { ok: true as const, list: [], used: [] }
         if (up.ok) {
+          used = up.used
           data.mockups = up.list
           const card = cardPath(up.list, mockupFolder(item.no))
           if (card) data.mockup_path = card
@@ -107,6 +131,8 @@ export function ConfirmationOutbox({ onReceive, onRevised }: { onReceive: (draft
         else warning = `รูปม็อคอัพยังไม่เข้าระบบ (${up.reason}) · เพิ่มรูปได้ที่รายละเอียดงานหลังส่งงานเข้า`
       }
       const r = await rpc<string>('save_confirmation_draft', { p_data: data })
+      if (r.ok) await deleteImages(used)
+      finishOutbox(store, item, r.ok)
       if (!alive) return
       setResult(r.ok ? { ok: true, no: item.no, id: r.data, warning, reused } : { ok: false, text: `บันทึกใบ ${item.no} ไม่สำเร็จ: ${r.reason}` })
     }
@@ -119,6 +145,9 @@ export function ConfirmationOutbox({ onReceive, onRevised }: { onReceive: (draft
   }, [])
 
   if (!result) return null
+  if (result.ok === 'saving') {
+    return <p role="status" className="rounded-xl bg-info-soft px-3 py-2 font-medium text-info">กำลังบันทึกใบ {result.no} เข้าระบบ… อย่าเพิ่งปิดหรือรีเฟรชหน้านี้</p>
+  }
   if (result.ok === 'elsewhere') {
     return <p role="status" className="rounded-xl bg-info-soft px-3 py-2 font-medium text-info">ใบ {result.no} ส่งไปบันทึกในอีกแท็บแล้ว · ดูผลที่แท็บนั้น แท็บนี้ปิดได้</p>
   }

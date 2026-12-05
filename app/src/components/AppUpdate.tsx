@@ -10,6 +10,7 @@ import {
   canCheckForUpdate,
   isEditingElement,
 } from './appUpdateModel'
+import { outboxSaving } from '../data/confirmationDrafts'
 
 // ไม่ทำงานตอน dev
 export function AppUpdate() {
@@ -80,7 +81,9 @@ function AppUpdateLive() {
       const active = document.activeElement as HTMLElement | null
       const hasOpenDialog = document.querySelector('[role=dialog], dialog[open]') !== null
       const isEditing = isEditingElement(active?.tagName, active?.isContentEditable)
-      if (canAutoUpdate({ needRefresh, elapsedMs: Date.now() - since, hasOpenDialog, isEditing, updating })) {
+      // โหลดรุ่นใหม่ = ทุกแท็บโหลดใหม่พร้อมกัน รวมแท็บที่กำลังบันทึกใบยืนยัน
+      const savingForm = outboxSaving(window.localStorage)
+      if (canAutoUpdate({ needRefresh, elapsedMs: Date.now() - since, hasOpenDialog, isEditing, updating, savingForm })) {
         void reloadNow()
       }
     }

@@ -7,46 +7,111 @@ export const SAVE_HASH = 'confirmation=save'
 // มือถือบางเครื่อง window.open คืน null ทั้งที่เปิดแท็บได้ = 2 แท็บแย่งอ่านใบเดียวกัน · แท็บที่ช้ากว่าจึงบอกว่าบันทึกแล้วในอีกแท็บ
 export const TAKEN_KEY = 'pp142.confirmation.taken'
 const TAKEN_MS = 2 * 60 * 1000
+// ใบอยู่ในกล่องส่งจนบันทึกเสร็จ · แท็บที่กำลังบันทึกจองไว้ · หน้าโหลดใหม่กลางทาง (รุ่นใหม่ / กดรีเฟรช) แล้วแท็บนั้นหรือแท็บอื่นบันทึกต่อได้
+export const CLAIM_KEY = 'pp142.confirmation.claim'
+export const CLAIM_MS = 2 * 60 * 1000
+// ฟอร์มรอคำยืนยันนี้ก่อนล้างใบ (ชื่อ key ตรงกับ production-confirmation.html)
+export const SAVED_KEY = 'pp142.confirmation.saved'
+const TAB_KEY = 'pp142.confirmation.tab'
 
 export type DraftRow = { id: string; confirmation_no: string; customer_name: string | null; data: unknown; updated_at: string }
 
 type Store = Pick<Storage, 'getItem' | 'removeItem' | 'setItem'>
 
-// บันทึกครั้งเดียว: อ่านแล้วลบออก
-export function takeOutbox(store: Store, now = Date.now()): { data: Record<string, unknown>; no: string } | null {
-  let raw: string | null = null
+export type OutboxItem = { data: Record<string, unknown>; no: string; sig: string }
+export type OutboxClaim = { item: OutboxItem } | { busy: string } | null
+
+export function textSig(text: string): string {
+  let a = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) a = Math.imul(a ^ text.charCodeAt(i), 0x01000193) >>> 0
+  return `${a.toString(36)}.${text.length}`
+}
+
+function readJson(store: Pick<Storage, 'getItem'>, key: string): Record<string, unknown> | null {
   try {
-    raw = store.getItem(OUTBOX_KEY)
-    store.removeItem(OUTBOX_KEY)
-  } catch {
-    return null
-  }
-  if (!raw) return null
-  try {
-    const data: unknown = JSON.parse(raw)
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return null
-    const h = (data as { h?: unknown }).h
-    // เลขใบไม่ใช่ข้อความ = ข้อมูลเสีย ไม่บันทึก ไม่จดว่าหยิบแล้ว
-    const docNo = h && typeof h === 'object' ? (h as { doc_no?: unknown }).doc_no : undefined
-    const no = typeof docNo === 'string' ? docNo.trim() : ''
-    if (!no) return null
-    try { store.setItem(TAKEN_KEY, JSON.stringify({ no, at: now })) } catch { /* จดไม่ได้ก็บันทึกต่อได้ */ }
-    return { data: data as Record<string, unknown>, no }
+    const v: unknown = JSON.parse(store.getItem(key) ?? 'null')
+    return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null
   } catch {
     return null
   }
 }
 
-/** เลขที่ใบที่อีกแท็บเพิ่งหยิบไปบันทึก (ภายใน 2 นาที) · ไม่มี = null */
-export function recentlyTaken(store: Pick<Storage, 'getItem'>, now = Date.now()): string | null {
+function outboxDocNo(raw: string): { data: Record<string, unknown>; no: string } | null {
   try {
-    const t: unknown = JSON.parse(store.getItem(TAKEN_KEY) ?? 'null')
-    if (!t || typeof t !== 'object') return null
-    const { no, at } = t as { no?: unknown; at?: unknown }
-    return typeof no === 'string' && typeof at === 'number' && now - at >= 0 && now - at < TAKEN_MS ? no : null
+    const data: unknown = JSON.parse(raw)
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null
+    const h = (data as { h?: unknown }).h
+    const docNo = h && typeof h === 'object' ? (h as { doc_no?: unknown }).doc_no : undefined
+    const no = typeof docNo === 'string' ? docNo.trim() : ''
+    return no ? { data: data as Record<string, unknown>, no } : null
   } catch {
     return null
   }
+}
+
+function freshClaim(claim: Record<string, unknown> | null, sig: string, now: number): claim is { tab: string; sig: string; at: number } {
+  return !!claim && claim.sig === sig && typeof claim.at === 'number' && now - claim.at >= 0 && now - claim.at < CLAIM_MS
+}
+
+// sessionStorage อยู่ข้ามการโหลดหน้าใหม่ในแท็บเดิม · แท็บเดิมที่โหลดใหม่จึงบันทึกใบที่ตัวเองจองไว้ต่อได้ทันที
+export function tabId(session: Pick<Storage, 'getItem' | 'setItem'> | null): string {
+  try {
+    const have = session?.getItem(TAB_KEY)
+    if (have) return have
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+    session?.setItem(TAB_KEY, id)
+    return id
+  } catch {
+    return 'tab'
+  }
+}
+
+// staleOnly = เปิดหน้าเองโดยไม่ได้มาจากปุ่มในฟอร์ม · บันทึกต่อเฉพาะใบที่แท็บที่จองหายไปกลางทาง
+export function claimOutbox(store: Store, tab: string, now = Date.now(), staleOnly = false): OutboxClaim {
+  let raw: string | null
+  try { raw = store.getItem(OUTBOX_KEY) } catch { return null }
+  if (!raw) return null
+  const parsed = outboxDocNo(raw)
+  if (!parsed) {
+    try { store.removeItem(OUTBOX_KEY) } catch { /* อ่านไม่ได้ก็ไม่บันทึก */ }
+    return null
+  }
+  const sig = textSig(raw)
+  const claim = readJson(store, CLAIM_KEY)
+  if (freshClaim(claim, sig, now) && claim.tab !== tab) return { busy: parsed.no }
+  if (staleOnly && claim?.sig !== sig) return null
+  try {
+    store.setItem(CLAIM_KEY, JSON.stringify({ tab, sig, at: now }))
+    store.setItem(TAKEN_KEY, JSON.stringify({ no: parsed.no, at: now }))
+  } catch { /* จดไม่ได้ก็บันทึกต่อได้ */ }
+  return { item: { ...parsed, sig } }
+}
+
+// ลบใบออกจากกล่องเมื่อจบแล้วเท่านั้น · ใบใหม่ที่ฟอร์มส่งมาระหว่างนั้นไม่ถูกลบ · saved = ฟอร์มล้างใบได้
+export function finishOutbox(store: Store, item: Pick<OutboxItem, 'sig' | 'no'>, saved: boolean, now = Date.now()): void {
+  try {
+    const raw = store.getItem(OUTBOX_KEY)
+    if (raw && textSig(raw) === item.sig) store.removeItem(OUTBOX_KEY)
+    if (readJson(store, CLAIM_KEY)?.sig === item.sig) store.removeItem(CLAIM_KEY)
+    if (saved) store.setItem(SAVED_KEY, JSON.stringify({ no: item.no, sig: item.sig, at: now }))
+  } catch { /* ฟอร์มยังเก็บใบไว้ กดบันทึกซ้ำได้ */ }
+}
+
+export function outboxSaving(store: Pick<Storage, 'getItem'>, now = Date.now()): boolean {
+  try {
+    const raw = store.getItem(OUTBOX_KEY)
+    return !!raw && freshClaim(readJson(store, CLAIM_KEY), textSig(raw), now)
+  } catch {
+    return false
+  }
+}
+
+/** เลขที่ใบที่อีกแท็บเพิ่งหยิบไปบันทึก (ภายใน 2 นาที) · ไม่มี = null */
+export function recentlyTaken(store: Pick<Storage, 'getItem'>, now = Date.now()): string | null {
+  const t = readJson(store, TAKEN_KEY)
+  if (!t) return null
+  const { no, at } = t
+  return typeof no === 'string' && typeof at === 'number' && now - at >= 0 && now - at < TAKEN_MS ? no : null
 }
 
 export function draftLabel(d: Pick<DraftRow, 'confirmation_no' | 'customer_name' | 'updated_at'>): string {

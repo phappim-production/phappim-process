@@ -287,6 +287,29 @@ test('ฟอร์มใบยืนยัน: การบันทึกทั
   assert.deepEqual(form.writes.map(w => w[1].h.customer), ['ใหม่'])
 })
 
+test('ฟอร์มใบยืนยัน: กดบันทึกเข้าระบบแล้วแต่หน้าระบบยังไม่ยืนยัน (หน้าโหลดใหม่กลางทาง) · เปิดใบใหม่ไม่ล้างใบทิ้ง เก็บแยกให้บันทึกซ้ำ', () => {
+  const js = scripts.join('\n')
+  const formSig = new Function(js.slice(js.indexOf('const formSig ='), js.indexOf('const PREV=')) + '\nreturn formSig')()
+  const filled = { h: { doc_no: 'SC690999', customer: 'ร้าน ก' }, product: 'tshirt', p: { qty: 10 }, callouts: [], imgs: [] }
+  const lost = newForm({ url: 'https://pp142.test/confirmation?new=1', saved: { ...filled, sent_sig: formSig(filled) } })
+  lost.store.set('pc142.sent', 'new.10')
+  lost.store.set('pp142.confirmation.saved', JSON.stringify({ no: 'SC690999', sig: 'old.10', at: 1 }))
+  lost.api.takeNew()
+  assert.equal(lost.ctx.startedOver, 0)
+  assert.equal(JSON.parse(lost.store.get('pc142.prev')).h.doc_no, 'SC690999')
+  assert.match(lost.afterSave.innerHTML, /หน้าระบบยังไม่ยืนยัน/)
+  assert.match(lost.afterSave.innerHTML, /data-act="restoreprev"/)
+  assert.match(js, /localStorage\.setItem\(SENT, boxSig\(outbox\)\)/)
+  assert.match(js, /act==='next'\|\|act==='clearall'\)\{ const kept=stashUnsaved\(\)/)
+})
+
+test('ฟอร์มใบยืนยัน: วิธีคิด sig ของใบที่ส่งตรงกับหน้าระบบ', async () => {
+  const js = scripts.join('\n')
+  const boxSig = new Function(js.slice(js.indexOf('const boxSig='), js.indexOf('function systemSaved')) + '\nreturn boxSig')()
+  const { textSig } = await import('../src/data/confirmationDrafts.ts')
+  for (const t of ['', '{"h":{"doc_no":"SC-1"}}', 'ใบยืนยัน ภาษาไทย 🧵']) assert.equal(boxSig(t), textSig(t))
+})
+
 test('ฟอร์มใบยืนยัน: flush ครบทุกทางออก (ออกจากช่อง · ซ่อนแท็บ · ปิดหน้า · บันทึกเข้าระบบ · ส่งออก PDF) และมีแต่การพิมพ์ที่หน่วง', () => {
   const js = scripts.join('\n')
   assert.match(js, /form\.addEventListener\('change',flushSave\)/)
@@ -313,6 +336,8 @@ test('ฟอร์มใบยืนยัน: ปุ่มใบใหม่ใ
   const formSig = new Function(js.slice(js.indexOf('const formSig ='), js.indexOf('const PREV=')) + '\nreturn formSig')()
   const filled = { h: { doc_no: 'SC690999', customer: 'ร้าน ก' }, product: 'tshirt', p: { qty: 10 }, callouts: [], imgs: [] }
   const sent = newForm({ url: 'https://pp142.test/confirmation?new=1', saved: { ...filled, sent_sig: formSig(filled) } })
+  sent.store.set('pc142.sent', 'abc.10')
+  sent.store.set('pp142.confirmation.saved', JSON.stringify({ no: 'SC690999', sig: 'abc.10', at: 1 }))
   sent.api.takeNew()
   assert.equal(sent.ctx.startedOver, 1)
   assert.equal(sent.store.has('pc142.prev'), false)

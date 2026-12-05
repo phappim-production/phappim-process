@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { canCloseIssue, type EmployeeRole, type Section } from '../auth/access'
 import { boardScope, homePage } from '../auth/scope'
-import { OUTBOX_KEY, TAKEN_KEY, recentlyTaken, takeOutbox } from '../data/confirmationDrafts'
+import { OUTBOX_KEY, TAKEN_KEY, claimOutbox, finishOutbox, recentlyTaken, type OutboxClaim } from '../data/confirmationDrafts'
 import { attachSla, type SlaFlagRow } from '../data/live'
 import type { FactoryData } from '../data/useFactoryData'
 import Dashboard from '../pages/Dashboard'
@@ -213,12 +213,18 @@ function storage(initial: [string, string][] = []) {
 
 describe('R6 ใบยืนยันข้ามแท็บและหน่วย SLA', () => {
   const time = now.getTime()
+  const take = (store: ReturnType<typeof storage>, at: number) => {
+    const c: OutboxClaim = claimOutbox(store, 'A', at)
+    if (!c || !('item' in c)) return null
+    finishOutbox(store, c.item, true, at)
+    return { data: c.item.data, no: c.item.no }
+  }
 
   it('ใบแรกถูกหยิบครั้งเดียว เวลาเครื่องย้อนและครบ 2 นาทีไม่ใช้สถานะเก่า', () => {
     const doc = { h: { doc_no: ' TEST-R6-A ' } }
     const store = storage([[OUTBOX_KEY, JSON.stringify(doc)]])
-    expect(takeOutbox(store, time)).toEqual({ data: doc, no: 'TEST-R6-A' })
-    expect(takeOutbox(store, time + 1)).toBeNull()
+    expect(take(store, time)).toEqual({ data: doc, no: 'TEST-R6-A' })
+    expect(take(store, time + 1)).toBeNull()
     expect(recentlyTaken(store, time - 1)).toBeNull()
     expect(recentlyTaken(store, time)).toBe('TEST-R6-A')
     expect(recentlyTaken(store, time + 119_999)).toBe('TEST-R6-A')
@@ -229,15 +235,15 @@ describe('R6 ใบยืนยันข้ามแท็บและหน่�
     const store = storage()
     for (const [no, at] of [['TEST-R6-A', time], ['TEST-R6-B', time + 1_000]] as const) {
       store.setItem(OUTBOX_KEY, JSON.stringify({ h: { doc_no: no } }))
-      expect(takeOutbox(store, at)?.no).toBe(no)
+      expect(take(store, at)?.no).toBe(no)
       expect(recentlyTaken(store, at)).toBe(no)
     }
-    expect(takeOutbox(store, time + 1_001)).toBeNull()
+    expect(take(store, time + 1_001)).toBeNull()
   })
 
   it.each(['{', '[]', 'null', 'true', '{"h":{}}', '{"h":{"doc_no":" "}}'])('คัดข้อมูลเสีย %s ออกจาก outbox', raw => {
     const store = storage([[OUTBOX_KEY, raw]])
-    expect(takeOutbox(store, time)).toBeNull()
+    expect(take(store, time)).toBeNull()
     expect(store.getItem(OUTBOX_KEY)).toBeNull()
     expect(store.getItem(TAKEN_KEY)).toBeNull()
   })
@@ -248,7 +254,7 @@ describe('R6 ใบยืนยันข้ามแท็บและหน่�
 
   it('เลขใบยืนยันชนิด object ไม่ถูกบันทึก (แก้แล้ว)', () => {
     const store = storage([[OUTBOX_KEY, '{"h":{"doc_no":{"broken":true}}}']])
-    const item = takeOutbox(store, time)
+    const item = take(store, time)
     expect({ item, marker: recentlyTaken(store, time) }).toEqual({ item: null, marker: null })
   })
 })
