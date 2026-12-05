@@ -33,7 +33,7 @@ export const MUTATIONS = {
   'outsource-from-materials-off': {
     label: 'ส่งออกบริษัทภายนอกจากรอผลิตไม่ได้',
     part: 'sim', expect: /send_out จากรอผลิต/,
-    apply: c => rewrite(c, 'public.send_out', "if j.phase = 'materials' then", 'if false then'),
+    apply: c => rewrite(c, 'private.send_out_core', "if j.phase = 'materials' then", 'if false then'),
   },
   'service-guard-off': {
     label: 'ใบงานบริการใช้เส้นทางอะไรก็ได้',

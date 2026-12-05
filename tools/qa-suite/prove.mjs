@@ -44,10 +44,12 @@ for (const [id, m] of Object.entries(MUTATIONS)) {
   if (only && only !== id) continue
   const t0 = Date.now()
   const outDir = join(OUT, id)
+  await rm(outDir, { recursive: true, force: true })
   const args = ['tools/qa-suite/run.mjs', '--quick', '--skip-build', '--only', m.part, '--mutate', id, '--out', outDir]
   if (m.days) args.push('--days', String(m.days))
-  run('node', args, ROOT)
-  record(id, m.label, m.expect, await failureText(outDir, m.part), Date.now() - t0)
+  const res = run('node', args, ROOT)
+  const crashed = res.status !== 0 ? `ชุดทดสอบรันไม่ขึ้น: ${(res.stderr || res.stdout).trim().split(/\r?\n/).filter(l => /Error/.test(l)).at(-1) ?? res.status}` : null
+  record(id, m.label, m.expect, (await failureText(outDir, m.part)) ?? crashed, Date.now() - t0)
 }
 
 for (const c of OLD_COMMITS) {
