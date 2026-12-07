@@ -436,9 +436,22 @@ const SIZESETS = {
 /* ขนาดสำเร็จของ FS (Free size) / PS (Plus size) หน่วยนิ้ว · แสดงใต้ตารางไซซ์และพิมพ์ใน PDF */
 const PAJAMA_TOP = { 'แขนสั้น':{ FS:'อก 42 ยาว 27 แขนยาว 10', PS:'อก 46 ยาว 28 แขนยาว 11' }, 'แขนยาว':{ FS:'อก 42 ยาว 27 แขนยาว 23', PS:'อก 46 ยาว 28 แขนยาว 24' } };
 const PAJAMA_BOTTOM = { 'ขาสั้น':{ FS:'เอว 26–30 สะโพก 42 ยาว 15', PS:'เอว 30–38 สะโพก 48 ยาว 18' }, 'ขายาว':{ FS:'เอว 26–30 สะโพก 42 ยาว 38', PS:'เอว 30–38 สะโพก 48 ยาว 39' } };
+const PJ_KID='เด็ก';
+const pjKid = v => v.wearer===PJ_KID;
+const pjStyle = v => String((pjKid(v)?v.kid_style:v.style)||'');
+const pjTopOnly = v => /กระโปรง|สายเดี่ยว|Braless/.test(pjStyle(v));
+const pjNoPants = v => pjTopOnly(v)||/ชุดหมี/.test(pjStyle(v));
+const PJ_ADULT_SETS=['ไซซ์ผู้ใหญ่','FS / PS'], PJ_KID_SETS=['ไซซ์เด็ก','ไซซ์เด็กเล็ก'];
+// สลับผู้ใหญ่/เด็กแล้วชุดไซซ์ยังเป็นของอีกกลุ่มทั้งหมด = เปลี่ยนให้ · ถ้าเลือกผสมไว้เองไม่แตะ
+function pajamaWearer(v){
+  const sets=v.size_sets||[], want=pjKid(v)?PJ_KID_SETS:PJ_ADULT_SETS;
+  if(!sets.length||sets.some(x=>want.includes(x))) return;
+  if(sets.every(x=>(pjKid(v)?PJ_ADULT_SETS:PJ_KID_SETS).includes(x))) keepSizeQty(v,()=>{ v.size_sets=[want[0]]; });
+}
 function pajamaChart(v){
+  if(pjKid(v)) return [];
   const m=/^แขน(สั้น|ยาว)-ขา(สั้น|ยาว)$/.exec(v.style||'');
-  if(!m&&/กระโปรง|สายเดี่ยว|Braless/.test(v.style||'')) return [];
+  if(!m&&pjTopOnly(v)) return [];
   const tops=m?['แขน'+m[1]]:Object.keys(PAJAMA_TOP), bottoms=m?['ขา'+m[2]]:Object.keys(PAJAMA_BOTTOM);
   return ['FS','PS'].map(z=>`${z}: `+[...tops.map(t=>`เสื้อ${t} ${PAJAMA_TOP[t][z]}`), ...bottoms.map(b=>`กางเกง${b} ${PAJAMA_BOTTOM[b][z]}`)].join(' · ')+' นิ้ว');
 }
@@ -899,13 +912,15 @@ const PRODUCTS = {
   }),
   pajama: garment({ name:'ชุดนอน', unit:'ชุด',
     fabrics:['ผ้าคอตตอน','ผ้าซาติน (เงาคล้ายไหม)','ผ้าไหมอิตาลี'],
-    style:[ R('style','แบบ',['แขนสั้น-ขาสั้น','แขนยาว-ขายาว','แขนสั้น-ขายาว','ชุดนอนกระโปรง (เดรส)','สายเดี่ยว','Braless'],{ other:true }),
+    style:[ R('wearer','สำหรับ',['ผู้ใหญ่',PJ_KID],{ def:'ผู้ใหญ่', after:pajamaWearer }),
+      R('style','แบบ',['แขนสั้น-ขาสั้น','แขนยาว-ขายาว','แขนสั้น-ขายาว','ชุดนอนกระโปรง (เดรส)','สายเดี่ยว','Braless'],{ other:true, when:v=>!pjKid(v) }),
+      R('kid_style','แบบ',['แขนสั้น-ขาสั้น','แขนยาว-ขายาว','แขนสั้น-ขายาว','ชุดนอนกระโปรง (เดรส)','ชุดหมี (จั๊มสูท)'],{ other:true, when:pjKid }),
       R('collar','คอ',['คอปกเชิ้ต (ปกฮาวาย)','คอกลม','คอวี']),
       C('details','รายละเอียด',['ขลิบขอบสีตัดกัน','เอวยางยืด + เชือกผูก'],{ other:true }),
       T('piping_color','สีขลิบ',{ req:true, when:v=>(v.details||[]).includes('ขลิบขอบสีตัดกัน') }),
-      WAIST_BAND(v=>!/กระโปรง|สายเดี่ยว|Braless/.test(v.style||'')) ],
-    positions:[...POS_SHIRT,...POS_PANTS], sizes:['ไซซ์ผู้ใหญ่','FS / PS','ไซซ์เด็ก'], sizeChart:pajamaChart, measure:v=>/กระโปรง|สายเดี่ยว|Braless/.test(v.style||'')?'top':'set',
-    styleAfter:[ POCKETS(POCKET_PANTS,{ id:'pant_pocket_rows', label:'กระเป๋ากางเกง', when:v=>!/กระโปรง|สายเดี่ยว|Braless/.test(v.style||'') }) ],
+      WAIST_BAND(v=>!pjNoPants(v)) ],
+    positions:[...POS_SHIRT,...POS_PANTS], sizes:[...PJ_ADULT_SETS,...PJ_KID_SETS], sizeChart:pajamaChart, measure:v=>pjTopOnly(v)?'top':'set',
+    styleAfter:[ POCKETS(POCKET_PANTS,{ id:'pant_pocket_rows', label:'กระเป๋ากางเกง', when:v=>!pjNoPants(v) }) ],
   }),
   elephant: garment({ name:'กางเกงช้าง',
     fabrics:['ผ้าไหมอิตาลี','ผ้าเรยอน'], fabricHint:'ขั้นต่ำ 100 ตัว',
@@ -1438,6 +1453,8 @@ function scope(s){
   // ใบร่างก่อนแยกแพ็คเป็นถุงรายตัว + แพ็คใหญ่
   // เด็กเลือกที่ชุดไซซ์ ไม่ใช่ทรง
   if(Array.isArray(v.fit)) v.fit=v.fit.filter(x=>x!=='ทรงเด็ก');
+  // ใบชุดนอนก่อนมีช่อง "สำหรับ" เป็นของผู้ใหญ่ทั้งหมด
+  if(state.product==='pajama'&&!v.wearer) v.wearer='ผู้ใหญ่';
   if(v.bag==='ถุงแยกตัว (1/1)') v.bag='แพ็ค 1/1 (ถุงแยกตัว)';
   if(v.bag==='ถุงรวมตามไซซ์'){ v.bag=''; v.outer_pack='แพ็คใส่ถุงใหญ่'; v.bigbag_split=['แยกถุงตามไซซ์']; }
   // ใบก่อนมีตารางแบบเก็บจำนวนช่องเดียว
@@ -1984,7 +2001,7 @@ form.addEventListener('change',e=>{
     if(d.cf==='img'){ c.img=+t.value||0; coTab=c.img; return rerender(); }
     c[d.cf]=t.value;
     const box=form.querySelector(`.co-box[data-co-i="${d.co}"]`); if(box) box.innerHTML=coBoxInner(c,+d.co,coRefs()); save(); return; }
-  if(t.type==='radio'&&d.k){ scope(d.s)[d.k]=t.value; return rerender(); }
+  if(t.type==='radio'&&d.k){ const v=scope(d.s); v[d.k]=t.value; if(d.s==='p') allFields().find(f=>f.id===d.k&&f.after)?.after(v); return rerender(); }
   // ไซซ์อื่นๆ เปลี่ยนคอลัมน์ตารางจำนวน · วาดใหม่ตอนออกจากช่อง (วาดทุกตัวอักษรจะเสียตำแหน่งพิมพ์)
   if(d.k==='size_sets__other'){ const v=scope(d.s); keepSizeQty(v,()=>{ v[d.k]=t.value; }); return rerender(); }
   if(d.rename!==undefined){ const v=scope('p'), base=d.rename, want=t.value.trim().slice(0,30);

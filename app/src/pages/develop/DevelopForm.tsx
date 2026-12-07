@@ -5,7 +5,7 @@ import { Card } from '../../components/ui'
 import { rpc } from '../../data/useFactoryData'
 import { requestSlot } from '../../data/requestId'
 import {
-  cleanSpec, emptyItem, emptySpec, FORMATS, hasPatternTask, MAX_DEVELOP_ITEMS, NEW_PRODUCT, OUTPUTS, PATTERN_FILE, PRODUCT_GROUPS, PURPOSES, SEAMS, SIZES, SOURCES,
+  cleanSpec, emptyItem, emptySpec, FORMATS, hasPatternTask, MAX_DEVELOP_ITEMS, NEW_PRODUCT, OUTPUTS, PATTERN_FILE, PRODUCT_GROUPS, PURPOSES, SEAMS, SOURCES, hasWearer, productLabel, sizesFor, WEARERS,
   specProblems, TASK_GROUPS, UNITS, URGENCY, unitFor,
   type DevelopItem, type DevelopOrder, type DevelopProduct, type DevelopSpec, type DevelopUrgency,
 } from '../../data/develop'
@@ -101,14 +101,20 @@ function ItemCard({ item, index, count, products, onChange, onRemove, onCopy, di
   return (
     <div className="grid gap-4 rounded-2xl border border-line border-l-4 border-l-brand p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="min-w-0 flex-1 text-lg font-bold [overflow-wrap:anywhere]">งานที่ {index + 1}{item.product && ` · ${item.product}`}</h3>
+        <h3 className="min-w-0 flex-1 text-lg font-bold [overflow-wrap:anywhere]">งานที่ {index + 1}{item.product && ` · ${productLabel(item)}`}</h3>
         <button type="button" className={`${secondaryBtn} px-4`} onClick={onCopy} disabled={disabled || count >= MAX_DEVELOP_ITEMS}>ทำซ้ำ</button>
         {count > 1 && <button type="button" className={`${dangerBtn} px-4`} onClick={onRemove} disabled={disabled}>ลบ</button>}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="สินค้า" wide>
-          <ProductPicker item={item} products={products} disabled={disabled} onPick={p => onChange({ ...p, unit: '' })} />
+          <ProductPicker item={item} products={products} disabled={disabled} onPick={p => onChange({ ...p, unit: '', wearer: '', sizes: [] })} />
         </Field>
+        {hasWearer(item, products) && (
+          <Field label="สำหรับ" wide>
+            <Chips label="สำหรับ" options={WEARERS} selected={[item.wearer]} disabled={disabled}
+              onToggle={v => { const wearer = item.wearer === v ? '' : v; onChange({ wearer, sizes: item.sizes.filter(z => sizesFor({ wearer }).includes(z)) }) }} />
+          </Field>
+        )}
         <Field label="แบบ / ทรง / ชื่อรุ่น" hint="(ถ้ามี)" wide>
           <input className={fieldClass} value={item.style} maxLength={200} disabled={disabled} placeholder="เช่น โปโลปกเชิ้ต แขนสั้น ทรงผู้หญิง" onChange={e => onChange({ style: e.target.value })} />
         </Field>
@@ -132,7 +138,7 @@ function ItemCard({ item, index, count, products, onChange, onRemove, onCopy, di
             <Chips label="ค่าเผื่อเย็บ" options={SEAMS} selected={[item.seam]} disabled={disabled} onToggle={v => onChange({ seam: item.seam === v ? '' : v })} />
           </Field>
           <Field label="ไซซ์ที่ต้องทำ" hint="(เลือกได้หลายไซซ์)" wide>
-            <Chips label="ไซซ์ที่ต้องทำ" options={SIZES} selected={item.sizes} disabled={disabled} onToggle={v => onChange({ sizes: toggle(item.sizes, v) })} />
+            <Chips label="ไซซ์ที่ต้องทำ" options={sizesFor(item)} selected={item.sizes} disabled={disabled} onToggle={v => onChange({ sizes: toggle(item.sizes, v) })} />
             <input className={fieldClass} value={item.size_other} maxLength={200} disabled={disabled} placeholder="ไซซ์อื่น เช่น 4 ปี, อก 46" aria-label="ไซซ์อื่น" onChange={e => onChange({ size_other: e.target.value })} />
           </Field>
         </>)}

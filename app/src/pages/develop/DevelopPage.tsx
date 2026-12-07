@@ -8,7 +8,7 @@ import { Card, Pill, ViewSwitch } from '../../components/ui'
 import { TONE } from '../../components/tone'
 import { rpc } from '../../data/useFactoryData'
 import {
-  bangkokDay, dueTone, EVENT_LABEL, hasPatternTask, itemTasks, lineText, outputsText, productsText, purposeText, RESULT, sizeLine, sortOrders, STATUS,
+  bangkokDay, dueTone, EVENT_LABEL, hasPatternTask, itemTasks, lineText, outputsText, productLabel, productsText, purposeText, RESULT, sizeLine, sortOrders, STATUS,
   thaiDate, unitFor, URGENCY, type DevelopEvent, type DevelopOrder, type DevelopProduct, type DevelopResult,
 } from '../../data/develop'
 import { DevelopForm } from './DevelopForm'
@@ -222,7 +222,7 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
         <h2 className="text-lg font-bold">รายการงาน ({s.items.length})</h2>
         {s.items.map((it, i) => (
           <Card key={i} className="border-l-4 border-l-brand p-4 sm:p-5 print:break-inside-avoid print:p-3 print:shadow-none">
-            <h3 className="mb-2 text-lg font-bold [overflow-wrap:anywhere]">{i + 1}. {it.product}{it.style && <span className="font-normal text-muted"> · {it.style}</span>}</h3>
+            <h3 className="mb-2 text-lg font-bold [overflow-wrap:anywhere]">{i + 1}. {productLabel(it)}{it.style && <span className="font-normal text-muted"> · {it.style}</span>}</h3>
             <dl className="grid gap-2">
               <Row label="งานที่ต้องทำ">{itemTasks(it)}</Row>
               <Row label="ข้อมูลตั้งต้น">{it.sources.join(', ')}</Row>

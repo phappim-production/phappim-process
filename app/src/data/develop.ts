@@ -5,7 +5,7 @@ export type DevelopUrgency = 'normal' | 'urgent' | 'very_urgent'
 export type DevelopResult = 'pass' | 'rework' | 'fail'
 
 export type DevelopItem = {
-  product: string; product_code: string | null; style: string
+  product: string; product_code: string | null; wearer: string; style: string
   tasks: string[]; task_other: string; sources: string[]
   base_size: string; sizes: string[]; size_other: string; seam: string
   material: string; qty: number | null; unit: string; detail: string
@@ -43,6 +43,9 @@ export const TASK_GROUPS: readonly (readonly [string, readonly string[]])[] = [
 const PATTERN_TASKS = new Set(TASK_GROUPS[0][1])
 export const SOURCES = ['ของจริง / ตัวอย่าง', 'แพทเทิร์นเดิม', 'รูปภาพ / สเก็ตช์', 'ตารางไซซ์', 'ไม่มี (คิดใหม่)']
 export const SIZES = ['SS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', 'Free size']
+export const KID = 'เด็ก'
+export const WEARERS = ['ผู้ใหญ่', KID]
+export const KID_SIZES = ['เด็ก SS', 'เด็ก S', 'เด็ก M', 'เด็ก L', 'เด็ก XL', '0–3 ด.', '3–6 ด.', '6–12 ด.', '1–2 ปี', '2–3 ปี', '3–4 ปี']
 export const SEAMS = ['รวมค่าเผื่อเย็บ', 'ไม่รวมค่าเผื่อเย็บ']
 export const UNITS = ['ตัว', 'ผืน', 'ใบ', 'ชิ้น', 'ชุด', 'เส้น', 'หลา']
 export const OUTPUTS = ['ไฟล์แพทเทิร์น', 'แพทเทิร์นกระดาษ', 'ชิ้นตัวอย่าง', 'ตารางขนาดสำเร็จ', 'การใช้ผ้า / วัสดุต่อชิ้น', 'เวลาผลิตต่อชิ้น', 'รายงานผลทดลอง + รูป']
@@ -63,7 +66,7 @@ export const EVENT_LABEL: Record<string, string> = {
 }
 
 export const emptyItem = (): DevelopItem => ({
-  product: '', product_code: null, style: '', tasks: [], task_other: '', sources: [],
+  product: '', product_code: null, wearer: '', style: '', tasks: [], task_other: '', sources: [],
   base_size: '', sizes: [], size_other: '', seam: '', material: '', qty: null, unit: '', detail: '',
 })
 export const emptySpec = (): DevelopSpec => ({ purpose: [], purpose_other: '', ref: '', items: [emptyItem()], outputs: [], formats: [], files_at: '', notes: '' })
@@ -79,7 +82,7 @@ const pick = <T extends string>(v: unknown, keys: readonly T[], fallback: T): T 
 export function toItem(v: unknown): DevelopItem {
   const r = obj(v)
   return {
-    product: str(r.product), product_code: strOrNull(r.product_code), style: str(r.style),
+    product: str(r.product), product_code: strOrNull(r.product_code), wearer: WEARERS.includes(str(r.wearer)) ? str(r.wearer) : '', style: str(r.style),
     tasks: strs(r.tasks), task_other: str(r.task_other), sources: strs(r.sources),
     base_size: str(r.base_size), sizes: strs(r.sizes), size_other: str(r.size_other), seam: str(r.seam),
     material: str(r.material), qty: num(r.qty), unit: str(r.unit), detail: str(r.detail),
@@ -120,7 +123,12 @@ export const itemSizes = (it: DevelopItem) => list([...it.sizes, it.size_other])
 export const purposeText = (s: DevelopSpec) => list([...s.purpose, s.purpose_other])
 export const outputsText = (s: DevelopSpec) =>
   list(s.outputs.map(o => (o === PATTERN_FILE && s.formats.length ? `${o} (${list(s.formats)})` : o)))
-export const productsText = (s: DevelopSpec) => list(s.items.map(i => i.product))
+export const productLabel = (it: Pick<DevelopItem, 'product' | 'wearer'>) => (it.product && it.wearer ? `${it.product} (${it.wearer})` : it.product)
+export const productsText = (s: DevelopSpec) => list(s.items.map(productLabel))
+// สินค้าใหม่ยังไม่รู้หมวด ให้เลือกผู้ใหญ่/เด็กได้เผื่อเป็นเสื้อผ้า
+export const hasWearer = (it: DevelopItem, products: readonly DevelopProduct[]) =>
+  it.product_code ? products.find(p => p.code === it.product_code)?.category === 'garment' : Boolean(it.product.trim())
+export const sizesFor = (it: Pick<DevelopItem, 'wearer'>) => (it.wearer === KID ? KID_SIZES : SIZES)
 export const unitFor = (it: DevelopItem, products: readonly DevelopProduct[]) =>
   it.unit || products.find(p => p.code === it.product_code)?.unit || 'ชิ้น'
 export const sizeLine = (it: DevelopItem) =>
@@ -206,7 +214,7 @@ export function lineText(o: Pick<DevelopOrder, 'doc_no' | 'urgency' | 'due_date'
   if (purposeText(s)) L.push(`ทำเพื่อ: ${purposeText(s)}`)
   if (s.ref) L.push(`อ้างอิง: ${s.ref}`)
   s.items.forEach((it, i) => {
-    L.push('', `${i + 1}) ${it.product || '(ยังไม่เลือกสินค้า)'}${it.style ? ` · ${it.style}` : ''}`)
+    L.push('', `${i + 1}) ${productLabel(it) || '(ยังไม่เลือกสินค้า)'}${it.style ? ` · ${it.style}` : ''}`)
     if (itemTasks(it)) L.push(`   งาน: ${itemTasks(it)}`)
     if (it.sources.length) L.push(`   ข้อมูลตั้งต้น: ${list(it.sources)}`)
     if (hasPatternTask(it) && (it.base_size || itemSizes(it))) L.push(`   ไซซ์: ${sizeLine(it)}`)
