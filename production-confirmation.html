@@ -1994,7 +1994,7 @@ form.addEventListener('input',e=>{
 });
 form.addEventListener('change',e=>{
   const t=e.target, d=t.dataset;
-  if(d.product!==undefined){ state.product=t.value; state.pickOpen=false; scope('p'); return rerender(); }
+  if(d.product!==undefined){ const seed=state.develop_seed&&!state.p[t.value]; state.product=t.value; state.pickOpen=false; scope('p'); if(seed) applyDevelopSeed(state.develop_seed); return rerender(); }
   if(d.t&&t.type!=='checkbox'){ const r=scope('p')[d.t][+d.r]; if(d.c.startsWith('q:')) r.q[d.c.slice(2)]=t.value; else r[d.c]=t.value;
     if(d.c==='img') return rerender(); updateTotals(); save(); return; }
   if(d.co!==undefined){ const c=coList()[+d.co]; if(!c) return;
@@ -2094,6 +2094,34 @@ function reorderBanner(){
   const lost=state.imgs.map((m,i)=>!m.src&&!m.ref&&!sysPath(m,i)?i+1:0).filter(Boolean);
   $('#afterSave').innerHTML=`<div class="after-save" role="status"><b>${reorderName(ro)}จาก${esc(reorderFrom(ro))}</b> · สเปก จำนวน และรูปม็อคอัพมาจากงานเดิม · ใส่เลขที่ใบใหม่ กำหนดส่ง · ${ro.develop?'<b>แก้จำนวนเป็นจำนวนผลิตจริง</b> (จำนวนเดิมคือจำนวนตัวอย่าง) · ตรวจข้อมูลลูกค้า':'ตรวจจำนวน ข้อมูลลูกค้า'} และวันที่ของที่ลูกค้าส่งมา แล้วกด "บันทึกเข้าระบบ"${lost.length?`<br><b>รูปที่ ${lost.join(', ')} ดึงจากงานเดิมไม่ได้</b> · ลบรูปนั้นแล้วเลือกไฟล์รูปใหม่`:''}
     <div class="row"><button class="btn" data-act="dropreorder">${ro.develop?`ไม่ผูกกับ${esc(reorderFrom(ro))}`:`ไม่ใช่${reorderName(ro)} (ไม่ผูกกับ${esc(reorderFrom(ro))})`}</button></div></div>`;
+}
+// งาน R&D ที่ตัวอย่างผ่าน → ใบยืนยันผลิตจริงใบใหม่ · สินค้าใหม่ที่ฟอร์มยังไม่มี เติมให้หลังแอดมินเลือกสินค้า
+function applyDevelopSeed(s){
+  const v=scope('p'), mat=s.material, f=allFields().find(x=>x.id==='fabric'||x.id==='material');
+  let matSet=false;
+  if(mat&&f&&f.type==='radio'){ if(f.options.includes(mat)){ v[f.id]=mat; matSet=true; } else if(f.other){ v[f.id]=OTHER; v[f.id+'__other']=mat; matSet=true; } }
+  else if(mat&&f&&['text','textarea'].includes(f.type)&&!String(v[f.id]||'').trim()){ v[f.id]=mat; matSet=true; }
+  if(s.wearer===PJ_KID){
+    if(state.product==='pajama'){ v.wearer=PJ_KID; pajamaWearer(v); }
+    else if(allFields().find(x=>x.id==='size_sets')?.options.includes('ไซซ์เด็ก')) v.size_sets=['ไซซ์เด็ก'];
+  }
+  v.notes=[s.notes, mat&&!matSet?'ผ้า / วัสดุ: '+mat:''].filter(Boolean).join('\n');
+  delete state.develop_seed;
+}
+function takeDevelopSeed(raw){
+  const str=x=>typeof x==='string'?x.trim():'';
+  const s={ no:str(raw.no), product:str(raw.product), job_name:str(raw.job_name).slice(0,120), wearer:str(raw.wearer), material:str(raw.material), notes:str(raw.notes) };
+  const old=hasWork(state)&&!(state.sent_sig===formSig(state)&&systemSaved())?state:null;
+  if(old) stashPrev(old);
+  state=fresh(); coTab=0; missing=[];
+  if(s.job_name) state.h.job_name=s.job_name;
+  if(PRODUCTS[s.product]){ state.product=s.product; state.pickOpen=false; applyDevelopSeed(s); }
+  else state.develop_seed=s;
+  $('#alert').innerHTML='';
+  if(document.body.classList.contains('preview')) togglePreview(false);
+  rerender(); scrollTo(0,0); save();
+  $('#afterSave').innerHTML=`<div class="after-save" role="status"><b>ใบยืนยันผลิตจริงจากงาน R&amp;D ${esc(s.no)}</b> ${state.develop_seed?'<b>เลือกสินค้าก่อน</b> (สินค้าใหม่ยังไม่มีในฟอร์ม) แล้วผ้าและรายละเอียดจากงาน R&amp;D จะเติมให้ · ':'ผ้าและรายละเอียดจากงาน R&amp;D อยู่ใน "หมายเหตุถึงฝ่ายผลิต" · '}ใส่เลขที่ใบ ข้อมูลลูกค้า จำนวน กำหนดส่ง และแนบม็อคอัพ แล้วกด "บันทึกเข้าระบบ"${old?`<div class="row"><button class="btn" data-act="restoreprev">เปิดใบที่กรอกค้างไว้กลับมา</button></div>`:''}</div>`;
+  toast('เปิดใบยืนยันผลิตจริงจากงาน R&D '+s.no);
 }
 const imgSnap=()=>JSON.stringify(state.imgs.map(m=>[m.path||m.ref||m.src, String(m.name||'').trim()]));
 function loadData(d, label){
@@ -2335,6 +2363,7 @@ function takeInbox(){
   let d=null; try{ d=JSON.parse(localStorage.getItem(INBOX)); localStorage.removeItem(INBOX); }catch(e){}
   if(!d) return;
   if(d.view) return openView(d);
+  if(d.develop_seed&&typeof d.develop_seed==='object') return takeDevelopSeed(d.develop_seed);
   const ro=!d.from_job&&!String(d.h?.doc_no||'').trim()&&reorderOf(d);
   // ใบสั่งซ้ำไม่มีเลขที่ใบ เทียบเลขแบบใบอื่นไม่ได้ · ใบที่กรอกค้างและยังไม่ได้บันทึกต้องถามก่อนทับ
   const busy=ro ? hasWork(state)&&state.sent_sig!==formSig(state) : String(state.h.doc_no||state.h.customer||'').trim() && state.h.doc_no!==d.h?.doc_no;

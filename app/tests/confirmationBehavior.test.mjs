@@ -1224,3 +1224,68 @@ test('ฟอร์มใบยืนยัน: ใบชุดนอนเก่
   assert.equal(v.style, 'แขนยาว-ขายาว')
   assert.equal(api.validate().some(m => m.id === 'fld_p_wearer' || m.id === 'fld_p_style'), false)
 })
+
+const INBOX = 'pp142.confirmation.inbox'
+const seedOf = over => ({ develop_seed: { no: 'DEV-2612-004', product: 'pajama', job_name: 'ชุดนอน (เด็ก)', wearer: 'เด็ก', material: 'ผ้าซาตินเงา', notes: 'จากงาน R&D DEV-2612-004 · ผลตัวอย่าง: ผ่าน ใช้ได้', ...over } })
+
+test('ฟอร์มใบยืนยัน: เปิดจากงาน R&D ที่ผ่าน → ใบใหม่ สินค้า ชื่องาน ผ้า เด็ก และหมายเหตุมาให้ · ยังไม่ถือว่าบันทึกแล้ว', () => {
+  const { api, store } = boot()
+  store.set(INBOX, JSON.stringify(seedOf()))
+  api.takeInbox()
+  assert.equal(store.has(INBOX), false)
+  const s = api.state, v = api.scope('p')
+  assert.equal(s.product, 'pajama')
+  assert.equal(s.pickOpen, false)
+  assert.equal(s.h.job_name, 'ชุดนอน (เด็ก)')
+  assert.equal(s.h.doc_no, undefined)
+  assert.equal(s.reorder, undefined)
+  assert.deepEqual([v.fabric, v.fabric__other], ['อื่นๆ', 'ผ้าซาตินเงา'])
+  assert.equal(v.wearer, 'เด็ก')
+  assert.deepEqual(v.size_sets, ['ไซซ์เด็ก'])
+  assert.match(v.notes, /DEV-2612-004/)
+  assert.equal(s.develop_seed, undefined)
+  assert.notEqual(s.sent_sig, api.formSig(s))
+  const sys = api.systemCopy()
+  assert.equal(sys.p.pajama.notes, v.notes)
+})
+
+test('ฟอร์มใบยืนยัน: งาน R&D ผ้าตรงตัวเลือกใช้ตัวเลือกนั้น · สินค้าที่ไม่มีช่องผ้าใส่ผ้าในหมายเหตุ · เสื้อเด็กใช้ชุดไซซ์เด็ก', () => {
+  const a = boot()
+  const fabric = a.api.PRODUCTS.tshirt.sections[0].fields.find(f => f.id === 'fabric').options[0]
+  a.store.set(INBOX, JSON.stringify(seedOf({ product: 'tshirt', material: fabric })))
+  a.api.takeInbox()
+  const v = a.api.scope('p')
+  assert.equal(v.fabric, fabric)
+  assert.deepEqual(v.size_sets, ['ไซซ์เด็ก'])
+  assert.doesNotMatch(v.notes, /ผ้า \/ วัสดุ:/)
+
+  const b = boot()
+  b.store.set(INBOX, JSON.stringify(seedOf({ product: 'premium', wearer: '', material: 'กระดาษอาร์ต 260 แกรม' })))
+  b.api.takeInbox()
+  assert.match(b.api.scope('p').notes, /ผ้า \/ วัสดุ: กระดาษอาร์ต 260 แกรม$/)
+})
+
+test('ฟอร์มใบยืนยัน: งาน R&D สินค้าใหม่ที่ฟอร์มไม่มี ให้เลือกสินค้าก่อน แล้วเติมรายละเอียดให้ครั้งเดียว', () => {
+  const { api, store } = boot()
+  store.set(INBOX, JSON.stringify(seedOf({ product: '', job_name: 'เป้สะพายหลัง', wearer: '', material: 'ผ้าใบเคลือบกันน้ำ' })))
+  api.takeInbox()
+  assert.equal(api.state.pickOpen, true)
+  assert.equal(api.state.h.job_name, 'เป้สะพายหลัง')
+  assert.equal(api.state.develop_seed.material, 'ผ้าใบเคลือบกันน้ำ')
+  assert.equal(api.systemCopy().develop_seed, undefined)
+  api.state.product = 'bag'
+  api.applyDevelopSeed(api.state.develop_seed)
+  const v = api.scope('p')
+  assert.deepEqual([v.fabric, v.fabric__other], ['อื่นๆ', 'ผ้าใบเคลือบกันน้ำ'])
+  assert.match(v.notes, /DEV-2612-004/)
+  assert.equal(api.state.develop_seed, undefined)
+})
+
+test('ฟอร์มใบยืนยัน: เปิดจากงาน R&D ทับใบที่กรอกค้าง → เก็บใบเดิมไว้ให้เปิดคืนได้', () => {
+  const { api, store } = boot()
+  api.state.h.customer = 'ลูกค้าเดิม'
+  store.set(INBOX, JSON.stringify(seedOf()))
+  api.takeInbox()
+  assert.equal(api.state.h.customer, undefined)
+  assert.equal(JSON.parse(store.get('phappim-confirm-v1.prev')).h.customer, 'ลูกค้าเดิม')
+})

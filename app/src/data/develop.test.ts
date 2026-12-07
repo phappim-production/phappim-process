@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bangkokDay, cleanSpec, dueTone, emptyItem, emptySpec, hasWearer, KID_SIZES, lineText, MAX_DEVELOP_ITEMS, productsText, sizesFor, SIZES, sortOrders, specProblems,
+  bangkokDay, cleanSpec, developSeed, dueTone, emptyItem, emptySpec, hasWearer, KID_SIZES, lineText, MAX_DEVELOP_ITEMS, productsText, sizesFor, SIZES, sortOrders, specProblems,
   toDevelopOrder, unitFor,
   type DevelopItem, type DevelopOrder, type DevelopSpec,
 } from './develop'
@@ -142,5 +142,22 @@ describe('ผู้ใหญ่ / เด็ก', () => {
   })
   it('ค่าที่ไม่รู้จักจากฐานข้อมูลไม่แสดง', () => {
     expect(toDevelopOrder({ id: 1, spec: { items: [{ product: 'ชุดนอน', wearer: 'วัยรุ่น' }] } }).spec.items[0].wearer).toBe('')
+  })
+})
+
+describe('developSeed', () => {
+  const done = (over: Partial<DevelopOrder> = {}) => order({ status: 'done', result: 'pass', result_note: 'ทรงดี\nเย็บง่าย', result_where: 'ไดรฟ์ R&D', ...over })
+  it('ใช้รหัสสินค้า ชื่องานบอกผู้ใหญ่/เด็ก และหมายเหตุอ้างเลขใบ R&D พร้อมผลงาน', () => {
+    const it0 = item({ product: 'ชุดนอน', product_code: 'pajama', wearer: 'เด็ก', style: 'ชุดหมี', material: ' ผ้าซาติน ', tasks: ['ทำไซซ์ (Grading)'], base_size: 'M', sizes: ['L'], detail: 'ขาจั๊ม' })
+    const seed = developSeed(done({ spec: spec({ items: [it0] }) }), 0)
+    expect(seed).toMatchObject({ no: 'DEV-2612-001', product: 'pajama', job_name: 'ชุดนอน (เด็ก)', wearer: 'เด็ก', material: 'ผ้าซาติน' })
+    expect(seed?.notes.split('\n')).toEqual([
+      'จากงาน R&D DEV-2612-001 · ผลตัวอย่าง: ผ่าน ใช้ได้', 'แบบ: ชุดหมี', 'ไซซ์ที่ทำแพทเทิร์น: ต้นแบบ M → L', 'โจทย์: ขาจั๊ม', 'ผลงาน: ทรงดี · เย็บง่าย', 'ไฟล์ / ตัวอย่างอยู่ที่: ไดรฟ์ R&D',
+    ])
+  })
+  it('ใบหลายงานบอกงานที่ · สินค้าใหม่ไม่มีรหัส · เลขงานเกินคืน null', () => {
+    const o = done({ result_note: null, result_where: null, spec: spec({ items: [item(), item({ product: 'เป้สะพายหลัง', product_code: null })] }) })
+    expect(developSeed(o, 1)).toMatchObject({ product: '', job_name: 'เป้สะพายหลัง', notes: 'จากงาน R&D DEV-2612-001 งานที่ 2 · ผลตัวอย่าง: ผ่าน ใช้ได้' })
+    expect(developSeed(o, 2)).toBeNull()
   })
 })
