@@ -149,9 +149,11 @@ function ItemCard({ item, index, count, products, onChange, onRemove, onCopy, di
           <div className="flex gap-2">
             <input type="number" min={1} max={100000} inputMode="numeric" className={`${fieldClass} flex-1`} value={item.qty ?? ''} disabled={disabled} placeholder="ไม่ต้องทำตัวอย่าง เว้นว่าง"
               onChange={e => { const n = Number(e.target.value); onChange({ qty: e.target.value && n > 0 ? Math.min(n, 100000) : null }) }} />
-            <select className={`${fieldClass} w-28`} aria-label="หน่วย" value={unitFor(item, products)} disabled={disabled} onChange={e => onChange({ unit: e.target.value })}>
-              {[...new Set([unitFor(item, products), ...UNITS])].map(u => <option key={u}>{u}</option>)}
-            </select>
+            <div className="w-28 shrink-0">
+              <select className={fieldClass} aria-label="หน่วย" value={unitFor(item, products)} disabled={disabled} onChange={e => onChange({ unit: e.target.value })}>
+                {[...new Set([unitFor(item, products), ...UNITS])].map(u => <option key={u}>{u}</option>)}
+              </select>
+            </div>
           </div>
         </Field>
         <Field label="โจทย์ / รายละเอียด" wide>
