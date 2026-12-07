@@ -19,6 +19,7 @@ export type JobRow = {
   sample_round: number
   needs_sample?: boolean     // ไม่มีในแถวเก่า = ขึ้นตัวอย่าง
   develop?: boolean
+  develop_order_id?: number | null
   materials_waiting_depts: Dept[] | null
   dtf_film_eta: string | null
   dtf_film_received_at: string | null
@@ -210,6 +211,7 @@ export function toJobs(rows: JobRow[], products: ProductRow[], reworks: ReworkRo
       materials: Object.fromEntries(DEPTS.map(d => [d, !waiting.has(d)])) as Record<Dept, boolean>,
     }
     if (r.current_station) job.station = r.current_station
+    if (r.develop_order_id) job.developOrderId = Number(r.develop_order_id)
     if (r.station_status) job.status = r.station_status
     // ได้รับฟิล์มโดยไม่มีวันคาดว่าได้รับ = ใช้วันที่ได้รับ ไม่อย่างนั้นหน้าจอจะบอกว่ายังไม่ได้สั่งทั้งที่ฐานข้อมูลให้เริ่มรีดได้
     const filmDay = r.dtf_film_eta ?? (r.dtf_film_received_at ? thaiDay(new Date(r.dtf_film_received_at)) : null)

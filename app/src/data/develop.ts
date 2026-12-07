@@ -1,4 +1,6 @@
 import type { Tone } from '../components/tone'
+import { ROUTES, routeFitsCategory, STATION_NAME, STATUS_NAME, type Phase, type RouteCode, type StationCode, type StationStatus } from '../proto/model'
+import { SERVICE_ROUTES } from './service'
 
 export type DevelopStatus = 'open' | 'doing' | 'done' | 'cancelled'
 export type DevelopUrgency = 'normal' | 'urgent' | 'very_urgent'
@@ -300,3 +302,90 @@ export function developSeed(o: Pick<DevelopOrder, 'doc_no' | 'spec' | 'result' |
     notes: L.join('\n'),
   }
 }
+
+export type LineDraft = { picked: boolean; product: string; route: RouteCode | ''; qty: string }
+export type LineRequest = { item: number; product: string; route: RouteCode; qty: number; note: string }
+export const MAX_SAMPLE_QTY = 1000
+
+// ตัวอย่าง R&D ทำในโรงงานเอง ไม่ใช้เส้นทางของงานบริการหรือผลิตข้างนอก
+export const lineRoutes = (category: string | undefined): RouteCode[] =>
+  (Object.keys(ROUTES) as RouteCode[]).filter(r => r !== 'outside' && !SERVICE_ROUTES.includes(r) && routeFitsCategory(r, category))
+
+export function lineDrafts(items: readonly DevelopItem[], products: readonly DevelopProduct[]): LineDraft[] {
+  return items.map(it => ({
+    picked: true,
+    product: it.product_code && products.some(p => p.code === it.product_code) ? it.product_code : '',
+    route: '',
+    qty: String(it.qty && it.qty > 0 ? Math.min(it.qty, MAX_SAMPLE_QTY) : 1),
+  }))
+}
+
+const sampleQty = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s.trim()) : NaN)
+
+// ตรงกับ take_develop_order · บอกครบทุกข้อก่อนกด
+export function lineProblems(drafts: readonly LineDraft[], due: string, today: string, products: readonly DevelopProduct[]): string[] {
+  const out: string[] = []
+  drafts.forEach((d, i) => {
+    if (!d.picked) return
+    const category = products.find(p => p.code === d.product)?.category
+    if (!category) out.push(`งานที่ ${i + 1}: เลือกชนิดสินค้าที่ใช้ในไลน์ผลิต`)
+    if (!d.route) out.push(`งานที่ ${i + 1}: เลือกเส้นทางผลิตของตัวอย่าง`)
+    else if (category && !lineRoutes(category).includes(d.route)) out.push(`งานที่ ${i + 1}: เส้นทาง "${ROUTES[d.route].name}" ใช้กับสินค้านี้ไม่ได้ เลือกใหม่`)
+    const qty = sampleQty(d.qty)
+    if (!(qty >= 1 && qty <= MAX_SAMPLE_QTY)) out.push(`งานที่ ${i + 1}: จำนวนตัวอย่างต้องเป็นตัวเลข 1–1,000`)
+  })
+  if (drafts.some(d => d.picked)) {
+    const year = Number(due.slice(0, 4))
+    if (!due) out.push('ใส่วันที่ต้องการตัวอย่าง ก่อนส่งเข้าไลน์')
+    else if (!(year >= 2000 && year <= 2399)) out.push('ปีของวันที่ต้องการไม่ถูกต้อง · ใช้ปี ค.ศ. (เช่น 2026) ไม่ใช่ พ.ศ.')
+    else if (due < today) out.push('วันที่ต้องการต้องไม่ก่อนวันนี้')
+  }
+  return out
+}
+
+// สถานีอ่านใบ R&D ไม่ได้ จึงฝากรายละเอียดที่ต้องใช้ทำตัวอย่างไว้กับงาน
+export function sampleNote(it: DevelopItem, products: readonly DevelopProduct[]): string {
+  const parts = [
+    it.style.trim() && `แบบ: ${oneLine(it.style)}`,
+    itemTasks(it) && `งาน: ${itemTasks(it)}`,
+    hasPatternTask(it) && (it.base_size || itemSizes(it)) && `ไซซ์: ${sizeLine(it)}`,
+    it.material.trim() && `ผ้า / วัสดุ: ${oneLine(it.material)}`,
+    prodLine(it, products) && `สเปกผลิต: ${prodLine(it, products)}`,
+    it.detail.trim() && `โจทย์: ${oneLine(it.detail)}`,
+  ].filter(Boolean)
+  return parts.join('\n').slice(0, 2000)
+}
+
+export function lineRequests(items: readonly DevelopItem[], drafts: readonly LineDraft[], products: readonly DevelopProduct[]): LineRequest[] {
+  return drafts.flatMap((d, i) => (d.picked && d.route && items[i]
+    ? [{ item: i + 1, product: d.product, route: d.route, qty: sampleQty(d.qty), note: sampleNote(items[i], products) }]
+    : []))
+}
+
+export type LineJob = { id: string; no: string; name: string; phase: Phase | 'cancelled'; station: StationCode | null; status: StationStatus | null }
+
+export function toLineJob(r: Row): LineJob {
+  const phases = ['materials', 'sample', 'sample_review', 'production', 'done', 'cancelled'] as const
+  const station = str(r.current_station)
+  const status = str(r.station_status)
+  return {
+    id: str(r.id), no: str(r.confirmation_no), name: str(r.job_name),
+    phase: pick(r.phase, phases, 'sample'),
+    station: station in STATION_NAME ? station as StationCode : null,
+    status: status in STATUS_NAME ? status as StationStatus : null,
+  }
+}
+
+export const inLine = (j: LineJob) => j.phase === 'materials' || j.phase === 'sample' || j.phase === 'production'
+
+export function lineJobState(j: LineJob): { tone: Tone; text: string } {
+  if (j.phase === 'sample_review') return { tone: 'ok', text: 'เดินไลน์ครบแล้ว · รอบันทึกผลที่ใบนี้' }
+  if (j.phase === 'done') return { tone: 'ok', text: 'ปิดงานแล้ว' }
+  if (j.phase === 'cancelled') return { tone: 'neutral', text: 'ยกเลิกแล้ว' }
+  if (j.phase === 'materials' || !j.station) return { tone: 'warn', text: 'รอเข้าคิว' }
+  const status = j.status ? STATUS_NAME[j.status] : STATUS_NAME.queued
+  return { tone: j.status === 'hold' ? 'danger' : j.status === 'doing' ? 'info' : 'warn', text: `ขึ้นตัวอย่าง · สถานี${STATION_NAME[j.station]} · ${status}` }
+}
+
+export const lineLeftText = (jobs: readonly LineJob[]) =>
+  jobs.filter(inLine).map(j => `${j.no} (${j.station ? STATION_NAME[j.station] : 'รอเข้าคิว'})`).join(', ')

@@ -45,11 +45,12 @@ type Lead = {
 type Detail = {
   qcPassed: number; sla: Lead; filmOrdered: boolean; pdfPath: string | null
   materials: MaterialItem[]; photos: MaterialPhoto[]; stock: StockItem[]; issued: Map<number, number>; checkOn: boolean; fabric: SpecFabric | null; steps: Substep[]; done: Map<string, unknown>; reasons: Reason[]
+  developSource: { doc: string; note: string } | null
 }
 type Notice = { ok: boolean; text: Word } | null
 const CONFIRMATION_FORM = '/confirmation'
 
-async function loadDetail(id: string, station: StationCode | undefined, phase: Job['phase']): Promise<Detail> {
+async function loadDetail(id: string, station: StationCode | undefined, phase: Job['phase'], fromDevelop: boolean): Promise<Detail> {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
   const none = Promise.resolve({ data: [], error: null })
   const [live, materials, photos, stock, moves, settings, spec, stations, reasons] = await Promise.all([
@@ -60,7 +61,7 @@ async function loadDetail(id: string, station: StationCode | undefined, phase: J
     phase === 'materials' ? supabase.from('stock_items').select(STOCK_ITEM_COLUMNS) : none,
     phase === 'materials' ? supabase.from('stock_moves').select('item_id, type, qty').eq('job_id', id) : none,
     phase === 'materials' ? supabase.from('production_settings').select('materials_check') : none,
-    phase === 'materials' ? supabase.from('jobs').select('spec').eq('id', id) : none,
+    phase === 'materials' || fromDevelop ? supabase.from('jobs').select('spec').eq('id', id) : none,
     station ? stationInfo.get() : Promise.resolve([]),
     reasonCodes.get(),
     phase === 'materials' ? loadStockKinds().catch(() => []) : null,
@@ -78,11 +79,31 @@ async function loadDetail(id: string, station: StationCode | undefined, phase: J
     issued: usedByItem(((moves.data ?? []) as Record<string, unknown>[]).map(toStockMove)),
     // ไม่มีแถว = ค่าตั้งต้นของ release_job (เปิด)
     checkOn: ((settings.data ?? []) as { materials_check?: boolean }[])[0]?.materials_check !== false,
-    fabric: specFabric(((spec.data ?? []) as { spec?: unknown }[])[0]?.spec),
+    fabric: phase === 'materials' ? specFabric(((spec.data ?? []) as { spec?: unknown }[])[0]?.spec) : null,
+    developSource: fromDevelop ? developSourceOf(((spec.data ?? []) as { spec?: unknown }[])[0]?.spec) : null,
     steps: stations.find(s => s.code === station)?.substeps ?? [],
     done: new Map((subs.data as { substep_key: string; value: unknown }[]).map(s => [s.substep_key, s.value])),
     reasons: reasons.filter(r => r.active),
   }
+}
+
+function developSourceOf(spec: unknown): { doc: string; note: string } {
+  const src = typeof spec === 'object' && spec !== null ? (spec as { develop_order?: unknown }).develop_order : null
+  const rec = typeof src === 'object' && src !== null ? src as Record<string, unknown> : {}
+  return { doc: typeof rec.doc_no === 'string' ? rec.doc_no : '', note: typeof rec.note === 'string' ? rec.note : '' }
+}
+
+function DevelopSource({ orderId, source, review, canOpen }: { orderId: number; source: { doc: string; note: string } | null; review: boolean; canOpen: boolean }) {
+  return (
+    <Section title="ตัวอย่างจากใบ R&D">
+      <div className="grid gap-2">
+        <p><Tr th="งานตัวอย่างภายใน ไม่มีใบยืนยันลูกค้า · ใบ R&D {doc}" vars={{ doc: source?.doc || '—' }} /></p>
+        {source?.note && <p className="whitespace-pre-line rounded-xl bg-paper px-3 py-2 [overflow-wrap:anywhere]">{source.note}</p>}
+        {review && <p className="font-semibold text-ok"><Tr th="ตัวอย่างเดินไลน์ครบแล้ว · ฝ่ายผลิตบันทึกผลที่ใบ R&D" /></p>}
+        {canOpen && <a href={`#/develop?id=${orderId}`} className={`${secondaryBtn} justify-self-start`}><Tr th="เปิดใบ R&D" /></a>}
+      </div>
+    </Section>
+  )
 }
 
 export function JobActions({ job: j, queueHead, role, myStations = [], version, now, refresh: reloadBoard, vendors = [], onCancelled }: {
@@ -96,17 +117,18 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
   const shape = `${j.id}/${j.phase}/${j.station ?? ''}/${j.status ?? ''}/${j.rework ? 'r' : ''}/${j.sampleRound}`
 
   const { id, station, phase } = j
+  const fromDevelop = j.developOrderId !== undefined
   const stockPulse = useStockPulse(phase === 'materials' && canOpenPage(role, 'stock', myStations))
 
   useEffect(() => {
     let alive = true
-    loadDetail(id, station, phase).then(
+    loadDetail(id, station, phase, fromDevelop).then(
       data => { if (alive) setDetail({ shape, data }) },
       // โหลดซ้ำเบื้องหลังพลาด (เน็ตกระตุก) = แสดงข้อมูลเดิมต่อ ไม่ซ่อนปุ่มทั้งแผง · รอบถัดไปโหลดใหม่เอง
       (e: unknown) => { if (alive) setDetail(prev => prev?.shape === shape && prev.data ? prev : { shape, error: thaiError(e instanceof Error ? e.message : undefined) }) },
     )
     return () => { alive = false }
-  }, [shape, version, id, station, phase, stockPulse])
+  }, [shape, version, id, station, phase, stockPulse, fromDevelop])
 
   // คำสั่งที่ไม่ได้ส่ง p_job (รับของกลับ แนบไฟล์) ก็ต้องทำให้รายละเอียดงานนี้โหลดใหม่
   const refresh = async () => { touchJob(id); await reloadBoard() }
@@ -137,15 +159,19 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
   return (
     // แผงนี้อยู่ในรายละเอียดงานที่ตั้งตัวอักษรเล็ก แต่ข้อความหลักต้อง ≥ 16 px
     <div className="grid gap-4 text-base">
-      <ReorderLinksLine job={j} version={version} />
-      {admin && j.develop && j.phase === 'done' && <ReorderJob job={j} fromSample version={version} />}
-      {j.revision ? <RevisionBanner job={j} canAck={canStation && inStation} busy={busy} act={act} /> : <ViewConfirmation job={j} />}
-      {(admin || floor) && <LineSummaryButton job={j} />}
-      {d.pdfPath ? <OpenPdf path={d.pdfPath} /> : admin && <AttachPdf job={j} refresh={refresh} />}
-      {admin && <CustomerSignaturePanel key={`signature-${j.id}`} job={j} attached={d.pdfPath} />}
-      {admin && <SetMockup job={j} refresh={refresh} />}
-      {admin && <ReviseConfirmation job={j} hasPdf={!!d.pdfPath} refresh={refresh} />}
-      {admin && !j.develop && <ReorderJob job={j} />}
+      {j.developOrderId !== undefined ? (
+        <DevelopSource orderId={j.developOrderId} source={d.developSource} review={j.phase === 'sample_review'} canOpen={canOpenPage(role, 'develop', myStations)} />
+      ) : (<>
+        <ReorderLinksLine job={j} version={version} />
+        {admin && j.develop && j.phase === 'done' && <ReorderJob job={j} fromSample version={version} />}
+        {j.revision ? <RevisionBanner job={j} canAck={canStation && inStation} busy={busy} act={act} /> : <ViewConfirmation job={j} />}
+        {(admin || floor) && <LineSummaryButton job={j} />}
+        {d.pdfPath ? <OpenPdf path={d.pdfPath} /> : admin && <AttachPdf job={j} refresh={refresh} />}
+        {admin && <CustomerSignaturePanel key={`signature-${j.id}`} job={j} attached={d.pdfPath} />}
+        {admin && <SetMockup job={j} refresh={refresh} />}
+        {admin && <ReviseConfirmation job={j} hasPdf={!!d.pdfPath} refresh={refresh} />}
+        {admin && !j.develop && <ReorderJob job={j} />}
+      </>)}
       {notice && <NoticeBox notice={notice} />}
       <OutsourcePanel job={j} vendors={vendors} role={role} now={now} refresh={refresh} onDone={text => setNotice({ ok: true, text: { th: text } })} />
       {j.phase === 'done' && <Delivery job={j} admin={admin} busy={busy} now={now} act={act} />}
@@ -156,7 +182,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
           onOrder={eta => act('order_film', { p_eta: eta }, `บันทึกสั่ง${filmLabel(j.route)} · คาดว่าได้รับ ${thaiFullDate(eta)}`)}
           onReceive={() => act('receive_film', {}, `บันทึกได้รับ${spaced(filmLabel(j.route))}แล้ว · เริ่มรีดฟิล์มได้`)} />
       )}
-      {j.phase === 'sample_review' && (
+      {j.phase === 'sample_review' && j.developOrderId === undefined && (
         <SampleResult job={j} admin={admin} busy={busy}
           onSave={(pass, note, day) => act('record_sample_result', { p_pass: pass, p_note: note || null, p_customer_confirmed_at: day || null },
             pass ? (j.develop ? 'ตัวอย่างผ่าน · งาน Develop เสร็จแล้ว (ไม่ผลิตจริง) · บันทึกจัดส่งเมื่อส่งตัวอย่างให้ลูกค้า' : 'ตัวอย่างผ่าน · งานไปผลิตจริงที่สถานีแรก') : `ตัวอย่างไม่ผ่าน · ขึ้นตัวอย่างรอบ ${j.sampleRound + 1}`)} />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   bangkokDay, cleanSpec, developSeed, prodKindOf, prodLine, prodUnitOf, dueTone, emptyItem, emptySpec, hasWearer, KID_SIZES, lineText, MAX_DEVELOP_ITEMS, productsText, sizesFor, SIZES, sortOrders, specProblems,
-  toDevelopOrder, unitFor,
+  toDevelopOrder, unitFor, lineDrafts, lineProblems, lineRequests, lineRoutes, lineJobState, lineLeftText, inLine, toLineJob, sampleNote,
   type DevelopItem, type DevelopOrder, type DevelopSpec,
 } from './develop'
 import { developIdOf } from '../pages/inbox/format'
@@ -210,5 +210,60 @@ describe('สเปกงานสำหรับผลิต', () => {
     expect(lineText(order({ spec: spec({ items: [it0] }) }), '', products)).toContain('   สเปกผลิต: หน่วย นิ้ว: ขนาดเอว 28 · สีด้าย กรม')
     const seed = developSeed(order({ status: 'done', result: 'pass', spec: spec({ items: [it0] }) }), 0, products)
     expect(seed?.notes.split('\n')).toContain('สเปกผลิต: หน่วย นิ้ว: ขนาดเอว 28 · สีด้าย กรม')
+  })
+})
+
+describe('ส่งตัวอย่างเข้าคิวขึ้นตัวอย่าง', () => {
+  const products = [
+    { code: 'tshirt', name: 'เสื้อยืด', category: 'garment', unit: 'ตัว' },
+    { code: 'banner', name: 'ป้ายผ้า', category: 'flat', unit: 'ผืน' },
+  ]
+  it('ค่าตั้งต้น: ติ๊กทุกงาน · สินค้าที่มีรหัสเลือกให้ · จำนวนจากใบ (ไม่มี = 1)', () => {
+    expect(lineDrafts([item({ product_code: 'tshirt', qty: 3 }), item({ product: 'เป้ใหม่', product_code: null }), item({ product_code: 'gone', qty: 5000 })], products)).toEqual([
+      { picked: true, product: 'tshirt', route: '', qty: '3' },
+      { picked: true, product: '', route: '', qty: '1' },
+      { picked: true, product: '', route: '', qty: '1000' },
+    ])
+  })
+  it('เส้นทางที่เลือกได้ไม่มีงานบริการ ผลิตข้างนอก และเส้นทางผิดหมวด', () => {
+    const garment = lineRoutes('garment')
+    expect(garment).toContain('normal')
+    expect(garment).toContain('dtf')
+    expect(garment).not.toContain('outside')
+    expect(garment).not.toContain('sew_only')
+    expect(garment).not.toContain('dtf_flat')
+    expect(lineRoutes('flat')).toContain('dtf_flat')
+    expect(lineRoutes('flat')).not.toContain('dtf')
+  })
+  it('บอกทุกข้อที่ขาดพร้อมเลขงาน · งานที่ไม่ติ๊กไม่ตรวจ', () => {
+    const drafts = [
+      { picked: true, product: '', route: '' as const, qty: '0' },
+      { picked: true, product: 'banner', route: 'dtf' as const, qty: '1.5' },
+      { picked: false, product: '', route: '' as const, qty: '' },
+    ]
+    expect(lineProblems(drafts, '', '2026-12-07', products)).toEqual([
+      'งานที่ 1: เลือกชนิดสินค้าที่ใช้ในไลน์ผลิต', 'งานที่ 1: เลือกเส้นทางผลิตของตัวอย่าง', 'งานที่ 1: จำนวนตัวอย่างต้องเป็นตัวเลข 1–1,000',
+      'งานที่ 2: เส้นทาง "DTF" ใช้กับสินค้านี้ไม่ได้ เลือกใหม่', 'งานที่ 2: จำนวนตัวอย่างต้องเป็นตัวเลข 1–1,000',
+      'ใส่วันที่ต้องการตัวอย่าง ก่อนส่งเข้าไลน์',
+    ])
+    expect(lineProblems([{ picked: true, product: 'tshirt', route: 'normal', qty: '2' }], '2026-12-06', '2026-12-07', products)).toEqual(['วันที่ต้องการต้องไม่ก่อนวันนี้'])
+    expect(lineProblems([{ picked: true, product: 'tshirt', route: 'normal', qty: '2' }], '2569-12-08', '2026-12-07', products)[0]).toMatch(/ปี ค\.ศ\./)
+    expect(lineProblems(drafts.map(d => ({ ...d, picked: false })), '', '2026-12-07', products)).toEqual([])
+  })
+  it('ส่งเฉพาะงานที่ติ๊ก พร้อมเลขงานและรายละเอียดให้สถานี', () => {
+    const items = [item({ product_code: 'tshirt', style: 'คอวี', material: 'ผ้า TK', detail: 'ปลายแขน\nพับ 2 ทบ' }), item()]
+    const req = lineRequests(items, [{ picked: false, product: 'tshirt', route: 'normal', qty: '1' }, { picked: true, product: 'tshirt', route: 'normal', qty: '4' }], products)
+    expect(req).toEqual([{ item: 2, product: 'tshirt', route: 'normal', qty: 4, note: sampleNote(items[1], products) }])
+    expect(sampleNote(items[0], products)).toBe('แบบ: คอวี\nงาน: ขึ้นตัวอย่าง\nผ้า / วัสดุ: ผ้า TK\nโจทย์: ปลายแขน · พับ 2 ทบ')
+  })
+  it('สถานะงานในไลน์: ยังเดินอยู่ / รอบันทึกผล / ปิดแล้ว', () => {
+    const at = toLineJob({ id: 'j1', confirmation_no: 'DEV-2612-001-1', job_name: 'เสื้อยืด', phase: 'sample', current_station: 'cut', station_status: 'doing' })
+    expect(lineJobState(at)).toEqual({ tone: 'info', text: 'ขึ้นตัวอย่าง · สถานีตัดงาน · กำลังทำ' })
+    expect(lineJobState({ ...at, status: 'hold' }).tone).toBe('danger')
+    expect(lineJobState({ ...at, phase: 'sample_review', station: null }).text).toBe('เดินไลน์ครบแล้ว · รอบันทึกผลที่ใบนี้')
+    expect(lineJobState(toLineJob({ id: 'x', phase: 'cancelled' })).text).toBe('ยกเลิกแล้ว')
+    expect(toLineJob({ id: 'x', phase: 'weird', current_station: 'moon', station_status: 'zz' })).toMatchObject({ phase: 'sample', station: null, status: null })
+    expect(inLine(at) && !inLine({ ...at, phase: 'sample_review' })).toBe(true)
+    expect(lineLeftText([at, { ...at, no: 'DEV-2612-001-2', phase: 'done' }])).toBe('DEV-2612-001-1 (ตัดงาน)')
   })
 })

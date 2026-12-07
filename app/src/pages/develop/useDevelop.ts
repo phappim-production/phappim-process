@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { staffNames } from '../../data/lookups'
-import { DEVELOP_FOLDER, toDevelopEvent, toDevelopOrder, type DevelopEvent, type DevelopOrder, type DevelopProduct } from '../../data/develop'
+import { DEVELOP_FOLDER, toDevelopEvent, toDevelopOrder, toLineJob, type DevelopEvent, type DevelopOrder, type DevelopProduct, type LineJob } from '../../data/develop'
 import { mockupProblem, shrinkImage, uploadMockup } from '../../data/mockups'
 
 export type DevelopData = { orders: DevelopOrder[]; products: DevelopProduct[]; names: Map<string, string> }
@@ -65,6 +65,32 @@ export function useDevelop() {
   }, [refresh])
 
   return { state, refresh }
+}
+
+// สถานีเดินงานโดยไม่แตะใบ R&D จึงฟังการเปลี่ยนของงานเอง
+export function useLineJobs(orderId: number, stamp: string): LineJob[] | 'error' | null {
+  const [jobs, setJobs] = useState<{ id: number; list: LineJob[] | 'error' } | null>(null)
+  useEffect(() => {
+    if (!supabase) return
+    const client = supabase
+    let alive = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const load = async () => {
+      const { data, error } = await client.from('job_live').select('id, confirmation_no, job_name, phase, current_station, station_status')
+        .eq('develop_order_id', orderId).order('confirmation_no')
+      if (!alive) return
+      // โหลดซ้ำพลาด = แสดงรายการเดิมต่อ · โหลดครั้งแรกพลาดจึงบอกผิดพลาด
+      if (error) setJobs(prev => (prev?.id === orderId && prev.list !== 'error' ? prev : { id: orderId, list: 'error' }))
+      else setJobs({ id: orderId, list: ((data ?? []) as Row[]).map(toLineJob) })
+    }
+    const soon = () => { clearTimeout(timer); timer = setTimeout(() => void load(), RELOAD_DELAY_MS) }
+    void load()
+    const channel = client.channel(`develop-jobs-${orderId}-${++channelSeq}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'jobs', filter: `develop_order_id=eq.${orderId}` }, soon)
+      .subscribe()
+    return () => { alive = false; clearTimeout(timer); void client.removeChannel(channel) }
+  }, [orderId, stamp])
+  return jobs?.id === orderId ? jobs.list : null
 }
 
 export async function loadEvents(orderId: number): Promise<DevelopEvent[]> {
