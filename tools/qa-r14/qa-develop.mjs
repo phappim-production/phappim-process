@@ -183,6 +183,35 @@ try {
     return pdf.path
   })
 
+  await step('ใบที่ผ่าน: แอดมินเปิดใบยืนยันผลิตจริง ฟอร์มได้สินค้า ชื่องาน ผ้า เด็ก และหมายเหตุ', async () => {
+    const as = uid => `with c as materialized (select set_config('request.jwt.claim.sub', '${uid}', false) x)`
+    const spec = { items: [{ product: 'ชุดนอน', product_code: 'pajama', wearer: 'เด็ก', material: 'ผ้าซาตินเงา', tasks: ['ขึ้นตัวอย่าง'] }, { product: 'หมวกแก๊ป', product_code: 'hat', tasks: ['ขึ้นตัวอย่าง'] }] }
+    const id = (await sql(`${as('91400000-0000-0000-0000-000000000003')} select public.save_develop_order(null, 'normal', null, $1::jsonb) id from c`, [JSON.stringify(spec)]))[0].id
+    await sql(`${as('91400000-0000-0000-0000-000000000005')} select public.take_develop_order($1) from c`, [id])
+    await sql(`${as('91400000-0000-0000-0000-000000000005')} select public.finish_develop_order($1, 'pass', 'ราวตัวอย่าง', 'ทรงดี') from c`, [id])
+    await t.goto('prod1', `#/develop?id=${id}`, 768)
+    await t.waitText('ผลงาน')
+    expect(!(await mainText()).includes('ผลิตจริงต่อ?'), 'ฝ่ายผลิตไม่ควรเห็นปุ่มเปิดใบยืนยัน')
+    await t.goto('admin1', `#/develop?id=${id}`, 375)
+    await t.waitText('ผลิตจริงต่อ?')
+    const ux = await t.measureFloorUx(375)
+    expect(ux.docScrollWidth <= 375 && !ux.overflows.length && !ux.smallButtons.length, JSON.stringify(ux))
+    await t.ev(() => { window.open = () => null })
+    await t.clickButton('ใบยืนยันผลิตจริง: 1. ชุดนอน (เด็ก)')
+    await waitFor(() => t.ev(() => location.pathname.startsWith('/confirmation') && Boolean(document.querySelector('[data-k="job_name"]'))), 'ฟอร์มใบยืนยัน')
+    const form = await t.ev(() => {
+      const val = k => document.querySelector(`[data-k="${k}"]`)?.value ?? null
+      const on = k => [...document.querySelectorAll(`input[data-k="${k}"]:checked`)].map(x => x.value)
+      return { job: val('job_name'), other: val('fabric__other'), fabric: on('fabric'), wearer: on('wearer'), sets: on('size_sets'), notes: val('notes'), doc: val('doc_no'), banner: document.querySelector('#afterSave')?.innerText ?? '' }
+    })
+    expect(form.job === 'ชุดนอน (เด็ก)' && form.other === 'ผ้าซาตินเงา' && form.fabric[0] === 'อื่นๆ' && form.wearer[0] === 'เด็ก' && form.sets.join() === 'ไซซ์เด็ก', JSON.stringify(form))
+    expect(/DEV-\d{4}-\d{3} งานที่ 1 · ผลตัวอย่าง: ผ่าน ใช้ได้/.test(form.notes) && form.notes.includes('ผลงาน: ทรงดี') && !form.doc && form.banner.includes('ใบยืนยันผลิตจริงจากงาน R&D'), JSON.stringify(form))
+    await t.screenshot('develop-to-confirmation')
+    await t.ev(() => document.querySelector('[data-k="notes"]')?.scrollIntoView({ block: 'center' }))
+    await t.screenshot('develop-to-confirmation-notes')
+    await t.goto('admin1', '#/develop', 1440)
+  })
+
   await step('QC และพนักงานสถานีไม่เห็นเมนูและเปิดลิงก์ตรงไม่ได้', async () => {
     for (const role of ['qc', 'staff_single']) {
       await t.goto(role, '#/develop', 768)

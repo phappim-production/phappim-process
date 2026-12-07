@@ -109,6 +109,7 @@ export const canSeeStockPrice = (role: EmployeeRole) => role === 'admin' || role
 export const canOrderDevelop = (role: EmployeeRole) => ['owner', 'admin', 'manager', 'production'].includes(role)
 export const canWorkDevelop = (role: EmployeeRole) => role === 'production' || role === 'owner'
 export const canCancelDevelop = (role: EmployeeRole, mine: boolean) => role === 'owner' || role === 'manager' || (mine && canOrderDevelop(role))
+export const canOpenProductionFromDevelop = (role: EmployeeRole) => role === 'admin' || role === 'owner'
 
 // สิ่งที่แต่ละบทบาททำได้ในระบบ · ให้คนเพิ่งได้บัญชีรู้ทันทีว่าตัวเองมีหน้าที่อะไร (ฐานข้อมูลบังคับสิทธิ์จริงอีกชั้น)
 export const ROLE_CAN: Record<EmployeeRole, string[]> = {

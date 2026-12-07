@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { canCancelDevelop, canOrderDevelop, canWorkDevelop, type EmployeeRole } from '../../auth/access'
+import { canCancelDevelop, canOpenProductionFromDevelop, canOrderDevelop, canWorkDevelop, type EmployeeRole } from '../../auth/access'
 import { Dialog, dangerBtn, fieldClass, okBtn, primaryBtn, secondaryBtn } from '../../components/Dialog'
 import {
   IconAlert, IconCheck, IconChevronLeft, IconClipboard, IconPencil, IconPlay, IconPlus, IconPrinter, IconSparkles, IconX,
@@ -7,8 +7,10 @@ import {
 import { Card, Pill, ViewSwitch } from '../../components/ui'
 import { TONE } from '../../components/tone'
 import { rpc } from '../../data/useFactoryData'
+import { INBOX_KEY } from '../../data/confirmationDrafts'
+import { openFormWindow } from '../../lib/install'
 import {
-  bangkokDay, dueTone, EVENT_LABEL, hasPatternTask, itemTasks, lineText, outputsText, productLabel, productsText, purposeText, RESULT, sizeLine, sortOrders, STATUS,
+  bangkokDay, developSeed, dueTone, EVENT_LABEL, hasPatternTask, itemTasks, lineText, outputsText, productLabel, productsText, purposeText, RESULT, sizeLine, sortOrders, STATUS,
   thaiDate, unitFor, URGENCY, type DevelopEvent, type DevelopOrder, type DevelopProduct, type DevelopResult,
 } from '../../data/develop'
 import { DevelopForm } from './DevelopForm'
@@ -264,6 +266,7 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
           <PhotoStrip paths={o.result_photos} label="รูปผลงาน" />
         </Card>
       )}
+      {o.status === 'done' && o.result === 'pass' && canOpenProductionFromDevelop(role) && <ToProduction order={o} />}
       {o.status === 'cancelled' && (
         <p className="rounded-xl bg-paper px-4 py-3">ยกเลิกโดย {nameOf(o.cancelled_by)} · {stamp(o.cancelled_at)} · เหตุผล: {o.cancel_reason}</p>
       )}
@@ -311,6 +314,39 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
       {dialog === 'finish' && <FinishDialog order={o} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await onDone('บันทึกผลแล้ว · คนสั่งงานได้รับแจ้งในกล่องจดหมาย') }} />}
       {dialog === 'cancel' && <CancelDialog order={o} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await onDone('ยกเลิกใบแล้ว') }} />}
     </div>
+  )
+}
+
+const CONFIRMATION_FORM = '/confirmation'
+
+function ToProduction({ order: o }: { order: DevelopOrder }) {
+  const [error, setError] = useState('')
+  function open(index: number) {
+    setError('')
+    const seed = developSeed(o, index)
+    if (!seed) return
+    try { window.localStorage.setItem(INBOX_KEY, JSON.stringify({ develop_seed: seed })) } catch {
+      setError('เปิดฟอร์มไม่ได้ (พื้นที่เบราว์เซอร์เต็ม) · เปิดฟอร์มใบยืนยัน กด "ล้างฟอร์ม" แล้วกลับมากดอีกครั้ง')
+      return
+    }
+    const win = openFormWindow()
+    if (win) win.location.href = CONFIRMATION_FORM
+    else window.location.href = CONFIRMATION_FORM
+  }
+  return (
+    <Card className="grid gap-3 border-l-4 border-l-ok p-4 sm:p-5 print:hidden">
+      <h2 className="text-lg font-bold">ผลิตจริงต่อ?</h2>
+      <p>เปิดใบยืนยันการผลิตใบใหม่ เลือกสินค้าและชื่องานไว้ให้ · ผ้า แบบ ไซซ์ และผลงานจาก {o.doc_no} อยู่ใน &quot;หมายเหตุถึงฝ่ายผลิต&quot; · ใส่เลขที่ใบ ข้อมูลลูกค้า จำนวน กำหนดส่ง และแนบม็อคอัพ แล้วกด &quot;บันทึกเข้าระบบ&quot;</p>
+      <div className="flex flex-wrap gap-2">
+        {o.spec.items.map((it, i) => (
+          <button key={i} type="button" className={`${okBtn} [overflow-wrap:anywhere]`} onClick={() => open(i)}>
+            <IconPlus className="size-5 shrink-0" />{o.spec.items.length > 1 ? `ใบยืนยันผลิตจริง: ${i + 1}. ${productLabel(it)}` : 'เปิดใบยืนยันผลิตจริงจากงานนี้'}
+          </button>
+        ))}
+      </div>
+      <p className="text-sm text-muted">ใบ R&amp;D นี้ไม่เปลี่ยน · สินค้าใหม่ที่ยังไม่มีในฟอร์ม เลือกสินค้าในฟอร์มก่อน แล้วรายละเอียดจะเติมให้</p>
+      {error && <p role="alert" className="text-danger">{error}</p>}
+    </Card>
   )
 }
 

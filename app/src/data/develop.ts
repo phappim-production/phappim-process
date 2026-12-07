@@ -227,3 +227,26 @@ export function lineText(o: Pick<DevelopOrder, 'doc_no' | 'urgency' | 'due_date'
   if (s.notes) L.push(`หมายเหตุ: ${s.notes.replace(/\s*\n+\s*/g, ' · ')}`)
   return L.join('\n')
 }
+
+export type DevelopSeed = { no: string; product: string; job_name: string; wearer: string; material: string; notes: string }
+
+const oneLine = (s: string) => s.trim().replace(/\s*\n+\s*/g, ' · ')
+
+export function developSeed(o: Pick<DevelopOrder, 'doc_no' | 'spec' | 'result' | 'result_where' | 'result_note'>, index: number): DevelopSeed | null {
+  const it = o.spec.items[index]
+  if (!it) return null
+  const L = [`จากงาน R&D ${o.doc_no}${o.spec.items.length > 1 ? ` งานที่ ${index + 1}` : ''}${o.result ? ` · ผลตัวอย่าง: ${RESULT[o.result].label}` : ''}`]
+  if (it.style.trim()) L.push(`แบบ: ${oneLine(it.style)}`)
+  if (hasPatternTask(it) && (it.base_size || itemSizes(it))) L.push(`ไซซ์ที่ทำแพทเทิร์น: ${sizeLine(it)}`)
+  if (it.detail.trim()) L.push(`โจทย์: ${oneLine(it.detail)}`)
+  if (o.result_note?.trim()) L.push(`ผลงาน: ${oneLine(o.result_note)}`)
+  if (o.result_where?.trim()) L.push(`ไฟล์ / ตัวอย่างอยู่ที่: ${oneLine(o.result_where)}`)
+  return {
+    no: o.doc_no,
+    product: it.product_code ?? '',
+    job_name: productLabel(it).trim(),
+    wearer: it.wearer,
+    material: it.material.trim(),
+    notes: L.join('\n'),
+  }
+}
