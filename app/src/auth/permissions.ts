@@ -25,6 +25,8 @@ export const PERMISSIONS: Permission[] = [
   { key: 'stock', name: 'สต็อกวัตถุดิบ: นับ · เบิก · คืน', roles: { owner: true, admin: 'นับ', production: true, qc: true } },
   { key: 'stock_receive', name: 'สต็อกวัตถุดิบ: รับเข้า · ดูราคา', roles: { owner: true, manager: 'ดูราคา', admin: true, production: 'รับเข้า (ไม่ใส่ราคา)', qc: 'รับเข้า (ไม่ใส่ราคา)' } },
   { key: 'stock_manage', name: 'สต็อกวัตถุดิบ: เพิ่มชนิดของ · ใส่ราคา · บันทึกสั่งซื้อ', roles: { owner: true, admin: true } },
+  { key: 'develop_order', name: 'งาน R&D: สั่งงาน · แก้ใบ · ยกเลิกใบของตัวเอง', roles: { owner: true, manager: 'ยกเลิกได้ทุกใบ', admin: true, production: true } },
+  { key: 'develop_work', name: 'งาน R&D: รับงาน · บันทึกผล', roles: { owner: true, production: true } },
   { key: 'overview', name: 'ดูภาพรวมทั้งโรงงาน', roles: { owner: true, manager: true, admin: true } },
   { key: 'reports', name: 'ดูรายงาน', roles: { owner: true, manager: true, admin: true, production: true, supervisor: true } },
   { key: 'review', name: 'รับทราบรายการรอผู้บริหาร', roles: { owner: true, manager: true } },

@@ -21,7 +21,7 @@ import { useWakeLock } from './lib/wakeLock'
 import { useFormRelink } from './data/formRelink'
 import {
   IconChart, IconClipboard, IconClock, IconColumns, IconFactory, IconFlag, IconGauge, IconInbox, IconLayers, IconList, IconShield,
-  IconBook, IconPackage, IconSliders, IconTruck, IconUser, IconUsers,
+  IconBook, IconPackage, IconSliders, IconSparkles, IconTruck, IconUser, IconUsers,
 } from './components/icons'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -32,13 +32,14 @@ const AccountPage = lazy(() => import('./pages/AccountPage'))
 const WordsPage = lazy(() => import('./pages/WordsPage'))
 const StockPage = lazy(() => import('./pages/stock/StockPage'))
 const PlacementPage = lazy(() => import('./pages/placement/PlacementPage'))
+const DevelopPage = lazy(() => import('./pages/develop/DevelopPage'))
 const AuditPage = lazy(() => import('./pages/admin').then(m => ({ default: m.AuditPage })))
 const RolesPage = lazy(() => import('./pages/admin').then(m => ({ default: m.RolesPage })))
 const SystemOverviewPage = lazy(() => import('./pages/admin').then(m => ({ default: m.SystemOverviewPage })))
 
 const MENU_ICON: Record<MenuIcon, ComponentType<{ className?: string }>> = {
   gauge: IconGauge, list: IconList, columns: IconColumns, chart: IconChart, queue: IconLayers, users: IconUsers,
-  sliders: IconSliders, inbox: IconInbox, flag: IconFlag, clock: IconClock, shield: IconShield, pin: IconFactory, log: IconClipboard, truck: IconTruck, box: IconPackage,
+  sliders: IconSliders, inbox: IconInbox, flag: IconFlag, clock: IconClock, shield: IconShield, pin: IconFactory, log: IconClipboard, truck: IconTruck, box: IconPackage, spark: IconSparkles,
 }
 
 export default function App() {
@@ -85,7 +86,7 @@ function AppContent() {
     )
   }
 
-  return <Workspace key={session.user.id} path={path} route={route} labelId={labelId} profile={result.profile} email={session.user.email} />
+  return <Workspace key={session.user.id} path={path} route={route} labelId={labelId} profile={result.profile} email={session.user.email} userId={session.user.id} />
 }
 
 type WorkspaceProps = {
@@ -94,6 +95,7 @@ type WorkspaceProps = {
   labelId: string
   profile: { name: string; role: EmployeeRole; section: Section | null; stations: StationCode[] }
   email?: string
+  userId: string
 }
 
 // แปลเฉพาะหน้าจอพนักงานสถานีและ QC · บทบาทอื่นเห็นไทยเสมอแม้เครื่องตั้งพม่าไว้
@@ -109,7 +111,7 @@ function Workspace(props: WorkspaceProps) {
   )
 }
 
-function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile, email, translated }: WorkspaceProps & { translated: boolean }) {
+function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile, email, userId, translated }: WorkspaceProps & { translated: boolean }) {
   const t = useT()
   const [today] = useState(() => new Date().toLocaleDateString('th-TH', {
     timeZone: 'Asia/Bangkok', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
@@ -228,6 +230,7 @@ function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile
                 {page === 'label' && <JobLabel jobId={labelId} />}
                 {page === 'words' && <WordsPage />}
                 {page === 'stock' && <StockPage role={profile.role} />}
+                {page === 'develop' && <DevelopPage role={profile.role} userId={userId} openId={labelId} />}
                 {page === 'mockup' && <MockupPage key={labelId} jobId={labelId} role={profile.role} myStations={profile.stations} />}
                 {page === 'artwork' && <ArtworkSheet key={labelId} jobId={labelId} role={profile.role} />}
                 {page === 'placement' && <PlacementPage key={labelId} jobId={labelId} role={profile.role} />}

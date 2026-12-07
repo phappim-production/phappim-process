@@ -1,0 +1,415 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { canCancelDevelop, canOrderDevelop, canWorkDevelop, type EmployeeRole } from '../../auth/access'
+import { Dialog, dangerBtn, fieldClass, okBtn, primaryBtn, secondaryBtn } from '../../components/Dialog'
+import {
+  IconAlert, IconCheck, IconChevronLeft, IconClipboard, IconPencil, IconPlay, IconPlus, IconPrinter, IconSparkles, IconX,
+} from '../../components/icons'
+import { Card, Pill, ViewSwitch } from '../../components/ui'
+import { TONE } from '../../components/tone'
+import { rpc } from '../../data/useFactoryData'
+import {
+  bangkokDay, dueTone, EVENT_LABEL, hasPatternTask, itemTasks, lineText, outputsText, productsText, purposeText, RESULT, sizeLine, sortOrders, STATUS,
+  thaiDate, unitFor, URGENCY, type DevelopEvent, type DevelopOrder, type DevelopProduct, type DevelopResult,
+} from '../../data/develop'
+import { DevelopForm } from './DevelopForm'
+import { PhotoPicker, PhotoStrip } from './DevelopPhotos'
+import { loadEvents, uploadDevelopPhotos, useDevelop } from './useDevelop'
+
+type Tab = 'todo' | 'done' | 'cancelled'
+type Form = ({ kind: 'new'; copy: DevelopOrder | null } | { kind: 'edit'; order: DevelopOrder }) & { at: string }
+type Notice = { ok: boolean; text: string } | null
+type PageNotice = { ok: boolean; text: string; at: string }
+
+const stamp = (iso: string | null) => (iso ? new Date(iso).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '')
+const toTop = () => requestAnimationFrame(() => document.querySelector('main')?.scrollTo(0, 0))
+const go = (id: number | null) => { window.location.hash = id === null ? '#/develop' : `#/develop?id=${id}`; toTop() }
+
+export default function DevelopPage({ role, userId, openId }: { role: EmployeeRole; userId: string; openId: string }) {
+  const { state, refresh } = useDevelop()
+  const viewId = Number(openId) > 0 ? Number(openId) : null
+  const [openForm, setForm] = useState<Form | null>(null)
+  // ฟอร์มผูกกับลิงก์ที่เปิดอยู่ตอนกด · กดลิงก์อื่น (เช่น จากกล่องจดหมาย) แล้วฟอร์มปิดเอง
+  const form = openForm?.at === openId ? openForm : null
+  const [tab, setTab] = useState<Tab>('todo')
+  const [pageNotice, setNotice] = useState<PageNotice | null>(null)
+  const notice: Notice = pageNotice?.at === openId ? pageNotice : null
+
+  if (state.status === 'loading') return <main className="p-5"><p role="status" className="text-muted">กำลังโหลดงาน R&D…</p></main>
+  if (state.status === 'error') {
+    return (
+      <main className="mx-auto grid max-w-3xl gap-3 p-4 sm:p-6">
+        <p role="alert" className="flex items-center gap-2 rounded-xl bg-danger-soft px-3 py-2 font-medium text-danger"><IconAlert className="size-5 shrink-0" />{state.message}</p>
+        <button type="button" className={`${primaryBtn} justify-self-start`} onClick={() => void refresh()}>ลองอีกครั้ง</button>
+      </main>
+    )
+  }
+  const { data } = state
+  const today = bangkokDay(state.loadedAt)
+  const nameOf = (id: string | null) => (id ? data.names.get(id) ?? 'ไม่ทราบชื่อ' : '')
+
+  if (form) {
+    return (
+      <DevelopForm products={data.products} base={form.kind === 'edit' ? form.order : null} copyFrom={form.kind === 'new' ? form.copy : null} today={today}
+        onCancel={() => { setForm(null); toTop() }}
+        onSaved={(id, created) => {
+          setNotice({ ok: true, text: created ? 'สั่งงานแล้ว · ฝ่ายผลิตได้รับแจ้งในกล่องจดหมาย' : 'บันทึกการแก้แล้ว', at: String(id) })
+          setForm(null)
+          void refresh()
+          go(id)
+        }} />
+    )
+  }
+
+  if (viewId) {
+    const order = data.orders.find(o => o.id === viewId)
+    if (!order) {
+      return (
+        <main className="mx-auto grid max-w-3xl gap-3 p-4 sm:p-6">
+          <p role="alert" className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn">ไม่พบใบสั่งงานนี้ (อาจเก่าเกิน 300 ใบล่าสุด หรือลิงก์ผิด)</p>
+          <button type="button" className={`${secondaryBtn} justify-self-start`} onClick={() => go(null)}>กลับไปรายการ</button>
+        </main>
+      )
+    }
+    return (
+      <OrderView key={order.id} order={order} role={role} userId={userId} today={today} products={data.products} nameOf={nameOf} notice={notice}
+        onBack={() => { setNotice(null); go(null) }}
+        onEdit={() => { setForm({ kind: 'edit', order, at: openId }); toTop() }}
+        onCopy={() => { setForm({ kind: 'new', copy: order, at: openId }); toTop() }}
+        onDone={async text => { setNotice({ ok: true, text, at: openId }); toTop(); await refresh() }} />
+    )
+  }
+
+  const counts = { todo: 0, done: 0, cancelled: 0 }
+  for (const o of data.orders) counts[o.status === 'done' ? 'done' : o.status === 'cancelled' ? 'cancelled' : 'todo']++
+  const shown = sortOrders(data.orders.filter(o => (tab === 'todo' ? o.status === 'open' || o.status === 'doing' : o.status === tab)))
+  return (
+    <div className="mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><IconSparkles className="size-7" /></span>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl font-bold text-ink sm:text-2xl">งาน R&amp;D</h1>
+          <p className="text-sm text-muted">ใบสั่งงาน R&amp;D ภายใน · ไม่ส่งลูกค้า</p>
+        </div>
+        {canOrderDevelop(role) && (
+          <button type="button" className={primaryBtn} onClick={() => { setForm({ kind: 'new', copy: null, at: openId }); toTop() }}>
+            <IconPlus className="size-5" />สั่งงานใหม่
+          </button>
+        )}
+      </div>
+      {notice && <NoticeBar notice={notice} />}
+      <ViewSwitch label="สถานะใบสั่งงาน" value={tab} onChange={setTab} options={[
+        ['todo', `ต้องทำ (${counts.todo})`], ['done', `เสร็จแล้ว (${counts.done})`], ['cancelled', `ยกเลิก (${counts.cancelled})`],
+      ]} />
+      {shown.length === 0 ? (
+        <Card className="grid justify-items-center gap-3 p-8 text-center">
+          <IconSparkles className="size-10 text-muted" />
+          <p className="text-lg font-semibold">{tab === 'todo' ? 'ไม่มีงาน R&D ค้าง' : tab === 'done' ? 'ยังไม่มีงานที่เสร็จ' : 'ไม่มีใบที่ยกเลิก'}</p>
+          {tab === 'todo' && canOrderDevelop(role) && <p className="text-muted">กด "สั่งงานใหม่" เพื่อส่งงานให้ฝ่ายผลิต</p>}
+        </Card>
+      ) : (
+        <ul className="grid gap-3 md:grid-cols-2">
+          {shown.map(o => <li key={o.id}><OrderCard order={o} today={today} nameOf={nameOf} onOpen={() => { setNotice(null); go(o.id) }} /></li>)}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function NoticeBar({ notice }: { notice: NonNullable<Notice> }) {
+  return (
+    <p role={notice.ok ? 'status' : 'alert'} className={`flex items-center gap-2 rounded-xl px-3 py-2 font-medium print:hidden ${notice.ok ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger'}`}>
+      {notice.ok ? <IconCheck className="size-5 shrink-0" /> : <IconAlert className="size-5 shrink-0" />}{notice.text}
+    </p>
+  )
+}
+
+const statusEdge: Record<DevelopOrder['status'], string> = { open: 'border-l-warn', doing: 'border-l-info', done: 'border-l-ok', cancelled: 'border-l-line' }
+
+function OrderCard({ order: o, today, nameOf, onOpen }: { order: DevelopOrder; today: string; nameOf: (id: string | null) => string; onOpen: () => void }) {
+  const due = dueTone(o, today)
+  const tasks = [...new Set(o.spec.items.flatMap(i => itemTasks(i).split(', ').filter(Boolean)))]
+  return (
+    <button type="button" onClick={onOpen} className={`grid h-full w-full gap-2 rounded-2xl border border-line border-l-4 bg-card p-4 text-left shadow-card hover:border-brand ${statusEdge[o.status]}`}>
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="font-bold text-brand">{o.doc_no}</span>
+        <Pill tone={STATUS[o.status].tone} dot>{STATUS[o.status].label}</Pill>
+        {o.urgency !== 'normal' && o.status !== 'done' && o.status !== 'cancelled' && <Pill tone={URGENCY[o.urgency].tone}>{URGENCY[o.urgency].label}</Pill>}
+        {o.result && <Pill tone={RESULT[o.result].tone}>{RESULT[o.result].label}</Pill>}
+      </span>
+      <span className="text-lg font-semibold [overflow-wrap:anywhere]">{productsText(o.spec) || '—'}</span>
+      {tasks.length > 0 && <span className="text-muted [overflow-wrap:anywhere]">{tasks.slice(0, 4).join(' · ')}{tasks.length > 4 ? ` · อีก ${tasks.length - 4} อย่าง` : ''}</span>}
+      <span className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+        {due && <span className={`font-semibold ${TONE[due.tone].text}`}>{due.text}</span>}
+        <span className="text-muted">สั่งโดย {nameOf(o.created_by) || '—'} · {thaiDate(o.created_at.slice(0, 10)) || stamp(o.created_at)}</span>
+        {o.status === 'doing' && <span className="text-info">ผู้รับงาน {nameOf(o.taken_by)}</span>}
+      </span>
+    </button>
+  )
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  if (children === '' || children === null || children === undefined) return null
+  return (
+    <div className="grid gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3 print:grid-cols-[8rem_1fr]">
+      <dt className="text-muted">{label}</dt>
+      <dd className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-line">{children}</dd>
+    </div>
+  )
+}
+
+function OrderView({ order: o, role, userId, today, products, nameOf, notice, onBack, onEdit, onCopy, onDone }: {
+  order: DevelopOrder; role: EmployeeRole; userId: string; today: string; products: readonly DevelopProduct[]; nameOf: (id: string | null) => string; notice: Notice
+  onBack: () => void; onEdit: () => void; onCopy: () => void; onDone: (text: string) => Promise<void>
+}) {
+  const [events, setEvents] = useState<DevelopEvent[] | null>(null)
+  const [dialog, setDialog] = useState<'take' | 'finish' | 'cancel' | null>(null)
+  const [copied, setCopied] = useState(false)
+  const stampKey = `${o.status}|${o.updated_at}|${o.finished_at ?? ''}`
+  useEffect(() => {
+    let alive = true
+    loadEvents(o.id).then(e => { if (alive) setEvents(e) }, () => { if (alive) setEvents([]) })
+    return () => { alive = false }
+  }, [o.id, stampKey])
+  const active = o.status === 'open' || o.status === 'doing'
+  const mine = o.created_by === userId
+  const due = dueTone(o, today)
+  const s = o.spec
+  const text = useMemo(() => lineText(o, nameOf(o.created_by), products), [o, nameOf, products])
+
+  async function copy() {
+    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2500) }
+    catch { window.prompt('คัดลอกข้อความนี้', text) }
+  }
+
+  return (
+    <div className="print-flow mx-auto grid w-full max-w-3xl gap-4 p-4 sm:p-6 print:max-w-none print:gap-2 print:p-0">
+      <button type="button" className={`${secondaryBtn} justify-self-start print:hidden`} onClick={onBack}><IconChevronLeft className="size-5" />รายการงาน R&amp;D</button>
+      {notice && <NoticeBar notice={notice} />}
+
+      <header className="flex flex-wrap items-start gap-3 print:border-b-2 print:border-brand print:pb-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-muted">ใบสั่งงาน R&amp;D · ใช้ภายใน ไม่ส่งลูกค้า</p>
+          <h1 className="text-2xl font-bold text-brand">{o.doc_no}</h1>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Pill tone={STATUS[o.status].tone} dot>{STATUS[o.status].label}</Pill>
+          <Pill tone={URGENCY[o.urgency].tone}>{URGENCY[o.urgency].label}</Pill>
+        </div>
+      </header>
+
+      <div className="flex flex-wrap gap-2 print:hidden">
+        {o.status === 'open' && canWorkDevelop(role) && <button type="button" className={primaryBtn} onClick={() => setDialog('take')}><IconPlay className="size-5" />รับงาน</button>}
+        {o.status === 'doing' && canWorkDevelop(role) && <button type="button" className={okBtn} onClick={() => setDialog('finish')}><IconCheck className="size-5" />บันทึกผล</button>}
+        {active && canOrderDevelop(role) && <button type="button" className={secondaryBtn} onClick={onEdit}><IconPencil className="size-5" />แก้ใบ</button>}
+        <button type="button" className={secondaryBtn} onClick={() => window.print()}><IconPrinter className="size-5" />พิมพ์ / PDF</button>
+        <button type="button" className={secondaryBtn} onClick={() => void copy()}><IconClipboard className="size-5" />{copied ? 'คัดลอกแล้ว' : 'สรุปส่งไลน์'}</button>
+        {canOrderDevelop(role) && <button type="button" className={secondaryBtn} onClick={onCopy}><IconPlus className="size-5" />สั่งงานต่อจากใบนี้</button>}
+        {active && canCancelDevelop(role, mine) && <button type="button" className={dangerBtn} onClick={() => setDialog('cancel')}><IconX className="size-5" />ยกเลิกใบ</button>}
+      </div>
+      {o.status === 'open' && !canWorkDevelop(role) && <p className="text-muted print:hidden">รอฝ่ายผลิตกด "รับงาน"</p>}
+
+      <Card className="p-4 sm:p-5 print:border-0 print:p-0 print:shadow-none">
+        <dl className="grid gap-2">
+          <Row label="สั่งโดย">{`${nameOf(o.created_by) || '—'} · ${stamp(o.created_at)}`}</Row>
+          <Row label="ต้องการภายใน">{due ? <span className={`font-semibold ${TONE[due.tone].text}`}>{due.text}</span> : 'ไม่ระบุ'}</Row>
+          <Row label="ทำเพื่อ">{purposeText(s)}</Row>
+          <Row label="อ้างอิง">{s.ref}</Row>
+          {o.taken_by && <Row label="ผู้รับงาน">{`${nameOf(o.taken_by)} · ${stamp(o.taken_at)}`}</Row>}
+        </dl>
+      </Card>
+
+      <section className="grid gap-3 print:gap-2">
+        <h2 className="text-lg font-bold">รายการงาน ({s.items.length})</h2>
+        {s.items.map((it, i) => (
+          <Card key={i} className="border-l-4 border-l-brand p-4 sm:p-5 print:break-inside-avoid print:p-3 print:shadow-none">
+            <h3 className="mb-2 text-lg font-bold [overflow-wrap:anywhere]">{i + 1}. {it.product}{it.style && <span className="font-normal text-muted"> · {it.style}</span>}</h3>
+            <dl className="grid gap-2">
+              <Row label="งานที่ต้องทำ">{itemTasks(it)}</Row>
+              <Row label="ข้อมูลตั้งต้น">{it.sources.join(', ')}</Row>
+              {hasPatternTask(it) && <Row label="ไซซ์">{sizeLine(it)}</Row>}
+              <Row label="ผ้า / วัสดุ">{it.material}</Row>
+              <Row label="จำนวนตัวอย่าง">{it.qty ? `${it.qty.toLocaleString('th-TH')} ${unitFor(it, products)}` : ''}</Row>
+              <Row label="โจทย์">{it.detail}</Row>
+            </dl>
+          </Card>
+        ))}
+      </section>
+
+      {o.photos.length > 0 && (
+        <Card className="grid gap-3 p-4 sm:p-5 print:break-inside-avoid print:border-0 print:p-0 print:shadow-none">
+          <h2 className="text-lg font-bold">รูปอ้างอิง</h2>
+          <PhotoStrip paths={o.photos} label="รูปอ้างอิง" />
+        </Card>
+      )}
+
+      {(outputsText(s) || s.files_at || s.notes) && (
+        <Card className="p-4 sm:p-5 print:border-0 print:p-0 print:shadow-none">
+          <h2 className="mb-2 text-lg font-bold">สิ่งที่ต้องส่งคืน</h2>
+          <dl className="grid gap-2">
+            <Row label="ส่งคืน">{outputsText(s)}</Row>
+            <Row label="เก็บไว้ที่">{s.files_at}</Row>
+            <Row label="หมายเหตุ">{s.notes}</Row>
+          </dl>
+        </Card>
+      )}
+
+      {o.status === 'done' && o.result && (
+        <Card className={`grid gap-3 border-l-4 p-4 sm:p-5 print:break-inside-avoid print:shadow-none ${o.result === 'pass' ? 'border-l-ok' : o.result === 'rework' ? 'border-l-warn' : 'border-l-danger'}`}>
+          <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold">ผลงาน <Pill tone={RESULT[o.result].tone}>{RESULT[o.result].label}</Pill></h2>
+          <dl className="grid gap-2">
+            <Row label="บันทึกโดย">{`${nameOf(o.finished_by)} · ${stamp(o.finished_at)}`}</Row>
+            <Row label="ไฟล์ / ตัวอย่างอยู่ที่">{o.result_where ?? ''}</Row>
+            <Row label="บันทึกผล">{o.result_note ?? ''}</Row>
+          </dl>
+          <PhotoStrip paths={o.result_photos} label="รูปผลงาน" />
+        </Card>
+      )}
+      {o.status === 'cancelled' && (
+        <p className="rounded-xl bg-paper px-4 py-3">ยกเลิกโดย {nameOf(o.cancelled_by)} · {stamp(o.cancelled_at)} · เหตุผล: {o.cancel_reason}</p>
+      )}
+
+      {active && (
+        <section className="hidden gap-1 border border-dashed border-muted p-3 print:grid print:break-inside-avoid">
+          <h2 className="font-bold">ฝ่ายผลิตกรอก (แล้วบันทึกผลในระบบ)</h2>
+          {['ผู้รับงาน', 'วันที่รับงาน', 'วันที่เสร็จ', 'ผล:  ☐ ผ่าน ใช้ได้   ☐ ต้องแก้ต่อ   ☐ ไม่ผ่าน', 'ไฟล์ / ตัวอย่างอยู่ที่', 'บันทึกผล', ''].map((l, i) => (
+            <div key={i} className="min-h-8 border-b border-dotted border-muted pt-3">{l}</div>
+          ))}
+        </section>
+      )}
+
+      <section className="grid gap-2 print:hidden">
+        <h2 className="text-lg font-bold">ประวัติ</h2>
+        {events === null ? <p role="status" className="text-muted">กำลังโหลดประวัติ…</p> : events.length === 0 ? <p className="text-muted">ยังไม่มีประวัติ</p> : (
+          <ol className="grid gap-1">
+            {events.map(e => (
+              <li key={e.id} className="flex flex-wrap gap-x-2 rounded-lg bg-paper px-3 py-2">
+                <span className="font-semibold">{EVENT_LABEL[e.kind] ?? e.kind}</span>
+                <span>{nameOf(e.by)}</span>
+                <span className="text-muted">{stamp(e.at)}</span>
+                {typeof e.data.result === 'string' && e.data.result in RESULT && <span>· {RESULT[e.data.result as DevelopResult].label}</span>}
+                {typeof e.data.reason === 'string' && <span>· {e.data.reason}</span>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      {dialog === 'take' && <TakeDialog order={o} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await onDone('รับงานแล้ว · บันทึกผลเมื่อทำเสร็จ') }} />}
+      {dialog === 'finish' && <FinishDialog order={o} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await onDone('บันทึกผลแล้ว · คนสั่งงานได้รับแจ้งในกล่องจดหมาย') }} />}
+      {dialog === 'cancel' && <CancelDialog order={o} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await onDone('ยกเลิกใบแล้ว') }} />}
+    </div>
+  )
+}
+
+function useRun() {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = async (name: string, args: Record<string, unknown>, uploadPhotos?: () => Promise<string[] | string | null>) => {
+    setBusy(true); setError('')
+    try {
+      const photos = uploadPhotos ? await uploadPhotos() : null
+      if (typeof photos === 'string') { setError(photos); return false }
+      const r = await rpc(name, photos ? { ...args, p_photos: photos } : args)
+      if (!r.ok) { setError(r.reason); return false }
+      return true
+    } finally { setBusy(false) }
+  }
+  return { busy, error, setError, run }
+}
+
+function DialogError({ text }: { text: string }) {
+  return text ? <p role="alert" className="flex items-center gap-2 rounded-xl bg-danger-soft px-3 py-2 font-medium text-danger"><IconAlert className="size-5 shrink-0" />{text}</p> : null
+}
+
+function TakeDialog({ order, onClose, onDone }: { order: DevelopOrder; onClose: () => void; onDone: () => Promise<void> }) {
+  const { busy, error, run } = useRun()
+  return (
+    <Dialog title={`รับงาน ${order.doc_no}`} icon={IconPlay} onClose={() => { if (!busy) onClose() }}>
+      <div className="mt-3 grid gap-3">
+        <p>รับงาน "{productsText(order.spec)}" ไปทำ · ระบบบันทึกชื่อคุณเป็นผู้รับงาน</p>
+        <DialogError text={error} />
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className={secondaryBtn} disabled={busy} onClick={onClose}>ยังไม่รับ</button>
+          <button type="button" className={primaryBtn} disabled={busy} onClick={() => void run('take_develop_order', { p_id: order.id }).then(async ok => { if (ok) await onDone() })}>
+            {busy ? 'กำลังบันทึก…' : 'รับงาน'}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+function FinishDialog({ order, onClose, onDone }: { order: DevelopOrder; onClose: () => void; onDone: () => Promise<void> }) {
+  const { busy, error, setError, run } = useRun()
+  const [result, setResult] = useState<DevelopResult | null>(null)
+  const [where, setWhere] = useState(order.spec.files_at)
+  const [note, setNote] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const needNote = result !== null && result !== 'pass' && !note.trim()
+  const submit = () => {
+    if (!result) { setError('เลือกผล (ผ่าน ใช้ได้ / ต้องแก้ต่อ / ไม่ผ่าน)'); return }
+    if (needNote) { setError(`ผล "${RESULT[result].label}" ต้องบอกสาเหตุหรือสิ่งที่ต้องแก้ในช่องบันทึกผล`); return }
+    void run('finish_develop_order', { p_id: order.id, p_result: result, p_where: where.trim() || null, p_note: note.trim() || null }, async () => {
+      if (!files.length) return null
+      const up = await uploadDevelopPhotos(files, 'รูปผลงาน')
+      return up.ok ? up.paths : up.reason
+    }).then(async ok => { if (ok) await onDone() })
+  }
+  return (
+    <Dialog title={`บันทึกผล ${order.doc_no}`} icon={IconCheck} wide onClose={() => { if (!busy) onClose() }}>
+      <div className="mt-3 grid gap-4">
+        <div className="grid gap-2">
+          <span className="font-semibold">ผล</span>
+          <div role="group" aria-label="ผล" className="grid gap-2 sm:grid-cols-3">
+            {(Object.keys(RESULT) as DevelopResult[]).map(r => (
+              <button key={r} type="button" aria-pressed={result === r} disabled={busy} onClick={() => setResult(r)}
+                className={`min-h-12 rounded-xl border px-3 font-semibold ${result === r ? (r === 'pass' ? 'border-ok bg-ok text-white' : r === 'rework' ? 'border-warn bg-warn text-white' : 'border-danger bg-danger text-white') : 'border-line bg-card hover:border-brand'}`}>
+                {RESULT[r].label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="grid gap-2">
+          <span className="font-semibold">ไฟล์ / ตัวอย่างอยู่ที่</span>
+          <input className={fieldClass} value={where} maxLength={300} disabled={busy} placeholder="เช่น ไดรฟ์ Develop/2569 · ตัวอย่างอยู่ชั้นวาง A" onChange={e => setWhere(e.target.value)} />
+        </label>
+        <label className="grid gap-2">
+          <span className="font-semibold">บันทึกผล {result && result !== 'pass' ? <span className="text-danger">(ต้องกรอก)</span> : <span className="font-normal text-muted">(ไม่บังคับ)</span>}</span>
+          <textarea className={`${fieldClass} min-h-28 py-2`} value={note} maxLength={2000} disabled={busy} placeholder="สิ่งที่พบ ค่าที่ได้ การใช้ผ้าต่อตัว ข้อเสนอแนะ" onChange={e => setNote(e.target.value)} />
+        </label>
+        <div className="grid gap-2">
+          <span className="font-semibold">รูปผลงาน <span className="font-normal text-muted">(ไม่บังคับ)</span></span>
+          <PhotoPicker kept={[]} files={files} onKept={() => undefined} onFiles={setFiles} disabled={busy} label="รูปผลงาน" />
+        </div>
+        <DialogError text={error} />
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className={secondaryBtn} disabled={busy} onClick={onClose}>ปิด</button>
+          <button type="button" className={okBtn} disabled={busy} onClick={submit}>{busy ? 'กำลังบันทึก…' : 'บันทึกผล'}</button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+function CancelDialog({ order, onClose, onDone }: { order: DevelopOrder; onClose: () => void; onDone: () => Promise<void> }) {
+  const { busy, error, setError, run } = useRun()
+  const [reason, setReason] = useState('')
+  return (
+    <Dialog title={`ยกเลิกใบ ${order.doc_no}`} icon={IconX} onClose={() => { if (!busy) onClose() }}>
+      <div className="mt-3 grid gap-3">
+        <label className="grid gap-2">
+          <span className="font-semibold">เหตุผลที่ยกเลิก <span className="text-danger">(ต้องกรอก)</span></span>
+          <input className={fieldClass} value={reason} maxLength={300} disabled={busy} placeholder="เช่น สั่งซ้ำ · ลูกค้าไม่เอาแล้ว" onChange={e => setReason(e.target.value)} />
+        </label>
+        <DialogError text={error} />
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className={secondaryBtn} disabled={busy} onClick={onClose}>ไม่ยกเลิก</button>
+          <button type="button" className={dangerBtn} disabled={busy}
+            onClick={() => { if (!reason.trim()) { setError('ใส่เหตุผลที่ยกเลิก'); return } void run('cancel_develop_order', { p_id: order.id, p_reason: reason.trim() }).then(async ok => { if (ok) await onDone() }) }}>
+            {busy ? 'กำลังบันทึก…' : 'ยกเลิกใบนี้'}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}

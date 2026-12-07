@@ -30,6 +30,10 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
     const outRun = await rpc('admin', 'send_out', [out, vendor, 'cut', ...dates])
     const asked = await receive('MATRIX-ASKED', 'plain')
     const askId = await rpc('production', 'request_send_out', [asked, 'cut', ...dates])
+    const developSpec = { items: [{ product: 'เสื้อโปโล', tasks: ['แกะแพทเทิร์นจากของจริง'] }] }
+    const developOpen = await rpc('admin', 'save_develop_order', [null, 'normal', null, developSpec])
+    const developDoing = await rpc('admin', 'save_develop_order', [null, 'normal', null, developSpec])
+    await rpc('production', 'take_develop_order', [developDoing])
     const nextVendor = await rpc('admin', 'add_vendor', ['บริษัทเย็บจำลอง C15', ['sew']])
     const film = await receive('MATRIX-FILM', 'dtf')
     const filmOrdered = await receive('MATRIX-FILM-ORDERED', 'dtf')
@@ -112,6 +116,10 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       approve_send_out: [['owner', 'manager'], [askId, vendor]],
       reject_send_out: [['owner', 'manager'], [askId, reason]],
       cancel_send_out_request: [production, [askId]],
+      save_develop_order: [[...production, 'admin', 'manager'], [null, 'normal', null, developSpec]],
+      take_develop_order: [production, [developOpen]],
+      finish_develop_order: [production, [developDoing, 'pass', null, null]],
+      cancel_develop_order: [['owner', 'admin', 'manager'], [developOpen, reason]],
       forward_out: [admin, [outRun, nextVendor, 'sew', ...dates]],
       receive_back: [admin, [outRun]],
       update_out_plan: [admin, [outRun, ...dates]],
@@ -205,7 +213,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 82)
+    assert.equal(result.length, 86)
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())
     return result.length + ' RPC × ' + probes.length + ' บัญชี'

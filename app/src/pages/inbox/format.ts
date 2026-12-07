@@ -24,15 +24,23 @@ export type InboxKind =
   | 'stock_out'
   | 'outsource_request'
   | 'outsource_decided'
+  | 'develop_new'
+  | 'develop_done'
 
 export type InboxItem = {
   id: number
   kind: InboxKind
   jobId: string | null
+  developId: number | null
   title: string
   body: string
   createdAt: Date
   read: boolean
+}
+
+export function developIdOf(dedupeKey: string | null): number | null {
+  const m = /^dev:(?:new|done):(\d+)$/.exec(dedupeKey ?? '')
+  return m ? Number(m[1]) : null
 }
 
 const DANGER_KINDS = new Set<InboxKind>([
@@ -72,6 +80,8 @@ export const KIND_LABELS: Record<InboxKind, string> = {
   stock_out: 'วัตถุดิบหมด',
   outsource_request: 'ขอส่งออกรออนุมัติ',
   outsource_decided: 'ผลคำขอส่งออก',
+  develop_new: 'งาน R&D ใหม่',
+  develop_done: 'งาน R&D เสร็จ',
 }
 
 export function kindTone(kind: InboxKind): Tone {

@@ -41,13 +41,14 @@ export const ROUTES: Record<string, Route> = {
   '#/words': { page: 'words' },
   '#/stock': { page: 'stock' },
   '#/placement': { page: 'placement' },
+  '#/develop': { page: 'develop' },
 }
 
 export function routeOf(path: string): Route {
   return ROUTES[path] ?? ROUTES['#/']
 }
 
-export type MenuIcon = 'gauge' | 'list' | 'columns' | 'chart' | 'queue' | 'users' | 'sliders' | 'inbox' | 'flag' | 'clock' | 'shield' | 'pin' | 'log' | 'truck' | 'box'
+export type MenuIcon = 'gauge' | 'list' | 'columns' | 'chart' | 'queue' | 'users' | 'sliders' | 'inbox' | 'flag' | 'clock' | 'shield' | 'pin' | 'log' | 'truck' | 'box' | 'spark'
 
 export type MenuItem = { hash: string; name: string; short: string; icon: MenuIcon }
 export type MenuGroup = { title: string; items: MenuItem[] }
@@ -56,6 +57,7 @@ const item = (hash: string, name: string, icon: MenuIcon, short = name): MenuIte
 const INBOX = item('#/inbox', 'กล่องจดหมาย', 'inbox')
 const DELIVERIES = item('#/deliveries', 'กำหนดส่งลูกค้า', 'truck', 'กำหนดส่ง')
 const STOCK = item('#/stock', 'สต็อกวัตถุดิบ', 'box', 'สต็อก')
+const DEVELOP = item('#/develop', 'งาน R&D', 'spark', 'R&D')
 
 export function roleMenu(role: EmployeeRole): MenuGroup[] {
   switch (role) {
@@ -68,6 +70,7 @@ export function roleMenu(role: EmployeeRole): MenuGroup[] {
         item('#/reports', 'รายงาน', 'chart'),
         DELIVERIES,
         STOCK,
+        DEVELOP,
         INBOX,
       ] }]
     case 'owner':
@@ -86,6 +89,7 @@ export function roleMenu(role: EmployeeRole): MenuGroup[] {
           item('#/board', 'ทุกสถานี', 'columns', 'สถานี'),
           item('#/reports', 'รายงาน', 'chart'),
           STOCK,
+          DEVELOP,
           INBOX,
         ] },
       ]
@@ -98,6 +102,7 @@ export function roleMenu(role: EmployeeRole): MenuGroup[] {
         item('#/production-queue', 'คิวการผลิต', 'queue', 'คิว'),
         item('#/reports', 'รายงาน', 'chart'),
         STOCK,
+        DEVELOP,
         INBOX,
       ] }]
     case 'production':
@@ -110,6 +115,7 @@ export function roleMenu(role: EmployeeRole): MenuGroup[] {
         item('#/reports', 'รายงานแผนก', 'chart', 'รายงาน'),
         DELIVERIES,
         STOCK,
+        DEVELOP,
         INBOX,
       ] }]
     case 'qc':

@@ -264,6 +264,8 @@ await stockKindsTests({ db, ok })
 // ไฟล์นี้รันซ้ำ migration ที่ขยายชนิดกล่องจดหมาย จึงต้องอยู่หลังการรันซ้ำของ stock
 const { outsourceRequestTests } = await import('./outsource-requests.mjs')
 await outsourceRequestTests({ db, ok })
+const { developOrderTests } = await import('./develop-orders.mjs')
+await developOrderTests({ db, ok })
 const { confirmationAckTests } = await import('./confirmation-ack.mjs')
 await confirmationAckTests({ db, ok, as })
 const { flowR5Tests } = await import('./flow-r5.mjs')
