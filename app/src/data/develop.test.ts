@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bangkokDay, cleanSpec, developSeed, dueTone, emptyItem, emptySpec, hasWearer, KID_SIZES, lineText, MAX_DEVELOP_ITEMS, productsText, sizesFor, SIZES, sortOrders, specProblems,
+  bangkokDay, cleanSpec, developSeed, prodKindOf, prodLine, prodUnitOf, dueTone, emptyItem, emptySpec, hasWearer, KID_SIZES, lineText, MAX_DEVELOP_ITEMS, productsText, sizesFor, SIZES, sortOrders, specProblems,
   toDevelopOrder, unitFor,
   type DevelopItem, type DevelopOrder, type DevelopSpec,
 } from './develop'
@@ -159,5 +159,56 @@ describe('developSeed', () => {
     const o = done({ result_note: null, result_where: null, spec: spec({ items: [item(), item({ product: 'เป้สะพายหลัง', product_code: null })] }) })
     expect(developSeed(o, 1)).toMatchObject({ product: '', job_name: 'เป้สะพายหลัง', notes: 'จากงาน R&D DEV-2612-001 งานที่ 2 · ผลตัวอย่าง: ผ่าน ใช้ได้' })
     expect(developSeed(o, 2)).toBeNull()
+  })
+})
+
+describe('สเปกงานสำหรับผลิต', () => {
+  const products = [
+    { code: 'elephant', name: 'กางเกงช้าง', category: 'garment', unit: 'ตัว' }, { code: 'tee', name: 'เสื้อยืด', category: 'garment', unit: 'ตัว' },
+    { code: 'pajama', name: 'ชุดนอน', category: 'garment', unit: 'ชุด' }, { code: 'cap', name: 'หมวกแก๊ป', category: 'hat', unit: 'ใบ' },
+    { code: 'tote', name: 'ถุงผ้า', category: 'bag', unit: 'ใบ' }, { code: 'sticker', name: 'สติกเกอร์', category: 'other', unit: 'แผ่น' },
+  ]
+  const pants = { waist: '28', hip: '40', pants_len: '38', front_rise: '11', back_rise: '14.5', elastic: 'ยางทอ 1.5 นิ้ว', thread: 'กรม' }
+  it('เลือกชุดช่องตามสินค้า · เลือกเองได้ทับค่าเริ่มต้น', () => {
+    expect(prodKindOf(item({ product_code: 'elephant' }), products)).toBe('pants')
+    expect(prodKindOf(item({ product_code: 'pajama' }), products)).toBe('set')
+    expect(prodKindOf(item({ product_code: 'tee' }), products)).toBe('top')
+    expect(prodKindOf(item({ product_code: 'cap' }), products)).toBe('hat')
+    expect(prodKindOf(item({ product_code: 'tote' }), products)).toBe('bag')
+    expect(prodKindOf(item({ product_code: 'sticker' }), products)).toBe('other')
+    expect(prodKindOf(item({ product_code: null }), products)).toBe('top')
+    expect(prodKindOf(item({ product_code: 'tee', prod_kind: 'pants' }), products)).toBe('pants')
+    expect(prodUnitOf(item({ product_code: 'elephant' }), products)).toBe('นิ้ว')
+    expect(prodUnitOf(item({ product_code: 'cap' }), products)).toBe('ซม.')
+    expect(prodUnitOf(item({ product_code: 'cap', prod_unit: 'นิ้ว' }), products)).toBe('นิ้ว')
+  })
+  it('สรุปสเปกกางเกงครบทุกช่อง บอกหน่วยครั้งเดียว · ไม่มีช่องวัดไม่บอกหน่วย', () => {
+    const it0 = item({ product: 'กางเกงช้าง', product_code: 'elephant', base_size: 'M', prod: pants })
+    expect(prodLine(it0, products)).toBe(
+      'ไซซ์ M · หน่วย นิ้ว: ขนาดเอว 28 · สะโพก 40 · ความยาว (วัดจากขอบยางเอวบน) 38 · เป้าหน้า 11 · เป้าหลัง 14.5 · ยางเอว ยางทอ 1.5 นิ้ว · สีด้าย กรม',
+    )
+    expect(prodLine(item({ product_code: 'elephant', prod: { waist: '26-30' } }), products)).toBe('หน่วย นิ้ว: ขนาดเอว 26-30')
+    expect(prodLine(item({ product_code: 'elephant', prod: { thread: 'ตามสีผ้า' } }), products)).toBe('สีด้าย ตามสีผ้า')
+    expect(prodLine(item({ product_code: 'elephant' }), products)).toBe('')
+  })
+  it('บันทึกเฉพาะช่องของชนิดที่เลือก ตัดช่องว่าง และล้างหน่วยเมื่อไม่มีค่า', () => {
+    const c = cleanSpec(spec({ items: [
+      item({ product_code: 'elephant', prod_unit: 'ซม.', prod: { waist: ' 28 ', chest: '40', thread: '', width: '3' } }),
+      item({ product_code: 'cap', prod_unit: 'นิ้ว', prod: { waist: '28' } }),
+    ] }), products)
+    expect(c.items[0]).toMatchObject({ prod: { waist: '28' }, prod_unit: 'ซม.' })
+    expect(c.items[1]).toMatchObject({ prod: {}, prod_unit: '' })
+    expect(cleanSpec(spec({ items: [item({ product_code: 'elephant', prod: { elastic: 'ก'.repeat(80) } })] }), products).items[0].prod.elastic).toHaveLength(60)
+  })
+  it('ค่าที่ไม่รู้จักจากฐานข้อมูลไม่ทำให้หน้าพัง', () => {
+    const it0 = toDevelopOrder({ id: 1, spec: { items: [{ product: 'กางเกงช้าง', prod_kind: 'robot', prod_unit: 'ศอก', prod: { waist: '28', hip: 40 } }] } }).spec.items[0]
+    expect(it0).toMatchObject({ prod_kind: '', prod_unit: '', prod: { waist: '28' } })
+    expect(toDevelopOrder({ id: 1, spec: { items: [{ product: 'x' }] } }).spec.items[0]).toMatchObject({ prod_kind: '', prod_unit: '', prod: {} })
+  })
+  it('สรุปส่งไลน์และใบยืนยันการผลิตมีสเปกผลิต', () => {
+    const it0 = item({ product: 'กางเกงช้าง', product_code: 'elephant', prod: { waist: '28', thread: 'กรม' } })
+    expect(lineText(order({ spec: spec({ items: [it0] }) }), '', products)).toContain('   สเปกผลิต: หน่วย นิ้ว: ขนาดเอว 28 · สีด้าย กรม')
+    const seed = developSeed(order({ status: 'done', result: 'pass', spec: spec({ items: [it0] }) }), 0, products)
+    expect(seed?.notes.split('\n')).toContain('สเปกผลิต: หน่วย นิ้ว: ขนาดเอว 28 · สีด้าย กรม')
   })
 })

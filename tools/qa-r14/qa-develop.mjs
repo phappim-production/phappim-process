@@ -162,6 +162,47 @@ try {
     })
   }
 
+  await step('สเปกผลิต: กางเกงช้างได้ช่องเอว สะโพก ความยาว เป้า ยาง สีด้าย · หมวกได้ช่องหมวกเป็น ซม. · พิมพ์ด้วยคีย์จริงแล้วบันทึกและแสดงในใบ', async () => {
+    const pants = [['ขนาดเอว', '28'], ['สะโพก', '40'], ['ความยาว (วัดจากขอบยางเอวบน)', '38'], ['เป้าหน้า', '11'], ['เป้าหลัง', '14.5'], ['ยางเอว', 'ยางทอ 1.5 นิ้ว'], ['สีด้าย', 'กรม']]
+    const labels = () => t.ev(() => [...document.querySelectorAll('main label > span:first-child')].map(s => s.textContent.trim()))
+    const typeInto = async (label, text, index = 0) => {
+      const ok = await t.ev(([l, i]) => {
+        const el = [...document.querySelectorAll('main label')].filter(x => x.firstElementChild?.textContent.trim().replace(/ \((นิ้ว|ซม\.)\)$/, '') === l)[i]?.querySelector('input')
+        el?.focus()
+        return Boolean(el)
+      }, [label, index])
+      expect(ok, `ไม่มีช่อง ${label}`)
+      await t.send('Input.insertText', { text })
+    }
+    await t.goto('admin1', '#/develop', 375)
+    await t.clickButton('สั่งงานใหม่')
+    await t.waitText('รายการงาน')
+    await t.clickButton('กางเกงช้าง')
+    await t.clickButton('ขึ้นตัวอย่าง')
+    await t.waitText('สเปกงานสำหรับผลิต')
+    const shown = await labels()
+    expect(pants.every(([l]) => shown.some(s => s.startsWith(l))) && shown.includes('ขนาดเอว (นิ้ว)') && !shown.some(s => s.startsWith('รอบอก')), `ช่องกางเกง ${JSON.stringify(shown)}`)
+    for (const [l, v] of pants) await typeInto(l, v)
+    const narrow = await t.ev(() => [...document.querySelectorAll('main input')].filter(el => el.type === 'text' && el.getClientRects().length && el.getBoundingClientRect().width < 80).length)
+    const ux = await t.measureFloorUx(375)
+    expect(!narrow && ux.docScrollWidth <= 375 && !ux.overflows.length, `375 px: แคบ ${narrow} · ${JSON.stringify(ux.overflows)}`)
+    await t.ev(() => [...document.querySelectorAll('main label')].find(x => x.textContent.startsWith('ขนาดเอว'))?.scrollIntoView({ block: 'center' }))
+    await t.screenshot('develop-prod-spec-375')
+    await t.clickButton('เพิ่มงาน')
+    await t.clickButton('หมวก (แก๊ป')
+    await t.clickButton('ขึ้นตัวอย่าง', { index: 1 })
+    expect((await labels()).includes('รอบศีรษะ (ซม.)'), 'หมวกไม่ได้ช่องหมวก')
+    await typeInto('รอบศีรษะ', '58')
+    await t.clickButton('สั่งงาน', { exact: true })
+    await t.waitText('สั่งงานแล้ว', 15000)
+    const [o] = await sql(`select id, spec->'items'->0->'prod' p0, spec->'items'->1->'prod' p1, spec->'items'->1->>'prod_unit' u1 from public.develop_orders order by id desc limit 1`)
+    const want = { waist: '28', hip: '40', pants_len: '38', front_rise: '11', back_rise: '14.5', elastic: 'ยางทอ 1.5 นิ้ว', thread: 'กรม' }
+    expect(Object.keys(o.p0).length === 7 && Object.entries(want).every(([k, v]) => o.p0[k] === v) && o.p1.head === '58', JSON.stringify(o))
+    await t.waitText('หน่วย นิ้ว: ขนาดเอว 28 · สะโพก 40 · ความยาว (วัดจากขอบยางเอวบน) 38 · เป้าหน้า 11 · เป้าหลัง 14.5 · ยางเอว ยางทอ 1.5 นิ้ว · สีด้าย กรม')
+    await t.waitText('หน่วย ซม.: รอบศีรษะ 58')
+    await t.screenshot('develop-prod-spec-view')
+  })
+
   await step('พิมพ์ใบที่ยังไม่เสร็จ: มีช่องให้ฝ่ายผลิตกรอก ไม่มีปุ่ม', async () => {
     const id = (await sql(`with c as materialized (select set_config('request.jwt.claim.sub', '91400000-0000-0000-0000-000000000003', false) x)
       select public.save_develop_order(null, 'normal', null, '{"items":[{"product":"ธงราว","tasks":["ทดลองผ้า / วัสดุ"]}]}'::jsonb) id from c`))[0].id
@@ -185,7 +226,7 @@ try {
   })
 
   await step('พิมพ์ใบ 2 งานกรอกครบทุกช่อง + รูปอ้างอิง: ได้ A4 หน้าเดียว', async () => {
-    const it = (product, code) => ({ product, product_code: code, style: 'แขนยาว-ขายาว คอปก', tasks: ['แกะแพทเทิร์นจากของจริง', 'ทำไซซ์ (Grading)', 'ขึ้นตัวอย่าง'], sources: ['ของจริง / ตัวอย่าง', 'ตารางไซซ์'], base_size: 'M', sizes: ['S', 'L', 'XL', '2XL'], seam: 'รวมค่าเผื่อเย็บ', material: 'ผ้าซาตินเงา สีกรม', qty: 2, unit: 'ชุด', detail: 'ลูกค้าอยากได้ทรงหลวมขึ้น\nกางเกงเอวยางยืด มีเชือกผูก\nปลายขาจั๊ม' })
+    const it = (product, code) => ({ product, product_code: code, style: 'แขนยาว-ขายาว คอปก', tasks: ['แกะแพทเทิร์นจากของจริง', 'ทำไซซ์ (Grading)', 'ขึ้นตัวอย่าง'], sources: ['ของจริง / ตัวอย่าง', 'ตารางไซซ์'], base_size: 'M', sizes: ['S', 'L', 'XL', '2XL'], seam: 'รวมค่าเผื่อเย็บ', material: 'ผ้าซาตินเงา สีกรม', qty: 2, unit: 'ชุด', prod: { chest: '40', body_len: '28', shoulder: '17', sleeve_len: '22', sleeve_open: '6', waist: '28', hip: '40', pants_len: '38', front_rise: '11', back_rise: '14.5', elastic: 'ยางทอ 1.5 นิ้ว', thread: 'กรม' }, detail: 'ลูกค้าอยากได้ทรงหลวมขึ้น\nกางเกงเอวยางยืด มีเชือกผูก\nปลายขาจั๊ม' })
     const spec = { purpose: ['พัฒนาสินค้าใหม่', 'เตรียมเสนอลูกค้า'], ref: 'ลูกค้าส่งตัวอย่างมา', items: [it('ชุดนอน', 'pajama'), it('เสื้อโปโล', 'polo')], outputs: ['ไฟล์แพทเทิร์น', 'ชิ้นตัวอย่าง', 'ตารางขนาดสำเร็จ'], formats: ['DXF', 'PDF ขนาดจริง'], files_at: 'ไดรฟ์ R&D / ชุดนอน', notes: 'ส่งก่อนประชุมวันศุกร์' }
     const id = (await sql(`with c as materialized (select set_config('request.jwt.claim.sub', '91400000-0000-0000-0000-000000000003', false) x)
       select public.save_develop_order(null, 'urgent', current_date + 5, $1::jsonb) id from c`, [JSON.stringify(spec)]))[0].id
@@ -199,6 +240,7 @@ try {
     for (const [w, paper] of [[1440, { paperWidth: 8.5, paperHeight: 11 }], [375, { paperWidth: 8.27, paperHeight: 11.69 }]]) {
       await t.goto('admin1', `#/develop?id=${id}`, w)
       await t.waitText('ไฟล์แพทเทิร์น (DXF, PDF ขนาดจริง)')
+      await t.waitText('ยางเอว ยางทอ 1.5 นิ้ว')
       const pdf = await t.printPdf(`develop-full-${w}`, paper)
       const raw = readFileSync(pdf.path, 'latin1')
       const pages = (raw.match(/\/Type\s*\/Page[^s]/g) || []).length
@@ -211,7 +253,7 @@ try {
 
   await step('ใบที่ผ่าน: แอดมินเปิดใบยืนยันผลิตจริง ฟอร์มได้สินค้า ชื่องาน ผ้า เด็ก และหมายเหตุ', async () => {
     const as = uid => `with c as materialized (select set_config('request.jwt.claim.sub', '${uid}', false) x)`
-    const spec = { items: [{ product: 'ชุดนอน', product_code: 'pajama', wearer: 'เด็ก', material: 'ผ้าซาตินเงา', tasks: ['ขึ้นตัวอย่าง'] }, { product: 'หมวกแก๊ป', product_code: 'hat', tasks: ['ขึ้นตัวอย่าง'] }] }
+    const spec = { items: [{ product: 'ชุดนอน', product_code: 'pajama', wearer: 'เด็ก', material: 'ผ้าซาตินเงา', tasks: ['ขึ้นตัวอย่าง'], prod: { waist: '22', thread: 'ขาว' } }, { product: 'หมวกแก๊ป', product_code: 'hat', tasks: ['ขึ้นตัวอย่าง'] }] }
     const id = (await sql(`${as('91400000-0000-0000-0000-000000000003')} select public.save_develop_order(null, 'normal', null, $1::jsonb) id from c`, [JSON.stringify(spec)]))[0].id
     await sql(`${as('91400000-0000-0000-0000-000000000005')} select public.take_develop_order($1) from c`, [id])
     await sql(`${as('91400000-0000-0000-0000-000000000005')} select public.finish_develop_order($1, 'pass', 'ราวตัวอย่าง', 'ทรงดี') from c`, [id])
@@ -220,6 +262,8 @@ try {
     expect(!(await mainText()).includes('ผลิตจริงต่อ?'), 'ฝ่ายผลิตไม่ควรเห็นปุ่มเปิดใบยืนยัน')
     await t.goto('admin1', `#/develop?id=${id}`, 375)
     await t.waitText('ผลิตจริงต่อ?')
+    const done = await t.printPdf('develop-done', { paperWidth: 8.27, paperHeight: 11.69 })
+    expect((readFileSync(done.path, 'latin1').match(/\/Type\s*\/Page[^s]/g) || []).length === 1, 'ใบที่เสร็จแล้วพิมพ์เกิน 1 หน้า')
     const ux = await t.measureFloorUx(375)
     expect(ux.docScrollWidth <= 375 && !ux.overflows.length && !ux.smallButtons.length, JSON.stringify(ux))
     await t.ev(() => { window.open = () => null })
@@ -231,7 +275,7 @@ try {
       return { job: val('job_name'), other: val('fabric__other'), fabric: on('fabric'), wearer: on('wearer'), sets: on('size_sets'), notes: val('notes'), doc: val('doc_no'), banner: document.querySelector('#afterSave')?.innerText ?? '' }
     })
     expect(form.job === 'ชุดนอน (เด็ก)' && form.other === 'ผ้าซาตินเงา' && form.fabric[0] === 'อื่นๆ' && form.wearer[0] === 'เด็ก' && form.sets.join() === 'ไซซ์เด็ก', JSON.stringify(form))
-    expect(/DEV-\d{4}-\d{3} งานที่ 1 · ผลตัวอย่าง: ผ่าน ใช้ได้/.test(form.notes) && form.notes.includes('ผลงาน: ทรงดี') && !form.doc && form.banner.includes('ใบยืนยันผลิตจริงจากงาน R&D'), JSON.stringify(form))
+    expect(/DEV-\d{4}-\d{3} งานที่ 1 · ผลตัวอย่าง: ผ่าน ใช้ได้/.test(form.notes) && form.notes.includes('ผลงาน: ทรงดี') && form.notes.includes('สเปกผลิต: หน่วย นิ้ว: ขนาดเอว 22 · สีด้าย ขาว') && !form.doc && form.banner.includes('ใบยืนยันผลิตจริงจากงาน R&D'), JSON.stringify(form))
     await t.screenshot('develop-to-confirmation')
     await t.ev(() => document.querySelector('[data-k="notes"]')?.scrollIntoView({ block: 'center' }))
     await t.screenshot('develop-to-confirmation-notes')

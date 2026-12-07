@@ -5,7 +5,8 @@ import { Card } from '../../components/ui'
 import { rpc } from '../../data/useFactoryData'
 import { requestSlot } from '../../data/requestId'
 import {
-  cleanSpec, emptyItem, emptySpec, FORMATS, hasPatternTask, MAX_DEVELOP_ITEMS, NEW_PRODUCT, OUTPUTS, PATTERN_FILE, PRODUCT_GROUPS, PURPOSES, SEAMS, SOURCES, hasWearer, productLabel, sizesFor, WEARERS,
+  cleanSpec, emptyItem, emptySpec, FORMATS, hasPatternTask, MAX_DEVELOP_ITEMS, NEW_PRODUCT, OUTPUTS, PATTERN_FILE, PROD_KIND_KEYS, PROD_KINDS, PROD_UNITS, PRODUCT_GROUPS, PURPOSES,
+  prodKindOf, prodUnitOf, SEAMS, SOURCES, hasWearer, productLabel, sizesFor, WEARERS,
   specProblems, TASK_GROUPS, UNITS, URGENCY, unitFor,
   type DevelopItem, type DevelopOrder, type DevelopProduct, type DevelopSpec, type DevelopUrgency,
 } from '../../data/develop'
@@ -39,6 +40,32 @@ function Field({ label, hint, children, wide }: { label: string; hint?: string; 
 }
 
 const toggle = (xs: readonly string[], v: string) => (xs.includes(v) ? xs.filter(x => x !== v) : [...xs, v])
+
+function ProdSpecFields({ item, products, onChange, disabled }: {
+  item: DevelopItem; products: readonly DevelopProduct[]; onChange: (patch: Partial<DevelopItem>) => void; disabled: boolean
+}) {
+  const kind = prodKindOf(item, products), unit = prodUnitOf(item, products)
+  const kindLabels = PROD_KIND_KEYS.map(k => PROD_KINDS[k].label)
+  return (
+    <div className="grid gap-3 rounded-xl bg-paper p-3">
+      <Chips label="ชนิดสเปก" options={kindLabels} selected={[PROD_KINDS[kind].label]} disabled={disabled}
+        onToggle={v => onChange({ prod_kind: PROD_KIND_KEYS.find(k => PROD_KINDS[k].label === v) ?? '' })} />
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-muted">หน่วยวัด</span>
+        <Chips label="หน่วยวัด" options={PROD_UNITS} selected={[unit]} disabled={disabled} onToggle={v => onChange({ prod_unit: v })} />
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {PROD_KINDS[kind].fields.map(f => (
+          <label key={f.key} className={`grid min-w-0 content-end gap-1 ${f.len ? '' : 'col-span-2 sm:col-span-1'}`}>
+            <span className="text-sm font-semibold">{f.label}{f.len && <span className="font-normal text-muted"> ({unit})</span>}</span>
+            <input className={fieldClass} value={item.prod[f.key] ?? ''} maxLength={60} disabled={disabled} inputMode={f.len ? 'decimal' : undefined}
+              placeholder={f.ph ?? (f.len ? 'เช่น 28' : '')} onChange={e => onChange({ prod: { ...item.prod, [f.key]: e.target.value } })} />
+          </label>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 function ProductPicker({ item, products, onPick, disabled }: {
   item: DevelopItem; products: readonly DevelopProduct[]; onPick: (p: Pick<DevelopItem, 'product' | 'product_code'>) => void; disabled: boolean
@@ -107,7 +134,7 @@ function ItemCard({ item, index, count, products, onChange, onRemove, onCopy, di
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="สินค้า" wide>
-          <ProductPicker item={item} products={products} disabled={disabled} onPick={p => onChange({ ...p, unit: '', wearer: '', sizes: [] })} />
+          <ProductPicker item={item} products={products} disabled={disabled} onPick={p => onChange({ ...p, unit: '', wearer: '', sizes: [], prod_kind: '' })} />
         </Field>
         {hasWearer(item, products) && (
           <Field label="สำหรับ" wide>
@@ -156,6 +183,9 @@ function ItemCard({ item, index, count, products, onChange, onRemove, onCopy, di
             </div>
           </div>
         </Field>
+        <Field label="สเปกงานสำหรับผลิต" hint={`(ช่องที่ไม่รู้ เว้นว่างได้${item.base_size.trim() && hasPatternTask(item) ? ` · ของไซซ์ ${item.base_size.trim()}` : ''})`} wide>
+          <ProdSpecFields item={item} products={products} onChange={onChange} disabled={disabled} />
+        </Field>
         <Field label="โจทย์ / รายละเอียด" wide>
           <textarea className={`${fieldClass} min-h-28 py-2`} value={item.detail} maxLength={3000} disabled={disabled} placeholder="อยากได้อะไร ปัญหาเดิมคืออะไร จุดที่ต้องระวัง"
             onChange={e => onChange({ detail: e.target.value })} />
@@ -195,7 +225,7 @@ export function DevelopForm({ products, base, copyFrom, today, onCancel, onSaved
     try {
       const up = files.length ? await uploadDevelopPhotos(files, 'รูปอ้างอิง') : { ok: true as const, paths: [] }
       if (!up.ok) { setFailed(up.reason); return }
-      const clean = cleanSpec(spec)
+      const clean = cleanSpec(spec, products)
       const photos = [...kept, ...up.paths]
       const args = { p_id: base?.id ?? null, p_urgency: urgency, p_due: due || null, p_spec: clean, p_photos: photos }
       const r = await rpc<number>('save_develop_order', { ...args, p_request: base ? null : slot.current.idFor(JSON.stringify(args)) })
