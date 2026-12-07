@@ -277,6 +277,19 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
         </section>
       )}
 
+      {o.status !== 'cancelled' && (
+        <section aria-label="ช่องลงชื่อ" className="hidden grid-cols-3 gap-4 pt-6 print:grid print:break-inside-avoid">
+          {[['ผู้สั่งงาน', nameOf(o.created_by)], ['ผู้อนุมัติ', ''], ['ฝ่ายผลิต', o.taken_by ? nameOf(o.taken_by) : '']].map(([role, name]) => (
+            <div key={role} className="grid gap-1 text-center">
+              <div className="h-14 border-b border-ink" />
+              <p>( {name || ' '.repeat(30)} )</p>
+              <p className="font-bold">{role}</p>
+              <p className="text-sm">วันที่ ____/____/________</p>
+            </div>
+          ))}
+        </section>
+      )}
+
       <section className="grid gap-2 print:hidden">
         <h2 className="text-lg font-bold">ประวัติ</h2>
         {events === null ? <p role="status" className="text-muted">กำลังโหลดประวัติ…</p> : events.length === 0 ? <p className="text-muted">ยังไม่มีประวัติ</p> : (

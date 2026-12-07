@@ -173,10 +173,13 @@ try {
       const visible = el => el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0
       const form = [...document.querySelectorAll('h2')].find(h => h.textContent.includes('ฝ่ายผลิตกรอก'))
       const buttons = [...document.querySelectorAll('main button')].filter(visible).map(b => b.textContent.trim())
-      return { form: visible(form), buttons }
+      const sign = document.querySelector('[aria-label="ช่องลงชื่อ"]')
+      return { form: visible(form), buttons, sign: visible(sign) ? sign.innerText.replace(/\s+/g, ' ') : '' }
     })
     await t.send('Emulation.setEmulatedMedia', { media: '' })
     expect(print.form && print.buttons.length === 0, JSON.stringify(print))
+    expect(['ผู้สั่งงาน', 'ผู้อนุมัติ', 'ฝ่ายผลิต', 'แอดมิน 1'].every(w => print.sign.includes(w)), `ช่องลงชื่อ ${print.sign}`)
+    expect(await t.ev(() => getComputedStyle(document.querySelector('[aria-label="ช่องลงชื่อ"]')).display === 'none'), 'ช่องลงชื่อต้องไม่ขึ้นบนจอ')
     return pdf.path
   })
 
