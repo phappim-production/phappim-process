@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from
 import { isConfigured } from './lib/supabase'
 import EmployeeLogin, { AccountScreen, SignOutButton, primaryButton } from './auth/EmployeeLogin'
 import { useEmployeeAccount } from './auth/useEmployeeAccount'
-import { canOpenPage, FACTORY_VIEWS, roleLabel as labelFor, type FactoryView, type PageKey, type EmployeeRole, type Section } from './auth/access'
+import { canOpenPage, FACTORY_VIEWS, stockRole, roleLabel as labelFor, type FactoryView, type PageKey, type EmployeeRole, type Section } from './auth/access'
 import { boardScope, homePage } from './auth/scope'
 import type { StationCode } from './proto/model'
 import { bottomBar, roleMenu, routeOf, type MenuIcon, type Route } from './auth/menus'
@@ -127,7 +127,7 @@ function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile
   // ผู้ควบคุมงานเปิดมาเจอแท็บงานที่ต้องทำ (เฟส 2 = จักรเย็บ) จึงไฮไลต์เมนู "คิวงาน" ไม่ใช่ "สถานี"
   const path = ownerHome ? '#/admin' : redirected ? (profile.role === 'supervisor' ? '#/queue' : '#/board') : requestedPath
   const scope = useMemo(() => boardScope(profile.role, profile.section, profile.stations), [profile.role, profile.section, profile.stations])
-  const menu = roleMenu(profile.role)
+  const menu = roleMenu(profile.role, profile.stations)
   // แท็บจักรเย็บไม่มีเมนูของตัวเอง ไฮไลต์ "คิวงาน" แทน
   const menuPath = path === '#/sewing' ? '#/queue' : path
   const bar = bottomBar(menu, menuPath)
@@ -204,7 +204,7 @@ function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile
         <div className="flex min-h-0 flex-1 flex-col">
           {/* หน้าใดพัง (รวมโหลดไฟล์หน้าไม่ขึ้นหลัง deploy) ต้องไม่ทำให้จอขาวทั้งแอป · เมนูยังกดได้ · เปลี่ยนหน้าแล้วเริ่มใหม่ (key) */}
           <ErrorBoundary key={page}>
-          {!canOpenPage(profile.role, page) ? (
+          {!canOpenPage(profile.role, page, profile.stations) ? (
             <main className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto p-4 sm:p-6">
               <Card>
                 <CardHeader title={<Tr inline th={['settings', 'sysOverview', 'roles', 'audit'].includes(page) ? 'หน้านี้สำหรับเจ้าของระบบ' : 'บทบาทของคุณเปิดหน้านี้ไม่ได้'} />} />
@@ -229,7 +229,7 @@ function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile
                 {page === 'audit' && <AuditPage />}
                 {page === 'label' && <JobLabel jobId={labelId} />}
                 {page === 'words' && <WordsPage />}
-                {page === 'stock' && <StockPage role={profile.role} />}
+                {page === 'stock' && <StockPage role={stockRole(profile.role, profile.stations)} />}
                 {page === 'develop' && <DevelopPage role={profile.role} userId={userId} openId={labelId} />}
                 {page === 'mockup' && <MockupPage key={labelId} jobId={labelId} role={profile.role} myStations={profile.stations} />}
                 {page === 'artwork' && <ArtworkSheet key={labelId} jobId={labelId} role={profile.role} />}

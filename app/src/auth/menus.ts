@@ -1,4 +1,4 @@
-import type { EmployeeRole, PageKey } from './access.ts'
+import { stockRole, type EmployeeRole, type PageKey } from './access.ts'
 import type { DashTab } from './scope.ts'
 
 export type OverviewView = 'follow' | 'find' | 'plan'
@@ -59,7 +59,7 @@ const DELIVERIES = item('#/deliveries', 'กำหนดส่งลูกค้
 const STOCK = item('#/stock', 'สต็อกวัตถุดิบ', 'box', 'สต็อก')
 const DEVELOP = item('#/develop', 'งาน R&D', 'spark', 'R&D')
 
-export function roleMenu(role: EmployeeRole): MenuGroup[] {
+export function roleMenu(role: EmployeeRole, stations: readonly string[] = []): MenuGroup[] {
   switch (role) {
     case 'manager':
       return [{ title: 'เมนู', items: [
@@ -125,7 +125,7 @@ export function roleMenu(role: EmployeeRole): MenuGroup[] {
         item('#/board', 'คิวงานสถานี', 'queue', 'คิวงาน'),
         item('#/history', 'ประวัติการทำงาน', 'clock', 'ประวัติ'),
         item('#/report', 'รายงานปัญหา', 'flag', 'ปัญหา'),
-        ...(role === 'qc' ? [STOCK] : []),
+        ...(stockRole(role, stations) === 'qc' ? [STOCK] : []),
         INBOX,
       ] }]
   }

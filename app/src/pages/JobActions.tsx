@@ -96,7 +96,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
   const shape = `${j.id}/${j.phase}/${j.station ?? ''}/${j.status ?? ''}/${j.rework ? 'r' : ''}/${j.sampleRound}`
 
   const { id, station, phase } = j
-  const stockPulse = useStockPulse(phase === 'materials' && canOpenPage(role, 'stock'))
+  const stockPulse = useStockPulse(phase === 'materials' && canOpenPage(role, 'stock', myStations))
 
   useEffect(() => {
     let alive = true
@@ -150,7 +150,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
       <OutsourcePanel job={j} vendors={vendors} role={role} now={now} refresh={refresh} onDone={text => setNotice({ ok: true, text: { th: text } })} />
       {j.phase === 'done' && <Delivery job={j} admin={admin} busy={busy} now={now} act={act} />}
       {j.phase === 'materials' && <MaterialsCheck job={j} items={d.materials} photos={d.photos} stock={d.stock} issued={d.issued} checkOn={d.checkOn} fabric={d.fabric} admin={admin} busy={busy} now={now} act={act} />}
-      {canOpenPage(role, 'stock') && <JobStockUse jobId={j.id} version={version} prices={canSeeStockPrice(role)} />}
+      {canOpenPage(role, 'stock', myStations) && <JobStockUse jobId={j.id} version={version} prices={canSeeStockPrice(role)} />}
       {needsFilm(j) && (
         <Film job={j} ordered={d.filmOrdered} admin={admin} busy={busy} now={now}
           onOrder={eta => act('order_film', { p_eta: eta }, `บันทึกสั่ง${filmLabel(j.route)} · คาดว่าได้รับ ${thaiFullDate(eta)}`)}
