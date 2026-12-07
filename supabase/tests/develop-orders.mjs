@@ -2,9 +2,11 @@
 import { readFileSync } from 'node:fs'
 
 export async function developOrderTests({ db, ok }) {
-  const file = '20261231160000_develop_orders.sql'
-  try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
-  catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
+  // รันไฟล์ส่งเข้าไลน์ต่อทันที: ไฟล์เดิมสร้าง take_develop_order(bigint) คืนมา ซ้อนกับแบบใหม่แล้วเรียกไม่ได้
+  for (const file of ['20261231160000_develop_orders.sql', '20261231180000_develop_to_line.sql']) {
+    try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
+    catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
+  }
   const U = {
     owner: '00000000-0000-0000-0000-00000000de01', admin: '00000000-0000-0000-0000-00000000de02',
     mgr: '00000000-0000-0000-0000-00000000de03', prod: '00000000-0000-0000-0000-00000000de04',

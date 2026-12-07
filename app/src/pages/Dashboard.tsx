@@ -645,7 +645,7 @@ function CardStatus({ job: j, now }: { job: Job; now: Date }) {
     const late = isOutLate(j, now)
     rows.push(<span key="o" className={late ? 'font-semibold text-danger' : 'text-info'}>{t(late ? 'ที่ {vendor} · คาดว่าของถึง {at} (เลยกำหนด)' : 'ที่ {vendor} · คาดว่าของถึง {at}', { vendor: j.out.vendor, at: day(j.out.backAt) })}</span>)
   }
-  if (j.phase === 'sample_review') rows.push(<Pill key="r" tone="info" dot>{t('รอลูกค้ายืนยัน (รอบ {n})', { n: j.sampleRound })}</Pill>)
+  if (j.phase === 'sample_review') rows.push(<Pill key="r" tone="info" dot>{j.developOrderId !== undefined ? t('รอบันทึกผลที่ใบ R&D') : t('รอลูกค้ายืนยัน (รอบ {n})', { n: j.sampleRound })}</Pill>)
   if (j.rework) rows.push(<span key="w" className="text-danger">{t('แก้ {qty} {unit} · {reason}', { qty: j.rework.qty, unit: { th: j.unit }, reason: j.rework.reason })}</span>)
 
   if (isWaitingFilm(j)) {
@@ -688,7 +688,7 @@ export function JobDrawer({ job: j, now, finish, onClose, actions, history }: { 
     { label: { th: 'เช็ควัตถุดิบ · ปล่อยเข้าไลน์' }, state: (j.phase === 'materials' ? 'current' : 'done') as StepState },
     ...(j.needsSample === false ? [] : [
       { label: j.sampleRound > 1 ? { th: 'ขึ้นตัวอย่าง (รอบ {n})', vars: { n: j.sampleRound } } : { th: 'ขึ้นตัวอย่าง' }, state: (j.phase === 'materials' ? 'todo' : j.phase === 'sample' ? 'current' : 'done') as StepState },
-      { label: { th: 'ลูกค้ายืนยันตัวอย่าง' }, state: (['materials', 'sample'].includes(j.phase) ? 'todo' : j.phase === 'sample_review' ? 'current' : 'done') as StepState },
+      { label: { th: j.developOrderId !== undefined ? 'บันทึกผลที่ใบ R&D' : 'ลูกค้ายืนยันตัวอย่าง' }, state: (['materials', 'sample'].includes(j.phase) ? 'todo' : j.phase === 'sample_review' ? 'current' : 'done') as StepState },
     ]),
     ...(j.develop ? [] : stations).map((s, i) => ({
       label: { th: STATION_NAME[s] },

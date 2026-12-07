@@ -10,12 +10,14 @@ import { rpc } from '../../data/useFactoryData'
 import { INBOX_KEY } from '../../data/confirmationDrafts'
 import { openFormWindow } from '../../lib/install'
 import {
-  bangkokDay, developSeed, dueTone, EVENT_LABEL, hasPatternTask, itemTasks, lineText, outputsText, prodLine, productLabel, productsText, purposeText, RESULT, sizeLine, sortOrders, STATUS,
-  thaiDate, unitFor, URGENCY, type DevelopEvent, type DevelopOrder, type DevelopProduct, type DevelopResult,
+  bangkokDay, developSeed, dueTone, EVENT_LABEL, hasPatternTask, itemTasks, lineDrafts, lineJobState, lineLeftText, lineProblems, lineRequests, lineRoutes, lineText,
+  MAX_SAMPLE_QTY, outputsText, prodLine, productLabel, productsText, purposeText, RESULT, sizeLine, sortOrders, STATUS, thaiDate, unitFor, URGENCY,
+  type DevelopEvent, type DevelopOrder, type DevelopProduct, type DevelopResult, type LineDraft, type LineJob,
 } from '../../data/develop'
+import { ROUTES, STATION_NAME } from '../../proto/model'
 import { DevelopForm } from './DevelopForm'
 import { PhotoPicker, PhotoStrip } from './DevelopPhotos'
-import { loadEvents, uploadDevelopPhotos, useDevelop } from './useDevelop'
+import { loadEvents, uploadDevelopPhotos, useDevelop, useLineJobs } from './useDevelop'
 
 type Tab = 'todo' | 'done' | 'cancelled'
 type Form = ({ kind: 'new'; copy: DevelopOrder | null } | { kind: 'edit'; order: DevelopOrder }) & { at: string }
@@ -192,6 +194,8 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
     return () => { alive = false }
   }, [o.id, stampKey])
   const active = o.status === 'open' || o.status === 'doing'
+  const lineJobs = useLineJobs(o.id, stampKey)
+  const lineLeft = Array.isArray(lineJobs) ? lineLeftText(lineJobs) : ''
   const mine = o.created_by === userId
   const due = dueTone(o, today)
   const s = o.spec
@@ -230,7 +234,11 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
 
       <div className="flex flex-wrap gap-2 print:hidden">
         {o.status === 'open' && canWorkDevelop(role) && <button type="button" className={primaryBtn} onClick={() => setDialog('take')}><IconPlay className="size-5" />รับงาน</button>}
-        {o.status === 'doing' && canWorkDevelop(role) && <button type="button" className={okBtn} onClick={() => setDialog('finish')}><IconCheck className="size-5" />บันทึกผล</button>}
+        {o.status === 'doing' && canWorkDevelop(role) && (
+          <button type="button" className={okBtn} disabled={!!lineLeft} aria-describedby={lineLeft ? 'finish-blocked' : undefined} onClick={() => setDialog('finish')}>
+            <IconCheck className="size-5" />บันทึกผล
+          </button>
+        )}
         {active && canOrderDevelop(role) && <button type="button" className={secondaryBtn} onClick={onEdit}><IconPencil className="size-5" />แก้ใบ</button>}
         <button type="button" className={secondaryBtn} onClick={() => window.print()}><IconPrinter className="size-5" />พิมพ์ / PDF</button>
         <button type="button" className={secondaryBtn} onClick={() => void copy()}><IconClipboard className="size-5" />{copied ? 'คัดลอกแล้ว' : 'สรุปส่งไลน์'}</button>
@@ -238,6 +246,10 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
         {active && canCancelDevelop(role, mine) && <button type="button" className={dangerBtn} onClick={() => setDialog('cancel')}><IconX className="size-5" />ยกเลิกใบ</button>}
       </div>
       {o.status === 'open' && !canWorkDevelop(role) && <p className="text-muted print:hidden">รอฝ่ายผลิตกด "รับงาน"</p>}
+      {o.status === 'doing' && canWorkDevelop(role) && lineLeft && (
+        <p id="finish-blocked" className="text-warn print:hidden">บันทึกผลได้เมื่อตัวอย่างเดินไลน์ครบ · ยังอยู่ในไลน์: {lineLeft}</p>
+      )}
+      <LineJobs jobs={lineJobs} />
 
       <Card className="p-4 sm:p-5 print:rounded-none print:border-0 print:p-0 print:shadow-none">
         <Rows cells={[
@@ -335,7 +347,8 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
         )}
       </section>
 
-      {dialog === 'take' && <TakeDialog order={o} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await onDone('รับงานแล้ว · บันทึกผลเมื่อทำเสร็จ') }} />}
+      {dialog === 'take' && <TakeDialog order={o} products={products} today={today} onClose={() => setDialog(null)}
+        onDone={async sent => { setDialog(null); await onDone(sent ? `รับงานแล้ว · ส่ง ${sent} งานเข้าคิวขึ้นตัวอย่าง · บันทึกผลเมื่อตัวอย่างเดินไลน์ครบ` : 'รับงานแล้ว · บันทึกผลเมื่อทำเสร็จ') }} />}
       {dialog === 'finish' && <FinishDialog order={o} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await onDone('บันทึกผลแล้ว · คนสั่งงานได้รับแจ้งในกล่องจดหมาย') }} />}
       {dialog === 'cancel' && <CancelDialog order={o} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await onDone('ยกเลิกใบแล้ว') }} />}
     </div>
@@ -395,17 +408,99 @@ function DialogError({ text }: { text: string }) {
   return text ? <p role="alert" className="flex items-center gap-2 rounded-xl bg-danger-soft px-3 py-2 font-medium text-danger"><IconAlert className="size-5 shrink-0" />{text}</p> : null
 }
 
-function TakeDialog({ order, onClose, onDone }: { order: DevelopOrder; onClose: () => void; onDone: () => Promise<void> }) {
-  const { busy, error, run } = useRun()
+function LineJobs({ jobs }: { jobs: LineJob[] | 'error' | null }) {
+  if (jobs === 'error') return <p role="alert" className="text-danger print:hidden">โหลดงานตัวอย่างในไลน์ไม่สำเร็จ · โหลดหน้าใหม่</p>
+  if (!jobs?.length) return null
   return (
-    <Dialog title={`รับงาน ${order.doc_no}`} icon={IconPlay} onClose={() => { if (!busy) onClose() }}>
-      <div className="mt-3 grid gap-3">
-        <p>รับงาน "{productsText(order.spec)}" ไปทำ · ระบบบันทึกชื่อคุณเป็นผู้รับงาน</p>
+    <Card className="grid gap-3 p-4 sm:p-5 print:hidden">
+      <h2 className="text-lg font-bold">ตัวอย่างในไลน์ผลิต ({jobs.length})</h2>
+      <ul className="grid gap-2">
+        {jobs.map(j => {
+          const state = lineJobState(j)
+          return (
+            <li key={j.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line px-3 py-2">
+              <a href={`#/board?job=${encodeURIComponent(j.id)}`} className="inline-flex min-h-12 items-center font-bold text-brand underline">{j.no}</a>
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{j.name}</span>
+              <Pill tone={state.tone} dot>{state.text}</Pill>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="text-sm text-muted">สถานีกดเริ่ม/เสร็จตามปกติ · เดินครบทุกสถานีแล้วฝ่ายผลิตกด "บันทึกผล" ที่ใบนี้ งานตัวอย่างจะปิดตาม</p>
+    </Card>
+  )
+}
+
+function TakeDialog({ order, products, today, onClose, onDone }: {
+  order: DevelopOrder; products: readonly DevelopProduct[]; today: string; onClose: () => void; onDone: (sent: number) => Promise<void>
+}) {
+  const { busy, error, setError, run } = useRun()
+  const items = order.spec.items
+  const [drafts, setDrafts] = useState<LineDraft[]>(() => lineDrafts(items, products))
+  const [due, setDue] = useState(order.due_date && order.due_date >= today ? order.due_date : '')
+  const picked = drafts.filter(d => d.picked).length
+  const set = (i: number, patch: Partial<LineDraft>) => { setError(''); setDrafts(ds => ds.map((d, k) => (k === i ? { ...d, ...patch } : d))) }
+  const submit = () => {
+    const problems = lineProblems(drafts, due, today, products)
+    if (problems.length) { setError(problems.join(' · ')); return }
+    void run('take_develop_order', { p_id: order.id, p_lines: lineRequests(items, drafts, products), p_due: picked ? due : null })
+      .then(async ok => { if (ok) await onDone(picked) })
+  }
+  return (
+    <Dialog title={`รับงาน ${order.doc_no}`} icon={IconPlay} wide onClose={() => { if (!busy) onClose() }}>
+      <div className="mt-3 grid gap-4">
+        <p>ระบบบันทึกชื่อคุณเป็นผู้รับงาน · งานที่ติ๊กจะต่อท้ายคิว <b>ขึ้นตัวอย่าง</b> ทันที (ไม่ผ่านรอผลิต) และเดินสถานีตามเส้นทางที่เลือก</p>
+        <ul className="grid gap-3">
+          {items.map((it, i) => {
+            const d = drafts[i]
+            const category = products.find(p => p.code === d.product)?.category
+            const routes = lineRoutes(category)
+            const unit = products.find(p => p.code === d.product)?.unit ?? unitFor(it, products)
+            return (
+              <li key={i} className={`grid gap-3 rounded-xl border p-3 ${d.picked ? 'border-brand' : 'border-line'}`}>
+                <label className="flex min-h-12 items-center gap-3 font-semibold">
+                  <input type="checkbox" className="size-6 shrink-0 accent-brand" checked={d.picked} disabled={busy} onChange={e => set(i, { picked: e.target.checked })} />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{i + 1}. {productLabel(it)} <span className="font-normal text-muted">· ส่งเข้าคิวขึ้นตัวอย่าง</span></span>
+                </label>
+                {d.picked && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="grid gap-1">
+                      <span className="font-semibold">ชนิดสินค้าในไลน์</span>
+                      <select className={fieldClass} value={d.product} disabled={busy}
+                        onChange={e => { const code = e.target.value; const cat = products.find(p => p.code === code)?.category; set(i, { product: code, route: d.route && lineRoutes(cat).includes(d.route) ? d.route : '' }) }}>
+                        <option value="">— เลือกชนิดสินค้า —</option>
+                        {products.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="grid gap-1">
+                      <span className="font-semibold">เส้นทางผลิต</span>
+                      <select className={fieldClass} value={d.route} disabled={busy} onChange={e => set(i, { route: e.target.value as LineDraft['route'] })}>
+                        <option value="">— เลือกเส้นทาง —</option>
+                        {routes.map(r => <option key={r} value={r}>{ROUTES[r].name}</option>)}
+                      </select>
+                    </label>
+                    <label className="grid gap-1">
+                      <span className="font-semibold">จำนวนตัวอย่าง ({unit})</span>
+                      <input className={fieldClass} inputMode="numeric" maxLength={4} value={d.qty} disabled={busy} onChange={e => set(i, { qty: e.target.value.replace(/[^0-9]/g, '') })} />
+                    </label>
+                    <p className="self-end text-sm text-muted sm:pb-3">{d.route ? `ลำดับสถานี: ${ROUTES[d.route].stations.map(st => STATION_NAME[st]).join(' → ')}` : `ไม่เกิน ${MAX_SAMPLE_QTY.toLocaleString('th-TH')} ${unit}`}</p>
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+        {picked > 0 && (
+          <label className="grid gap-1">
+            <span className="font-semibold">วันที่ต้องการตัวอย่าง</span>
+            <input type="date" className={fieldClass} value={due} min={today} disabled={busy} onChange={e => { setError(''); setDue(e.target.value) }} />
+          </label>
+        )}
         <DialogError text={error} />
         <div className="grid grid-cols-2 gap-2">
           <button type="button" className={secondaryBtn} disabled={busy} onClick={onClose}>ยังไม่รับ</button>
-          <button type="button" className={primaryBtn} disabled={busy} onClick={() => void run('take_develop_order', { p_id: order.id }).then(async ok => { if (ok) await onDone() })}>
-            {busy ? 'กำลังบันทึก…' : 'รับงาน'}
+          <button type="button" className={primaryBtn} disabled={busy} onClick={submit}>
+            {busy ? 'กำลังบันทึก…' : picked ? `รับงาน · ส่ง ${picked} งานเข้าคิว` : 'รับงาน (ไม่ส่งเข้าไลน์)'}
           </button>
         </div>
       </div>

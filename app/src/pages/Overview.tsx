@@ -410,7 +410,9 @@ export function AdminTodo({ jobs, now, atRisk, onOpen }: { jobs: Job[]; now: Dat
         ? { id: j.id + 'm', tone: 'danger', tag: 'วัตถุดิบเลยกำหนด', text: `ยังไม่ได้รับ: ${o.late.map(l => l.name).join(', ')} · ตามของ หรือเลื่อนวันที่`, job: j }
         : { id: j.id + 'm', tone: 'warn', tag: 'รอผลิต', text: o.next ? `ของถึง ${shortDate(o.next)} · เช็ควัตถุดิบ + ถ่ายรูป แล้วปล่อยเข้าไลน์` : 'เช็ควัตถุดิบ + ถ่ายรูป แล้วปล่อยเข้าไลน์การผลิต', job: j })
     }
-    else if (j.phase === 'sample_review') items.push({ id: j.id + 's', tone: 'info', tag: 'ตามลูกค้า', text: `ยืนยันตัวอย่าง · รอมา ${duration(now.getTime() - j.since.getTime())}`, job: j })
+    else if (j.phase === 'sample_review') items.push(j.developOrderId !== undefined
+      ? { id: j.id + 's', tone: 'info', tag: 'ใบ R&D', text: `ตัวอย่างเดินไลน์ครบ · ฝ่ายผลิตบันทึกผลที่ใบ R&D · รอมา ${duration(now.getTime() - j.since.getTime())}`, job: j }
+      : { id: j.id + 's', tone: 'info', tag: 'ตามลูกค้า', text: `ยืนยันตัวอย่าง · รอมา ${duration(now.getTime() - j.since.getTime())}`, job: j })
     // ยังไม่เลยกำหนดแต่คาดว่าไม่ทัน → แจ้งลูกค้าล่วงหน้า หรือให้หัวหน้าพิจารณาแทรกคิว
     else if (lateBy.has(j.id)) {
       const r = lateBy.get(j.id)!

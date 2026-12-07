@@ -40,7 +40,7 @@ export function stageText(j: Job) {
   switch (j.phase) {
     case 'materials': return 'รอผลิต · เช็ควัตถุดิบ'
     case 'sample': return `ขึ้นตัวอย่าง${j.sampleRound > 1 ? ` รอบ ${j.sampleRound}` : ''}${j.station ? ` · ${STATION_NAME[j.station]}` : ''}`
-    case 'sample_review': return 'รอลูกค้ายืนยันตัวอย่าง'
+    case 'sample_review': return j.developOrderId !== undefined ? 'รอบันทึกผลที่ใบ R&D' : 'รอลูกค้ายืนยันตัวอย่าง'
     case 'production': return j.station ? `${STATION_NAME[j.station]} · ${STATUS_NAME[j.status ?? 'queued']}` : 'กำลังผลิต'
     case 'done': return j.delivered ? 'จัดส่งแล้ว' : 'เสร็จ / รอจัดส่ง'
   }

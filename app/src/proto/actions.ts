@@ -23,7 +23,9 @@ export function nextAction(j: Job, now: Date): NextAction | null {
         : make(word('เช็ควัตถุดิบ + ถ่ายรูป แล้วปล่อยเข้าไลน์การผลิต'), 'warn', 3)
     }
     case 'sample_review':
-      return make(word('แอดมินบันทึกผลตัวอย่างรอบ {n}', { n: j.sampleRound }), 'info', 4)
+      return j.developOrderId !== undefined
+        ? make(word('ฝ่ายผลิตบันทึกผลที่ใบ R&D'), 'info', 4)
+        : make(word('แอดมินบันทึกผลตัวอย่างรอบ {n}', { n: j.sampleRound }), 'info', 4)
   }
   // อยู่บริษัทภายนอก: โรงงานกดอะไรไม่ได้ · สิ่งที่ต้องทำคือแอดมินตามของและรับกลับ
   if (j.status === 'out' && j.out) {

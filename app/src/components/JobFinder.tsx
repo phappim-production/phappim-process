@@ -150,7 +150,7 @@ function JobStatus({ job: j, now, forecast, onOpen }: { job: Job; now: Date; for
   const late = finish ? lateDays(finish, j.due) : 0
   const next = j.phase !== 'done' ? all[cur + 1] : null
   const where = (j.phase === 'production' || j.phase === 'sample') && j.station ? STATION_NAME[j.station]
-    : j.phase === 'materials' ? 'รอผลิต' : j.phase === 'sample_review' ? 'รอลูกค้ายืนยันตัวอย่าง' : j.phase === 'done' ? (j.delivered ? 'จัดส่งแล้ว' : 'รอจัดส่ง') : all[cur]
+    : j.phase === 'materials' ? 'รอผลิต' : j.phase === 'sample_review' ? (j.developOrderId !== undefined ? 'รอบันทึกผลที่ใบ R&D' : 'รอลูกค้ายืนยันตัวอย่าง') : j.phase === 'done' ? (j.delivered ? 'จัดส่งแล้ว' : 'รอจัดส่ง') : all[cur]
   const status = j.phase === 'done' ? 'เสร็จแล้ว'
     : j.status ? STATUS_NAME[j.status]
     : j.phase === 'materials' ? 'แอดมินเช็ควัตถุดิบ แล้วปล่อยเข้าไลน์'
@@ -225,7 +225,7 @@ function Notes({ job: j, now }: { job: Job; now: Date }) {
   if (j.holdReason) notes.push({ tone: 'danger', icon: IconAlert, text: `ติดปัญหา: ${j.holdReason}` })
   if (j.phase === 'materials') notes.push({ tone: 'warn', icon: IconClock, text: 'ยังไม่เข้าไลน์การผลิต · แอดมินเช็ควัตถุดิบ + ถ่ายรูป แล้วกดปล่อยเข้าไลน์' })
   if (isWaitingFilm(j)) notes.push({ tone: isFilmLate(j, now) ? 'danger' : 'warn', icon: IconFilm, text: `รอฟิล์ม DTF · ETA ${shortDate(j.film!.eta)}${isFilmLate(j, now) ? ' (เลยแล้ว ต้องตามร้าน)' : ''}` })
-  if (j.phase === 'sample_review') notes.push({ tone: 'info', icon: IconClock, text: 'รอลูกค้ายืนยันตัวอย่าง · แอดมินควรตามลูกค้า' })
+  if (j.phase === 'sample_review') notes.push({ tone: 'info', icon: IconClock, text: j.developOrderId !== undefined ? 'ตัวอย่างเดินไลน์ครบแล้ว · ฝ่ายผลิตบันทึกผลที่ใบ R&D' : 'รอลูกค้ายืนยันตัวอย่าง · แอดมินควรตามลูกค้า' })
   const lastReport = j.sewingReports?.at(-1)
   if (lastReport && j.station === 'sew' && j.status !== 'hold') {
     notes.push({ tone: 'warn', icon: IconAlert, text: `รายงานล่าสุด: ${lastReport.reason}` })
