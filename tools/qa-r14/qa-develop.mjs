@@ -53,6 +53,7 @@ try {
     await t.clickButton('แกะแพทเทิร์นจากของจริง')
     await t.fillInput('input[placeholder="เช่น L"]', 'L')
     await t.clickButton('XL', { exact: true })
+    await t.fillInput('input[type=number]', '3')
     await t.clickButton('เพิ่มงาน')
     await t.clickButton('หมวก (แก๊ป')
     await t.clickButton('ขึ้นตัวอย่าง', { index: 1 })
@@ -60,8 +61,8 @@ try {
     await waitLabel('ไม่ใช้รูปอ้างอิงที่ 1')
     await t.clickButton('สั่งงาน', { exact: true })
     await t.waitText('สั่งงานแล้ว · ฝ่ายผลิตได้รับแจ้งในกล่องจดหมาย', 15000)
-    const [o] = await sql('select doc_no, urgency, cardinality(photos) p, jsonb_array_length(spec->\'items\') n from public.develop_orders')
-    expect(o.urgency === 'urgent' && o.p === 1 && o.n === 2, JSON.stringify(o))
+    const [o] = await sql('select doc_no, urgency, cardinality(photos) p, jsonb_array_length(spec->\'items\') n, spec->\'items\'->0->>\'qty\' qty from public.develop_orders')
+    expect(o.urgency === 'urgent' && o.p === 1 && o.n === 2 && o.qty === '3', JSON.stringify(o))
     return o.doc_no
   })
 
@@ -150,6 +151,11 @@ try {
       await t.waitText('รายการงาน')
       const ux = await t.measureFloorUx(width)
       expect(ux.docScrollWidth <= width && !ux.overflows.length && !ux.smallButtons.length, `ฟอร์ม ${JSON.stringify(ux)}`)
+      const narrow = await t.ev(() => [...document.querySelectorAll('main input, main select, main textarea')]
+        .filter(el => !['file', 'checkbox', 'radio'].includes(el.type) && el.getClientRects().length)
+        .map(el => ({ name: el.getAttribute('aria-label') || el.placeholder || el.type, w: Math.round(el.getBoundingClientRect().width) }))
+        .filter(x => x.w < 80))
+      expect(!narrow.length, `ช่องกรอกแคบจนพิมพ์ไม่ได้ ${JSON.stringify(narrow)}`)
       await t.screenshot(`develop-form-${width}`)
       return out.join('/')
     })
