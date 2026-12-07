@@ -130,3 +130,8 @@ html.lang-my body { line-height: 1.65; }
 
 /* ใบสั่งงาน R&D จัดให้พอดี A4 หน้าเดียว · เครื่องที่ตั้งกระดาษ Letter ไว้ก็ออกเป็น A4 */
 @page develop { size: A4; margin: 10mm; }
+
+/* พื้นหลังเทาของแอปไม่ติดไปกับใบที่พิมพ์ */
+@media print {
+  :has(.print-doc) { background: none !important; }
+}

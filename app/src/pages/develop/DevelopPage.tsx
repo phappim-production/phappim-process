@@ -149,13 +149,32 @@ function OrderCard({ order: o, today, nameOf, onOpen }: { order: DevelopOrder; t
   )
 }
 
-function Row({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
-  if (children === '' || children === null || children === undefined) return null
+type Cell = { label: string; value: ReactNode; wide?: boolean }
+const isEmpty = (v: ReactNode) => v === '' || v === null || v === undefined || v === false
+
+// ช่องครึ่งที่ไม่มีคู่ขยายเต็มแถว ตารางในใบพิมพ์จึงไม่มีช่องโหว่
+function spans(cells: readonly Cell[]): (Cell & { wide: boolean })[] {
+  const shown = cells.filter(c => !isEmpty(c.value))
+  const out: (Cell & { wide: boolean })[] = []
+  let col = 0
+  shown.forEach((c, i) => {
+    const wide = Boolean(c.wide) || (col === 0 && (i + 1 === shown.length || Boolean(shown[i + 1].wide)))
+    out.push({ ...c, wide })
+    col = wide ? 0 : 1 - col
+  })
+  return out
+}
+
+function Rows({ cells }: { cells: readonly Cell[] }) {
   return (
-    <div className={`grid gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3 print:grid-cols-[6.5rem_1fr] print:gap-x-2 print:gap-y-0 ${wide ? 'print:col-span-2' : ''}`}>
-      <dt className="text-muted">{label}</dt>
-      <dd className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-line">{children}</dd>
-    </div>
+    <dl className="grid gap-2 print:grid-cols-2 print:gap-0 print:border-t print:border-l print:border-ink/30">
+      {spans(cells).map(c => (
+        <div key={c.label} className={`grid gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3 print:grid-cols-[7rem_1fr] print:gap-0 print:border-r print:border-b print:border-ink/30 ${c.wide ? 'print:col-span-2' : ''}`}>
+          <dt className="text-muted print:border-r print:border-ink/30 print:px-1.5">{c.label}</dt>
+          <dd className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-line print:px-1.5">{c.value}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
@@ -184,14 +203,24 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
   }
 
   return (
-    <div className="print-flow mx-auto grid w-full max-w-3xl gap-4 p-4 sm:p-6 print:max-w-none print:gap-1.5 print:p-0 print:text-sm print:leading-[1.35] print:[page:develop]">
+    <div className="print-flow print-doc mx-auto grid w-full max-w-3xl gap-4 p-4 sm:p-6 print:max-w-none print:gap-1.5 print:p-0 print:text-sm print:leading-[1.35] print:[page:develop]">
       <button type="button" className={`${secondaryBtn} justify-self-start print:hidden`} onClick={onBack}><IconChevronLeft className="size-5" />รายการงาน R&amp;D</button>
       {notice && <NoticeBar notice={notice} />}
 
-      <header className="flex flex-wrap items-start gap-3 print:items-center print:border-b-2 print:border-brand print:pb-1">
-        <div className="min-w-0 flex-1 print:flex print:flex-row-reverse print:items-baseline print:justify-end print:gap-3">
+      <div className="hidden items-end justify-between gap-4 border-b-2 border-ink pb-1 print:flex">
+        <div>
+          <p className="text-xl font-bold leading-tight">ใบสั่งงาน R&amp;D</p>
+          <p className="text-xs">ภาพพิมพ์ 142 · ใช้ภายใน ไม่ส่งลูกค้า</p>
+        </div>
+        <div className="text-right">
+          <p>เลขที่ <b className="text-base">{o.doc_no}</b></p>
+          <p className="text-xs">สถานะ: {STATUS[o.status].label} · ความด่วน: <b>{URGENCY[o.urgency].label}</b></p>
+        </div>
+      </div>
+      <header className="flex flex-wrap items-start gap-3 print:hidden">
+        <div className="min-w-0 flex-1">
           <p className="text-sm text-muted">ใบสั่งงาน R&amp;D · ใช้ภายใน ไม่ส่งลูกค้า</p>
-          <h1 className="text-2xl font-bold text-brand print:text-xl">{o.doc_no}</h1>
+          <h1 className="text-2xl font-bold text-brand">{o.doc_no}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Pill tone={STATUS[o.status].tone} dot>{STATUS[o.status].label}</Pill>
@@ -210,60 +239,56 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
       </div>
       {o.status === 'open' && !canWorkDevelop(role) && <p className="text-muted print:hidden">รอฝ่ายผลิตกด "รับงาน"</p>}
 
-      <Card className="p-4 sm:p-5 print:border-0 print:p-0 print:shadow-none">
-        <dl className="grid gap-2 print:grid-cols-2 print:gap-x-6 print:gap-y-0.5">
-          <Row label="สั่งโดย">{`${nameOf(o.created_by) || '—'} · ${stamp(o.created_at)}`}</Row>
-          <Row label="วันที่ต้องการ">{due ? <span className={`font-semibold ${TONE[due.tone].text}`}>{due.text}</span> : 'ไม่ระบุ'}</Row>
-          <Row label="ทำเพื่อ">{purposeText(s)}</Row>
-          <Row label="อ้างอิง">{s.ref}</Row>
-          {o.taken_by && <Row label="ผู้รับงาน">{`${nameOf(o.taken_by)} · ${stamp(o.taken_at)}`}</Row>}
-        </dl>
+      <Card className="p-4 sm:p-5 print:rounded-none print:border-0 print:p-0 print:shadow-none">
+        <Rows cells={[
+          { label: 'สั่งโดย', value: `${nameOf(o.created_by) || '—'} · ${stamp(o.created_at)}` },
+          { label: 'วันที่ต้องการ', value: due ? <span className={`font-semibold ${TONE[due.tone].text}`}>{due.text}</span> : 'ไม่ระบุ' },
+          { label: 'ทำเพื่อ', value: purposeText(s) },
+          { label: 'อ้างอิง', value: s.ref },
+          { label: 'ผู้รับงาน', value: o.taken_by ? `${nameOf(o.taken_by)} · ${stamp(o.taken_at)}` : '' },
+        ]} />
       </Card>
 
       <section className="grid gap-3 print:gap-1.5">
-        <h2 className="text-lg font-bold print:text-base">รายการงาน ({s.items.length})</h2>
+        <h2 className="text-lg font-bold print:mt-1 print:text-sm">รายการงาน ({s.items.length})</h2>
         {s.items.map((it, i) => (
-          <Card key={i} className="border-l-4 border-l-brand p-4 sm:p-5 print:break-inside-avoid print:px-3 print:py-1.5 print:shadow-none">
-            <h3 className="mb-2 text-lg font-bold print:mb-1 print:text-base [overflow-wrap:anywhere]">{i + 1}. {productLabel(it)}{it.style && <span className="font-normal text-muted"> · {it.style}</span>}</h3>
-            <dl className="grid gap-2 print:grid-cols-2 print:gap-x-6 print:gap-y-0.5">
-              <Row label="งานที่ต้องทำ" wide>{itemTasks(it)}</Row>
-              <Row label="ข้อมูลตั้งต้น">{it.sources.join(', ')}</Row>
-              {hasPatternTask(it) && <Row label="ไซซ์">{sizeLine(it)}</Row>}
-              <Row label="ผ้า / วัสดุ">{it.material}</Row>
-              <Row label="จำนวนตัวอย่าง">{it.qty ? `${it.qty.toLocaleString('th-TH')} ${unitFor(it, products)}` : ''}</Row>
-              <Row label="สเปกผลิต" wide>{prodLine(it, products)}</Row>
-              <Row label="โจทย์" wide>{it.detail}</Row>
-            </dl>
+          <Card key={i} className="border-l-4 border-l-brand p-4 sm:p-5 print:break-inside-avoid print:rounded-none print:border-0 print:p-0 print:shadow-none">
+            <h3 className="mb-2 text-lg font-bold print:mb-0 print:border print:border-b-0 print:border-ink/30 print:bg-paper print:px-1.5 print:text-sm [overflow-wrap:anywhere]">{i + 1}. {productLabel(it)}{it.style && <span className="font-normal text-muted"> · {it.style}</span>}</h3>
+            <Rows cells={[
+              { label: 'งานที่ต้องทำ', value: itemTasks(it), wide: true },
+              { label: 'ข้อมูลตั้งต้น', value: it.sources.join(', ') },
+              { label: 'ไซซ์', value: hasPatternTask(it) ? sizeLine(it) : '' },
+              { label: 'ผ้า / วัสดุ', value: it.material },
+              { label: 'จำนวนตัวอย่าง', value: it.qty ? `${it.qty.toLocaleString('th-TH')} ${unitFor(it, products)}` : '' },
+              { label: 'สเปกผลิต', value: prodLine(it, products), wide: true },
+              { label: 'โจทย์', value: it.detail, wide: true },
+            ]} />
           </Card>
         ))}
       </section>
 
       {o.photos.length > 0 && (
-        <Card className="grid gap-3 p-4 sm:p-5 print:break-inside-avoid print:grid-cols-[6.5rem_1fr] print:gap-2 print:border-0 print:p-0 print:shadow-none">
+        <Card className="grid gap-3 p-4 sm:p-5 print:break-inside-avoid print:grid-cols-[7rem_1fr] print:gap-2 print:border-0 print:p-0 print:shadow-none">
           <h2 className="text-lg font-bold print:text-sm print:font-normal print:text-muted">รูปอ้างอิง</h2>
           <PhotoStrip paths={o.photos} label="รูปอ้างอิง" />
         </Card>
       )}
 
       {(outputsText(s) || s.files_at || s.notes) && (
-        <Card className="p-4 sm:p-5 print:border-0 print:p-0 print:shadow-none">
+        <Card className="p-4 sm:p-5 print:rounded-none print:border-0 print:p-0 print:shadow-none">
           <h2 className="mb-2 text-lg font-bold print:hidden">สิ่งที่ต้องส่งคืน</h2>
-          <dl className="grid gap-2 print:grid-cols-2 print:gap-x-6 print:gap-y-0.5">
-            <Row label="ส่งคืน" wide>{outputsText(s)}</Row>
-            <Row label="เก็บไว้ที่">{s.files_at}</Row>
-            <Row label="หมายเหตุ" wide>{s.notes}</Row>
-          </dl>
+          <Rows cells={[{ label: 'ส่งคืน', value: outputsText(s), wide: true }, { label: 'เก็บไว้ที่', value: s.files_at }, { label: 'หมายเหตุ', value: s.notes, wide: true }]} />
         </Card>
       )}
 
       {o.status === 'done' && o.result && (
-        <Card className={`grid gap-3 border-l-4 p-4 sm:p-5 print:break-inside-avoid print:shadow-none ${o.result === 'pass' ? 'border-l-ok' : o.result === 'rework' ? 'border-l-warn' : 'border-l-danger'}`}>
-          <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold print:text-base">ผลงาน <Pill tone={RESULT[o.result].tone}>{RESULT[o.result].label}</Pill></h2>
-          <dl className="grid gap-2 print:grid-cols-2 print:gap-x-6 print:gap-y-0.5">
-            <Row label="บันทึกโดย">{`${nameOf(o.finished_by)} · ${stamp(o.finished_at)}`}</Row>
-            <Row label="ไฟล์ / ตัวอย่างอยู่ที่">{o.result_where ?? ''}</Row>
-            <Row label="บันทึกผล" wide>{o.result_note ?? ''}</Row>
-          </dl>
+        <Card className={`grid gap-3 border-l-4 p-4 sm:p-5 print:break-inside-avoid print:gap-1 print:rounded-none print:border-0 print:p-0 print:shadow-none ${o.result === 'pass' ? 'border-l-ok' : o.result === 'rework' ? 'border-l-warn' : 'border-l-danger'}`}>
+          <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold print:gap-0 print:text-sm">ผลงาน<span className="print:hidden"><Pill tone={RESULT[o.result].tone}>{RESULT[o.result].label}</Pill></span><span className="hidden print:inline">: {RESULT[o.result].label}</span></h2>
+          <Rows cells={[
+            { label: 'บันทึกโดย', value: `${nameOf(o.finished_by)} · ${stamp(o.finished_at)}` },
+            { label: 'ไฟล์ / ตัวอย่างอยู่ที่', value: o.result_where ?? '' },
+            { label: 'บันทึกผล', value: o.result_note ?? '', wide: true },
+          ]} />
           <PhotoStrip paths={o.result_photos} label="รูปผลงาน" />
         </Card>
       )}
@@ -273,8 +298,8 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
       )}
 
       {active && (
-        <section className="hidden grid-cols-[7rem_1fr_1fr_1fr] gap-x-6 border border-dashed border-muted px-3 py-2 print:grid print:break-inside-avoid">
-          <h2 className="row-span-3 self-center font-bold">ฝ่ายผลิตกรอก <span className="font-normal">(แล้วบันทึกผลในระบบ)</span></h2>
+        <section className="hidden grid-cols-[7rem_1fr_1fr_1fr] gap-x-4 border border-ink/30 px-3 py-2 print:grid print:break-inside-avoid">
+          <h2 className="row-span-3 self-center font-bold">ฝ่ายผลิตกรอก <span className="block text-xs font-normal">แล้วบันทึกผลในระบบ</span></h2>
           {[['ผู้รับงาน', ''], ['วันที่รับงาน', ''], ['วันที่เสร็จ', ''], ['ผล:  ☐ ผ่าน ใช้ได้   ☐ ต้องแก้ต่อ   ☐ ไม่ผ่าน', 'col-span-2'], ['ไฟล์ / ตัวอย่างอยู่ที่', ''], ['บันทึกผล', 'col-span-3']].map(([l, span]) => (
             <div key={l} className={`min-h-6 border-b border-dotted border-muted pt-1.5 ${span}`}>{l}</div>
           ))}

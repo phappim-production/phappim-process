@@ -262,6 +262,8 @@ try {
     expect(!(await mainText()).includes('ผลิตจริงต่อ?'), 'ฝ่ายผลิตไม่ควรเห็นปุ่มเปิดใบยืนยัน')
     await t.goto('admin1', `#/develop?id=${id}`, 375)
     await t.waitText('ผลิตจริงต่อ?')
+    const done = await t.printPdf('develop-done', { paperWidth: 8.27, paperHeight: 11.69 })
+    expect((readFileSync(done.path, 'latin1').match(/\/Type\s*\/Page[^s]/g) || []).length === 1, 'ใบที่เสร็จแล้วพิมพ์เกิน 1 หน้า')
     const ux = await t.measureFloorUx(375)
     expect(ux.docScrollWidth <= 375 && !ux.overflows.length && !ux.smallButtons.length, JSON.stringify(ux))
     await t.ev(() => { window.open = () => null })
