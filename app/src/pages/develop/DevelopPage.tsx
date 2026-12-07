@@ -149,10 +149,10 @@ function OrderCard({ order: o, today, nameOf, onOpen }: { order: DevelopOrder; t
   )
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
   if (children === '' || children === null || children === undefined) return null
   return (
-    <div className="grid gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3 print:grid-cols-[8rem_1fr]">
+    <div className={`grid gap-1 sm:grid-cols-[10rem_1fr] sm:gap-3 print:grid-cols-[6.5rem_1fr] print:gap-x-2 print:gap-y-0 ${wide ? 'print:col-span-2' : ''}`}>
       <dt className="text-muted">{label}</dt>
       <dd className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-line">{children}</dd>
     </div>
@@ -184,14 +184,14 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
   }
 
   return (
-    <div className="print-flow mx-auto grid w-full max-w-3xl gap-4 p-4 sm:p-6 print:max-w-none print:gap-2 print:p-0">
+    <div className="print-flow mx-auto grid w-full max-w-3xl gap-4 p-4 sm:p-6 print:max-w-none print:gap-1.5 print:p-0 print:text-sm print:[page:develop]">
       <button type="button" className={`${secondaryBtn} justify-self-start print:hidden`} onClick={onBack}><IconChevronLeft className="size-5" />รายการงาน R&amp;D</button>
       {notice && <NoticeBar notice={notice} />}
 
-      <header className="flex flex-wrap items-start gap-3 print:border-b-2 print:border-brand print:pb-2">
-        <div className="min-w-0 flex-1">
+      <header className="flex flex-wrap items-start gap-3 print:items-center print:border-b-2 print:border-brand print:pb-1">
+        <div className="min-w-0 flex-1 print:flex print:flex-row-reverse print:items-baseline print:justify-end print:gap-3">
           <p className="text-sm text-muted">ใบสั่งงาน R&amp;D · ใช้ภายใน ไม่ส่งลูกค้า</p>
-          <h1 className="text-2xl font-bold text-brand">{o.doc_no}</h1>
+          <h1 className="text-2xl font-bold text-brand print:text-xl">{o.doc_no}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Pill tone={STATUS[o.status].tone} dot>{STATUS[o.status].label}</Pill>
@@ -211,57 +211,57 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
       {o.status === 'open' && !canWorkDevelop(role) && <p className="text-muted print:hidden">รอฝ่ายผลิตกด "รับงาน"</p>}
 
       <Card className="p-4 sm:p-5 print:border-0 print:p-0 print:shadow-none">
-        <dl className="grid gap-2">
+        <dl className="grid gap-2 print:grid-cols-2 print:gap-x-6 print:gap-y-0.5">
           <Row label="สั่งโดย">{`${nameOf(o.created_by) || '—'} · ${stamp(o.created_at)}`}</Row>
-          <Row label="ต้องการภายใน">{due ? <span className={`font-semibold ${TONE[due.tone].text}`}>{due.text}</span> : 'ไม่ระบุ'}</Row>
+          <Row label="วันที่ต้องการ">{due ? <span className={`font-semibold ${TONE[due.tone].text}`}>{due.text}</span> : 'ไม่ระบุ'}</Row>
           <Row label="ทำเพื่อ">{purposeText(s)}</Row>
           <Row label="อ้างอิง">{s.ref}</Row>
           {o.taken_by && <Row label="ผู้รับงาน">{`${nameOf(o.taken_by)} · ${stamp(o.taken_at)}`}</Row>}
         </dl>
       </Card>
 
-      <section className="grid gap-3 print:gap-2">
-        <h2 className="text-lg font-bold">รายการงาน ({s.items.length})</h2>
+      <section className="grid gap-3 print:gap-1.5">
+        <h2 className="text-lg font-bold print:text-base">รายการงาน ({s.items.length})</h2>
         {s.items.map((it, i) => (
-          <Card key={i} className="border-l-4 border-l-brand p-4 sm:p-5 print:break-inside-avoid print:p-3 print:shadow-none">
-            <h3 className="mb-2 text-lg font-bold [overflow-wrap:anywhere]">{i + 1}. {productLabel(it)}{it.style && <span className="font-normal text-muted"> · {it.style}</span>}</h3>
-            <dl className="grid gap-2">
-              <Row label="งานที่ต้องทำ">{itemTasks(it)}</Row>
+          <Card key={i} className="border-l-4 border-l-brand p-4 sm:p-5 print:break-inside-avoid print:px-3 print:py-1.5 print:shadow-none">
+            <h3 className="mb-2 text-lg font-bold print:mb-1 print:text-base [overflow-wrap:anywhere]">{i + 1}. {productLabel(it)}{it.style && <span className="font-normal text-muted"> · {it.style}</span>}</h3>
+            <dl className="grid gap-2 print:grid-cols-2 print:gap-x-6 print:gap-y-0.5">
+              <Row label="งานที่ต้องทำ" wide>{itemTasks(it)}</Row>
               <Row label="ข้อมูลตั้งต้น">{it.sources.join(', ')}</Row>
               {hasPatternTask(it) && <Row label="ไซซ์">{sizeLine(it)}</Row>}
               <Row label="ผ้า / วัสดุ">{it.material}</Row>
               <Row label="จำนวนตัวอย่าง">{it.qty ? `${it.qty.toLocaleString('th-TH')} ${unitFor(it, products)}` : ''}</Row>
-              <Row label="โจทย์">{it.detail}</Row>
+              <Row label="โจทย์" wide>{it.detail}</Row>
             </dl>
           </Card>
         ))}
       </section>
 
       {o.photos.length > 0 && (
-        <Card className="grid gap-3 p-4 sm:p-5 print:break-inside-avoid print:border-0 print:p-0 print:shadow-none">
-          <h2 className="text-lg font-bold">รูปอ้างอิง</h2>
+        <Card className="grid gap-3 p-4 sm:p-5 print:break-inside-avoid print:grid-cols-[6.5rem_1fr] print:gap-2 print:border-0 print:p-0 print:shadow-none">
+          <h2 className="text-lg font-bold print:text-sm print:font-normal print:text-muted">รูปอ้างอิง</h2>
           <PhotoStrip paths={o.photos} label="รูปอ้างอิง" />
         </Card>
       )}
 
       {(outputsText(s) || s.files_at || s.notes) && (
         <Card className="p-4 sm:p-5 print:border-0 print:p-0 print:shadow-none">
-          <h2 className="mb-2 text-lg font-bold">สิ่งที่ต้องส่งคืน</h2>
-          <dl className="grid gap-2">
-            <Row label="ส่งคืน">{outputsText(s)}</Row>
+          <h2 className="mb-2 text-lg font-bold print:hidden">สิ่งที่ต้องส่งคืน</h2>
+          <dl className="grid gap-2 print:grid-cols-2 print:gap-x-6 print:gap-y-0.5">
+            <Row label="ส่งคืน" wide>{outputsText(s)}</Row>
             <Row label="เก็บไว้ที่">{s.files_at}</Row>
-            <Row label="หมายเหตุ">{s.notes}</Row>
+            <Row label="หมายเหตุ" wide>{s.notes}</Row>
           </dl>
         </Card>
       )}
 
       {o.status === 'done' && o.result && (
         <Card className={`grid gap-3 border-l-4 p-4 sm:p-5 print:break-inside-avoid print:shadow-none ${o.result === 'pass' ? 'border-l-ok' : o.result === 'rework' ? 'border-l-warn' : 'border-l-danger'}`}>
-          <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold">ผลงาน <Pill tone={RESULT[o.result].tone}>{RESULT[o.result].label}</Pill></h2>
-          <dl className="grid gap-2">
+          <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold print:text-base">ผลงาน <Pill tone={RESULT[o.result].tone}>{RESULT[o.result].label}</Pill></h2>
+          <dl className="grid gap-2 print:grid-cols-2 print:gap-x-6 print:gap-y-0.5">
             <Row label="บันทึกโดย">{`${nameOf(o.finished_by)} · ${stamp(o.finished_at)}`}</Row>
             <Row label="ไฟล์ / ตัวอย่างอยู่ที่">{o.result_where ?? ''}</Row>
-            <Row label="บันทึกผล">{o.result_note ?? ''}</Row>
+            <Row label="บันทึกผล" wide>{o.result_note ?? ''}</Row>
           </dl>
           <PhotoStrip paths={o.result_photos} label="รูปผลงาน" />
         </Card>
@@ -272,29 +272,28 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
       )}
 
       {active && (
-        <section className="hidden gap-1 border border-dashed border-muted p-3 print:grid print:break-inside-avoid">
-          <h2 className="font-bold">ฝ่ายผลิตกรอก (แล้วบันทึกผลในระบบ)</h2>
-          {['ผู้รับงาน', 'วันที่รับงาน', 'วันที่เสร็จ', 'ผล:  ☐ ผ่าน ใช้ได้   ☐ ต้องแก้ต่อ   ☐ ไม่ผ่าน', 'ไฟล์ / ตัวอย่างอยู่ที่', 'บันทึกผล', ''].map((l, i) => (
-            <div key={i} className="min-h-8 border-b border-dotted border-muted pt-3">{l}</div>
+        <section className="hidden grid-cols-3 gap-x-6 border border-dashed border-muted px-3 py-2 print:grid print:break-inside-avoid">
+          <h2 className="col-span-3 font-bold">ฝ่ายผลิตกรอก (แล้วบันทึกผลในระบบ)</h2>
+          {[['ผู้รับงาน', ''], ['วันที่รับงาน', ''], ['วันที่เสร็จ', ''], ['ผล:  ☐ ผ่าน ใช้ได้   ☐ ต้องแก้ต่อ   ☐ ไม่ผ่าน', 'col-span-2'], ['ไฟล์ / ตัวอย่างอยู่ที่', ''], ['บันทึกผล', 'col-span-3']].map(([l, span]) => (
+            <div key={l} className={`min-h-6 border-b border-dotted border-muted pt-1.5 ${span}`}>{l}</div>
           ))}
         </section>
       )}
 
       {o.status !== 'cancelled' && (
-        <section aria-label="ช่องลงชื่อ" className="hidden grid-cols-3 gap-4 pt-6 print:grid print:break-inside-avoid">
+        <section aria-label="ช่องลงชื่อ" className="hidden grid-cols-3 gap-4 pt-3 print:grid print:break-inside-avoid">
           {[['ผู้สั่งงาน', nameOf(o.created_by)], ['ผู้อนุมัติ', ''], ['ฝ่ายผลิต', o.taken_by ? nameOf(o.taken_by) : '']].map(([role, name]) => (
-            <div key={role} className="grid gap-1 text-center">
-              <div className="h-14 border-b border-ink" />
+            <div key={role} className="grid gap-0.5 text-center">
+              <div className="h-9 border-b border-ink" />
               <p>( {name || ' '.repeat(30)} )</p>
-              <p className="font-bold">{role}</p>
-              <p className="text-sm">วันที่ ____/____/________</p>
+              <p><b>{role}</b> · วันที่ ___/___/_____</p>
             </div>
           ))}
         </section>
       )}
 
       <section className="grid gap-2 print:hidden">
-        <h2 className="text-lg font-bold">ประวัติ</h2>
+        <h2 className="text-lg font-bold print:text-base">ประวัติ</h2>
         {events === null ? <p role="status" className="text-muted">กำลังโหลดประวัติ…</p> : events.length === 0 ? <p className="text-muted">ยังไม่มีประวัติ</p> : (
           <ol className="grid gap-1">
             {events.map(e => (
@@ -335,7 +334,7 @@ function ToProduction({ order: o }: { order: DevelopOrder }) {
   }
   return (
     <Card className="grid gap-3 border-l-4 border-l-ok p-4 sm:p-5 print:hidden">
-      <h2 className="text-lg font-bold">ผลิตจริงต่อ?</h2>
+      <h2 className="text-lg font-bold print:text-base">ผลิตจริงต่อ?</h2>
       <p>เปิดใบยืนยันการผลิตใบใหม่ เลือกสินค้าและชื่องานไว้ให้ · ผ้า แบบ ไซซ์ และผลงานจาก {o.doc_no} อยู่ใน &quot;หมายเหตุถึงฝ่ายผลิต&quot; · ใส่เลขที่ใบ ข้อมูลลูกค้า จำนวน กำหนดส่ง และแนบม็อคอัพ แล้วกด &quot;บันทึกเข้าระบบ&quot;</p>
       <div className="flex flex-wrap gap-2">
         {o.spec.items.map((it, i) => (

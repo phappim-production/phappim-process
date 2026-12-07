@@ -26,8 +26,8 @@ export function PhotoStrip({ paths, label }: { paths: readonly string[]; label: 
         return (
           <li key={p}>
             {url
-              ? <a href={url} target="_blank" rel="noreferrer"><img src={mockupThumbUrl(url)} alt={`${label}ที่ ${i + 1}`} className="size-24 rounded-lg border border-line object-cover print:size-32" /></a>
-              : <span className="grid size-24 place-items-center rounded-lg border border-line bg-paper text-sm text-muted">{label} {i + 1}</span>}
+              ? <a href={url} target="_blank" rel="noreferrer"><img src={mockupThumbUrl(url)} alt={`${label}ที่ ${i + 1}`} className="size-24 rounded-lg border border-line object-cover print:size-20" /></a>
+              : <span className="grid size-24 place-items-center rounded-lg border border-line bg-paper text-sm text-muted print:size-20">{label} {i + 1}</span>}
           </li>
         )
       })}

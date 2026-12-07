@@ -1,5 +1,6 @@
 // งาน R&D: แอดมินสั่ง → ฝ่ายผลิตรับจากกล่องจดหมาย → บันทึกผลพร้อมรูป → คนสั่งได้แจ้ง → ยกเลิกใบ → พิมพ์ · QC เปิดไม่ได้ · 375/768/1440 px · ระบบจำลองในเครื่องเท่านั้น
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 import { startLocalStack } from './server.mjs'
 import { openChrome, waitFor } from './chrome.mjs'
 
@@ -181,6 +182,31 @@ try {
     expect(['ผู้สั่งงาน', 'ผู้อนุมัติ', 'ฝ่ายผลิต', 'แอดมิน 1'].every(w => print.sign.includes(w)), `ช่องลงชื่อ ${print.sign}`)
     expect(await t.ev(() => getComputedStyle(document.querySelector('[aria-label="ช่องลงชื่อ"]')).display === 'none'), 'ช่องลงชื่อต้องไม่ขึ้นบนจอ')
     return pdf.path
+  })
+
+  await step('พิมพ์ใบ 2 งานกรอกครบทุกช่อง + รูปอ้างอิง: ได้ A4 หน้าเดียว', async () => {
+    const it = (product, code) => ({ product, product_code: code, style: 'แขนยาว-ขายาว คอปก', tasks: ['แกะแพทเทิร์นจากของจริง', 'ทำไซซ์ (Grading)', 'ขึ้นตัวอย่าง'], sources: ['ของจริง / ตัวอย่าง', 'ตารางไซซ์'], base_size: 'M', sizes: ['S', 'L', 'XL', '2XL'], seam: 'รวมค่าเผื่อเย็บ', material: 'ผ้าซาตินเงา สีกรม', qty: 2, unit: 'ชุด', detail: 'ลูกค้าอยากได้ทรงหลวมขึ้น\nกางเกงเอวยางยืด มีเชือกผูก\nปลายขาจั๊ม' })
+    const spec = { purpose: ['พัฒนาสินค้าใหม่', 'เตรียมเสนอลูกค้า'], ref: 'ลูกค้าส่งตัวอย่างมา', items: [it('ชุดนอน', 'pajama'), it('เสื้อโปโล', 'polo')], outputs: ['ไฟล์แพทเทิร์น', 'ชิ้นตัวอย่าง', 'ตารางขนาดสำเร็จ'], formats: ['DXF', 'PDF ขนาดจริง'], files_at: 'ไดรฟ์ R&D / ชุดนอน', notes: 'ส่งก่อนประชุมวันศุกร์' }
+    const id = (await sql(`with c as materialized (select set_config('request.jwt.claim.sub', '91400000-0000-0000-0000-000000000003', false) x)
+      select public.save_develop_order(null, 'urgent', current_date + 5, $1::jsonb) id from c`, [JSON.stringify(spec)]))[0].id
+    await t.goto('admin1', `#/develop?id=${id}`, 1440)
+    await t.clickButton('แก้ใบ')
+    await t.uploadFiles('input[type=file]', ['mockup-front.png', 'mockup-back.jpg', 'mockup-detail.webp'].map(f => fileURLToPath(new URL(`./demo-img/${f}`, import.meta.url))), { index: 0 })
+    await waitLabel('ไม่ใช้รูปอ้างอิงที่ 3')
+    await t.clickButton('บันทึกการแก้')
+    await waitFor(async () => (await sql('select cardinality(photos) n from public.develop_orders where id = $1', [id]))[0].n === 3, 'รูปอ้างอิง 3 รูป', 20000)
+    const out = []
+    for (const [w, paper] of [[1440, { paperWidth: 8.5, paperHeight: 11 }], [375, { paperWidth: 8.27, paperHeight: 11.69 }]]) {
+      await t.goto('admin1', `#/develop?id=${id}`, w)
+      await t.waitText('ไฟล์แพทเทิร์น (DXF, PDF ขนาดจริง)')
+      const pdf = await t.printPdf(`develop-full-${w}`, paper)
+      const raw = readFileSync(pdf.path, 'latin1')
+      const pages = (raw.match(/\/Type\s*\/Page[^s]/g) || []).length
+      const a4 = /MediaBox \[0 0 594\.9\d* 841\.9\d*\]/.test(raw)
+      expect(pages === 1 && a4, `${w}px: ${pages} หน้า · A4 ${a4}`)
+      out.push(`${w}px 1 หน้า`)
+    }
+    return out.join(' · ')
   })
 
   await step('ใบที่ผ่าน: แอดมินเปิดใบยืนยันผลิตจริง ฟอร์มได้สินค้า ชื่องาน ผ้า เด็ก และหมายเหตุ', async () => {
