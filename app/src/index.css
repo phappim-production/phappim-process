@@ -127,3 +127,6 @@ html.lang-my body { line-height: 1.65; }
   :is(.h-dvh, .h-full):has(.print-flow) { height: auto !important; }
   :is(.overflow-y-auto, .overflow-hidden):has(.print-flow) { overflow: visible !important; }
 }
+
+/* ใบสั่งงาน R&D จัดให้พอดี A4 หน้าเดียว · เครื่องที่ตั้งกระดาษ Letter ไว้ก็ออกเป็น A4 */
+@page develop { size: A4; margin: 10mm; }
