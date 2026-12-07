@@ -86,3 +86,12 @@ it('สต็อกวัตถุดิบ: ทุกบทบาทยกเ�
   for (const role of ['admin', 'manager', 'production', 'supervisor', 'owner', 'qc'] as EmployeeRole[]) expect(roleMenu(role).flatMap(g => g.items).some(i => i.hash === '#/stock'), role).toBe(true)
   expect(bottomBar(roleMenu('qc'), '#/mine').shown.map(i => i.hash)).toContain('#/stock')
 })
+
+it('สต็อกวัตถุดิบ: พนักงานสถานีที่จับคู่ QC + Packing มีในเมนูและแถบล่าง · สถานีอื่นไม่มี', () => {
+  const hasStock = (stations: string[]) => roleMenu('staff', stations).flatMap(g => g.items).some(i => i.hash === '#/stock')
+  expect(hasStock(['qc_pack'])).toBe(true)
+  expect(hasStock(['cut', 'qc_pack'])).toBe(true)
+  expect(hasStock(['cut', 'sew'])).toBe(false)
+  expect(hasStock([])).toBe(false)
+  expect(bottomBar(roleMenu('staff', ['qc_pack']), '#/mine').shown.map(i => i.hash)).toContain('#/stock')
+})

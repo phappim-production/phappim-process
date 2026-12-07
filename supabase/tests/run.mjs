@@ -261,6 +261,8 @@ const { stockSackTests } = await import('./stock-sack.mjs')
 await stockSackTests({ db, ok })
 const { stockKindsTests } = await import('./stock-kinds.mjs')
 await stockKindsTests({ db, ok })
+const { staffQcStockTests } = await import('./staff-qc-stock.mjs')
+await staffQcStockTests({ db, ok })
 // ไฟล์นี้รันซ้ำ migration ที่ขยายชนิดกล่องจดหมาย จึงต้องอยู่หลังการรันซ้ำของ stock
 const { outsourceRequestTests } = await import('./outsource-requests.mjs')
 await outsourceRequestTests({ db, ok })

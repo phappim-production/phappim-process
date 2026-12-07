@@ -52,7 +52,7 @@ export function canCancelJob(role: EmployeeRole): boolean {
   return role === 'manager' || role === 'owner'
 }
 
-export function canOpenPage(role: EmployeeRole, page: PageKey): boolean {
+export function canOpenPage(role: EmployeeRole, page: PageKey, stations: readonly string[] = []): boolean {
   switch (page) {
     case 'settings':
     case 'sysOverview':
@@ -79,7 +79,7 @@ export function canOpenPage(role: EmployeeRole, page: PageKey): boolean {
     case 'deliveries':
       return role !== 'staff' && role !== 'qc'
     case 'stock':
-      return role !== 'staff'
+      return stockRole(role, stations) !== 'staff'
     case 'develop':
       return role !== 'staff' && role !== 'qc'
     default:
@@ -96,6 +96,10 @@ export const canApproveMockup = (role: EmployeeRole) => ['owner', 'admin', 'mana
 export const canReturnMockup = (role: EmployeeRole) => ['owner', 'manager', 'production'].includes(role)
 export const canAckMockup = (role: EmployeeRole) => ['owner', 'production', 'supervisor', 'qc', 'staff'].includes(role)
 export const canSeeMockupDraft = (role: EmployeeRole) => ['owner', 'manager', 'admin', 'production', 'supervisor'].includes(role)
+
+// ตรงกับ private.staff_at_qc_pack: staff ที่จับคู่ QC + Packing ใช้สต็อกเท่าบทบาท QC
+export const stockRole = (role: EmployeeRole, stations: readonly string[]): EmployeeRole =>
+  role === 'staff' && stations.includes('qc_pack') ? 'qc' : role
 
 // ตรงกับ save_stock_item / count_stock / issue_stock / receive_stock และ RLS ของ stock_costs
 export const canUseStock = (role: EmployeeRole) => role === 'admin' || role === 'production' || role === 'owner'
