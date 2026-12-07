@@ -1,0 +1,221 @@
+import type { Tone } from '../components/tone'
+
+export type DevelopStatus = 'open' | 'doing' | 'done' | 'cancelled'
+export type DevelopUrgency = 'normal' | 'urgent' | 'very_urgent'
+export type DevelopResult = 'pass' | 'rework' | 'fail'
+
+export type DevelopItem = {
+  product: string; product_code: string | null; style: string
+  tasks: string[]; task_other: string; sources: string[]
+  base_size: string; sizes: string[]; size_other: string; seam: string
+  material: string; qty: number | null; unit: string; detail: string
+}
+export type DevelopSpec = {
+  purpose: string[]; purpose_other: string; ref: string
+  items: DevelopItem[]; outputs: string[]; formats: string[]; files_at: string; notes: string
+}
+export type DevelopOrder = {
+  id: number; doc_no: string; status: DevelopStatus; urgency: DevelopUrgency; due_date: string | null
+  spec: DevelopSpec; photos: string[]
+  created_by: string | null; created_at: string; updated_at: string
+  taken_by: string | null; taken_at: string | null; finished_by: string | null; finished_at: string | null
+  result: DevelopResult | null; result_where: string | null; result_note: string | null; result_photos: string[]
+  cancelled_by: string | null; cancelled_at: string | null; cancel_reason: string | null
+}
+export type DevelopEvent = { id: number; order_id: number; kind: string; by: string | null; at: string; data: Record<string, unknown> }
+export type DevelopProduct = { code: string; name: string; category: string; unit: string }
+
+export const DEVELOP_FOLDER = 'develop-orders'
+export const MAX_DEVELOP_PHOTOS = 12
+export const MAX_DEVELOP_ITEMS = 20
+export const NEW_PRODUCT = 'สินค้าใหม่ (ยังไม่มีในรายการ)'
+
+export const PRODUCT_GROUPS: readonly (readonly [string, string])[] = [
+  ['garment', 'เสื้อผ้า / ชุด'], ['flat', 'ผ้าผืน / ป้าย / ธง'], ['bag', 'ถุงและกระเป๋า'], ['hat', 'หมวก'], ['other', 'ของพรีเมียม / งานบริการ / อื่นๆ'],
+]
+export const PURPOSES = ['พัฒนาสินค้าใหม่', 'ปรับปรุงสินค้าเดิม', 'เตรียมเสนอลูกค้า', 'แก้ปัญหาในการผลิต', 'ทดลองวัสดุ / วิธีผลิต']
+export const TASK_GROUPS: readonly (readonly [string, readonly string[]])[] = [
+  ['แพทเทิร์น', ['แกะแพทเทิร์นจากของจริง', 'แก้ / ปรับแพทเทิร์นเดิม', 'ทำแพทเทิร์นใหม่จากแบบ / สเก็ตช์', 'ทำไซซ์ (Grading)', 'วางแพทเทิร์น / มาร์คเกอร์']],
+  ['ตัวอย่าง', ['ขึ้นตัวอย่าง', 'เย็บทดลอง / หาวิธีเย็บ']],
+  ['วัสดุและงานพิมพ์', ['ทดลองผ้า / วัสดุ', 'ทดสอบการหด / สีตก', 'ทดลองงานพิมพ์ / สี', 'ทดลอง DTF / การรีด']],
+  ['ข้อมูลการผลิต', ['คำนวณการใช้ผ้าต่อชิ้น', 'ทำตารางขนาดสำเร็จ', 'จับเวลา / หาขั้นตอนผลิต']],
+]
+const PATTERN_TASKS = new Set(TASK_GROUPS[0][1])
+export const SOURCES = ['ของจริง / ตัวอย่าง', 'แพทเทิร์นเดิม', 'รูปภาพ / สเก็ตช์', 'ตารางไซซ์', 'ไม่มี (คิดใหม่)']
+export const SIZES = ['SS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', 'Free size']
+export const SEAMS = ['รวมค่าเผื่อเย็บ', 'ไม่รวมค่าเผื่อเย็บ']
+export const UNITS = ['ตัว', 'ผืน', 'ใบ', 'ชิ้น', 'ชุด', 'เส้น', 'หลา']
+export const OUTPUTS = ['ไฟล์แพทเทิร์น', 'แพทเทิร์นกระดาษ', 'ชิ้นตัวอย่าง', 'ตารางขนาดสำเร็จ', 'การใช้ผ้า / วัสดุต่อชิ้น', 'เวลาผลิตต่อชิ้น', 'รายงานผลทดลอง + รูป']
+export const PATTERN_FILE = OUTPUTS[0]
+export const FORMATS = ['DXF', 'PDF ขนาดจริง', 'AI']
+
+export const URGENCY: Record<DevelopUrgency, { label: string; tone: Tone }> = {
+  normal: { label: 'ปกติ', tone: 'neutral' }, urgent: { label: 'ด่วน', tone: 'warn' }, very_urgent: { label: 'ด่วนมาก', tone: 'danger' },
+}
+export const STATUS: Record<DevelopStatus, { label: string; tone: Tone }> = {
+  open: { label: 'รอรับงาน', tone: 'warn' }, doing: { label: 'กำลังทำ', tone: 'info' }, done: { label: 'เสร็จแล้ว', tone: 'ok' }, cancelled: { label: 'ยกเลิกแล้ว', tone: 'neutral' },
+}
+export const RESULT: Record<DevelopResult, { label: string; tone: Tone }> = {
+  pass: { label: 'ผ่าน ใช้ได้', tone: 'ok' }, rework: { label: 'ต้องแก้ต่อ', tone: 'warn' }, fail: { label: 'ไม่ผ่าน', tone: 'danger' },
+}
+export const EVENT_LABEL: Record<string, string> = {
+  created: 'สั่งงาน', edited: 'แก้ใบ', taken: 'รับงาน', finished: 'บันทึกผล', cancelled: 'ยกเลิก',
+}
+
+export const emptyItem = (): DevelopItem => ({
+  product: '', product_code: null, style: '', tasks: [], task_other: '', sources: [],
+  base_size: '', sizes: [], size_other: '', seam: '', material: '', qty: null, unit: '', detail: '',
+})
+export const emptySpec = (): DevelopSpec => ({ purpose: [], purpose_other: '', ref: '', items: [emptyItem()], outputs: [], formats: [], files_at: '', notes: '' })
+
+type Row = Record<string, unknown>
+const str = (v: unknown) => (typeof v === 'string' ? v : '')
+const strOrNull = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null)
+const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+const obj = (v: unknown): Row => (v && typeof v === 'object' && !Array.isArray(v) ? v as Row : {})
+const num = (v: unknown) => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN; return Number.isFinite(n) && n > 0 ? n : null }
+const pick = <T extends string>(v: unknown, keys: readonly T[], fallback: T): T => (keys as readonly unknown[]).includes(v) ? v as T : fallback
+
+export function toItem(v: unknown): DevelopItem {
+  const r = obj(v)
+  return {
+    product: str(r.product), product_code: strOrNull(r.product_code), style: str(r.style),
+    tasks: strs(r.tasks), task_other: str(r.task_other), sources: strs(r.sources),
+    base_size: str(r.base_size), sizes: strs(r.sizes), size_other: str(r.size_other), seam: str(r.seam),
+    material: str(r.material), qty: num(r.qty), unit: str(r.unit), detail: str(r.detail),
+  }
+}
+
+export function toSpec(v: unknown): DevelopSpec {
+  const r = obj(v)
+  const items = Array.isArray(r.items) ? r.items.map(toItem) : []
+  return {
+    purpose: strs(r.purpose), purpose_other: str(r.purpose_other), ref: str(r.ref), items,
+    outputs: strs(r.outputs), formats: strs(r.formats), files_at: str(r.files_at), notes: str(r.notes),
+  }
+}
+
+export function toDevelopOrder(r: Row): DevelopOrder {
+  return {
+    id: Number(r.id), doc_no: str(r.doc_no),
+    status: pick(r.status, ['open', 'doing', 'done', 'cancelled'] as const, 'open'),
+    urgency: pick(r.urgency, ['normal', 'urgent', 'very_urgent'] as const, 'normal'),
+    due_date: strOrNull(r.due_date), spec: toSpec(r.spec), photos: strs(r.photos),
+    created_by: strOrNull(r.created_by), created_at: str(r.created_at), updated_at: str(r.updated_at),
+    taken_by: strOrNull(r.taken_by), taken_at: strOrNull(r.taken_at), finished_by: strOrNull(r.finished_by), finished_at: strOrNull(r.finished_at),
+    result: r.result === 'pass' || r.result === 'rework' || r.result === 'fail' ? r.result : null,
+    result_where: strOrNull(r.result_where), result_note: strOrNull(r.result_note), result_photos: strs(r.result_photos),
+    cancelled_by: strOrNull(r.cancelled_by), cancelled_at: strOrNull(r.cancelled_at), cancel_reason: strOrNull(r.cancel_reason),
+  }
+}
+
+export function toDevelopEvent(r: Row): DevelopEvent {
+  return { id: Number(r.id), order_id: Number(r.order_id), kind: str(r.kind), by: strOrNull(r.by), at: str(r.at), data: obj(r.data) }
+}
+
+export const hasPatternTask = (it: DevelopItem) => it.tasks.some(t => PATTERN_TASKS.has(t))
+const list = (xs: readonly string[]) => xs.map(x => x.trim()).filter(Boolean).join(', ')
+export const itemTasks = (it: DevelopItem) => list([...it.tasks, it.task_other])
+export const itemSizes = (it: DevelopItem) => list([...it.sizes, it.size_other])
+export const purposeText = (s: DevelopSpec) => list([...s.purpose, s.purpose_other])
+export const outputsText = (s: DevelopSpec) =>
+  list(s.outputs.map(o => (o === PATTERN_FILE && s.formats.length ? `${o} (${list(s.formats)})` : o)))
+export const productsText = (s: DevelopSpec) => list(s.items.map(i => i.product))
+export const unitFor = (it: DevelopItem, products: readonly DevelopProduct[]) =>
+  it.unit || products.find(p => p.code === it.product_code)?.unit || 'ชิ้น'
+export const sizeLine = (it: DevelopItem) =>
+  `ต้นแบบ ${it.base_size.trim() || '—'} → ${itemSizes(it) || '—'}${it.seam ? ` · ${it.seam}` : ''}`
+
+// ตรงกับ private.develop_check_spec · บอกครบทุกข้อก่อนกดบันทึก ไม่ต้องส่งไปให้ฐานข้อมูลปฏิเสธทีละข้อ
+export function specProblems(spec: DevelopSpec, due: string | null, today: string, dueChanged = true): string[] {
+  const out: string[] = []
+  if (!spec.items.length) out.push('ใส่งานอย่างน้อย 1 งาน')
+  if (spec.items.length > MAX_DEVELOP_ITEMS) out.push(`ใบเดียวใส่ได้ไม่เกิน ${MAX_DEVELOP_ITEMS} งาน · แยกเป็นใบใหม่`)
+  spec.items.forEach((it, i) => {
+    if (!it.product.trim()) out.push(`งานที่ ${i + 1}: เลือกสินค้า (ไม่มีในรายการ เลือก "สินค้าใหม่" แล้วพิมพ์ชื่อ)`)
+    else if (it.product.trim().length > 120) out.push(`งานที่ ${i + 1}: ชื่อสินค้ายาวเกิน 120 ตัวอักษร`)
+    if (!itemTasks(it)) out.push(`งานที่ ${i + 1}: เลือกงานที่ต้องทำอย่างน้อย 1 อย่าง หรือพิมพ์ในช่อง "งานอื่น"`)
+  })
+  if (due && dueChanged) {
+    const year = Number(due.slice(0, 4))
+    if (!(year >= 2000 && year <= 2399)) out.push('ปีของวันที่ต้องการไม่ถูกต้อง · ใช้ปี ค.ศ. (เช่น 2026) ไม่ใช่ พ.ศ.')
+    else if (due < today) out.push('วันที่ต้องการต้องไม่ก่อนวันนี้')
+  }
+  return out
+}
+
+// สินค้าใหม่เก็บชื่อที่พิมพ์ไว้ใน product เลย ใบที่เปิดดูภายหลังไม่ต้องรู้ว่ามาจากปุ่มไหน
+export function cleanSpec(s: DevelopSpec): DevelopSpec {
+  const t = (v: string) => v.trim()
+  return {
+    purpose: s.purpose, purpose_other: t(s.purpose_other), ref: t(s.ref),
+    items: s.items.map(it => {
+      const pattern = hasPatternTask(it)
+      return {
+        ...it, product: t(it.product), style: t(it.style), task_other: t(it.task_other), material: t(it.material), detail: t(it.detail), unit: it.qty ? it.unit : '',
+        base_size: pattern ? t(it.base_size) : '', sizes: pattern ? it.sizes : [], size_other: pattern ? t(it.size_other) : '', seam: pattern ? it.seam : '',
+      }
+    }),
+    outputs: s.outputs, formats: s.outputs.includes(PATTERN_FILE) ? s.formats : [], files_at: t(s.files_at), notes: t(s.notes),
+  }
+}
+
+// วันตามเวลาไทย (yyyy-mm-dd) ไม่เพี้ยนตามเขตเวลาเครื่อง
+export const bangkokDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+
+export function thaiDate(day: string | null): string {
+  if (!day) return ''
+  const d = new Date(`${day.slice(0, 10)}T00:00:00+07:00`)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+}
+
+// แดง = เลยวันที่ต้องการ · ส้ม = เหลือไม่เกิน 2 วัน · งานที่ปิดแล้วไม่เตือน
+export function dueTone(o: Pick<DevelopOrder, 'due_date' | 'status'>, today: string): { tone: Tone; text: string } | null {
+  if (!o.due_date) return null
+  const left = daysBetween(today, o.due_date)
+  const date = thaiDate(o.due_date)
+  if (o.status === 'done' || o.status === 'cancelled') return { tone: 'neutral', text: `ต้องการภายใน ${date}` }
+  if (left < 0) return { tone: 'danger', text: `เลยวันที่ต้องการ ${-left} วัน (${date})` }
+  if (left === 0) return { tone: 'warn', text: `ต้องการวันนี้ (${date})` }
+  if (left <= 2) return { tone: 'warn', text: `ต้องการภายใน ${left} วัน (${date})` }
+  return { tone: 'neutral', text: `ต้องการภายใน ${date}` }
+}
+
+const URGENCY_RANK: Record<DevelopUrgency, number> = { very_urgent: 0, urgent: 1, normal: 2 }
+// งานค้างเรียงด่วนก่อน แล้ววันที่ต้องการใกล้สุด · งานที่ปิดแล้วเรียงล่าสุดก่อน
+export function sortOrders(list: readonly DevelopOrder[]): DevelopOrder[] {
+  return [...list].sort((a, b) => {
+    const closedA = a.status === 'done' || a.status === 'cancelled'
+    const closedB = b.status === 'done' || b.status === 'cancelled'
+    if (closedA !== closedB) return closedA ? 1 : -1
+    if (closedA) return (b.finished_at ?? b.cancelled_at ?? b.created_at).localeCompare(a.finished_at ?? a.cancelled_at ?? a.created_at)
+    return URGENCY_RANK[a.urgency] - URGENCY_RANK[b.urgency]
+      || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999')
+      || a.created_at.localeCompare(b.created_at)
+  })
+}
+
+export function lineText(o: Pick<DevelopOrder, 'doc_no' | 'urgency' | 'due_date' | 'spec'>, orderedBy: string, products: readonly DevelopProduct[]): string {
+  const s = o.spec
+  const L = [`ใบสั่งงาน R&D ${o.doc_no}`, `${o.urgency !== 'normal' ? `${URGENCY[o.urgency].label} · ` : ''}ต้องการภายใน ${thaiDate(o.due_date) || 'ไม่ระบุ'}`]
+  if (orderedBy) L.push(`ผู้สั่ง: ${orderedBy}`)
+  if (purposeText(s)) L.push(`ทำเพื่อ: ${purposeText(s)}`)
+  if (s.ref) L.push(`อ้างอิง: ${s.ref}`)
+  s.items.forEach((it, i) => {
+    L.push('', `${i + 1}) ${it.product || '(ยังไม่เลือกสินค้า)'}${it.style ? ` · ${it.style}` : ''}`)
+    if (itemTasks(it)) L.push(`   งาน: ${itemTasks(it)}`)
+    if (it.sources.length) L.push(`   ข้อมูลตั้งต้น: ${list(it.sources)}`)
+    if (hasPatternTask(it) && (it.base_size || itemSizes(it))) L.push(`   ไซซ์: ${sizeLine(it)}`)
+    if (it.material) L.push(`   ผ้า / วัสดุ: ${it.material}`)
+    if (it.qty) L.push(`   ตัวอย่าง: ${it.qty} ${unitFor(it, products)}`)
+    if (it.detail) L.push(`   โจทย์: ${it.detail.replace(/\s*\n+\s*/g, ' · ')}`)
+  })
+  if (outputsText(s)) L.push('', `ส่งคืน: ${outputsText(s)}`)
+  if (s.files_at) L.push(`เก็บไว้ที่: ${s.files_at}`)
+  if (s.notes) L.push(`หมายเหตุ: ${s.notes.replace(/\s*\n+\s*/g, ' · ')}`)
+  return L.join('\n')
+}

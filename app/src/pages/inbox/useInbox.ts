@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { thaiError } from '../../data/live'
 import { rpc } from '../../data/useFactoryData'
-import type { InboxItem, InboxKind } from './format'
+import { developIdOf, type InboxItem, type InboxKind } from './format'
 
 type MessageRow = {
   id: number
   kind: InboxKind
   job_id: string | null
+  dedupe_key: string | null
   title: string
   body: string
   created_at: string
@@ -33,7 +34,7 @@ async function loadInbox(): Promise<InboxItem[]> {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
   const msgs = await supabase
     .from('inbox_messages')
-    .select('id, kind, job_id, title, body, created_at')
+    .select('id, kind, job_id, dedupe_key, title, body, created_at')
     .order('created_at', { ascending: false })
     .limit(200)
   if (msgs.error) throw new Error(msgs.error.message)
@@ -50,6 +51,7 @@ async function loadInbox(): Promise<InboxItem[]> {
     id: m.id,
     kind: m.kind,
     jobId: m.job_id,
+    developId: developIdOf(m.dedupe_key),
     title: m.title,
     body: m.body,
     createdAt: new Date(m.created_at),

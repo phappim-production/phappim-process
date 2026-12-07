@@ -156,6 +156,8 @@ const inboxDescriptions: Record<InboxKind, string> = {
   stock_out: 'เมื่อวัตถุดิบหมด (เหลือ 0) · แอดมิน ฝ่ายผลิต ผู้บริหาร',
   outsource_request: 'เมื่อฝ่ายผลิตขอส่งงานออกบริษัทภายนอก · ผู้บริหาร',
   outsource_decided: 'เมื่อผู้บริหารอนุมัติ (ฝ่ายผลิต แอดมิน) หรือไม่อนุมัติ (ฝ่ายผลิต) คำขอส่งออก',
+  develop_new: 'เมื่อมีใบสั่งงาน Develop ใหม่ (ฝ่ายผลิต)',
+  develop_done: 'เมื่องาน Develop บันทึกผลแล้ว (คนสั่งงาน ผู้บริหาร)',
 }
 
 export function InboxTab({ data, controls }: TabProps<'inbox'>) {

@@ -1,0 +1,191 @@
+// งาน R&D: แอดมินสั่ง → ฝ่ายผลิตรับจากกล่องจดหมาย → บันทึกผลพร้อมรูป → คนสั่งได้แจ้ง → ยกเลิกใบ → พิมพ์ · QC เปิดไม่ได้ · 375/768/1440 px · ระบบจำลองในเครื่องเท่านั้น
+import { fileURLToPath } from 'node:url'
+import { startLocalStack } from './server.mjs'
+import { openChrome, waitFor } from './chrome.mjs'
+
+const stack = await startLocalStack()
+if (!/^http:\/\/127\.0\.0\.1:/.test(stack.origin)) throw new Error('ต้องเป็นระบบในเครื่องเท่านั้น')
+const chrome = await openChrome({ origin: stack.origin, filesOrigin: stack.filesOrigin })
+const t = chrome.wrap(chrome.main)
+const ignorable = e => /beforeunload|realtime\/v1\/websocket|fetching the script/.test(String(e.text ?? ''))
+const logs = () => chrome.main.logs.filter(e => !ignorable(e))
+const results = []
+const sql = async (q, params = []) => {
+  const r = await (await fetch(stack.origin + '/__qa/sql', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sql: q, params }) })).json()
+  if (r.message) throw new Error(r.message)
+  return r.rows
+}
+async function step(id, fn) {
+  const before = logs().length
+  try {
+    const d = await fn()
+    const errs = logs().slice(before)
+    if (errs.length) throw new Error('console: ' + JSON.stringify(errs).slice(0, 400))
+    results.push(true); console.log(`PASS ${id} ${d ?? ''}`)
+  } catch (e) {
+    results.push(false); console.log(`FAIL ${id} · ${e?.message ?? e}`)
+    if (process.env.QA_DEBUG) console.log((await mainText().catch(() => '')).slice(0, 1500))
+  }
+}
+const mainText = () => t.ev(() => document.querySelector('main')?.innerText.replace(/\s+/g, ' ') ?? '')
+const expect = (cond, msg) => { if (!cond) throw new Error(msg) }
+const waitLabel = label => waitFor(() => t.ev(l => Boolean(document.querySelector(`[aria-label="${l}"]`)), label), `ปุ่ม ${label}`)
+const photo = fileURLToPath(new URL('./demo-img/mockup-front.png', import.meta.url))
+
+try {
+  await step('เมนู: แอดมินเห็น "งาน R&D" · หน้าว่างบอกวิธีสั่ง', async () => {
+    await t.goto('admin1', '#/develop', 1440)
+    await t.waitText('ไม่มีงาน R&D ค้าง')
+    expect(await t.ev(() => [...document.querySelectorAll('nav a')].some(a => a.textContent.includes('งาน R&D'))), 'ไม่มีเมนู')
+  })
+
+  await step('สั่งงานว่าง: บอกทุกข้อที่ขาด ไม่ส่งเข้าระบบ', async () => {
+    await t.clickButton('สั่งงานใหม่')
+    await t.waitText('สั่งงาน R&D ใหม่')
+    await t.clickButton('สั่งงาน', { exact: true })
+    await t.waitText('ยังบันทึกไม่ได้ ต้องแก้ 2 ข้อ')
+    expect((await sql('select count(*)::int n from public.develop_orders'))[0].n === 0, 'มีใบถูกบันทึก')
+  })
+
+  await step('แอดมินสั่งงาน 2 สินค้า + รูปอ้างอิง', async () => {
+    await t.clickButton('ด่วน', { exact: true })
+    await t.clickButton('เสื้อโปโล', { exact: true })
+    await t.clickButton('แกะแพทเทิร์นจากของจริง')
+    await t.fillInput('input[placeholder="เช่น L"]', 'L')
+    await t.clickButton('XL', { exact: true })
+    await t.clickButton('เพิ่มงาน')
+    await t.clickButton('หมวก (แก๊ป')
+    await t.clickButton('ขึ้นตัวอย่าง', { index: 1 })
+    await t.uploadFiles('input[type=file]', [photo], { index: 0 })
+    await waitLabel('ไม่ใช้รูปอ้างอิงที่ 1')
+    await t.clickButton('สั่งงาน', { exact: true })
+    await t.waitText('สั่งงานแล้ว · ฝ่ายผลิตได้รับแจ้งในกล่องจดหมาย', 15000)
+    const [o] = await sql('select doc_no, urgency, cardinality(photos) p, jsonb_array_length(spec->\'items\') n from public.develop_orders')
+    expect(o.urgency === 'urgent' && o.p === 1 && o.n === 2, JSON.stringify(o))
+    return o.doc_no
+  })
+
+  await step('ฝ่ายผลิต: แจ้งเตือนเปิดใบตรงใบ → รับงาน', async () => {
+    await t.goto('prod1', '#/inbox', 768)
+    await t.waitText('งาน R&D ใหม่')
+    await t.clickButton('ด่วน · งาน R&D ใหม่')
+    await t.waitText('รอรับงาน')
+    expect((await t.ev(() => location.hash)).startsWith('#/develop?id='), 'ไม่ได้เปิดใบ')
+    expect(!(await mainText()).includes('ยกเลิกใบ'), 'ฝ่ายผลิตเห็นปุ่มยกเลิกใบของคนอื่น')
+    await t.clickButton('รับงาน', { exact: true })
+    await t.clickButton('รับงาน', { exact: true, inside: '[role="dialog"]' })
+    await t.waitText('รับงานแล้ว · บันทึกผลเมื่อทำเสร็จ')
+  })
+
+  await step('บันทึกผล "ต้องแก้ต่อ" ต้องมีเหตุผล · แนบรูปผลงาน', async () => {
+    await t.clickButton('บันทึกผล', { exact: true })
+    await t.clickButton('ต้องแก้ต่อ', { inside: '[role="dialog"]' })
+    await t.clickButton('บันทึกผล', { exact: true, inside: '[role="dialog"]' })
+    await t.waitText('ต้องบอกสาเหตุหรือสิ่งที่ต้องแก้')
+    await t.fillInput('[role="dialog"] textarea', 'ไหล่กว้างไป 1 ซม.')
+    await t.uploadFiles('[role="dialog"] input[type=file]', [photo])
+    await waitLabel('ไม่ใช้รูปผลงานที่ 1')
+    await t.clickButton('บันทึกผล', { exact: true, inside: '[role="dialog"]' })
+    await t.waitText('บันทึกผลแล้ว · คนสั่งงานได้รับแจ้งในกล่องจดหมาย', 15000)
+    const [o] = await sql('select status, result, cardinality(result_photos) p from public.develop_orders')
+    expect(o.status === 'done' && o.result === 'rework' && o.p === 1, JSON.stringify(o))
+    await t.waitText('ไหล่กว้างไป 1 ซม.')
+  })
+
+  await step('รูปผลงานโหลดจากที่เก็บไฟล์ได้', async () => {
+    const ok = await t.ev(async () => {
+      for (let i = 0; i < 40; i++) {
+        const img = [...document.querySelectorAll('main img')].find(x => x.alt.startsWith('รูปผลงาน'))
+        if (img?.complete && img.naturalWidth > 0) return true
+        await new Promise(r => setTimeout(r, 200))
+      }
+      return false
+    })
+    expect(ok, 'รูปไม่ขึ้น')
+  })
+
+  await step('แอดมิน (คนสั่ง) ได้แจ้งผล', async () => {
+    await t.goto('admin1', '#/inbox', 1440)
+    await t.waitText('งาน R&D เสร็จ')
+    await t.waitText('ต้องแก้ต่อ')
+  })
+
+  await step('สั่งงานต่อจากใบเดิม แล้วคนสั่งยกเลิกเองได้ (ต้องมีเหตุผล)', async () => {
+    const [{ id }] = await sql('select id from public.develop_orders')
+    await t.goto('admin1', `#/develop?id=${id}`, 375)
+    await t.clickButton('สั่งงานต่อจากใบนี้')
+    await t.waitText('ตั้งต้นจากใบ')
+    await t.clickButton('สั่งงาน', { exact: true })
+    await t.waitText('สั่งงานแล้ว', 15000)
+    await t.clickButton('ยกเลิกใบ', { exact: true })
+    await t.clickButton('ยกเลิกใบนี้', { inside: '[role="dialog"]' })
+    await t.waitText('ใส่เหตุผลที่ยกเลิก')
+    await t.fillInput('[role="dialog"] input', 'สั่งซ้ำ')
+    await t.clickButton('ยกเลิกใบนี้', { inside: '[role="dialog"]' })
+    await t.waitText('ยกเลิกใบแล้ว')
+    const rows = await sql('select status from public.develop_orders order by id')
+    expect(rows.map(r => r.status).join() === 'done,cancelled', JSON.stringify(rows))
+  })
+
+  await step('ข้อความแจ้งไม่ค้างเมื่อกลับไปรายการ', async () => {
+    await t.clickButton('รายการงาน R&D')
+    await t.waitText('ต้องทำ (0)')
+    expect(!(await mainText()).includes('ยกเลิกใบแล้ว'), 'ข้อความค้าง')
+  })
+
+  for (const width of [375, 768, 1440]) {
+    await step(`จอ ${width} px: รายการ ใบ และฟอร์มไม่ล้นข้าง · ปุ่มหลักสูงพอ`, async () => {
+      const [{ id }] = await sql('select id from public.develop_orders order by id limit 1')
+      const out = []
+      for (const hash of ['#/develop', `#/develop?id=${id}`]) {
+        await t.goto('admin1', hash, width)
+        await t.waitText(hash === '#/develop' ? 'งาน R&D' : 'DEV-')
+        const ux = await t.measureFloorUx(width)
+        expect(ux.docScrollWidth <= width && ux.mainOverflow <= 0 && !ux.overflows.length, `${hash} ล้น ${JSON.stringify(ux.overflows)}`)
+        expect(!ux.smallButtons.length && !ux.badTokens.length, `${hash} ${JSON.stringify([ux.smallButtons, ux.badTokens])}`)
+        out.push(ux.bodyFontSize)
+      }
+      await t.goto('admin1', '#/develop', width)
+      await t.clickButton('สั่งงานใหม่')
+      await t.waitText('รายการงาน')
+      const ux = await t.measureFloorUx(width)
+      expect(ux.docScrollWidth <= width && !ux.overflows.length && !ux.smallButtons.length, `ฟอร์ม ${JSON.stringify(ux)}`)
+      await t.screenshot(`develop-form-${width}`)
+      return out.join('/')
+    })
+  }
+
+  await step('พิมพ์ใบที่ยังไม่เสร็จ: มีช่องให้ฝ่ายผลิตกรอก ไม่มีปุ่ม', async () => {
+    const id = (await sql(`with c as materialized (select set_config('request.jwt.claim.sub', '91400000-0000-0000-0000-000000000003', false) x)
+      select public.save_develop_order(null, 'normal', null, '{"items":[{"product":"ธงราว","tasks":["ทดลองผ้า / วัสดุ"]}]}'::jsonb) id from c`))[0].id
+    await t.goto('admin1', `#/develop?id=${id}`, 1440)
+    await t.waitText('ธงราว')
+    const pdf = await t.printPdf('develop-open')
+    expect(pdf.header === '%PDF-' && pdf.bytes > 5000, JSON.stringify(pdf))
+    await t.send('Emulation.setEmulatedMedia', { media: 'print' })
+    const print = await t.ev(() => {
+      const visible = el => el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0
+      const form = [...document.querySelectorAll('h2')].find(h => h.textContent.includes('ฝ่ายผลิตกรอก'))
+      const buttons = [...document.querySelectorAll('main button')].filter(visible).map(b => b.textContent.trim())
+      return { form: visible(form), buttons }
+    })
+    await t.send('Emulation.setEmulatedMedia', { media: '' })
+    expect(print.form && print.buttons.length === 0, JSON.stringify(print))
+    return pdf.path
+  })
+
+  await step('QC และพนักงานสถานีไม่เห็นเมนูและเปิดลิงก์ตรงไม่ได้', async () => {
+    for (const role of ['qc', 'staff_single']) {
+      await t.goto(role, '#/develop', 768)
+      const text = await t.ev(() => document.body.innerText)
+      expect(!text.includes('ใบสั่งงาน R&D ภายใน'), `${role} เปิดได้`)
+      expect(!(await t.ev(() => [...document.querySelectorAll('nav a')].some(a => a.textContent.includes('งาน R&D')))), `${role} เห็นเมนู`)
+    }
+  })
+} finally {
+  await chrome.close()
+  await stack.close?.()
+}
+const failed = results.filter(r => !r).length
+console.log(failed ? `ไม่ผ่าน ${failed}` : `ผ่านทั้งหมด ${results.length}`)
+process.exit(failed ? 1 : 0)
