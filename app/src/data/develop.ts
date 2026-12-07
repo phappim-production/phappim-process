@@ -9,6 +9,7 @@ export type DevelopItem = {
   tasks: string[]; task_other: string; sources: string[]
   base_size: string; sizes: string[]; size_other: string; seam: string
   material: string; qty: number | null; unit: string; detail: string
+  prod_kind: string; prod_unit: string; prod: Record<string, string>
 }
 export type DevelopSpec = {
   purpose: string[]; purpose_other: string; ref: string
@@ -52,6 +53,47 @@ export const OUTPUTS = ['ไฟล์แพทเทิร์น', 'แพทเ
 export const PATTERN_FILE = OUTPUTS[0]
 export const FORMATS = ['DXF', 'PDF ขนาดจริง', 'AI']
 
+export type ProdField = { key: string; label: string; len: boolean; ph?: string }
+export type ProdKind = 'top' | 'pants' | 'set' | 'flat' | 'bag' | 'hat' | 'other'
+const len = (key: string, label: string): ProdField => ({ key, label, len: true })
+const TOP_FIELDS = [len('chest', 'รอบอก'), len('body_len', 'ความยาวเสื้อ (วัดจากไหล่)'), len('shoulder', 'ไหล่กว้าง'), len('sleeve_len', 'ความยาวแขน'), len('sleeve_open', 'ปลายแขน')]
+const PANTS_FIELDS = [
+  len('waist', 'ขนาดเอว'), len('hip', 'สะโพก'), len('pants_len', 'ความยาว (วัดจากขอบยางเอวบน)'), len('front_rise', 'เป้าหน้า'), len('back_rise', 'เป้าหลัง'),
+  { key: 'elastic', label: 'ยางเอว', len: false, ph: 'เช่น ยางทอ 1.5 นิ้ว' },
+]
+const THREAD: ProdField = { key: 'thread', label: 'สีด้าย', len: false, ph: 'เช่น กรม / ตามสีผ้า' }
+export const PROD_KINDS: Record<ProdKind, { label: string; unit: string; fields: readonly ProdField[] }> = {
+  pants: { label: 'กางเกง', unit: 'นิ้ว', fields: [...PANTS_FIELDS, THREAD] },
+  top: { label: 'เสื้อ', unit: 'นิ้ว', fields: [...TOP_FIELDS, THREAD] },
+  set: { label: 'ชุดเซ็ต เสื้อ + กางเกง', unit: 'นิ้ว', fields: [...TOP_FIELDS, ...PANTS_FIELDS, THREAD] },
+  flat: { label: 'ผ้าผืน / ป้าย', unit: 'ซม.', fields: [len('width', 'กว้าง'), len('length', 'ยาว'), { key: 'hem', label: 'การเก็บริม', len: false, ph: 'เช่น พับริม 1 ซม.' }, THREAD] },
+  bag: { label: 'ถุง / กระเป๋า', unit: 'ซม.', fields: [len('width', 'กว้าง'), len('height', 'สูง'), len('gusset', 'ข้าง / ก้น'), len('handle', 'ความยาวหู'), THREAD] },
+  hat: { label: 'หมวก', unit: 'ซม.', fields: [len('head', 'รอบศีรษะ'), len('crown', 'ความสูงหน้าหมวก'), len('brim', 'ความยาวปีก'), THREAD] },
+  other: { label: 'อื่นๆ', unit: 'ซม.', fields: [len('width', 'กว้าง'), len('length', 'ยาว'), len('height', 'สูง / หนา'), THREAD] },
+}
+export const PROD_KIND_KEYS = Object.keys(PROD_KINDS) as ProdKind[]
+export const PROD_UNITS = ['นิ้ว', 'ซม.']
+const PANTS_CODES = new Set(['elephant', 'muaythai'])
+const SET_CODES = new Set(['pajama', 'scrub', 'pe', 'kids'])
+const isProdKind = (v: string): v is ProdKind => (PROD_KIND_KEYS as string[]).includes(v)
+export function prodKindOf(it: Pick<DevelopItem, 'prod_kind' | 'product_code'>, products: readonly DevelopProduct[]): ProdKind {
+  if (isProdKind(it.prod_kind)) return it.prod_kind
+  const code = it.product_code ?? ''
+  if (PANTS_CODES.has(code)) return 'pants'
+  if (SET_CODES.has(code)) return 'set'
+  const cat = products.find(p => p.code === code)?.category
+  return cat === 'garment' ? 'top' : cat === 'flat' || cat === 'bag' || cat === 'hat' ? cat : code ? 'other' : 'top'
+}
+export const prodUnitOf = (it: Pick<DevelopItem, 'prod_kind' | 'prod_unit' | 'product_code'>, products: readonly DevelopProduct[]) =>
+  PROD_UNITS.includes(it.prod_unit) ? it.prod_unit : PROD_KINDS[prodKindOf(it, products)].unit
+export function prodLine(it: DevelopItem, products: readonly DevelopProduct[]): string {
+  const kind = PROD_KINDS[prodKindOf(it, products)], unit = prodUnitOf(it, products)
+  const filled = kind.fields.filter(f => it.prod[f.key]?.trim())
+  if (!filled.length) return ''
+  const head = [it.base_size.trim() && `ไซซ์ ${it.base_size.trim()}`, filled.some(f => f.len) && `หน่วย ${unit}`].filter(Boolean).join(' · ')
+  return `${head ? `${head}: ` : ''}${filled.map(f => `${f.label} ${it.prod[f.key].trim()}`).join(' · ')}`
+}
+
 export const URGENCY: Record<DevelopUrgency, { label: string; tone: Tone }> = {
   normal: { label: 'ปกติ', tone: 'neutral' }, urgent: { label: 'ด่วน', tone: 'warn' }, very_urgent: { label: 'ด่วนมาก', tone: 'danger' },
 }
@@ -68,6 +110,7 @@ export const EVENT_LABEL: Record<string, string> = {
 export const emptyItem = (): DevelopItem => ({
   product: '', product_code: null, wearer: '', style: '', tasks: [], task_other: '', sources: [],
   base_size: '', sizes: [], size_other: '', seam: '', material: '', qty: null, unit: '', detail: '',
+  prod_kind: '', prod_unit: '', prod: {},
 })
 export const emptySpec = (): DevelopSpec => ({ purpose: [], purpose_other: '', ref: '', items: [emptyItem()], outputs: [], formats: [], files_at: '', notes: '' })
 
@@ -86,6 +129,8 @@ export function toItem(v: unknown): DevelopItem {
     tasks: strs(r.tasks), task_other: str(r.task_other), sources: strs(r.sources),
     base_size: str(r.base_size), sizes: strs(r.sizes), size_other: str(r.size_other), seam: str(r.seam),
     material: str(r.material), qty: num(r.qty), unit: str(r.unit), detail: str(r.detail),
+    prod_kind: isProdKind(str(r.prod_kind)) ? str(r.prod_kind) : '', prod_unit: PROD_UNITS.includes(str(r.prod_unit)) ? str(r.prod_unit) : '',
+    prod: Object.fromEntries(Object.entries(obj(r.prod)).filter((e): e is [string, string] => typeof e[1] === 'string')),
   }
 }
 
@@ -153,15 +198,18 @@ export function specProblems(spec: DevelopSpec, due: string | null, today: strin
 }
 
 // สินค้าใหม่เก็บชื่อที่พิมพ์ไว้ใน product เลย ใบที่เปิดดูภายหลังไม่ต้องรู้ว่ามาจากปุ่มไหน
-export function cleanSpec(s: DevelopSpec): DevelopSpec {
+export function cleanSpec(s: DevelopSpec, products: readonly DevelopProduct[] = []): DevelopSpec {
   const t = (v: string) => v.trim()
   return {
     purpose: s.purpose, purpose_other: t(s.purpose_other), ref: t(s.ref),
     items: s.items.map(it => {
       const pattern = hasPatternTask(it)
+      const fields = PROD_KINDS[prodKindOf(it, products)].fields
+      const prod = Object.fromEntries(fields.map(f => [f.key, t(it.prod[f.key] ?? '').slice(0, 60)]).filter(([, v]) => v))
       return {
         ...it, product: t(it.product), style: t(it.style), task_other: t(it.task_other), material: t(it.material), detail: t(it.detail), unit: it.qty ? it.unit : '',
         base_size: pattern ? t(it.base_size) : '', sizes: pattern ? it.sizes : [], size_other: pattern ? t(it.size_other) : '', seam: pattern ? it.seam : '',
+        prod, prod_unit: Object.keys(prod).length ? it.prod_unit : '',
       }
     }),
     outputs: s.outputs, formats: s.outputs.includes(PATTERN_FILE) ? s.formats : [], files_at: t(s.files_at), notes: t(s.notes),
@@ -219,6 +267,7 @@ export function lineText(o: Pick<DevelopOrder, 'doc_no' | 'urgency' | 'due_date'
     if (it.sources.length) L.push(`   ข้อมูลตั้งต้น: ${list(it.sources)}`)
     if (hasPatternTask(it) && (it.base_size || itemSizes(it))) L.push(`   ไซซ์: ${sizeLine(it)}`)
     if (it.material) L.push(`   ผ้า / วัสดุ: ${it.material}`)
+    if (prodLine(it, products)) L.push(`   สเปกผลิต: ${prodLine(it, products)}`)
     if (it.qty) L.push(`   ตัวอย่าง: ${it.qty} ${unitFor(it, products)}`)
     if (it.detail) L.push(`   โจทย์: ${it.detail.replace(/\s*\n+\s*/g, ' · ')}`)
   })
@@ -232,12 +281,13 @@ export type DevelopSeed = { no: string; product: string; job_name: string; weare
 
 const oneLine = (s: string) => s.trim().replace(/\s*\n+\s*/g, ' · ')
 
-export function developSeed(o: Pick<DevelopOrder, 'doc_no' | 'spec' | 'result' | 'result_where' | 'result_note'>, index: number): DevelopSeed | null {
+export function developSeed(o: Pick<DevelopOrder, 'doc_no' | 'spec' | 'result' | 'result_where' | 'result_note'>, index: number, products: readonly DevelopProduct[] = []): DevelopSeed | null {
   const it = o.spec.items[index]
   if (!it) return null
   const L = [`จากงาน R&D ${o.doc_no}${o.spec.items.length > 1 ? ` งานที่ ${index + 1}` : ''}${o.result ? ` · ผลตัวอย่าง: ${RESULT[o.result].label}` : ''}`]
   if (it.style.trim()) L.push(`แบบ: ${oneLine(it.style)}`)
   if (hasPatternTask(it) && (it.base_size || itemSizes(it))) L.push(`ไซซ์ที่ทำแพทเทิร์น: ${sizeLine(it)}`)
+  if (prodLine(it, products)) L.push(`สเปกผลิต: ${prodLine(it, products)}`)
   if (it.detail.trim()) L.push(`โจทย์: ${oneLine(it.detail)}`)
   if (o.result_note?.trim()) L.push(`ผลงาน: ${oneLine(o.result_note)}`)
   if (o.result_where?.trim()) L.push(`ไฟล์ / ตัวอย่างอยู่ที่: ${oneLine(o.result_where)}`)

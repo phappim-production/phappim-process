@@ -10,7 +10,7 @@ import { rpc } from '../../data/useFactoryData'
 import { INBOX_KEY } from '../../data/confirmationDrafts'
 import { openFormWindow } from '../../lib/install'
 import {
-  bangkokDay, developSeed, dueTone, EVENT_LABEL, hasPatternTask, itemTasks, lineText, outputsText, productLabel, productsText, purposeText, RESULT, sizeLine, sortOrders, STATUS,
+  bangkokDay, developSeed, dueTone, EVENT_LABEL, hasPatternTask, itemTasks, lineText, outputsText, prodLine, productLabel, productsText, purposeText, RESULT, sizeLine, sortOrders, STATUS,
   thaiDate, unitFor, URGENCY, type DevelopEvent, type DevelopOrder, type DevelopProduct, type DevelopResult,
 } from '../../data/develop'
 import { DevelopForm } from './DevelopForm'
@@ -184,7 +184,7 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
   }
 
   return (
-    <div className="print-flow mx-auto grid w-full max-w-3xl gap-4 p-4 sm:p-6 print:max-w-none print:gap-1.5 print:p-0 print:text-sm print:[page:develop]">
+    <div className="print-flow mx-auto grid w-full max-w-3xl gap-4 p-4 sm:p-6 print:max-w-none print:gap-1.5 print:p-0 print:text-sm print:leading-[1.35] print:[page:develop]">
       <button type="button" className={`${secondaryBtn} justify-self-start print:hidden`} onClick={onBack}><IconChevronLeft className="size-5" />รายการงาน R&amp;D</button>
       {notice && <NoticeBar notice={notice} />}
 
@@ -231,6 +231,7 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
               {hasPatternTask(it) && <Row label="ไซซ์">{sizeLine(it)}</Row>}
               <Row label="ผ้า / วัสดุ">{it.material}</Row>
               <Row label="จำนวนตัวอย่าง">{it.qty ? `${it.qty.toLocaleString('th-TH')} ${unitFor(it, products)}` : ''}</Row>
+              <Row label="สเปกผลิต" wide>{prodLine(it, products)}</Row>
               <Row label="โจทย์" wide>{it.detail}</Row>
             </dl>
           </Card>
@@ -266,14 +267,14 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
           <PhotoStrip paths={o.result_photos} label="รูปผลงาน" />
         </Card>
       )}
-      {o.status === 'done' && o.result === 'pass' && canOpenProductionFromDevelop(role) && <ToProduction order={o} />}
+      {o.status === 'done' && o.result === 'pass' && canOpenProductionFromDevelop(role) && <ToProduction order={o} products={products} />}
       {o.status === 'cancelled' && (
         <p className="rounded-xl bg-paper px-4 py-3">ยกเลิกโดย {nameOf(o.cancelled_by)} · {stamp(o.cancelled_at)} · เหตุผล: {o.cancel_reason}</p>
       )}
 
       {active && (
-        <section className="hidden grid-cols-3 gap-x-6 border border-dashed border-muted px-3 py-2 print:grid print:break-inside-avoid">
-          <h2 className="col-span-3 font-bold">ฝ่ายผลิตกรอก (แล้วบันทึกผลในระบบ)</h2>
+        <section className="hidden grid-cols-[7rem_1fr_1fr_1fr] gap-x-6 border border-dashed border-muted px-3 py-2 print:grid print:break-inside-avoid">
+          <h2 className="row-span-3 self-center font-bold">ฝ่ายผลิตกรอก <span className="font-normal">(แล้วบันทึกผลในระบบ)</span></h2>
           {[['ผู้รับงาน', ''], ['วันที่รับงาน', ''], ['วันที่เสร็จ', ''], ['ผล:  ☐ ผ่าน ใช้ได้   ☐ ต้องแก้ต่อ   ☐ ไม่ผ่าน', 'col-span-2'], ['ไฟล์ / ตัวอย่างอยู่ที่', ''], ['บันทึกผล', 'col-span-3']].map(([l, span]) => (
             <div key={l} className={`min-h-6 border-b border-dotted border-muted pt-1.5 ${span}`}>{l}</div>
           ))}
@@ -281,10 +282,10 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
       )}
 
       {o.status !== 'cancelled' && (
-        <section aria-label="ช่องลงชื่อ" className="hidden grid-cols-3 gap-4 pt-3 print:grid print:break-inside-avoid">
+        <section aria-label="ช่องลงชื่อ" className="hidden grid-cols-3 gap-4 pt-2 print:grid print:break-inside-avoid">
           {[['ผู้สั่งงาน', nameOf(o.created_by)], ['ผู้อนุมัติ', ''], ['ฝ่ายผลิต', o.taken_by ? nameOf(o.taken_by) : '']].map(([role, name]) => (
             <div key={role} className="grid gap-0.5 text-center">
-              <div className="h-9 border-b border-ink" />
+              <div className="h-8 border-b border-ink" />
               <p>( {name || ' '.repeat(30)} )</p>
               <p><b>{role}</b> · วันที่ ___/___/_____</p>
             </div>
@@ -318,11 +319,11 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
 
 const CONFIRMATION_FORM = '/confirmation'
 
-function ToProduction({ order: o }: { order: DevelopOrder }) {
+function ToProduction({ order: o, products }: { order: DevelopOrder; products: readonly DevelopProduct[] }) {
   const [error, setError] = useState('')
   function open(index: number) {
     setError('')
-    const seed = developSeed(o, index)
+    const seed = developSeed(o, index, products)
     if (!seed) return
     try { window.localStorage.setItem(INBOX_KEY, JSON.stringify({ develop_seed: seed })) } catch {
       setError('เปิดฟอร์มไม่ได้ (พื้นที่เบราว์เซอร์เต็ม) · เปิดฟอร์มใบยืนยัน กด "ล้างฟอร์ม" แล้วกลับมากดอีกครั้ง')
