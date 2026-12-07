@@ -1190,3 +1190,37 @@ test('ฟอร์มใบยืนยัน: เส้นวันที่ท
   assert.equal(fac['ลูกค้า'].signed, true)
   assert.deepEqual(Object.values(fac).map(x => x.date), ['20/11/2569', '20/11/2569', '20/11/2569'])
 })
+
+test('ฟอร์มใบยืนยัน: ชุดนอนเลือก ผู้ใหญ่ / เด็ก · เด็กมีแบบของเด็ก ไม่มีตาราง FS/PS · ชุดไซซ์เปลี่ยนตาม', () => {
+  const { api, v } = filled('pajama')
+  const field = id => api.allFields().find(f => f.id === id)
+  assert.equal(v.wearer, 'ผู้ใหญ่')
+  assert.deepEqual(v.size_sets, ['ไซซ์ผู้ใหญ่'])
+  assert.ok(api.visible(field('style'), v) && !api.visible(field('kid_style'), v))
+
+  v.wearer = 'เด็ก'
+  api.pajamaWearer(v)
+  assert.deepEqual(v.size_sets, ['ไซซ์เด็ก'])
+  assert.ok(!api.visible(field('style'), v) && api.visible(field('kid_style'), v))
+  assert.ok(!field('kid_style').options.includes('Braless') && field('kid_style').options.includes('ชุดหมี (จั๊มสูท)'))
+  v.kid_style = 'ชุดหมี (จั๊มสูท)'
+  assert.equal(api.visible(field('waist_band'), v), false)
+  v.size_sets = ['ไซซ์เด็ก', 'FS / PS']
+  assert.deepEqual(field('sizes').chart(v), [])
+
+  v.wearer = 'ผู้ใหญ่'
+  api.pajamaWearer(v)
+  assert.deepEqual(v.size_sets, ['ไซซ์เด็ก', 'FS / PS'], 'เลือกผสมไว้เอง ไม่เปลี่ยนให้')
+  v.size_sets = ['ไซซ์เด็กเล็ก']
+  api.pajamaWearer(v)
+  assert.deepEqual(v.size_sets, ['ไซซ์ผู้ใหญ่'])
+})
+
+test('ฟอร์มใบยืนยัน: ใบชุดนอนเก่าที่ยังไม่มีช่อง "สำหรับ" เปิดแล้วเป็นผู้ใหญ่ แบบเดิมยังอยู่', () => {
+  const { api } = boot()
+  api.loadData({ h: { doc_no: 'SC-PJ', customer: 'x' }, product: 'pajama', p: { pajama: { style: 'แขนยาว-ขายาว' } } }, 'x')
+  const v = api.scope('p')
+  assert.equal(v.wearer, 'ผู้ใหญ่')
+  assert.equal(v.style, 'แขนยาว-ขายาว')
+  assert.equal(api.validate().some(m => m.id === 'fld_p_wearer' || m.id === 'fld_p_style'), false)
+})

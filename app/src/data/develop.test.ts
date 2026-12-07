@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bangkokDay, cleanSpec, dueTone, emptyItem, emptySpec, lineText, MAX_DEVELOP_ITEMS, sortOrders, specProblems, toDevelopOrder, unitFor,
+  bangkokDay, cleanSpec, dueTone, emptyItem, emptySpec, hasWearer, KID_SIZES, lineText, MAX_DEVELOP_ITEMS, productsText, sizesFor, SIZES, sortOrders, specProblems,
+  toDevelopOrder, unitFor,
   type DevelopItem, type DevelopOrder, type DevelopSpec,
 } from './develop'
 import { developIdOf } from '../pages/inbox/format'
@@ -121,5 +122,25 @@ describe('developIdOf', () => {
     expect(developIdOf('dev:done:3')).toBe(3)
     expect(developIdOf('stock_low:5')).toBeNull()
     expect(developIdOf(null)).toBeNull()
+  })
+})
+
+describe('ผู้ใหญ่ / เด็ก', () => {
+  const products = [{ code: 'pajama', name: 'ชุดนอน', category: 'garment', unit: 'ชุด' }, { code: 'cap', name: 'หมวกแก๊ป', category: 'hat', unit: 'ใบ' }]
+  it('เลือกได้เฉพาะเสื้อผ้าและสินค้าใหม่', () => {
+    expect(hasWearer(item({ product: 'ชุดนอน', product_code: 'pajama' }), products)).toBe(true)
+    expect(hasWearer(item({ product: 'หมวกแก๊ป', product_code: 'cap' }), products)).toBe(false)
+    expect(hasWearer(item({ product: 'ชุดนอนลายการ์ตูน', product_code: null }), products)).toBe(true)
+    expect(hasWearer(item({ product: '', product_code: null }), products)).toBe(false)
+  })
+  it('เด็กใช้ไซซ์เด็ก · ชื่อสินค้าบอกว่าเป็นของเด็กในใบและสรุปส่งไลน์', () => {
+    expect(sizesFor({ wearer: 'เด็ก' })).toBe(KID_SIZES)
+    expect(sizesFor({ wearer: '' })).toBe(SIZES)
+    const kid = item({ product: 'ชุดนอน', product_code: 'pajama', wearer: 'เด็ก' })
+    expect(productsText(spec({ items: [kid, item({ product: 'ชุดนอน', wearer: 'ผู้ใหญ่' })] }))).toBe('ชุดนอน (เด็ก), ชุดนอน (ผู้ใหญ่)')
+    expect(lineText(order({ spec: spec({ items: [kid] }) }), '', products)).toContain('1) ชุดนอน (เด็ก)')
+  })
+  it('ค่าที่ไม่รู้จักจากฐานข้อมูลไม่แสดง', () => {
+    expect(toDevelopOrder({ id: 1, spec: { items: [{ product: 'ชุดนอน', wearer: 'วัยรุ่น' }] } }).spec.items[0].wearer).toBe('')
   })
 })
