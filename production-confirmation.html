@@ -441,6 +441,8 @@ const SIZESETS = {
   'Free size': ['Free size'],
   'FS (อก 42)': ['FS อก 42'],
   'FS / PS': ['FS','PS'],
+  'FS': ['FS'],
+  'PS': ['PS'],
   'ไซซ์สัตว์เลี้ยง': ['สัตว์ XS','สัตว์ S','สัตว์ M','สัตว์ L','สัตว์ XL','สัตว์ 2XL'],
 };
 
@@ -470,7 +472,8 @@ const FSPS=['FS','PS'], FSPS_PARTS=['เอว','ยืดได้ถึง','�
 const FSPS_STD={ FS:['26','32','46','38'], PS:['30','40','50','39'] };
 // ช่องที่ยังไม่เคยกรอก = ค่ามาตรฐานโรงงาน · ขาสั้นยังไม่มีความยาวมาตรฐาน
 const fspsVal=(v,z,i)=>{ const own=v['fsps_'+(FSPS.indexOf(z)*FSPS_PARTS.length+i)]; return own!=null?String(own).trim():i===3&&v.cut==='ขาสั้น'?'':FSPS_STD[z][i]; };
-const ELEPHANT_CHART = v => FSPS.map(z=>{ const [w,stretch,hip,len]=FSPS_PARTS.map((_,i)=>fspsVal(v,z,i));
+const fspsShown = v => FSPS.filter(z=>sizeCols(v).includes(z));
+const ELEPHANT_CHART = v => fspsShown(v).map(z=>{ const [w,stretch,hip,len]=FSPS_PARTS.map((_,i)=>fspsVal(v,z,i));
   const parts=[w&&`เอว ${w}${stretch?` ยืดได้ถึง ${stretch}`:''}`, hip&&`สะโพก ${hip}`, len&&`ยาว ${len}`].filter(Boolean);
   return parts.length?`${z}: ${parts.join(' · ')} นิ้ว`:''; }).filter(Boolean);
 // ลูกค้าใช้ตารางไซซ์ของตัวเอง = ขนาด FS/PS ของโรงงานไม่ใช้กับงานนี้
@@ -503,10 +506,13 @@ const RENAMED_OPTS = {
   'ทรงตรง (ชาย/ยูนิเซ็กส์)': 'ทรงยูนิเซ็กส์',
 };
 function upgradeOpts(p){
-  Object.values(p&&typeof p==='object'?p:{}).forEach(part=>{ if(!part||typeof part!=='object') return;
+  Object.entries(p&&typeof p==='object'?p:{}).forEach(([product,part])=>{ if(!part||typeof part!=='object') return;
     Object.keys(part).forEach(k=>{ const x=part[k];
       if(typeof x==='string'&&RENAMED_OPTS[x]) part[k]=RENAMED_OPTS[x];
-      else if(Array.isArray(x)) part[k]=x.map(y=>typeof y==='string'&&RENAMED_OPTS[y]?RENAMED_OPTS[y]:y); }); });
+      else if(Array.isArray(x)) part[k]=x.map(y=>typeof y==='string'&&RENAMED_OPTS[y]?RENAMED_OPTS[y]:y); });
+    // กางเกงช้างแยก FS กับ PS เป็นคนละตัวเลือก · ใบเก่าที่เลือก "FS / PS" ได้ทั้งสองไซซ์ (ชื่อคอลัมน์เดิม จำนวนไม่หาย)
+    if(product==='elephant'&&Array.isArray(part.size_sets)&&part.size_sets.includes('FS / PS'))
+      part.size_sets=[...new Set(part.size_sets.flatMap(x=>x==='FS / PS'?['FS','PS']:[x]))]; });
   return p;
 }
 // รูปตัวอย่างการเย็บขอบให้ฝ่ายผลิตเทียบ (ต้นฉบับ assets/hem-fold.webp · assets/hem-roll.webp)
@@ -947,7 +953,7 @@ const PRODUCTS = {
       R('waist','เอว',['เอวยางยืด','เอวยางยืด + เชือกผูก']), WAIST_BAND(),
       R('pattern','ลายผ้า',['ลายผ้ามาตรฐานของโรงงาน','ลายพิมพ์เฉพาะ (Custom)']),
       T('pattern_code','รหัส / ชื่อลายมาตรฐาน',{ req:true, when:v=>v.pattern==='ลายผ้ามาตรฐานของโรงงาน' }) ],
-    sizes:['FS / PS','Free size','ไซซ์ผู้ใหญ่'], sizeChart:ELEPHANT_CHART, fsps:true, measure:'pants', positions:POS_PANTS, personal:false, labels:false, pockets:POCKET_PANTS,
+    sizes:['FS','PS','ไซซ์ผู้ใหญ่'], sizeChart:ELEPHANT_CHART, fsps:true, measure:'pants', positions:POS_PANTS, personal:false, labels:false, pockets:POCKET_PANTS,
     methods:['ซับลิเมชั่น พิมพ์ทั้งตัว (All-over)','DTF (ฟิล์มรีดร้อน)','งานปัก','ไม่มีลาย'], printDef:['ซับลิเมชั่น พิมพ์ทั้งตัว (All-over)'],
     sew:[ R('hem','ปลายขา',['ลาปลายขา','จั๊มปลายขา (ยางยืด)']), THREAD ],
   }),
@@ -1643,7 +1649,8 @@ function fieldHTML(f,s,v){
       b=`<textarea rows="3" ${a}>${esc(val)}</textarea>`; break;
     case 'radio': case 'check': {
       // ใบเก่าที่เลือกตัวเลือกซึ่งเลิกใช้แล้ว ต้องเห็นว่าเลือกอะไรไว้ ไม่อย่างนั้นดูเหมือนยังไม่ได้กรอก
-      const legacy=f.type==='radio'&&typeof val==='string'&&val&&val!==OTHER&&!f.options.includes(val)?[val]:[];
+      const legacy=f.type==='radio'?(typeof val==='string'&&val&&val!==OTHER&&!f.options.includes(val)?[val]:[])
+        :[].concat(val||[]).filter(x=>typeof x==='string'&&x!==OTHER&&!f.options.includes(x));
       const opts=legacy.concat(f.options, f.other?[OTHER]:[]);
       const descOf=o=>OPT_DESC[o]||(legacy.includes(o)?'ค่าจากใบเดิม · ตัวเลือกนี้ไม่มีในฟอร์มแล้ว เลือกใหม่ได้':'');
       const on=o=>f.type==='radio'?val===o:(val||[]).includes(o);
@@ -1656,7 +1663,7 @@ function fieldHTML(f,s,v){
       b=`<div class="dims">`+f.parts.map((p,i)=>`<label><span>${esc(p)}</span><input type="number" min="0" step="any" data-s="${s}" data-k="${f.id}_${i}" value="${esc(v[f.id+'_'+i])}"></label>`).join('<b>×</b>')+`</div>`; break;
     case 'fsps':
       b=`<div class="tbl-wrap"><table class="ft fsps"><thead><tr><th>ไซซ์</th>${FSPS_PARTS.map(p=>`<th>${p}</th>`).join('')}</tr></thead><tbody>`+
-        FSPS.map((z,r)=>`<tr><td class="l"><b>${z}</b></td>`+FSPS_PARTS.map((p,i)=>`<td><input type="number" min="0" step="any" data-s="${s}" data-k="${f.id}_${r*FSPS_PARTS.length+i}" value="${esc(fspsVal(v,z,i))}" aria-label="${z} ${p} (นิ้ว)"></td>`).join('')+`</tr>`).join('')+
+        fspsShown(v).map(z=>`<tr><td class="l"><b>${z}</b></td>`+FSPS_PARTS.map((p,i)=>`<td><input type="number" min="0" step="any" data-s="${s}" data-k="${f.id}_${FSPS.indexOf(z)*FSPS_PARTS.length+i}" value="${esc(fspsVal(v,z,i))}" aria-label="${z} ${p} (นิ้ว)"></td>`).join('')+`</tr>`).join('')+
         `</tbody></table></div>`; break;
     case 'sizeTable': {
       const cols=sizeCols(v), rs=rows(v,f.id);
@@ -2689,7 +2696,10 @@ function renderDoc(){
         if(rs.length) body+=`<table class="dt"><thead><tr><th>${esc(f.rowLabel||'แบบ / สี')}</th>${pic?'<th>รูป</th>':''}${cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>รวม</th></tr></thead><tbody>`+
           rs.map(r=>`<tr><td class="l">${esc(r.label)}</td>${pic?`<td>${imgName(+r.img)?'รูป '+(+r.img):''}</td>`:''}${cols.map(c=>`<td>${num(r.q[c])||''}</td>`).join('')}<td><b>${cols.reduce((a,c)=>a+num(r.q[c]),0)}</b></td></tr>`).join('')+
           `</tbody><tfoot><tr><td>รวม</td>${pic?'<td></td>':''}${cols.map(c=>`<td>${rs.reduce((a,r)=>a+num(r.q[c]),0)}</td>`).join('')}<td>${totalQty()}</td></tr></tfoot></table>`;
-        const chart=sizeChart(f,v); if(rs.length&&chart.length) body+=`<div class="tlabel">ขนาดสำเร็จ</div>`+chart.map(l=>`<p>${esc(l)}</p>`).join('');
+        const chart=sizeChart(f,v), fsps=f.chartEdit&&stdFsPs(v)?fspsShown(v).filter(z=>FSPS_PARTS.some((_,i)=>fspsVal(v,z,i))):[];
+        if(rs.length&&fsps.length) body+=`<div class="tlabel">ขนาดสำเร็จ (นิ้ว)</div><table class="dt"><thead><tr><th>ไซซ์</th>${FSPS_PARTS.map(p=>`<th>${p}</th>`).join('')}</tr></thead><tbody>`+
+          fsps.map(z=>`<tr><td><b>${z}</b></td>${FSPS_PARTS.map((_,i)=>`<td>${esc(fspsVal(v,z,i))}</td>`).join('')}</tr>`).join('')+`</tbody></table>`;
+        else if(rs.length&&chart.length) body+=`<div class="tlabel">ขนาดสำเร็จ</div>`+chart.map(l=>`<p>${esc(l)}</p>`).join('');
       }
       if(f.type==='itemTable'){
         const own=forCustomer?f.cols.filter(c=>!c.factory&&!c.lead):f.cols;

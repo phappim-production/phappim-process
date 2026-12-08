@@ -1124,7 +1124,7 @@ test('ฟอร์มใบยืนยัน: ขนาดยางเอวพ
   const { api, store, els, v } = filled('elephant')
   v.waist_band = 'อื่นๆ'
   v.waist_band__other = '1.25 นิ้ว'
-  v.size_sets = ['FS / PS']
+  v.size_sets = ['FS']
   v.sizes = [{ label: 'ลายช้าง', q: { FS: '10' } }]
   api.renderDoc()
   assert.equal(els.get('#doc').innerHTML.includes('ขนาดยางเอว'), false)
@@ -1337,9 +1337,18 @@ test('ฟอร์มใบยืนยัน: รวม วัน เดือ�
   assert.deepEqual(api.dateParts('2026-01-05'), { y: '2026', m: '01', d: '05' })
 })
 
-test('ฟอร์มใบยืนยัน: กางเกงช้าง FS / PS มีช่องเอว ยืดได้ถึง สะโพก ยาว ใส่ค่ามาตรฐานไว้ให้ และพิมพ์ลงใบ', () => {
+const fspsRow = (doc, z) => new RegExp(`<tr><td><b>${z}</b></td>((?:<td>[^<]*</td>){4})</tr>`).exec(doc)?.[1].match(/<td>([^<]*)<\/td>/g).map(c => c.slice(4, -5))
+
+test('ฟอร์มใบยืนยัน: กางเกงช้างเลือก FS กับ PS แยกกัน · ไม่มี Free size', () => {
+  const { api } = filled('elephant')
+  const sets = api.allFields().find(x => x.id === 'size_sets')
+  assert.deepEqual(sets.options, ['FS', 'PS', 'ไซซ์ผู้ใหญ่'])
+  assert.deepEqual(api.sizeCols({ size_sets: ['PS'] }), ['PS'])
+})
+
+test('ฟอร์มใบยืนยัน: กางเกงช้าง FS / PS มีช่องเอว ยืดได้ถึง สะโพก ยาว ใส่ค่ามาตรฐานไว้ให้ · PDF มีตารางขนาดสำเร็จทั้งฉบับลูกค้าและฝ่ายผลิต', () => {
   const { api, els, v } = filled('elephant')
-  v.size_sets = ['FS / PS']
+  v.size_sets = ['FS', 'PS']
   v.sizes = [{ label: 'ลายช้าง', q: { FS: '10', PS: '5' } }]
   const f = api.allFields().find(x => x.id === 'fsps')
   assert.equal(api.visible(f, v), true)
@@ -1347,36 +1356,61 @@ test('ฟอร์มใบยืนยัน: กางเกงช้าง FS
   for (const [k, val] of [[0, '26'], [1, '32'], [2, '46'], [3, '38'], [4, '30'], [5, '40'], [6, '50'], [7, '39']]) {
     assert.match(html, new RegExp(`data-k="fsps_${k}" value="${val}"`))
   }
-  api.renderDoc()
-  const doc = els.get('#doc').innerHTML
-  assert.match(doc, /FS: เอว 26 ยืดได้ถึง 32 · สะโพก 46 · ยาว 38 นิ้ว/)
-  assert.match(doc, /PS: เอว 30 ยืดได้ถึง 40 · สะโพก 50 · ยาว 39 นิ้ว/)
+  for (const copy of ['cust', 'fac']) {
+    api.setCopy(copy)
+    api.renderDoc()
+    const doc = els.get('#doc').innerHTML
+    assert.match(doc, /ขนาดสำเร็จ \(นิ้ว\)/, copy)
+    assert.deepEqual(fspsRow(doc, 'FS'), ['26', '32', '46', '38'], copy)
+    assert.deepEqual(fspsRow(doc, 'PS'), ['30', '40', '50', '39'], copy)
+  }
 })
 
-test('ฟอร์มใบยืนยัน: แก้ขนาด FS / PS ของงานนี้ได้ · ใบพิมพ์ตามค่าที่แก้ · ลบออกแล้วไม่พิมพ์ · ระบบได้รับ', () => {
+test('ฟอร์มใบยืนยัน: เลือกแค่ FS มีแต่แถว FS ทั้งในฟอร์มและ PDF · แก้ค่าได้ · ระบบได้รับ', () => {
   const { api, els, store, v } = filled('elephant')
-  v.size_sets = ['FS / PS']
+  v.size_sets = ['FS']
   v.sizes = [{ label: 'ลายช้าง', q: { FS: '10' } }]
   v.fsps_3 = '37'
-  v.fsps_6 = ''
+  v.fsps_2 = ''
+  const html = api.fieldHTML(api.allFields().find(x => x.id === 'fsps'), 'p', v)
+  assert.match(html, /data-k="fsps_3" value="37"/)
+  assert.doesNotMatch(html, /data-k="fsps_4"/)
+  api.setCopy('fac')
   api.renderDoc()
   const doc = els.get('#doc').innerHTML
-  assert.match(doc, /FS: เอว 26 ยืดได้ถึง 32 · สะโพก 46 · ยาว 37 นิ้ว/)
-  assert.match(doc, /PS: เอว 30 ยืดได้ถึง 40 · ยาว 39 นิ้ว/)
+  assert.deepEqual(fspsRow(doc, 'FS'), ['26', '32', '', '37'])
+  assert.equal(fspsRow(doc, 'PS'), undefined)
   api.saveToSystem()
   assert.equal(sent(store).p.elephant.fsps_3, '37')
 })
 
 test('ฟอร์มใบยืนยัน: กางเกงช้างขาสั้นไม่มีความยาวมาตรฐาน · ใช้ตารางไซซ์ลูกค้าแล้วไม่มีช่อง FS / PS และไม่ส่งเข้าระบบ', () => {
   const { api, els, store, v } = filled('elephant')
-  v.size_sets = ['FS / PS']
+  v.size_sets = ['FS']
   v.sizes = [{ label: 'ลายช้าง', q: { FS: '10' } }]
   v.cut = 'ขาสั้น'
   api.renderDoc()
-  assert.match(els.get('#doc').innerHTML, /FS: เอว 26 ยืดได้ถึง 32 · สะโพก 46 นิ้ว/)
+  assert.deepEqual(fspsRow(els.get('#doc').innerHTML, 'FS'), ['26', '32', '46', ''])
   v.fsps_0 = '27'
   v.size_chart = 'ตารางไซซ์ของลูกค้า (แนบมา)'
   assert.equal(api.visible(api.allFields().find(x => x.id === 'fsps'), v), false)
+  api.renderDoc()
+  assert.doesNotMatch(els.get('#doc').innerHTML, /ขนาดสำเร็จ \(นิ้ว\)/)
   api.saveToSystem()
   assert.equal('fsps_0' in sent(store).p.elephant, false)
+})
+
+test('ฟอร์มใบยืนยัน: ใบกางเกงช้างเก่าที่เลือก "FS / PS" เปิดแล้วเป็น FS และ PS จำนวนไม่หาย · Free size ที่เลือกไว้ยังเห็นและเอาออกได้', () => {
+  const store = new Map()
+  const { s, v } = filled('elephant')
+  v.size_sets = ['FS / PS', 'Free size']
+  v.sizes = [{ label: 'ลายช้าง', q: { FS: '10', PS: '5', 'Free size': '2' } }]
+  store.set('phappim-confirm-v1', JSON.stringify({ ...s, p: { elephant: v } }))
+  const b = boot('', { store })
+  const part = b.api.scope('p')
+  assert.deepEqual(part.size_sets, ['FS', 'PS', 'Free size'])
+  assert.deepEqual(b.api.sizeCols(part), ['FS', 'PS', 'Free size'])
+  assert.equal(b.api.totalQty(), 17)
+  const html = b.api.fieldHTML(b.api.allFields().find(x => x.id === 'size_sets'), 'p', part)
+  assert.match(html, /value="Free size" checked/)
 })
