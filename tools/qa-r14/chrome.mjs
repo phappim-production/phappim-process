@@ -331,19 +331,53 @@ function makeHelper(tab, origin) {
     return clicked
   }
 
-  async function fillInput(selector, value, { index = 0 } = {}) {
-    return waitFor(() => ev((sel, val, idx) => {
-      const nodes = [...document.querySelectorAll(sel)].filter(n => n.getClientRects().length || n.type === 'date' || n.type === 'datetime-local')
-      const el = nodes[idx]
-      if (!el) return false
+  // ช่องวันที่/เวลาเป็น select วัน·เดือน·ปี และ ชม.:นาที · สคริปต์เดิมยังเรียก input[type=date|datetime-local] ได้
+  function fillField(sel, val, idx, part) {
+    const shown = n => n.getClientRects().length
+    const mapped = sel.replace(/input\[type="?time"?\]/g, '[data-time-input]:not([data-datetime-input] *)').replace(/input\[type="?datetime-local"?\]/g, '[data-datetime-input]').replace(/input\[type="?date"?\]/g, '[data-date-input]:not([data-datetime-input] *)')
+    let nodes = [...document.querySelectorAll(mapped)].filter(shown)
+    if (!nodes.length && sel.includes('[data-k=')) {
+      const day = [...document.querySelectorAll(sel.replace('[data-k=', '[data-day='))].map(n => n.closest('.date3'))
+      const clock = [...document.querySelectorAll(sel.replace('[data-k=', '[data-clock='))].map(n => n.closest('.time24'))
+      nodes = [...new Set([...day, ...clock])]
+    }
+    const el = nodes[idx]
+    if (!el) return false
+    const picker = el.matches('[data-date-input], [data-time-input], [data-datetime-input], .date3, .time24')
+    if (!part) {
       el.scrollIntoView({ block: 'center' })
+      if (picker) return el.matches('[data-datetime-input]') ? 'datetime' : el.matches('[data-time-input], .time24') ? 'time' : 'date'
       el.focus()
       const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
       Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, val)
       el.dispatchEvent(new Event('input', { bubbles: true }))
       el.dispatchEvent(new Event('change', { bubbles: true }))
       return true
-    }, selector, value, index), `ช่อง "${selector}"`)
+    }
+    const [scope, key] = part.split('.')
+    const box = scope === 'time' ? (el.matches('[data-time-input], .time24') ? el : el.querySelector('[data-time-input]')) : (el.querySelector('[data-date-input]') ?? el)
+    const s = box?.querySelector(`select[data-part="${key}"]`)
+    if (!s) return false
+    if (![...s.options].some(o => o.value === val)) return `ไม่มีตัวเลือก ${val} ในช่อง ${part} (ปีที่เลือกได้: ${[...(box.querySelector('select[data-part="y"]')?.options ?? [])].map(o => o.value).filter(Boolean).join(',')})`
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, val)
+    s.dispatchEvent(new Event('change', { bubbles: true }))
+    return true
+  }
+
+  async function fillInput(selector, value, { index = 0 } = {}) {
+    const kind = await waitFor(() => ev(fillField, selector, value, index, null), `ช่อง "${selector}"`)
+    if (kind === true) return true
+    const [day, time = ''] = kind === 'time' ? ['', value] : value.split('T')
+    const [y = '', m = '', d = ''] = day.split('-')
+    // ช่องปีมีแค่ปีใกล้ๆ · สคริปต์เดิมใช้ 2099 แทน "อนาคต" จึงเลือกปีหน้าแทน
+    const year = y === '2099' ? String(new Date().getFullYear() + 1) : y
+    const steps = kind === 'time' ? [] : [['date.y', year], ['date.m', m], ['date.d', d]]
+    if (kind !== 'date') steps.push(['time.h', time.slice(0, 2)], ['time.m', time.slice(3, 5)])
+    for (const [part, val] of steps) {
+      const done = await waitFor(() => ev(fillField, selector, val, index, part), `ช่อง "${selector}" ${part}`)
+      if (done !== true) throw new Error(done)
+    }
+    return true
   }
 
   async function selectOption(selector, value, { index = 0 } = {}) {

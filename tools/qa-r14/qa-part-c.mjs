@@ -41,10 +41,10 @@ async function receiveBasic(t, stack, no, customer, qty = 10, route = 'cut_only'
     const pSel = [...dlg.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'tshirt'))
     pSel.value = 'tshirt'; pSel.dispatchEvent(new Event('change', { bubbles: true }))
     setVal(inputs.find(i => i.closest('label')?.textContent.includes('จำนวน')), String(q))
-    setVal(inputs.find(i => i.type === 'date'), '2099-01-20')
     const rSel = [...dlg.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === rt))
     rSel.value = rt; rSel.dispatchEvent(new Event('change', { bubbles: true }))
   }, customer, qty, route)
+  await t.fillInput('[role="dialog"] input[type="date"]', '2099-01-20')
   await t.ev(() => document.querySelectorAll('[role="dialog"] input[name="needs-sample"]')[2].click())
   await t.clickButton(/^รับงาน$/, { exact: true, inside: '[role="dialog"]' })
   await t.waitText(`ส่งงาน ${no} เข้าโรงงานแล้ว`)
@@ -187,11 +187,11 @@ async function main() {
         const pSel = [...dlg.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'tshirt'))
         pSel.value = 'tshirt'; pSel.dispatchEvent(new Event('change', { bubbles: true }))
         setVal(inputs.find(i => i.closest('label')?.textContent.includes('จำนวน')), '5')
-        setVal(inputs.find(i => i.type === 'date'), '2020-01-01')
         const rSel = [...dlg.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'cut_only'))
         rSel.value = 'cut_only'; rSel.dispatchEvent(new Event('change', { bubbles: true }))
         document.querySelectorAll('[role="dialog"] input[name="needs-sample"]')[2].click()
       })
+      await t.fillInput('[role="dialog"] input[type="date"]', new Date(Date.now() + 7 * 3600e3 - 864e5).toISOString().slice(0, 10))
       const pastWarned = await t.ev(() => document.body.innerText.includes('กำหนดส่งเป็นวันที่ผ่านมาแล้ว'))
       assert.equal(pastWarned, true)
       await t.clickButton(/^รับงาน$/, { exact: true, inside: '[role="dialog"]' })
@@ -205,15 +205,9 @@ async function main() {
         const sel = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => o.textContent.includes('บริษัท ตัดเย็บจำลอง')))
         sel.value = [...sel.options].find(o => o.textContent.includes('บริษัท ตัดเย็บจำลอง')).value
         sel.dispatchEvent(new Event('change', { bubbles: true }))
-        const dates = [...document.querySelectorAll('input[type="datetime-local"]')]
-        const setD = (el, val) => {
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, val)
-          el.dispatchEvent(new Event('input', { bubbles: true }))
-          el.dispatchEvent(new Event('change', { bubbles: true }))
-        }
-        setD(dates[0], '2099-02-10T10:00')
-        setD(dates[1], '2099-02-01T10:00')
       })
+      await t.fillInput('input[type="datetime-local"]', '2099-02-10T10:00')
+      await t.fillInput('input[type="datetime-local"]', '2099-02-01T10:00', { index: 1 })
       await t.waitText('วันของถึงที่ต่อไป ต้องไม่ก่อนวันของถึงบริษัท')
 
       await t.goto('prod1', `#/board?job=${pastId}`, 1440)
@@ -224,7 +218,8 @@ async function main() {
       await t.goto('qc', `#/board?job=${pastId}`, 1440)
       await t.clickButton(/^[A-Z]\d+ /)
       await t.fillInput('#delay-report textarea', 'ทดสอบวันย้อนหลัง')
-      await t.fillInput('#delay-report input[type="date"]', '2020-01-01')
+      const yesterday = new Date(Date.now() + 7 * 3600e3 - 864e5).toISOString().slice(0, 10)
+      await t.fillInput('#delay-report input[type="date"]', yesterday)
       const delayBlocked = await t.ev(() => [...document.querySelectorAll('#delay-report button')].at(-1)?.disabled)
       assert.equal(delayBlocked, true)
 

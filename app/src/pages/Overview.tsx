@@ -14,6 +14,7 @@ import { StationIcon } from '../components/StationNav'
 import JobFinder from '../components/JobFinder'
 import { ContactLinks } from './OutsourcePanel'
 import { IconAlert, IconCalculator, IconCheck, IconChevronRight, IconClipboard, IconFactory, IconLayers, IconPause, IconTrendingUp, IconPackage } from '../components/icons'
+import { DateInput } from '../components/DateTimeInput'
 
 type Product = { code: string; name: string }
 type Props = { jobs: Job[]; now: Date; forecast: Forecast; floor: SewFloor; products: Product[]; onOpen: (id: string) => void }
@@ -177,9 +178,9 @@ function NewJobCheck({ shown, jobs, now, floor, products }: { shown: boolean; jo
           <input type="number" min={1} inputMode="numeric" value={Number.isNaN(qty) ? '' : qty} onChange={e => setQty(e.target.value === '' ? NaN : Number(e.target.value))}
             aria-invalid={!qtyOk} className={`${input} ${qtyOk ? '' : 'border-danger'}`} />
         </label>
-        <label className="grid gap-1">
+        <label className="col-span-2 grid gap-1">
           <span className="text-xs font-medium text-muted">ลูกค้าต้องการวันที่</span>
-          <input type="date" value={due} onChange={e => setDue(e.target.value)} aria-invalid={dueBad} className={`${input} ${dueBad ? 'border-danger' : ''}`} />
+          <DateInput label="ลูกค้าต้องการวันที่" value={due} onChange={setDue} invalid={dueBad} />
           {dueBad && <span role="alert" className="text-xs font-medium text-danger">{YEAR_PROBLEM}</span>}
         </label>
       </div>

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Card } from '../../components/ui'
-import { fieldClass, primaryBtn } from '../../components/Dialog'
+import { primaryBtn } from '../../components/Dialog'
 import { rpc } from '../../data/useFactoryData'
 import {
   bangkokDate, fmtBaht, fmtQty, groupDiffs, groupUsage, monthLabel, toDiffRow, toUsageRow,
   type DiffMonth, type DiffRow, type UsageJob, type UsageRow,
 } from '../../data/stock'
+import { DateInput } from '../../components/DateTimeInput'
 
 type Mode = 'usage' | 'diff'
 type State = { status: 'loading' } | { status: 'error'; message: string }
@@ -55,14 +56,14 @@ export function StockReport() {
         ))}
       </div>
       <Card className="grid gap-3 p-4">
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-end">
+        <div className="grid gap-2 sm:flex sm:items-end">
           <label className="grid gap-1">
             <span className="font-medium">ตั้งแต่วันที่</span>
-            <input type="date" value={from} max={today} onChange={e => setFrom(e.target.value)} className={fieldClass} />
+            <DateInput label="ตั้งแต่วันที่" value={from} max={today} onChange={setFrom} />
           </label>
           <label className="grid gap-1">
             <span className="font-medium">ถึงวันที่</span>
-            <input type="date" value={to} max={today} onChange={e => setTo(e.target.value)} className={fieldClass} />
+            <DateInput label="ถึงวันที่" value={to} max={today} onChange={setTo} />
           </label>
         </div>
         {bad && <p role="alert" className="font-medium text-danger">{bad}</p>}

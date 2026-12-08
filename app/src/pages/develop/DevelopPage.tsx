@@ -18,6 +18,7 @@ import { ROUTES, STATION_NAME } from '../../proto/model'
 import { DevelopForm } from './DevelopForm'
 import { PhotoPicker, PhotoStrip } from './DevelopPhotos'
 import { loadEvents, uploadDevelopPhotos, useDevelop, useLineJobs } from './useDevelop'
+import { DateInput } from '../../components/DateTimeInput'
 
 type Tab = 'todo' | 'done' | 'cancelled'
 type Form = ({ kind: 'new'; copy: DevelopOrder | null } | { kind: 'edit'; order: DevelopOrder }) & { at: string }
@@ -493,7 +494,7 @@ function TakeDialog({ order, products, today, onClose, onDone }: {
         {picked > 0 && (
           <label className="grid gap-1">
             <span className="font-semibold">วันที่ต้องการตัวอย่าง</span>
-            <input type="date" className={fieldClass} value={due} min={today} disabled={busy} onChange={e => { setError(''); setDue(e.target.value) }} />
+            <DateInput label="วันที่ต้องการตัวอย่าง" value={due} min={today} disabled={busy} onChange={v => { setError(''); setDue(v) }} />
           </label>
         )}
         <DialogError text={error} />

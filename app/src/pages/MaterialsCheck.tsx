@@ -10,6 +10,7 @@ import { Tr } from '../i18n/Tr'
 import { MaterialStockRow, StockPickFields } from './stock/MaterialStock'
 import { amountText, fabricSuggestions, itemLabel, parseQty, pickProblem, stockChoices, type SpecFabric, type StockItem } from '../data/stock'
 import { useT, type Word } from '../i18n/lang'
+import { DateTimeInput } from '../components/DateTimeInput'
 
 type Act = (name: string, args: Record<string, unknown>, ok: Word | string, withJob?: boolean) => Promise<boolean>
 
@@ -80,7 +81,7 @@ function EtaEditor({ item, busy, act, onDone }: { item: MaterialItem; busy: bool
   return (
     <form onSubmit={e => void save(e)} className="grid gap-2 rounded-xl bg-paper p-2">
       <label htmlFor={inputId} className="text-sm font-medium">วันเวลาที่คาดว่าจะได้รับ "{item.name}" (เวลาไทย)</label>
-      <input id={inputId} type="datetime-local" value={value} onChange={e => { setValue(e.target.value); setProblem('') }} className={fieldClass} />
+      <DateTimeInput id={inputId} label="วันเวลาที่คาดว่าจะได้รับ" value={value} onChange={v => { setValue(v); setProblem('') }} />
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={busy || !value} className={primaryBtn}>บันทึกวันที่</button>
         <button type="button" disabled={busy} className={secondaryBtn} onClick={onDone}>ยกเลิก</button>
@@ -257,7 +258,7 @@ function Checklist({ items, stock, issued, fabric, admin, busy, now, act }: {
               placeholder="เช่น ผ้าคอตตอน 32 สีขาว 150 หลา" className={fieldClass} enterKeyHint="next" />
           </>)}
           <label htmlFor={etaId} className={`font-medium ${have ? 'text-muted' : ''}`}>วันเวลาที่คาดว่าจะได้รับ (เวลาไทย)</label>
-          <input id={etaId} type="datetime-local" value={have ? '' : eta} disabled={have} onChange={e => { setEta(e.target.value); setProblem('') }} className={fieldClass} />
+          <DateTimeInput id={etaId} label="วันเวลาที่คาดว่าจะได้รับ" value={have ? '' : eta} disabled={have} onChange={v => { setEta(v); setProblem('') }} />
           <label className="flex min-h-12 items-center gap-3 font-medium">
             <input type="checkbox" checked={have} onChange={e => { setHave(e.target.checked); setProblem('') }} className="size-6 accent-ok" />
             มีของแล้ว (ติ๊กว่าได้รับเลย ไม่ต้องใส่วันที่)

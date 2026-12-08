@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
-import { Dialog, dangerBtn, fieldClass, primaryBtn, secondaryBtn } from '../components/Dialog'
+import { Dialog, dangerBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
 import { FilePick } from '../components/FilePick'
 import { IconCheck } from '../components/icons'
 import {
@@ -11,6 +11,7 @@ import { mockupProblem } from '../data/mockups'
 import { openPdf, type PdfDoc } from '../data/pdfPages'
 import { thaiDay, type Job } from '../proto/model'
 import { thaiFullDate } from '../proto/format'
+import { DateInput } from '../components/DateTimeInput'
 
 const SIGNERS: SignatureWho[] = ['customer', 'approver']
 const needsSigning = (sig: CustomerSignature | null) => !sig || !signatureIsCurrent(sig)
@@ -270,7 +271,7 @@ function CropDialog({ job, rev, attached, first, pending, onClose, onSaved }: {
           </div>
         )}
         <label className="grid gap-1 font-medium">วันที่{SIGNER_NAME[who]}เซ็น (วันที่เขียนข้างลายเซ็นในใบ)
-          <input type="date" className={fieldClass} value={signedOn} max={today} onChange={e => setSignedOn(e.target.value)} />
+          <DateInput label="วันที่เซ็น" value={signedOn} max={today} onChange={setSignedOn} />
         </label>
         {!problem && !broken && <p className="text-sm text-muted">{shownHint}</p>}
         {error && <p role="alert" className="text-danger">{error}</p>}

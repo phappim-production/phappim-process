@@ -175,8 +175,9 @@ try {
   await step('report-tab-for-manager-not-production', async () => {
     await t.goto('prod1', '#/stock', 1440)
     await t.waitText('สต็อกวัตถุดิบ')
-    assert.equal(await t.ev(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'ใช้ต่องาน')), false)
+    assert.equal(await t.ev(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'รายงาน')), false)
     await t.goto('manager', '#/stock', 1440)
+    await t.clickButton('รายงาน', { exact: true, inside: '[aria-label="หมวด"]' })
     await t.clickButton('ใช้ต่องาน', { exact: true })
     await t.waitText('SC-QS3-1', 10000)
     await t.waitText('1 งาน · ต้นทุนวัตถุดิบรวม')
@@ -186,11 +187,10 @@ try {
   })
 
   await step('report-date-range', async () => {
-    const ids = await t.ev(() => [...document.querySelectorAll('input[type=date]')].map(i => { i.id ||= `d${Math.random().toString(36).slice(2)}`; return i.id }))
-    await t.fillInput(`[id="${ids[0]}"]`, '2026-01-01')
-    await t.fillInput(`[id="${ids[1]}"]`, '2026-01-02')
+    await t.fillInput('input[type=date]', '2026-01-01')
+    await t.fillInput('input[type=date]', '2026-01-02', { index: 1 })
     await t.waitText('ช่วงวันที่นี้ไม่มีการเบิกของให้งาน', 10000)
-    await t.fillInput(`[id="${ids[1]}"]`, '2025-12-31')
+    await t.fillInput('input[type=date]', '2025-12-31', { index: 1 })
     await t.waitText('วันสิ้นสุดต้องไม่ก่อนวันเริ่ม')
   })
 
@@ -213,6 +213,7 @@ try {
       if (width === 375) await t.screenshot('qa-stock3-return-375')
       await t.clickButton('ยกเลิก', { exact: true, inside: '[role="dialog"]' })
       await t.goto('manager', '#/stock', width)
+      await t.clickButton('รายงาน', { exact: true, inside: '[aria-label="หมวด"]' })
       await t.clickButton('ใช้ต่องาน', { exact: true })
       await t.waitText('SC-QS3-1', 10000)
       out.push([width, 'report', await overflow()])
