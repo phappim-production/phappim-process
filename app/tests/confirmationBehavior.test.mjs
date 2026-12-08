@@ -1545,3 +1545,66 @@ test('ฟอร์มใบยืนยัน: ตัวเลือก "ตั�
   const with_ = Object.keys(api.PRODUCTS).filter(k => api.PRODUCTS[k].sections.some(s => s.fields.some(f => f.id === 'cut_all')))
   assert.deepEqual(with_, ['service'])
 })
+
+const shownIds = (api, v) => new Set(api.allFields().filter(f => api.visible(f, v)).map(f => f.id))
+const measureColIds = (api, v) => api.allFields().find(f => f.id === 'measure_rows' && api.visible(f, v))?.cols.map(c => c.c)
+
+test('ฟอร์มใบยืนยัน: เสื้อวอร์มแบบเสื้อ + กางเกงวอร์ม มีขนาดสำเร็จของกางเกงและตารางกระเป๋ากางเกง · เสื้ออย่างเดียวไม่มี', () => {
+  const { api, v } = filled('jacket')
+  v.size_chart = 'กำหนดขนาดเอง (ตามตารางด้านล่าง)'
+  v.set = 'เสื้อ + กางเกงวอร์ม'
+  assert.deepEqual(measureColIds(api, v), ['size', 'chest', 'length', 'sleeve', 'waist', 'hip', 'leg', 'other'])
+  assert.equal(shownIds(api, v).has('pant_pocket_rows'), true)
+  v.set = 'เสื้ออย่างเดียว'
+  assert.deepEqual(measureColIds(api, v), ['size', 'chest', 'length', 'sleeve', 'other'])
+  assert.equal(shownIds(api, v).has('pant_pocket_rows'), false)
+})
+
+test('ฟอร์มใบยืนยัน: เสื้อวอร์มมีซิปต้องเลือกความยาวซิป · เบอร์ฟันซิปไม่บังคับ · ฮู้ดไม่มีซิปไม่ถามเรื่องซิปเลย · PDF โรงงานเห็น', () => {
+  const { api, els, v } = filled('jacket')
+  v.cut = 'ฮู้ดสวมหัว (ไม่มีซิป)'
+  for (const id of ['zip_type', 'zip_length', 'zip_gauge', 'zip_color']) assert.equal(shownIds(api, v).has(id), false, id)
+  v.cut = 'คอตั้ง ซิปหน้า'
+  const missing = () => api.validate().map(m => m.id)
+  assert.ok(missing().includes('fld_p_zip_length'))
+  assert.equal(missing().includes('fld_p_zip_gauge'), false)
+  v.zip_length = 'ซิปครึ่งอก'
+  v.zip_gauge = 'เบอร์ 5'
+  assert.equal(missing().includes('fld_p_zip_length'), false)
+  api.setCopy('fac')
+  api.renderDoc()
+  const doc = els.get('#doc').innerHTML
+  assert.match(doc, /<span>ความยาวซิป<\/span><b>ซิปครึ่งอก<\/b>/)
+  assert.match(doc, /<span>เบอร์ฟันซิป<\/span><b>เบอร์ 5<\/b>/)
+})
+
+test('ฟอร์มใบยืนยัน: ชุดสครับกางเกงอย่างเดียวไม่มีกระเป๋าเสื้อ ป้ายคอ ป้ายไซซ์ติดคอ · มีกระเป๋ากางเกงและป้ายอื่น · มีเสื้อแสดงครบ', () => {
+  const { api, v } = filled('scrub')
+  v.set = 'กางเกงอย่างเดียว'
+  let ids = shownIds(api, v)
+  for (const id of ['pocket_rows', 'neck_label', 'size_label']) assert.equal(ids.has(id), false, id)
+  for (const id of ['pant_pocket_rows', 'other_labels', 'attach_rows']) assert.equal(ids.has(id), true, id)
+  v.set = 'เสื้อ + กางเกง'
+  ids = shownIds(api, v)
+  for (const id of ['pocket_rows', 'pant_pocket_rows', 'neck_label', 'size_label']) assert.equal(ids.has(id), true, id)
+})
+
+test('ฟอร์มใบยืนยัน: กางเกงมวยไทยไม่มีส่วนป้ายและอุปกรณ์', () => {
+  const { api } = filled('muaythai')
+  const ids = new Set(api.allFields().map(f => f.id))
+  for (const id of ['neck_label', 'size_label', 'other_labels']) assert.equal(ids.has(id), false, id)
+})
+
+test('ฟอร์มใบยืนยัน: ฉบับโรงงานแสดงชนิดสินค้าในข้อมูลหัวใบ ไม่ขึ้นหัวข้อ "ชนิดสินค้า" ซ้ำกับชื่อช่อง · ฉบับลูกค้าเหมือนเดิม', () => {
+  const { api, els, v } = filled('sport')
+  v.kind = 'เสื้อกีฬา'
+  api.setCopy('fac')
+  api.renderDoc()
+  const doc = els.get('#doc').innerHTML
+  assert.doesNotMatch(doc, /<h3>\d+\. ชนิดสินค้า<\/h3>/)
+  assert.equal(doc.match(/<span>ชนิดสินค้า<\/span><b>เสื้อกีฬา<\/b>/g)?.length, 1)
+  assert.ok(doc.indexOf('<span>ชนิดสินค้า</span>') < doc.indexOf('<span>จำนวนรวม</span>'))
+  api.setCopy('cust')
+  api.renderDoc()
+  assert.match(els.get('#doc').innerHTML, /<span>ประเภทสินค้า<\/span><b>เสื้อกีฬา<\/b>/)
+})

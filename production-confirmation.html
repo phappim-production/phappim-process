@@ -780,6 +780,7 @@ const LABEL_SEC = { title:'ป้ายและอุปกรณ์', fields:[
   C('other_labels','ป้ายอื่น',['ป้ายข้างตะเข็บ','ป้ายวิธีดูแล (Care label)','ป้ายแขวน (Hang tag)'],{ other:true }),
   ATTACH_ROWS,
 ]};
+const NECK_LABELS = ['neck_label','size_label'];
 // กุ๊นขอบเป็นหน้าตาของถุงที่ลูกค้าเลือก จึงแสดงแม้เลือกเย็บตามมาตรฐานโรงงาน
 const bagBinding = spots => [
   C('binding','กุ๊นขอบ (เลือกได้หลายจุด)',spots,{ other:true, hint:'ไม่กุ๊น = เว้นว่าง', keepStd:true }),
@@ -787,6 +788,7 @@ const bagBinding = spots => [
 ];
 const PIPING = T('piping','กุ๊น / เส้นตัดต่อ',{ ph:'เช่น เย็บตัดต่อกุ๊นสีดำ · เส้นสีขาวเป็นกุ๊นทั้งหมด', wide:true });
 const FIT = C('fit','ทรง (เลือกได้หลายแบบ)',['ทรงยูนิเซ็กส์','ทรงเข้ารูป (หญิง)'],{ req:true, other:true });
+const jacketZip = v => /ซิป/.test(v.cut||'') && !/ไม่มีซิป/.test(v.cut||'');
 
 function garment(o){
   const unit=o.unit||'ตัว';
@@ -801,7 +803,7 @@ function garment(o){
     sizeSec(o.sizes||['ไซซ์ผู้ใหญ่','ไซซ์เด็ก'], unit, { rowLabel:o.rowLabel, chart:o.sizeChart, measure:o.measure, fsps:o.fsps }),
     printSec(o.methods||M_GARMENT, o.positions===null?null:(o.positions||POS_SHIRT), { extra:[...(o.personal===false?[]:PERSONAL), ...(o.printExtra||[])], hint:o.printHint, def:o.printDef }),
     { title:'การเย็บ', fields:[...(o.sew||[ R('hem','ชายเสื้อ',['ลา 1 เข็ม','ลา 2 เข็ม','โพ้งริม']), THREAD ]), PIPING] },
-    ...(o.labels===false?[]:[LABEL_SEC]),
+    ...(o.labels===false?[]:[o.neckLabels?{ ...LABEL_SEC, fields:LABEL_SEC.fields.map(f=>NECK_LABELS.includes(f.id)?{ ...f, when:o.neckLabels }:f) }:LABEL_SEC]),
     ...(o.extraSecs||[]),
     GARMENT_PACK,
   ]};
@@ -893,16 +895,19 @@ const PRODUCTS = {
     methods:['งานปัก','ซิลค์สกรีน','DTF (ฟิล์มรีดร้อน)','ซับลิเมชั่น เฉพาะจุด'], printDef:['งานปัก'],
     printHint:'ปักตราโรงเรียน: ขึ้นบล็อกปัก 1 ครั้ง',
   }),
-  jacket: garment({ name:'เสื้อวอร์ม / แจ็คเก็ต / ฮู้ด',
+  jacket: garment({ name:'เสื้อวอร์ม / แจ็คเก็ต / ฮู้ด', measure:v=>v.set==='เสื้อ + กางเกงวอร์ม'?'set':'top',
     fabrics:['ผ้าวอร์ม 1 หน้า (Tricot)','ผ้าวอร์ม 2 หน้า (Interlock)','ผ้าร่ม (Nylon / Taffeta)','ผ้าเวสปอยท์ (Westpoint)','ผ้าสำลี (Fleece)'], fabricHint:'ขั้นต่ำ 10 ตัว',
     style:[ R('cut','แบบ',['คอตั้ง ซิปหน้า','มีฮู้ด ซิปหน้า','ฮู้ดสวมหัว (ไม่มีซิป)'],{ other:true }), FIT,
       R('lining','ซับใน',['ไม่มีซับใน','ซับในตาข่าย','ซับในผ้า']),
       C('details','รายละเอียด',['ขอบแขนจั๊ม','ชายเสื้อจั๊ม','ยางยืดปลายแขน','ยางยืดชายเสื้อ','ปกเสริมผ้ากาว (ให้อยู่ทรง)','เชือกรูดฮู้ด','รูนิ้วโป้งที่ปลายแขน'],{ other:true }),
-      R('zip_type','ซิปหน้า',['ซิปพลาสติก (ฟันกระดูกงู)','ซิปไนลอน','ซิปโลหะ'],{ other:true, when:v=>/ซิป/.test(v.cut||'') }),
-      T('zip_color','สีซิป / หัวซิป / ยี่ห้อ',{ req:true, ph:'เช่น ดำ YKK', when:v=>/ซิป/.test(v.cut||'') }),
+      R('zip_type','ซิปหน้า',['ซิปพลาสติก (ฟันกระดูกงู)','ซิปไนลอน','ซิปโลหะ'],{ other:true, when:jacketZip }),
+      R('zip_length','ความยาวซิป',['ซิปผ่าตลอด','ซิปครึ่งอก'],{ other:true, when:jacketZip }),
+      R('zip_gauge','เบอร์ฟันซิป',['เบอร์ 3','เบอร์ 5','เบอร์ 8'],{ req:false, other:true, hint:'เลขยิ่งมาก ฟันซิปยิ่งใหญ่ · ไม่ทราบ = เว้นว่าง', when:jacketZip }),
+      T('zip_color','สีซิป / หัวซิป / ยี่ห้อ',{ req:true, ph:'เช่น ดำ YKK', when:jacketZip }),
       R('set','ชุด',['เสื้ออย่างเดียว','เสื้อ + กางเกงวอร์ม']),
       T('pants_spec','สเปกกางเกงวอร์ม',{ req:true, wide:true, when:v=>v.set==='เสื้อ + กางเกงวอร์ม' }),
       WAIST_BAND(v=>v.set==='เสื้อ + กางเกงวอร์ม') ],
+    styleAfter:[ POCKETS(POCKET_PANTS,{ id:'pant_pocket_rows', label:'กระเป๋ากางเกง', when:v=>v.set==='เสื้อ + กางเกงวอร์ม' }) ],
   }),
   hawaii: garment({ name:'เสื้อฮาวาย / เสื้อสงกรานต์',
     fabrics:['ผ้าไหมอิตาลี','ผ้าเรยอน','ผ้าคอตตอน'], fabricHint:'ขั้นต่ำ 100 ตัว · พิมพ์ผ้าก่อนตัดเย็บ',
@@ -924,7 +929,9 @@ const PRODUCTS = {
       R('cut','คอเสื้อ',['คอวี'],{ other:true, when:v=>v.set!=='กางเกงอย่างเดียว' }),
       R('pants','กางเกง',['เอวยางยืด + เชือกปรับ ทรงตรง'],{ other:true, when:v=>v.set!=='เสื้ออย่างเดียว' }),
       WAIST_BAND(v=>v.set!=='เสื้ออย่างเดียว') ],
-    styleAfter:[ POCKETS(POCKET_PANTS,{ id:'pant_pocket_rows', label:'กระเป๋ากางเกง', when:v=>v.set!=='เสื้ออย่างเดียว' }) ],
+    pockets:false, neckLabels:v=>v.set!=='กางเกงอย่างเดียว',
+    styleAfter:[ POCKETS(POCKET_SHIRT,{ when:v=>v.set!=='กางเกงอย่างเดียว' }),
+      POCKETS(POCKET_PANTS,{ id:'pant_pocket_rows', label:'กระเป๋ากางเกง', when:v=>v.set!=='เสื้ออย่างเดียว' }) ],
     methods:['งานปัก','ซิลค์สกรีน','DTF (ฟิล์มรีดร้อน)','ไม่มีลาย'], printDef:['งานปัก'], sizes:['ไซซ์ผู้ใหญ่'], measure:v=>v.set==='กางเกงอย่างเดียว'?'pants':v.set==='เสื้ออย่างเดียว'?'top':'set',
   }),
   student: garment({ name:'เสื้อนักศึกษา',
@@ -976,7 +983,7 @@ const PRODUCTS = {
       T('slit_edge_color','สีขลิบผ่าข้าง',{ req:true, when:v=>slitShaped(v)&&v.slit_edge==='ขลิบสีตัดกัน' }),
       R('trim','แต่งขอบขา',['ไม่แต่ง','แต่งขอบสีตัดกัน']),
       T('trim_color','สีขอบขา',{ req:true, when:v=>v.trim==='แต่งขอบสีตัดกัน' }) ],
-    positions:['ขอบเอวด้านหน้า','ขาซ้าย','ขาขวา','ด้านหลัง'], personal:false, pockets:false, measure:'pants',
+    positions:['ขอบเอวด้านหน้า','ขาซ้าย','ขาขวา','ด้านหลัง'], personal:false, pockets:false, labels:false, measure:'pants',
     methods:['งานปัก','ซับลิเมชั่น เฉพาะจุด','ซับลิเมชั่น พิมพ์ทั้งตัว (All-over)','DTF (ฟิล์มรีดร้อน)'], printDef:['งานปัก'],
     sew:[ R('waist','ขอบเอว',['ยางยืดกว้างมาตรฐาน','ยางยืด 8 เส้น (ดั้งเดิม)','ยางยืด 6 เส้น'],{ other:true, hint:'ใส่ชื่อ / โลโก้บนขอบเอว ใช้ขอบกว้าง' }), { ...WAIST_BAND(), keepStd:true },
       R('drawstring','เชือกผูกด้านใน',['ไม่มี','มี'],{ req:false, def:'ไม่มี' }), THREAD ],
@@ -2693,9 +2700,7 @@ function renderDoc(){
   const hItems=forCustomer?[hk('ประเภทสินค้า',productType(v)), hk('จำนวนที่สั่ง',qty), hk('วันที่สั่งงาน',h.issue_date?thDate(h.issue_date):''), hk('ผู้ประสานงาน',coordinator), hk('การจัดส่ง',h.delivery), address].join(''):[hk('จำนวนรวม',qty+spare), hk('ผู้ติดต่อ',hv('contact')), hk('เบอร์โทร',hv('phone')),
     hk('วันที่ออกใบ',h.issue_date?thDate(h.issue_date):''), hk('กำหนดส่งงาน',dueText(h)), hk('วันนัดส่งตัวอย่าง',sampleDateShown(h)&&h.sample_date?thDate(h.sample_date):''),
     hk('การรับสินค้า',h.delivery), hk('แอดมินผู้ดูแล',coordinator), address].join('');
-  let x=forCustomer?'':`<section class="ds"><div class="kv">${hItems}</div></section>`;
-
-  let n=0, mockup='', custKV='', custTables='';
+  let x='', n=0, mockup='', custKV='', custTables='', kindKV='';
   allSecs().forEach(sec=>{
     const fs=sec.fields.filter(f=>visible(f,v)&&!(naAllowed(f)&&isNA(f,v))&&(!forCustomer||customerSees(f,sec)));
     const simple=fs.filter(f=>!['sizeTable','itemTable','placements','images'].includes(f.type)&&f.id!=='spare');
@@ -2744,10 +2749,12 @@ function renderDoc(){
       }
     });
     if(forCustomer){ custKV+=kvItems(simple.filter(f=>f.id!==TYPE_FIELD[state.product]&&!(state.product==='svc_sew'&&f.id==='garment')),v,true); custTables+=body; return; }
+    if(sec.fields.length===1&&sec.fields[0].id==='kind'){ kindKV=kvItems(simple,v); return; }
     body=kvHTML(simple,v)+body;
     if(body) x+=`<section class="ds"><h3>${++n}. ${esc(sec.title)}</h3>${body}</section>`;
   });
 
+  if(!forCustomer) x=`<section class="ds"><div class="kv">${kindKV}${hItems}</div></section>`+x;
   if(forCustomer){
     x=`<section class="cd-info"><div class="kv">${hItems}${custKV}</div>${custTables}</section>`;
     if(mockup) x+=`<section class="cd-mock">${mockup}<div class="d-mock">${esc(MOCKUP_NOTE)}</div></section>`;
@@ -2871,7 +2878,9 @@ function fitFactoryPage(){
     const out={ left:per-(top%per), rest:mp.offsetHeight/mm, closeH:close?close.offsetHeight/mm+3:0 };
     box.style.display=''; return out;
   };
-  const plans=[[m=>m.left-m.rest-m.closeH,false],[m=>m.left-m.rest,false],[m=>m.left+per-m.rest-m.closeH-12,false],[m=>per-m.rest-m.closeH,true],[m=>per-m.rest,true]];
+  // มีตารางจุดกำกับ = ห้ามวางรูปท้ายหน้าแล้วให้ตารางล้นไปหน้าถัดไป หน้างานต้องดูรูปกับตารางคู่กัน
+  const spanOk=!mp.querySelector('table');
+  const plans=[[m=>m.left-m.rest-m.closeH,false],[m=>m.left-m.rest,false],...(spanOk?[[m=>m.left+per-m.rest-m.closeH-12,false]]:[]),[m=>per-m.rest-m.closeH,true],[m=>per-m.rest,true]];
   let best=null;
   for(const tight of [false,true]){
     d.classList.toggle('tight',tight);
