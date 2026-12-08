@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bangkokDay, cleanSpec, developSeed, prodKindOf, prodLine, prodUnitOf, dueTone, emptyItem, emptySpec, hasWearer, KID_SIZES, lineText, MAX_DEVELOP_ITEMS, productsText, sizesFor, SIZES, sortOrders, specProblems,
+  bangkokDay, cleanSpec, developSeed, isMultiPart, nextPart, splitForSet, prodKindOf, prodLine, prodUnitOf, dueTone, emptyPart, emptySpec, hasWearer, KID_SIZES, lineText, MAX_DEVELOP_ITEMS, productsText, sizesFor, SIZES, sortOrders, specProblems,
   toDevelopOrder, unitFor, lineDrafts, lineProblems, lineRequests, lineRoutes, lineJobState, lineLeftText, inLine, toLineJob, sampleNote,
-  type DevelopItem, type DevelopOrder, type DevelopSpec,
+  type DevelopItem, type DevelopOrder, type DevelopPart, type DevelopProduct, type DevelopSpec,
 } from './develop'
 import { developIdOf } from '../pages/inbox/format'
 
-const item = (over: Partial<DevelopItem> = {}): DevelopItem => ({ ...emptyItem(), product: 'เสื้อยืดคอกลม', tasks: ['ขึ้นตัวอย่าง'], ...over })
+type Over = Partial<DevelopItem> & Partial<DevelopPart>
+const item = ({ product = 'เสื้อยืดคอกลม', product_code = null, wearer = '', qty = null, unit = '', parts, ...part }: Over = {}): DevelopItem =>
+  ({ product, product_code, wearer, qty, unit, parts: parts ?? [{ ...emptyPart(), tasks: ['ขึ้นตัวอย่าง'], ...part }] })
+const first = (it: DevelopItem) => it.parts[0]
+const kindOf = (it: DevelopItem, products: readonly DevelopProduct[]) => prodKindOf(first(it), it, products)
+const unitOf = (it: DevelopItem, products: readonly DevelopProduct[]) => prodUnitOf(first(it), it, products)
+const lineOf = (it: DevelopItem, products: readonly DevelopProduct[]) => prodLine(first(it), it, products)
 const spec = (over: Partial<DevelopSpec> = {}): DevelopSpec => ({ ...emptySpec(), items: [item()], ...over })
 const order = (over: Partial<DevelopOrder> = {}): DevelopOrder => ({
   ...toDevelopOrder({ id: 1, doc_no: 'DEV-2612-001', status: 'open', urgency: 'normal', created_at: '2026-12-01T03:00:00Z', updated_at: '2026-12-01T03:00:00Z' }),
@@ -46,11 +52,13 @@ describe('cleanSpec', () => {
   it('ตัดช่องว่างและล้างข้อมูลไซซ์ของงานที่ไม่ใช่แพทเทิร์น', () => {
     const c = cleanSpec(spec({ notes: '  ส่งก่อนเที่ยง ', items: [item({ product: ' หมวกแก๊ป ', base_size: 'M', sizes: ['L'], seam: 'รวมค่าเผื่อเย็บ', unit: 'ใบ' })] }))
     expect(c.notes).toBe('ส่งก่อนเที่ยง')
-    expect(c.items[0]).toMatchObject({ product: 'หมวกแก๊ป', base_size: '', sizes: [], seam: '', unit: '' })
+    expect(c.items[0]).toMatchObject({ product: 'หมวกแก๊ป', unit: '' })
+    expect(first(c.items[0])).toMatchObject({ base_size: '', sizes: [], seam: '' })
   })
   it('เก็บไซซ์ไว้เมื่อมีงานแพทเทิร์น', () => {
     const c = cleanSpec(spec({ items: [item({ tasks: ['ทำไซซ์ (Grading)'], base_size: ' M ', sizes: ['S', 'L'], qty: 3, unit: 'ตัว' })] }))
-    expect(c.items[0]).toMatchObject({ base_size: 'M', sizes: ['S', 'L'], unit: 'ตัว' })
+    expect(c.items[0].unit).toBe('ตัว')
+    expect(first(c.items[0])).toMatchObject({ base_size: 'M', sizes: ['S', 'L'] })
   })
   it('ล้างนามสกุลไฟล์เมื่อไม่ได้ขอไฟล์แพทเทิร์น', () => {
     expect(cleanSpec(spec({ outputs: ['ชิ้นตัวอย่าง'], formats: ['DXF'] })).formats).toEqual([])
@@ -88,7 +96,8 @@ describe('toDevelopOrder', () => {
   it('ค่าที่ไม่รู้จักจากฐานข้อมูลไม่ทำให้หน้าพัง', () => {
     const o = toDevelopOrder({ id: '7', status: 'weird', urgency: 9, spec: { items: [{ product: 'ผ้ากันเปื้อน', qty: '0' }] }, photos: ['a', 3], result: 'x' })
     expect(o).toMatchObject({ id: 7, status: 'open', urgency: 'normal', photos: ['a'], result: null })
-    expect(o.spec.items[0]).toMatchObject({ product: 'ผ้ากันเปื้อน', qty: null, tasks: [] })
+    expect(o.spec.items[0]).toMatchObject({ product: 'ผ้ากันเปื้อน', qty: null })
+    expect(o.spec.items[0].parts).toEqual([emptyPart()])
   })
 })
 
@@ -170,40 +179,40 @@ describe('สเปกงานสำหรับผลิต', () => {
   ]
   const pants = { waist: '28', hip: '40', pants_len: '38', front_rise: '11', back_rise: '14.5', elastic: 'ยางทอ 1.5 นิ้ว', thread: 'กรม' }
   it('เลือกชุดช่องตามสินค้า · เลือกเองได้ทับค่าเริ่มต้น', () => {
-    expect(prodKindOf(item({ product_code: 'elephant' }), products)).toBe('pants')
-    expect(prodKindOf(item({ product_code: 'pajama' }), products)).toBe('set')
-    expect(prodKindOf(item({ product_code: 'tee' }), products)).toBe('top')
-    expect(prodKindOf(item({ product_code: 'cap' }), products)).toBe('hat')
-    expect(prodKindOf(item({ product_code: 'tote' }), products)).toBe('bag')
-    expect(prodKindOf(item({ product_code: 'sticker' }), products)).toBe('other')
-    expect(prodKindOf(item({ product_code: null }), products)).toBe('top')
-    expect(prodKindOf(item({ product_code: 'tee', prod_kind: 'pants' }), products)).toBe('pants')
-    expect(prodUnitOf(item({ product_code: 'elephant' }), products)).toBe('นิ้ว')
-    expect(prodUnitOf(item({ product_code: 'cap' }), products)).toBe('ซม.')
-    expect(prodUnitOf(item({ product_code: 'cap', prod_unit: 'นิ้ว' }), products)).toBe('นิ้ว')
+    expect(kindOf(item({ product_code: 'elephant' }), products)).toBe('pants')
+    expect(kindOf(item({ product_code: 'pajama' }), products)).toBe('top')
+    expect(kindOf(item({ product_code: 'tee' }), products)).toBe('top')
+    expect(kindOf(item({ product_code: 'cap' }), products)).toBe('hat')
+    expect(kindOf(item({ product_code: 'tote' }), products)).toBe('bag')
+    expect(kindOf(item({ product_code: 'sticker' }), products)).toBe('other')
+    expect(kindOf(item({ product_code: null }), products)).toBe('top')
+    expect(kindOf(item({ product_code: 'tee', prod_kind: 'pants' }), products)).toBe('pants')
+    expect(unitOf(item({ product_code: 'elephant' }), products)).toBe('นิ้ว')
+    expect(unitOf(item({ product_code: 'cap' }), products)).toBe('ซม.')
+    expect(unitOf(item({ product_code: 'cap', prod_unit: 'นิ้ว' }), products)).toBe('นิ้ว')
   })
   it('สรุปสเปกกางเกงครบทุกช่อง บอกหน่วยครั้งเดียว · ไม่มีช่องวัดไม่บอกหน่วย', () => {
     const it0 = item({ product: 'กางเกงช้าง', product_code: 'elephant', base_size: 'M', prod: pants })
-    expect(prodLine(it0, products)).toBe(
+    expect(lineOf(it0, products)).toBe(
       'ไซซ์ M · หน่วย นิ้ว: ขนาดเอว 28 · สะโพก 40 · ความยาว (วัดจากขอบยางเอวบน) 38 · เป้าหน้า 11 · เป้าหลัง 14.5 · ยางเอว ยางทอ 1.5 นิ้ว · สีด้าย กรม',
     )
-    expect(prodLine(item({ product_code: 'elephant', prod: { waist: '26-30' } }), products)).toBe('หน่วย นิ้ว: ขนาดเอว 26-30')
-    expect(prodLine(item({ product_code: 'elephant', prod: { thread: 'ตามสีผ้า' } }), products)).toBe('สีด้าย ตามสีผ้า')
-    expect(prodLine(item({ product_code: 'elephant' }), products)).toBe('')
+    expect(lineOf(item({ product_code: 'elephant', prod: { waist: '26-30' } }), products)).toBe('หน่วย นิ้ว: ขนาดเอว 26-30')
+    expect(lineOf(item({ product_code: 'elephant', prod: { thread: 'ตามสีผ้า' } }), products)).toBe('สีด้าย ตามสีผ้า')
+    expect(lineOf(item({ product_code: 'elephant' }), products)).toBe('')
   })
   it('บันทึกเฉพาะช่องของชนิดที่เลือก ตัดช่องว่าง และล้างหน่วยเมื่อไม่มีค่า', () => {
     const c = cleanSpec(spec({ items: [
       item({ product_code: 'elephant', prod_unit: 'ซม.', prod: { waist: ' 28 ', chest: '40', thread: '', width: '3' } }),
       item({ product_code: 'cap', prod_unit: 'นิ้ว', prod: { waist: '28' } }),
     ] }), products)
-    expect(c.items[0]).toMatchObject({ prod: { waist: '28' }, prod_unit: 'ซม.' })
-    expect(c.items[1]).toMatchObject({ prod: {}, prod_unit: '' })
-    expect(cleanSpec(spec({ items: [item({ product_code: 'elephant', prod: { elastic: 'ก'.repeat(80) } })] }), products).items[0].prod.elastic).toHaveLength(60)
+    expect(first(c.items[0])).toMatchObject({ prod: { waist: '28' }, prod_unit: 'ซม.' })
+    expect(first(c.items[1])).toMatchObject({ prod: {}, prod_unit: '' })
+    expect(first(cleanSpec(spec({ items: [item({ product_code: 'elephant', prod: { elastic: 'ก'.repeat(80) } })] }), products).items[0]).prod.elastic).toHaveLength(60)
   })
   it('ค่าที่ไม่รู้จักจากฐานข้อมูลไม่ทำให้หน้าพัง', () => {
     const it0 = toDevelopOrder({ id: 1, spec: { items: [{ product: 'กางเกงช้าง', prod_kind: 'robot', prod_unit: 'ศอก', prod: { waist: '28', hip: 40 } }] } }).spec.items[0]
-    expect(it0).toMatchObject({ prod_kind: '', prod_unit: '', prod: { waist: '28' } })
-    expect(toDevelopOrder({ id: 1, spec: { items: [{ product: 'x' }] } }).spec.items[0]).toMatchObject({ prod_kind: '', prod_unit: '', prod: {} })
+    expect(first(it0)).toMatchObject({ prod_kind: '', prod_unit: '', prod: { waist: '28' } })
+    expect(first(toDevelopOrder({ id: 1, spec: { items: [{ product: 'x' }] } }).spec.items[0])).toMatchObject({ prod_kind: '', prod_unit: '', prod: {} })
   })
   it('สรุปส่งไลน์และใบยืนยันการผลิตมีสเปกผลิต', () => {
     const it0 = item({ product: 'กางเกงช้าง', product_code: 'elephant', prod: { waist: '28', thread: 'กรม' } })
@@ -265,5 +274,68 @@ describe('ส่งตัวอย่างเข้าคิวขึ้นต�
     expect(toLineJob({ id: 'x', phase: 'weird', current_station: 'moon', station_status: 'zz' })).toMatchObject({ phase: 'sample', station: null, status: null })
     expect(inLine(at) && !inLine({ ...at, phase: 'sample_review' })).toBe(true)
     expect(lineLeftText([at, { ...at, no: 'DEV-2612-001-2', phase: 'done' }])).toBe('DEV-2612-001-1 (ตัดงาน)')
+  })
+})
+
+describe('งานชุด: แยกสเปกเป็นชิ้น', () => {
+  const products = [{ code: 'pajama', name: 'ชุดนอน', category: 'garment', unit: 'ชุด' }]
+  const shirt = { ...emptyPart('เสื้อ'), style: 'คอวี แขนสั้น', tasks: ['แกะแพทเทิร์นจากของจริง'], base_size: 'L', sizes: ['M', 'L'], material: 'คอตตอนลาย', prod: { chest: '44' } }
+  const pants = { ...emptyPart('กางเกง'), style: 'ขายาว เอวยาง', tasks: ['แก้ / ปรับแพทเทิร์นเดิม'], base_size: 'L', sizes: ['M', 'L'], material: 'คอตตอนพื้น', detail: 'เป้\nลึกขึ้น', prod: { waist: '28' } }
+  const set = (parts: DevelopPart[]) => item({ product: 'ชุดนอน', product_code: 'pajama', qty: 2, unit: 'ชุด', parts })
+
+  it('ชนิดสเปกตามชื่อชิ้น · เลือกเองได้ทับ', () => {
+    const it0 = set([shirt, pants])
+    expect(prodKindOf(it0.parts[0], it0, products)).toBe('top')
+    expect(prodKindOf(it0.parts[1], it0, products)).toBe('pants')
+    expect(prodKindOf({ name: 'กระโปรง', prod_kind: '' }, it0, products)).toBe('pants')
+    expect(prodKindOf({ name: 'กางเกง', prod_kind: 'other' }, it0, products)).toBe('other')
+    expect(prodLine(it0.parts[1], it0, products)).toBe('ไซซ์ L · หน่วย นิ้ว: ขนาดเอว 28')
+  })
+  it('แยกชิ้น: ชิ้นแรกได้ชื่อเสื้อ ชิ้นใหม่ได้ชื่อกางเกง ใช้ไซซ์และผ้าเดิม แต่ไม่เอางานและโจทย์', () => {
+    const [a, b] = splitForSet([{ ...emptyPart(), tasks: ['ขึ้นตัวอย่าง'], base_size: 'M', sizes: ['S'], seam: 'รวมค่าเผื่อเย็บ', material: 'TC', detail: 'x' }])
+    expect(a).toMatchObject({ name: 'เสื้อ', tasks: ['ขึ้นตัวอย่าง'], detail: 'x' })
+    expect(b).toMatchObject({ name: 'กางเกง', tasks: [], detail: '', base_size: 'M', sizes: ['S'], seam: 'รวมค่าเผื่อเย็บ', material: 'TC' })
+    expect(nextPart(undefined)).toEqual(emptyPart())
+    expect(isMultiPart(item())).toBe(false)
+    expect(isMultiPart(item({ name: 'เสื้อ' }))).toBe(true)
+  })
+  it('บอกชื่อชิ้นที่ขาดและงานที่ขาดรายชิ้น', () => {
+    expect(specProblems(spec({ items: [set([{ ...shirt, tasks: [] }, { ...pants, name: ' ' }])] }), null, '2026-12-08')).toEqual([
+      'งานที่ 1 ชิ้นเสื้อ: เลือกงานที่ต้องทำอย่างน้อย 1 อย่าง หรือพิมพ์ในช่อง "งานอื่น"',
+      'งานที่ 1: ใส่ชื่อชิ้นที่ 2 (เช่น เสื้อ กางเกง)',
+    ])
+    expect(specProblems(spec({ items: [set(Array.from({ length: 7 }, (_, i) => ({ ...shirt, name: `ชิ้น ${i}` })))] }), null, '2026-12-08')).toEqual(['งานที่ 1: แยกได้ไม่เกิน 6 ชิ้น'])
+    expect(specProblems(spec({ items: [set([shirt, pants])] }), null, '2026-12-08')).toEqual([])
+  })
+  it('บันทึก: ตัดช่องว่างชื่อชิ้น · ล้างไซซ์เฉพาะชิ้นที่ไม่มีงานแพทเทิร์น · เก็บสเปกตามชนิดของชิ้น', () => {
+    const c = cleanSpec(spec({ items: [set([{ ...shirt, name: ' เสื้อ ', prod: { chest: '44', waist: '30' } }, { ...pants, tasks: ['ขึ้นตัวอย่าง'] }])] }), products)
+    expect(c.items[0].parts[0]).toMatchObject({ name: 'เสื้อ', base_size: 'L', prod: { chest: '44' } })
+    expect(c.items[0].parts[1]).toMatchObject({ base_size: '', sizes: [], prod: { waist: '28' } })
+  })
+  it('ใบเก่าชนิด "ชุดเซ็ต" แยกเป็นเสื้อกับกางเกงตอนเปิดใบ · ชุดที่ไม่มีสเปกผลิตคงเป็นชิ้นเดียว', () => {
+    const old = { product: 'ชุดนอน', product_code: 'pajama', style: 'คอจีน', tasks: ['ขึ้นตัวอย่าง'], material: 'ซาติน', detail: 'ระวังขอบ', prod_kind: 'set', prod_unit: 'นิ้ว', prod: { chest: '44', waist: '28', thread: 'กรม' } }
+    const [top, bottom] = toDevelopOrder({ id: 1, spec: { items: [old] } }).spec.items[0].parts
+    expect(top).toMatchObject({ name: 'เสื้อ', style: 'คอจีน', tasks: ['ขึ้นตัวอย่าง'], material: 'ซาติน', detail: 'ระวังขอบ', prod_kind: 'top', prod: { chest: '44', thread: 'กรม' } })
+    expect(bottom).toMatchObject({ name: 'กางเกง', style: '', tasks: ['ขึ้นตัวอย่าง'], material: 'ซาติน', detail: '', prod_kind: 'pants', prod: { waist: '28', thread: 'กรม' } })
+    expect(toDevelopOrder({ id: 1, spec: { items: [{ product: 'ชุดนอน', product_code: 'pajama', prod: { waist: '28' } }] } }).spec.items[0].parts).toHaveLength(2)
+    expect(toDevelopOrder({ id: 1, spec: { items: [{ product: 'ชุดนอน', product_code: 'pajama', tasks: ['ขึ้นตัวอย่าง'] }] } }).spec.items[0].parts).toHaveLength(1)
+    const many = toDevelopOrder({ id: 1, spec: { items: [{ product: 'x', parts: Array.from({ length: 9 }, () => ({ name: 'ก' })) }] } })
+    expect(many.spec.items[0].parts).toHaveLength(6)
+  })
+  it('สรุปส่งไลน์ ใบยืนยัน และใบงานสถานีแยกหัวข้อตามชิ้น', () => {
+    const o = order({ status: 'done', result: 'pass', spec: spec({ items: [set([shirt, pants])] }) })
+    const text = lineText(o, '', products).split('\n')
+    expect(text).toEqual(expect.arrayContaining([
+      '1) ชุดนอน', '   ตัวอย่าง: 2 ชุด', '   • เสื้อ · คอวี แขนสั้น', '      งาน: แกะแพทเทิร์นจากของจริง', '      ผ้า / วัสดุ: คอตตอนลาย',
+      '   • กางเกง · ขายาว เอวยาง', '      สเปกผลิต: ไซซ์ L · หน่วย นิ้ว: ขนาดเอว 28', '      โจทย์: เป้ · ลึกขึ้น',
+    ]))
+    const seed = developSeed(o, 0, products)
+    expect(seed?.material).toBe('เสื้อ: คอตตอนลาย · กางเกง: คอตตอนพื้น')
+    expect(seed?.notes.split('\n')).toEqual(expect.arrayContaining(['[เสื้อ] แบบ: คอวี แขนสั้น', '[กางเกง] โจทย์: เป้ · ลึกขึ้น']))
+    expect(developSeed(order({ spec: spec({ items: [set([shirt, { ...pants, material: 'คอตตอนลาย' }])] }) }), 0, products)?.material).toBe('คอตตอนลาย')
+    expect(sampleNote(set([shirt, pants]), products).split('\n\n')).toEqual([
+      '[เสื้อ]\nแบบ: คอวี แขนสั้น\nงาน: แกะแพทเทิร์นจากของจริง\nไซซ์: ต้นแบบ L → M, L\nผ้า / วัสดุ: คอตตอนลาย\nสเปกผลิต: ไซซ์ L · หน่วย นิ้ว: รอบอก 44',
+      '[กางเกง]\nแบบ: ขายาว เอวยาง\nงาน: แก้ / ปรับแพทเทิร์นเดิม\nไซซ์: ต้นแบบ L → M, L\nผ้า / วัสดุ: คอตตอนพื้น\nสเปกผลิต: ไซซ์ L · หน่วย นิ้ว: ขนาดเอว 28\nโจทย์: เป้ · ลึกขึ้น',
+    ])
   })
 })

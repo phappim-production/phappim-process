@@ -10,9 +10,9 @@ import { rpc } from '../../data/useFactoryData'
 import { INBOX_KEY } from '../../data/confirmationDrafts'
 import { openFormWindow } from '../../lib/install'
 import {
-  bangkokDay, developSeed, dueTone, EVENT_LABEL, hasPatternTask, itemTasks, lineDrafts, lineJobState, lineLeftText, lineProblems, lineRequests, lineRoutes, lineText,
-  MAX_SAMPLE_QTY, outputsText, prodLine, productLabel, productsText, purposeText, RESULT, sizeLine, sortOrders, STATUS, thaiDate, unitFor, URGENCY,
-  type DevelopEvent, type DevelopOrder, type DevelopProduct, type DevelopResult, type LineDraft, type LineJob,
+  bangkokDay, developSeed, dueTone, EVENT_LABEL, hasPatternTask, isMultiPart, lineDrafts, lineJobState, lineLeftText, lineProblems, lineRequests, lineRoutes, lineText,
+  MAX_SAMPLE_QTY, outputsText, partHeading, partTasks, prodLine, productLabel, productsText, purposeText, RESULT, sizeLine, sortOrders, STATUS, thaiDate, unitFor, URGENCY,
+  type DevelopEvent, type DevelopItem, type DevelopPart, type DevelopOrder, type DevelopProduct, type DevelopResult, type LineDraft, type LineJob,
 } from '../../data/develop'
 import { ROUTES, STATION_NAME } from '../../proto/model'
 import { DevelopForm } from './DevelopForm'
@@ -132,7 +132,7 @@ const statusEdge: Record<DevelopOrder['status'], string> = { open: 'border-l-war
 
 function OrderCard({ order: o, today, nameOf, onOpen }: { order: DevelopOrder; today: string; nameOf: (id: string | null) => string; onOpen: () => void }) {
   const due = dueTone(o, today)
-  const tasks = [...new Set(o.spec.items.flatMap(i => itemTasks(i).split(', ').filter(Boolean)))]
+  const tasks = [...new Set(o.spec.items.flatMap(i => i.parts.flatMap(p => partTasks(p).split(', ').filter(Boolean))))]
   return (
     <button type="button" onClick={onOpen} className={`grid h-full w-full gap-2 rounded-2xl border border-line border-l-4 bg-card p-4 text-left shadow-card hover:border-brand ${statusEdge[o.status]}`}>
       <span className="flex flex-wrap items-center gap-2">
@@ -154,6 +154,26 @@ function OrderCard({ order: o, today, nameOf, onOpen }: { order: DevelopOrder; t
 
 type Cell = { label: string; value: ReactNode; wide?: boolean }
 const isEmpty = (v: ReactNode) => v === '' || v === null || v === undefined || v === false
+
+const partCells = (p: DevelopPart, it: DevelopItem, products: readonly DevelopProduct[], sample: string): Cell[] => [
+  { label: 'งานที่ต้องทำ', value: partTasks(p), wide: true },
+  { label: 'ไซซ์', value: hasPatternTask(p) ? sizeLine(p) : '', wide: true },
+  { label: 'ข้อมูลตั้งต้น', value: p.sources.join(', ') },
+  { label: 'ผ้า / วัสดุ', value: p.material },
+  { label: 'จำนวนตัวอย่าง', value: sample },
+  { label: 'สเปกผลิต', value: prodLine(p, it, products), wide: true },
+  { label: 'โจทย์', value: p.detail, wide: true },
+]
+
+const SHARED_LABELS = new Set(['งานที่ต้องทำ', 'ไซซ์', 'ข้อมูลตั้งต้น', 'ผ้า / วัสดุ'])
+function setCells(it: DevelopItem, products: readonly DevelopProduct[]): { common: Cell[]; parts: Cell[][] } {
+  const per = it.parts.map(p => partCells(p, it, products, ''))
+  const shared = new Set([...SHARED_LABELS].filter(label => {
+    const values = per.map(cells => cells.find(c => c.label === label)?.value)
+    return per.length > 1 && typeof values[0] === 'string' && values[0] !== '' && values.every(v => v === values[0])
+  }))
+  return { common: per[0].filter(c => shared.has(c.label)), parts: per.map(cells => cells.filter(c => !shared.has(c.label))) }
+}
 
 // ช่องครึ่งที่ไม่มีคู่ขยายเต็มแถว ตารางในใบพิมพ์จึงไม่มีช่องโหว่
 function spans(cells: readonly Cell[]): (Cell & { wide: boolean })[] {
@@ -264,20 +284,34 @@ function OrderView({ order: o, role, userId, today, products, nameOf, notice, on
 
       <section className="grid gap-3 print:gap-1.5">
         <h2 className="text-lg font-bold print:mt-1 print:text-sm">รายการงาน ({s.items.length})</h2>
-        {s.items.map((it, i) => (
-          <Card key={i} className="border-l-4 border-l-brand p-4 sm:p-5 print:break-inside-avoid print:rounded-none print:border-0 print:p-0 print:shadow-none">
-            <h3 className="mb-2 text-lg font-bold print:mb-0 print:border print:border-b-0 print:border-ink/30 print:bg-paper print:px-1.5 print:text-sm [overflow-wrap:anywhere]">{i + 1}. {productLabel(it)}{it.style && <span className="font-normal text-muted"> · {it.style}</span>}</h3>
-            <Rows cells={[
-              { label: 'งานที่ต้องทำ', value: itemTasks(it), wide: true },
-              { label: 'ข้อมูลตั้งต้น', value: it.sources.join(', ') },
-              { label: 'ไซซ์', value: hasPatternTask(it) ? sizeLine(it) : '' },
-              { label: 'ผ้า / วัสดุ', value: it.material },
-              { label: 'จำนวนตัวอย่าง', value: it.qty ? `${it.qty.toLocaleString('th-TH')} ${unitFor(it, products)}` : '' },
-              { label: 'สเปกผลิต', value: prodLine(it, products), wide: true },
-              { label: 'โจทย์', value: it.detail, wide: true },
-            ]} />
-          </Card>
-        ))}
+        {s.items.map((it, i) => {
+          const multi = isMultiPart(it)
+          const sample = it.qty ? `${it.qty.toLocaleString('th-TH')} ${unitFor(it, products)}` : ''
+          const only = it.parts[0]
+          return (
+            <Card key={i} className={`border-l-4 border-l-brand p-4 sm:p-5 print:rounded-none print:border-0 print:p-0 print:shadow-none ${multi ? '' : 'print:break-inside-avoid'}`}>
+              <h3 className="mb-2 text-lg font-bold print:mb-0 print:break-after-avoid print:border print:border-b-0 print:border-ink/30 print:bg-paper print:px-1.5 print:text-sm [overflow-wrap:anywhere]">
+                {i + 1}. {productLabel(it)}
+                {!multi && only?.style && <span className="font-normal text-muted"> · {only.style}</span>}
+                {multi && sample && <span className="font-normal text-muted"> · ตัวอย่าง {sample}</span>}
+              </h3>
+              {multi ? (() => {
+                const { common, parts } = setCells(it, products)
+                return (
+                  <div className="grid gap-3 print:gap-0">
+                    {common.length > 0 && <Rows cells={common} />}
+                    {it.parts.map((p, j) => (
+                      <div key={j} className="grid gap-2 print:gap-0 print:break-inside-avoid">
+                        <h4 className="font-bold text-brand print:border print:border-b-0 print:border-ink/30 print:px-1.5 print:text-ink [overflow-wrap:anywhere]">{i + 1}.{j + 1} {partHeading(p, j)}</h4>
+                        <Rows cells={parts[j]} />
+                      </div>
+                    ))}
+                  </div>
+                )
+              })() : only && <Rows cells={partCells(only, it, products, sample)} />}
+            </Card>
+          )
+        })}
       </section>
 
       {o.photos.length > 0 && (
