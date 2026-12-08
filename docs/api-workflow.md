@@ -1,6 +1,6 @@
 # API ของ workflow (ฟังก์ชันในฐานข้อมูล)
 
-> อัปเดต **5 ธ.ค. 2569** · migration ล่าสุด `20261231150000_stock_kinds` · ผังภาพทั้งระบบ: https://claude.ai/artifact/8BX5yhE37UUUWH6GzQgrym
+> อัปเดต **8 ธ.ค. 2569** · migration ล่าสุด `20261231190000_cut_count_later` · ผังภาพทั้งระบบ: https://claude.ai/artifact/8BX5yhE37UUUWH6GzQgrym
 > หน้าเว็บเรียกด้วย `rpc('ชื่อฟังก์ชัน', { p_...: ... })` (`app/src/data/useFactoryData.ts`) · ข้อมูลงาน**เขียนตรงเข้าตารางไม่ได้** (RLS) ต้องผ่านฟังก์ชันเหล่านี้เท่านั้น
 > ทุกฟังก์ชันตรวจบทบาทด้วย `private.require_role(...)` (owner ผ่านเสมอ · **production ผ่านทุกที่ที่เขียน supervisor**) · ทุกการเปลี่ยนสถานะบันทึก 1 แถวใน `events` (แก้/ลบไม่ได้) · ข้อความ error เป็นภาษาไทย แสดงผู้ใช้ได้ตรงๆ
 > บทบาทที่ใช้จริง: **owner · admin · production · qc · manager · staff** (supervisor เลิกใช้แล้ว · ระบบยังรองรับ)
@@ -89,6 +89,16 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 
 ฟอร์ม `/confirmation` (ไฟล์ `production-confirmation.html` · build คัดลอกขึ้นเว็บ) ไม่มี key: กด "บันทึกเข้าระบบ" → `localStorage['pp142.confirmation.outbox']` → เปิด `#/board?confirmation=save` → `ConfirmationOutbox` เรียก `save_confirmation_draft` · หน้ารับงานกด "แก้ใบนี้ในฟอร์ม" → `localStorage['pp142.confirmation.inbox']` → ฟอร์มโหลดใบ (`app/src/data/confirmationDrafts.ts`)
 ค่าที่จุดกำกับม็อคอัพอ้างจากสเปก (`private.mockup_ref_value` · ใช้นับ `mockup_stale` ใน `revise_job_spec`): ตัวเลือก "อื่นๆ" แสดงเป็น "อื่นๆ: ข้อความที่พิมพ์" จากช่อง `…__other` ตรงกับ PDF (`20261129000001`)
+
+## ตัดจนผ้าลูกค้าหมด (`20261231190000`)
+ใบงานบริการที่ติ๊ก "ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)" (`private.spec_cut_all` อ่าน `spec.p.<สินค้า>.cut_all` · ข้อความต้องตรงกับ `CUT_ALL` ในฟอร์ม)
+| ฟังก์ชัน | อาร์กิวเมนต์ | ใครเรียก | ทำอะไร / ปฏิเสธเมื่อ |
+|---|---|---|---|
+| `record_cut_count` | `p_job, p_qty, p_request = null` → void | production · supervisor (เฟสตัวเอง) · staff (เฉพาะงานที่อยู่สถานีตัด) · admin · owner | บันทึกจำนวนที่นับได้ → `qty` + `cut_counted_at` (+ `outsource_runs.qty` ที่เปิดอยู่) · event `cut_counted` (`qty`, `from`, `estimate`, `role`) · นับซ้ำแก้ได้ ไม่ต้องทำใบแก้ · ค่าเดิมซ้ำไม่บันทึก · ปฏิเสธ: QC, staff นอกสถานีตัด, งานไม่ได้สั่งแบบนี้ ("ให้แอดมินทำใบแก้"), งานปิดแล้ว, จำนวน ≤ 0, งานแบ่งแล้ว, กำลังเป็นงานแก้, น้อยกว่ายอดที่ QC ผ่าน |
+
+**รับงาน / ใบแก้:** `receive_job` รับใบแบบนี้โดย `p_qty` ว่าง / 0 / ยอดประมาณได้ (ติดลบไม่ได้) แล้วตั้ง `jobs.count_after_cut = true` · `revise_job_spec` ของงานที่นับแล้วใช้ยอดที่นับ · เปลี่ยนเป็นแบบนี้ไม่ได้ถ้าผ่าน QC / แบ่ง / เสร็จแล้ว · เอาติ๊กออก = ต้องใส่จำนวนจริง
+
+**ก่อนนับ** (`private.cut_count_pending`): `start_station` ที่ QC + Packing · `record_qc` · `send_rework` · `split_job` ปฏิเสธ "ยังไม่ได้บันทึกจำนวนที่นับได้หลังตัด" · `missing_substeps` ของตัดและ QC + Packing มีข้อนี้ · `update_sew_count` ไม่จำกัดยอดเย็บด้วยจำนวนสั่ง · ข้อความแจ้งเตือน/กล่องจดหมายแสดงจำนวนด้วย `private.job_qty_text` ("รอนับหลังตัด (ประมาณ …)") · `jobs_qty_check`: qty = 0 ได้เฉพาะงานแบบนี้ที่ยังไม่นับ
 
 ## คิวงาน (`20261120000000` · `20261120010000` · `20261128000000`)
 คิว = `jobs.queue_seq` จำนวนเต็มห่างกัน 1024 ตามลำดับรับเข้า (ห้ามซ้ำ · unique) · หน้าเว็บเรียงทุกรายการตามนี้ ไม่เรียงตามกำหนดส่ง

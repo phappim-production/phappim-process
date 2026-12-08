@@ -99,6 +99,13 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
     const [orderedItem] = await rows("insert into public.stock_items (kind,name,on_hand,ordered_at,order_eta) values ('fabric','ผ้าสั่งแล้วทดสอบสิทธิ์',0,now(),current_date + 3) returning id")
     const orderEta = new Date(Date.now() + 7 * 3600_000 + 7 * 86400_000).toISOString().slice(0, 10)
     const [{ version: standardVersion }] = await rows('select version from public.placement_standard')
+    const cutAllSpec = { app: 'phappim-confirm', v: 1, product: 'service', h: { doc_no: 'TEST-R13-MATRIX-CUT-ALL' },
+      p: { service: { services: ['ตัดผ้าเลเซอร์'], cut_all: ['ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)'] } } }
+    const cutAllIntake = intake('MATRIX-CUT-ALL', 'plain', false)
+    cutAllIntake[11] = JSON.stringify(cutAllSpec)
+    const cutAll = await rpc('admin', 'receive_job', cutAllIntake)
+    await begin('production', 'start_station', cutAll)
+    assert.deepEqual(await rows('select count_after_cut from public.jobs where id = $1', [cutAll]), [{ count_after_cut: true }])
     const rowsToTest = {
       save_confirmation_draft: [admin, [data]],
       cancel_confirmation_draft: [admin, [draft]],
@@ -149,6 +156,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       release_machines: [floor, [sewDoing, [extra.code]]],
       set_machine_status: [[...production, 'phase2'], [sewingMachines[0], 'broken', reason, window.ends]],
       set_repair_eta: [production, [broken.code, window.ends, reason]],
+      record_cut_count: [[...production, 'admin', 'phase1', 'multi'], [cutAll, 8]],
       record_qc: [qc, [qcDoing, 1]],
       send_rework: [qc, [qcDoing, 1, reason, 'cut']],
       ack_mockup_sheet: [stationHands, ['00000000-0000-4000-8000-000000000013', 'cut']],
@@ -213,7 +221,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 86)
+    assert.equal(result.length, 87)
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())
     return result.length + ' RPC × ' + probes.length + ' บัญชี'
