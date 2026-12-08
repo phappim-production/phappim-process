@@ -12,6 +12,7 @@ import {
 } from '../../data/develop'
 import { PhotoPicker } from './DevelopPhotos'
 import { uploadDevelopPhotos } from './useDevelop'
+import { DateInput } from '../../components/DateTimeInput'
 
 const chipBase = 'min-h-12 rounded-full border px-4 text-left text-base font-medium disabled:opacity-60'
 const chipOn = 'border-brand bg-brand text-white'
@@ -262,7 +263,7 @@ export function DevelopForm({ products, base, copyFrom, today, onCancel, onSaved
             </div>
           </Field>
           <Field label="ต้องการภายใน" hint="(ถ้ามี)">
-            <input type="date" className={fieldClass} value={due} min={today} disabled={busy} onChange={e => setDue(e.target.value)} />
+            <DateInput label="ต้องการภายใน" value={due} min={today} disabled={busy} onChange={setDue} />
           </Field>
           <Field label="ทำเพื่อ" hint="(เลือกได้หลายข้อ)" wide>
             <Chips label="ทำเพื่อ" options={PURPOSES} selected={spec.purpose} disabled={busy} onToggle={v => set({ purpose: toggle(spec.purpose, v) })} />

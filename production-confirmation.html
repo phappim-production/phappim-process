@@ -75,6 +75,11 @@ input:focus,textarea:focus{outline:2px solid var(--accent-soft);border-color:var
 .time24 select:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
 .field.missing .time24 select{border-color:#e9c27f}
 .field.missing.hard .time24 select{border-color:#e6a49f}
+.date3{display:grid;grid-template-columns:1fr 1.2fr 1.3fr;gap:6px;max-width:360px}
+.date3 select{width:100%;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:8px 6px;background:#fff;font:inherit}
+.date3 select:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+.field.missing .date3 select{border-color:#e9c27f}
+.field.missing.hard .date3 select{border-color:#e6a49f}
 input:disabled{background:#f2f3f1;color:#9aa39d}
 .opts{--opt-min:190px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--opt-min),1fr));gap:8px}
 .opt{display:flex;align-items:flex-start;gap:8px;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer;background:var(--card);user-select:none}
@@ -1590,6 +1595,20 @@ const HOURS=[...Array(24)].map((_,i)=>String(i).padStart(2,'0'));
 const MINUTES=[...Array(12)].map((_,i)=>String(i*5).padStart(2,'0'));
 const timeParts=v=>{ const m=/^([01]\d|2[0-3]):([0-5]\d)/.exec(String(v||'').trim()); return m?[m[1],m[2]]:['','']; };
 const timeFrom=(h,m)=>HOURS.includes(h)?`${h}:${/^[0-5]\d$/.test(m||'')?m:'00'}`:'';
+// ช่องวันที่ของเบราว์เซอร์แสดง เดือน/วัน/ปี ค.ศ. ตามภาษาเครื่อง จึงให้เลือก วัน · เดือน · ปี พ.ศ. เอง (เก็บเป็น YYYY-MM-DD)
+const MONTHS_TH=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const pad2=n=>String(n).padStart(2,'0');
+const daysIn=(y,m)=>new Date(Date.UTC(+y,+m,0)).getUTCDate();
+const dateParts=v=>{ const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v||'').trim()); return m&&+m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=daysIn(m[1],m[2])?{y:m[1],m:m[2],d:m[3]}:{y:'',m:'',d:''}; };
+const dateFrom=p=>/^\d{4}$/.test(p.y)&&/^\d{2}$/.test(p.m)&&/^\d{2}$/.test(p.d)&&+p.d>=1&&+p.d<=daysIn(p.y,p.m)?`${p.y}-${p.m}-${p.d}`:'';
+const datePartial={};
+function date3HTML(f,s,val){
+  const p=val?dateParts(val):(datePartial[s+'.'+f.id]||{y:'',m:'',d:''}), now=new Date().getFullYear();
+  const ys=new Set([now-1,now,now+1,now+2]); if(p.y) ys.add(+p.y);
+  const days=p.y&&p.m?daysIn(p.y,p.m):31;
+  const sel=(part,opts,cur,ph,label)=>`<select data-s="${s}" data-day="${f.id}" data-part="${part}" aria-label="${esc(f.label+' '+label)}"><option value="">${ph}</option>${opts.map(([v,t])=>`<option value="${v}"${v===cur?' selected':''}>${t}</option>`).join('')}</select>`;
+  return `<div class="date3">${sel('d',[...Array(days)].map((_,i)=>[pad2(i+1),String(i+1)]),p.d,'วัน','วัน')}${sel('m',MONTHS_TH.map((n,i)=>[pad2(i+1),n]),p.m,'เดือน','เดือน')}${sel('y',[...ys].sort((a,b)=>a-b).map(y=>[String(y),String(y+543)]),p.y,'ปี','ปี พ.ศ.')}</div>`;
+}
 function time24HTML(f,s,val){
   const [hh,mm]=timeParts(val), mins=mm&&!MINUTES.includes(mm)?[...MINUTES,mm].sort():MINUTES;
   const sel=(part,list,cur,ph,label)=>`<select data-s="${s}" data-clock="${f.id}" data-part="${part}" aria-label="${esc(f.label+' '+label)}"><option value="">${ph}</option>${list.map(x=>`<option value="${x}"${x===cur?' selected':''}>${x}</option>`).join('')}</select>`;
@@ -1602,7 +1621,9 @@ function fieldHTML(f,s,v){
   switch(f.type){
     case 'time':
       b=time24HTML(f,s,val); break;
-    case 'text': case 'date': {
+    case 'date':
+      b=date3HTML(f,s,val); break;
+    case 'text': {
       const lock=docLocked(f,s);
       b=`<input type="${f.type}" ${a} value="${esc(val)}" placeholder="${esc(f.ph||'')}" ${lock?'disabled':''}>`;
       if(lock) b+=`<div class="hint">งานที่รับแล้วเปลี่ยนเลขที่ใบไม่ได้ · ถ้าจะเริ่มใบใหม่ กดปุ่ม &quot;ล้างฟอร์ม&quot; ด้านบน</div>`;
@@ -2011,6 +2032,10 @@ form.addEventListener('input',e=>{
 });
 form.addEventListener('change',e=>{
   const t=e.target, d=t.dataset;
+  if(d.day){ const box=t.closest('.date3'), get=k=>box.querySelector(`[data-part="${k}"]`).value, p={y:get('y'),m:get('m'),d:get('d')};
+    if(p.y&&p.m&&p.d&&+p.d>daysIn(p.y,p.m)) p.d=pad2(daysIn(p.y,p.m));
+    const key=d.s+'.'+d.day, iso=dateFrom(p); scope(d.s)[d.day]=iso; if(iso) delete datePartial[key]; else datePartial[key]=p;
+    t.closest('.field')?.classList.remove('missing'); return rerender(); }
   if(d.clock){ const box=t.closest('.time24'), h=box.querySelector('[data-part="h"]'), m=box.querySelector('[data-part="m"]');
     if(h.value&&!m.value) m.value='00';
     scope(d.s)[d.clock]=timeFrom(h.value,m.value); t.closest('.field')?.classList.remove('missing'); save(); return; }

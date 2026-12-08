@@ -11,6 +11,7 @@ import { PickBills } from './BillPhotos'
 import { Actions, Current, Field, Problem, type Run } from './StockDialogs'
 import { KindIcon } from './KindIcon'
 import type { Supplier, Unpriced } from './useStock'
+import { DateInput } from '../../components/DateTimeInput'
 
 const MAX_ACTIVE_KINDS = 12
 
@@ -209,7 +210,7 @@ export function OrderDialog({ item, today, busy, run, onClose }: { item: StockIt
         <Current item={item} />
         <p className="text-sm text-muted">ทุกคนเห็นว่าสั่งแล้ว ไม่ต้องสั่งซ้ำ · รับของเข้าแล้วสถานะหายเอง</p>
         <Field label="คาดว่าของจะถึงวันที่">
-          {id => <input id={id} type="date" value={eta} min={today} onChange={e => setEta(e.target.value)} className={fieldClass} />}
+          {id => <DateInput id={id} label="คาดว่าของจะถึงวันที่" value={eta} min={today} onChange={setEta} />}
         </Field>
         <Field label="หมายเหตุ (ไม่บังคับ)" hint="เช่น สั่งร้านไหน กี่ม้วน">
           {id => <input id={id} value={note} onChange={e => setNote(e.target.value)} maxLength={120} className={fieldClass} />}

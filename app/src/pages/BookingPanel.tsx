@@ -3,6 +3,7 @@ import { Card, CardHeader, Pill, RouteBadge } from '../components/ui'
 import { IconCalendar } from '../components/icons'
 import { STATION_NAME, type Job } from '../proto/model'
 import { BOOKING_TIME_ZONE, bookingDay, bookingTime, checkBooking, freeDuring, groupBookings, isBookingSunday, jobsBookedDuring, moveBookingDay, MACHINE_PREFIX, MACHINE_TYPE_NAME, MACHINE_TYPES, type Booking, type Machine, type Need } from '../proto/sewing'
+import { DateInput, TimeInput } from '../components/DateTimeInput'
 
 // กฎเดียวกับ public.book_machines
 type Result = { ok: true; picked?: string[] } | { ok: false; reason: string }
@@ -285,12 +286,12 @@ function BookDialog({ jobs, machines, bookings, needs, now, defaultDay, defaultS
               </select>
             </label>
             <p className="text-sm text-muted">วันและเวลาของโรงงาน (เวลาไทย)</p>
-            <div className="grid grid-cols-2 gap-2 [&>label]:min-w-0">
-              <label className="grid gap-1 font-medium">เริ่มวันที่<input type="date" value={startDay} className={field}
-                onChange={e => { setStartDay(e.target.value); if (endDay < e.target.value) setEndDay(e.target.value); setError('') }} /></label>
-              <label className="grid gap-1 font-medium">เวลาเริ่ม<input type="time" value={startTime} className={field} onChange={e => { setStartTime(e.target.value); setError('') }} /></label>
-              <label className="grid gap-1 font-medium">ถึงวันที่<input type="date" value={endDay} min={startDay} className={field} onChange={e => { setEndDay(e.target.value); setError('') }} /></label>
-              <label className="grid gap-1 font-medium">เวลาจบ<input type="time" value={endTime} className={field} onChange={e => { setEndTime(e.target.value); setError('') }} /></label>
+            <div className="grid gap-2 sm:grid-cols-2 [&>label]:min-w-0">
+              <label className="grid gap-1 font-medium">เริ่มวันที่<DateInput label="เริ่มวันที่" value={startDay}
+                onChange={v => { setStartDay(v); if (v && endDay < v) setEndDay(v); setError('') }} /></label>
+              <label className="grid gap-1 font-medium">เวลาเริ่ม<TimeInput label="เวลาเริ่ม" value={startTime} onChange={v => { setStartTime(v); setError('') }} /></label>
+              <label className="grid gap-1 font-medium">ถึงวันที่<DateInput label="ถึงวันที่" value={endDay} min={startDay || undefined} onChange={v => { setEndDay(v); setError('') }} /></label>
+              <label className="grid gap-1 font-medium">เวลาจบ<TimeInput label="เวลาจบ" value={endTime} onChange={v => { setEndTime(v); setError('') }} /></label>
             </div>
             {job && !Number.isNaN(starts.getTime()) && !Number.isNaN(ends.getTime()) && ends > starts && (() => {
               const others = jobsBookedDuring(bookings, starts, ends).map(id => jobs.find(j => j.id === id)?.no).filter(Boolean)

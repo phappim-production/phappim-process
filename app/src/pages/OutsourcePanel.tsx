@@ -10,6 +10,7 @@ import { Tr } from '../i18n/Tr'
 import { useLang, useT, type Word } from '../i18n/lang'
 import { dangerBtn, fieldClass, okBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
 import { IconAlert, IconCheck, IconPackage } from '../components/icons'
+import { DateTimeInput } from '../components/DateTimeInput'
 
 // ถาม 3 อย่างตามที่หน้างานใช้จริง: ของถึงบริษัทเมื่อไร · บริษัทใช้กี่วัน · ของถึงที่ต่อไปเมื่อไร
 
@@ -249,14 +250,14 @@ export function PlanForm({ job: j, vendors, from, busy, now, refresh, title, sav
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1 font-medium">ของถึงบริษัท (วัน เวลา)
-          <input type="datetime-local" value={arrive} onChange={e => { setArrive(e.target.value); syncBack(e.target.value, days) }} className={fieldClass} />
+          <DateTimeInput label="ของถึงบริษัท" value={arrive} onChange={v => { setArrive(v); syncBack(v, days) }} />
         </label>
         <label className="grid gap-1 font-medium">บริษัทใช้เวลาทำ (วัน)
           <input type="number" min={0} max={60} step={0.5} inputMode="decimal" value={days} onChange={e => { setDays(e.target.value); syncBack(arrive, e.target.value) }} className={fieldClass} />
         </label>
       </div>
       <label className="grid gap-1 font-medium">คาดว่าของถึง{planOnly ? 'ที่ต่อไป' : ' โรงงาน / บริษัทถัดไป'} (วัน เวลา)
-        <input type="datetime-local" value={back} onChange={e => { setBack(e.target.value); setBackTouched(true) }} className={fieldClass} />
+        <DateTimeInput label="คาดว่าของถึง" value={back} onChange={v => { setBack(v); setBackTouched(true) }} />
       </label>
       {!planOnly && !fixedLast && (
         <label className="grid gap-1 font-medium">หมายเหตุ (ไม่บังคับ)

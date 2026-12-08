@@ -1313,3 +1313,26 @@ test('ฟอร์มใบยืนยัน: รวมชั่วโมง + 
   assert.deepEqual(api.timeParts('08:45'), ['08', '45'])
   assert.deepEqual(api.timeParts('2:00 PM'), ['', ''])
 })
+
+test('ฟอร์มใบยืนยัน: ช่องวันที่เลือก วัน · เดือนไทย · ปี พ.ศ. ไม่ใช้ช่องวันที่ของเบราว์เซอร์ที่ขึ้น เดือน/วัน/ปี', () => {
+  const { api } = boot()
+  const field = api.HEADER.flatMap(sec => sec.fields).find(f => f.id === 'due_date')
+  const html = api.fieldHTML(field, 'h', { due_date: '2026-12-20' })
+  assert.doesNotMatch(html, /type="date"/)
+  assert.match(html, /<option value="20" selected>20<\/option>/)
+  assert.match(html, /<option value="12" selected>ธ\.ค\.<\/option>/)
+  assert.match(html, /<option value="2026" selected>2569<\/option>/)
+  assert.doesNotMatch(api.fieldHTML(field, 'h', {}), /selected/)
+  const feb = api.fieldHTML(field, 'h', { due_date: '2027-02-10' })
+  assert.match(feb, /<option value="28">28<\/option>/)
+  assert.doesNotMatch(feb, /<option value="29">/)
+})
+
+test('ฟอร์มใบยืนยัน: รวม วัน เดือน ปี เป็น YYYY-MM-DD · เลือกไม่ครบหรือวันไม่มีจริง = ว่าง', () => {
+  const { api } = boot()
+  assert.equal(api.dateFrom({ y: '2026', m: '12', d: '20' }), '2026-12-20')
+  assert.equal(api.dateFrom({ y: '2026', m: '', d: '20' }), '')
+  assert.equal(api.dateFrom({ y: '2027', m: '02', d: '29' }), '')
+  assert.deepEqual(api.dateParts('2026-02-30'), { y: '', m: '', d: '' })
+  assert.deepEqual(api.dateParts('2026-01-05'), { y: '2026', m: '01', d: '05' })
+})

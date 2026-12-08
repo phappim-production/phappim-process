@@ -15,6 +15,7 @@ import {
   bookedByOther, checkStartSewing, floorSummary, repairEtaProblem, repairStatus, MACHINE_PREFIX, MACHINE_STATE_NAME, MACHINE_TYPE_NAME, MACHINE_TYPES, machineState, sewQueue, type Need,
   blockerSummary, pausesJob, type Booking, type Machine, type MachineState, type MachineStatus, type MachineType,
 } from '../proto/sewing'
+import { DateInput, TimeInput } from '../components/DateTimeInput'
 
 // ต้องทำตอนนี้: 1 แถว = 1 งาน = 1 สิ่งที่ต้องทำ เรียงตามคิว (ด่วนบอกด้วยสี)
 export function TodoPanel({ jobs, now, onOpen }: { jobs: Job[]; now: Date; onOpen: (id: string) => void }) {
@@ -444,11 +445,9 @@ function EtaPicker({ value, onChange, now }: { value?: Date; onChange: (d?: Date
           </button>
         ))}
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <input id={`${id}-d`} type="date" aria-label="วันที่ซ่อมเสร็จ" value={date} onChange={e => set(e.target.value, time || WORK_END)}
-          className="min-h-12 w-full rounded-xl border border-line px-3 text-base" />
-        <input type="time" aria-label="เวลาซ่อมเสร็จ" value={time} onChange={e => set(date || `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, e.target.value)}
-          className="min-h-12 w-full rounded-xl border border-line px-3 text-base" />
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        <DateInput id={`${id}-d`} label="วันที่ซ่อมเสร็จ" value={date} onChange={d => set(d, time || WORK_END)} />
+        <TimeInput label="เวลาซ่อมเสร็จ" value={time} onChange={t => set(date || `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, t)} />
       </div>
     </div>
   )

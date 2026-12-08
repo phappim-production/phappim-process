@@ -17,6 +17,7 @@ import { leadDueDate, leadLateDays, leadTimeFor } from '../proto/leadTime'
 import { Dialog, fieldClass, primaryBtn, secondaryBtn } from '../components/Dialog'
 import { IconInbox } from '../components/icons'
 import { FilePick } from '../components/FilePick'
+import { DateInput } from '../components/DateTimeInput'
 
 type Product = { code: string; name: string; unit: string; category?: string | null }
 // vite.config.ts คัดลอกฟอร์มขึ้นเว็บนี้ · Cloudflare เสิร์ฟโดยไม่มี .html
@@ -240,7 +241,7 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
             <input type="number" min={0} inputMode="numeric" value={draft.spare || ''} placeholder="0" onChange={e => set('spare', Math.max(0, Math.floor(Number(e.target.value) || 0)))} className={fieldClass} />
           </label>
           <label className={label}>กำหนดส่ง
-            <input type="date" value={draft.due} onChange={e => set('due', e.target.value)} className={fieldClass} aria-describedby={dueWarning ? 'due-warning' : undefined} />
+            <DateInput label="กำหนดส่ง" value={draft.due} onChange={v => set('due', v)} />
             {dueTime && <span className="text-sm font-normal text-muted">เวลานัดส่ง {dueTime} น. (จากใบยืนยัน)</span>}
             {dueWarning && <span id="due-warning" role="alert" className="text-sm font-medium text-warn">{dueWarning}</span>}
             {lead && <span className="text-sm font-normal text-muted">เวลาผลิต {lead.days} วันทำงาน นับจากวันที่ปล่อยเข้าไลน์การผลิต · ถ้าปล่อยวันนี้ ต้องผลิตเสร็จภายใน {shortDate(leadDueDate(lead.due))} (นับวันที่ปล่อยเป็นวันที่ 1 ไม่นับวันอาทิตย์)</span>}

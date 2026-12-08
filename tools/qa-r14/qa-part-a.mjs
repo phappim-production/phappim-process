@@ -95,12 +95,11 @@ async function receiveViaUi(t, { no, customer, product, qty, due = '2099-01-15',
     prodSel.dispatchEvent(new Event('change', { bubbles: true }))
     const qtyInput = inputs.find(i => i.closest('label')?.textContent.includes('จำนวน'))
     setVal(qtyInput, String(q))
-    const dueInput = inputs.find(i => i.type === 'date')
-    setVal(dueInput, d)
     const rtSel = [...dlg.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === rt))
     rtSel.value = rt
     rtSel.dispatchEvent(new Event('change', { bubbles: true }))
   }, customer, product, qty, due, route)
+  await t.fillInput('[role="dialog"] input[type="date"]', due)
   await t.waitText('ลำดับสถานี:')
   await t.ev(needSample => {
     const radios = [...document.querySelectorAll('[role="dialog"] input[name="needs-sample"]')]

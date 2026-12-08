@@ -36,6 +36,7 @@ import { LineSummaryButton, RevisionBanner, ViewConfirmation } from './Revision'
 import { MaterialsCheck } from './MaterialsCheck'
 import { CustomerSignaturePanel } from './CustomerSignature'
 import { toMaterialItem, type MaterialItem, type MaterialPhoto } from '../data/materialsCheck'
+import { DateInput } from '../components/DateTimeInput'
 
 type Reason = { code: string; grp: string; name: string }
 type Lead = {
@@ -542,7 +543,7 @@ function Film({ job: j, ordered, admin, busy, now, onOrder, onReceive }: {
       {admin ? (
         <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
           <label className="grid gap-1 font-medium">วันคาดว่าได้รับ
-            <input type="date" value={eta} onChange={e => setEta(e.target.value)} className={fieldClass} />
+            <DateInput label="วันคาดว่าได้รับ" value={eta} onChange={setEta} />
           </label>
           <button type="button" disabled={busy || !eta} title={!eta ? 'ใส่วันคาดว่าได้รับก่อน' : undefined} className={`${secondaryBtn} self-end`} onClick={() => void onOrder(eta)}>
             {ordered ? 'เลื่อนวันได้รับ' : `บันทึกสั่ง${label}`}
@@ -645,7 +646,7 @@ function SampleResult({ job: j, admin, busy, onSave }: {
     <Section title={`บันทึกผลตัวอย่าง (รอบ ${j.sampleRound})`}>
       <div className="grid gap-3">
         <label className="grid gap-1 font-medium">วันที่ลูกค้ายืนยัน
-          <input type="date" value={day} onChange={e => setDay(e.target.value)} className={fieldClass} />
+          <DateInput label="วันที่ลูกค้ายืนยัน" value={day} onChange={setDay} />
         </label>
         <label className="grid gap-1 font-medium">หมายเหตุ / สิ่งที่ต้องแก้ (ไม่ผ่านต้องกรอก)
           <textarea rows={2} value={note} onChange={e => setNote(e.target.value)} className="w-full rounded-xl border border-line px-3 py-2" />
@@ -923,7 +924,7 @@ function DelayReport({ reasons, busy, now, required, reported, onSend }: {
           <textarea rows={2} value={detail} onChange={e => setDetail(e.target.value)} className="w-full rounded-xl border border-line px-3 py-2" />
         </label>
         <label className="grid gap-1 font-medium"><Tr th="คาดว่าเสร็จใหม่ (วันที่)" />
-          <input type="date" value={day} min={bookingDay(now)} onChange={e => setDay(e.target.value)} className={fieldClass} />
+          <DateInput label="คาดว่าเสร็จใหม่" value={day} min={bookingDay(now)} onChange={setDay} />
         </label>
         <label className="grid gap-1 font-medium"><Tr th="ต้องการความช่วยเหลือจากใคร (ถ้ามี)" />
           <input value={help} onChange={e => setHelp(e.target.value)} placeholder={t('เช่น ช่างซ่อม แอดมินตามของ')} className={fieldClass} />
