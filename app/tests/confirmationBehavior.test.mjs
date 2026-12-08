@@ -1482,3 +1482,37 @@ test('ฟอร์มใบยืนยัน: ป้ายผ้ามีตา
     assert.match(doc, /<span>ขนาดรูตาไก่<\/span><b>1\.2 ซม\.<\/b>/, copy)
   }
 })
+
+test('ฟอร์มใบยืนยัน: งานบริการติ๊ก "ตัดจนผ้าลูกค้าหมด" → จำนวนเป็นยอดประมาณ ในฟอร์ม PDF ทั้งสองฉบับ สรุปไลน์ และส่งเข้าระบบ · ไม่ติ๊กเหมือนเดิม', () => {
+  const CUT_ALL = 'ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)'
+  const { api, els, store, v } = filled('service')
+  const field = api.allFields().find(x => x.id === 'cut_all')
+  assert.deepEqual(field.options, [CUT_ALL])
+  v.items = [{ name: 'ตัดเลเซอร์', w: '5.6', h: '11.3', qty: '10000' }]
+  const items = api.allFields().find(x => x.id === 'items')
+  assert.match(api.fieldHTML(items, 'p', v), /<th>จำนวน \(ชิ้น\)<\/th>/)
+  api.renderDoc()
+  assert.doesNotMatch(els.get('#doc').innerHTML, /ประมาณ|วิธีนับจำนวน/)
+  assert.match(api.lineSummary(), /จำนวนทั้งหมด 10,000 ชิ้น/)
+
+  v.cut_all = [CUT_ALL]
+  assert.match(api.fieldHTML(items, 'p', v), /<th>จำนวนโดยประมาณ \(ชิ้น\)<\/th>/)
+  for (const copy of ['cust', 'fac']) {
+    api.setCopy(copy)
+    api.renderDoc()
+    const doc = els.get('#doc').innerHTML
+    assert.match(doc, /ประมาณ 10,000 ชิ้น/, copy)
+    assert.match(doc, /<span>วิธีนับจำนวน<\/span><b>ตัดจนผ้าลูกค้าหมด \(นับจำนวนหลังตัด\)<\/b>/, copy)
+    assert.match(doc, /<th>จำนวนโดยประมาณ \(ชิ้น\)<\/th>/, copy)
+  }
+  assert.match(api.lineSummary(), /จำนวนทั้งหมด ประมาณ 10,000 ชิ้น/)
+  assert.equal(api.totalQty(), 10000)
+  api.saveToSystem()
+  assert.deepEqual(sent(store).p.service.cut_all, [CUT_ALL])
+})
+
+test('ฟอร์มใบยืนยัน: ตัวเลือก "ตัดจนผ้าลูกค้าหมด" มีเฉพาะงานบริการอื่นๆ', () => {
+  const { api } = filled('service')
+  const with_ = Object.keys(api.PRODUCTS).filter(k => api.PRODUCTS[k].sections.some(s => s.fields.some(f => f.id === 'cut_all')))
+  assert.deepEqual(with_, ['service'])
+})
