@@ -150,7 +150,7 @@ test('ฟอร์มใบยืนยัน: ทรงมีแค่ ทร�
 
 test('ฟอร์มใบยืนยัน: เสื้อทุกแบบที่มีตัวเลือกคอ ใส่ปกได้ทุกคอ (คอกลม / คอวี มีปกได้) · ตั้งต้นไม่มีปก · ไม่มีปกไม่พิมพ์ลง PDF', () => {
   const collarOf = (api, product) => api.PRODUCTS[product].sections.flatMap(s => s.fields).find(f => f.id === 'collar')
-  for (const [product, key, round] of [['tshirt', 'neck', 'คอวี'], ['sport', 'cut', 'คอกลม แขนสั้น'], ['jersey', 'neck', 'คอกลม'], ['running', 'cut', 'คอวี แขนสั้น'],
+  for (const [product, key, round] of [['tshirt', 'neck', 'คอวี'], ['sport', 'neck', 'คอกลม'], ['jersey', 'neck', 'คอกลม'], ['running', 'neck', 'คอวี'],
     ['worker', 'cut', 'คอกลม'], ['pe', 'cut', 'คอวี'], ['student', 'cut', 'เสื้อยืดคอกลม'], ['mourning', 'cut', 'เสื้อยืดคอวี']]) {
     const { api, v } = filled(product)
     const collar = collarOf(api, product)
@@ -1205,12 +1205,12 @@ test('ฟอร์มใบยืนยัน: ชุดนอนเลือก
   assert.ok(!field('kid_style').options.includes('Braless') && field('kid_style').options.includes('ชุดหมี (จั๊มสูท)'))
   v.kid_style = 'ชุดหมี (จั๊มสูท)'
   assert.equal(api.visible(field('waist_band'), v), false)
-  v.size_sets = ['ไซซ์เด็ก', 'FS / PS']
+  v.size_sets = ['ไซซ์เด็ก', 'FS']
   assert.deepEqual(field('sizes').chart(v), [])
 
   v.wearer = 'ผู้ใหญ่'
   api.pajamaWearer(v)
-  assert.deepEqual(v.size_sets, ['ไซซ์เด็ก', 'FS / PS'], 'เลือกผสมไว้เอง ไม่เปลี่ยนให้')
+  assert.deepEqual(v.size_sets, ['ไซซ์เด็ก', 'FS'], 'เลือกผสมไว้เอง ไม่เปลี่ยนให้')
   v.size_sets = ['ไซซ์เด็กเล็ก']
   api.pajamaWearer(v)
   assert.deepEqual(v.size_sets, ['ไซซ์ผู้ใหญ่'])
@@ -1607,4 +1607,180 @@ test('ฟอร์มใบยืนยัน: ฉบับโรงงานแ
   api.setCopy('cust')
   api.renderDoc()
   assert.match(els.get('#doc').innerHTML, /<span>ประเภทสินค้า<\/span><b>เสื้อกีฬา<\/b>/)
+})
+
+const loaded = (product, part) => {
+  const { api } = boot()
+  api.loadData({ h: { doc_no: 'SC-OLD', customer: 'x' }, product, p: { [product]: part } }, 'x')
+  return { api, v: api.scope('p') }
+}
+
+test('ฟอร์มใบยืนยัน: เสื้อกีฬา / เสื้อวิ่งเลือกคอเสื้อกับแขนแยกกัน · PDF โรงงานเห็นทั้งสองช่อง', () => {
+  for (const product of ['sport', 'running']) {
+    const { api, els, v } = filled(product)
+    const ids = new Set(api.allFields().map(f => f.id))
+    assert.ok(ids.has('neck') && ids.has('sleeve') && !ids.has('cut'), product)
+    const missing = () => api.validate().map(m => m.id)
+    assert.ok(missing().includes('fld_p_neck') && missing().includes('fld_p_sleeve'), product)
+    Object.assign(v, { neck: 'คอวี', sleeve: 'แขนยาว' })
+    assert.equal(missing().includes('fld_p_neck') || missing().includes('fld_p_sleeve'), false, product)
+    api.setCopy('fac')
+    api.renderDoc()
+    const doc = els.get('#doc').innerHTML
+    assert.match(doc, /<span>คอเสื้อ<\/span><b>คอวี<\/b>/, product)
+    assert.match(doc, /<span>แขน<\/span><b>แขนยาว<\/b>/, product)
+  }
+})
+
+test('ฟอร์มใบยืนยัน: ใบเสื้อกีฬา / เสื้อวิ่งเก่าที่รวมคอกับแขนไว้ช่องเดียว เปิดแล้วแยกให้ · แขนกุด / แขนยาวไม่เดาคอ', () => {
+  let { api, v } = loaded('sport', { cut: 'คอปก แขนสั้น' })
+  assert.deepEqual([v.neck, v.sleeve, 'cut' in v], ['คอปก', 'แขนสั้น', false])
+  assert.equal(api.validate().some(m => m.id === 'fld_p_neck' || m.id === 'fld_p_sleeve'), false)
+  ;({ api, v } = loaded('running', { cut: 'แขนกุด' }))
+  assert.deepEqual([v.neck, v.sleeve], [undefined, 'แขนกุด'])
+  assert.ok(api.validate().some(m => m.id === 'fld_p_neck'), 'ต้องเลือกคอใหม่')
+  ;({ v } = loaded('running', { cut: 'อื่นๆ', cut__other: 'คอเต่า แขนสามส่วน' }))
+  assert.deepEqual([v.neck, v.neck__other, 'cut__other' in v], ['อื่นๆ', 'คอเต่า แขนสามส่วน', false])
+  ;({ v } = loaded('sport', { cut: 'คอกลม แขนสั้น', neck: 'คอวี', sleeve: 'แขนยาว' }))
+  assert.deepEqual([v.neck, v.sleeve], ['คอวี', 'แขนยาว'], 'ใบที่แยกแล้วไม่แตะ')
+})
+
+test('ฟอร์มใบยืนยัน: ชุดนอนแยกไซซ์ FS กับ PS · ขนาดสำเร็จแสดงเฉพาะไซซ์ที่เลือก · ใบเก่า "FS / PS" ได้ทั้งสองไซซ์ จำนวนไม่หาย', () => {
+  const { api, v } = filled('pajama')
+  const field = id => api.allFields().find(f => f.id === id)
+  assert.deepEqual(field('size_sets').options, ['ไซซ์ผู้ใหญ่', 'FS', 'PS', 'ไซซ์เด็ก', 'ไซซ์เด็กเล็ก'])
+  v.style = 'แขนสั้น-ขาสั้น'
+  v.size_sets = ['PS']
+  const chart = field('sizes').chart(v)
+  assert.equal(chart.length, 1)
+  assert.match(chart[0], /^PS: เสื้อแขนสั้น อก 46/)
+  v.size_sets = ['FS', 'PS']
+  assert.equal(field('sizes').chart(v).length, 2)
+  v.size_sets = ['ไซซ์ผู้ใหญ่']
+  assert.deepEqual(field('sizes').chart(v), [])
+
+  const old = loaded('pajama', { size_sets: ['FS / PS'], sizes: [{ label: 'ลายดอก', q: { FS: '10', PS: '4' } }] })
+  assert.deepEqual(old.v.size_sets, ['FS', 'PS'])
+  assert.equal(old.api.totalQty(), 14)
+})
+
+test('ฟอร์มใบยืนยัน: ชุดนอนสลับผู้ใหญ่ ↔ เด็กแล้วยอดเหลือ 0 เตือนให้กรอกจำนวนใหม่ · สลับกลับจำนวนเดิมกลับมา', () => {
+  const { api, els, v } = filled('pajama')
+  v.sizes = [{ label: 'ลายดอก', q: { M: '10' } }]
+  assert.equal(api.totalQty(), 10)
+  v.wearer = 'เด็ก'
+  api.pajamaWearer(v)
+  assert.equal(api.totalQty(), 0)
+  assert.match(els.get('#toast').textContent, /เปลี่ยนเป็นไซซ์เด็กแล้ว จำนวนที่กรอกไว้ไม่ได้นับ/)
+  els.get('#toast').textContent = ''
+  v.wearer = 'ผู้ใหญ่'
+  api.pajamaWearer(v)
+  assert.equal(api.totalQty(), 10)
+  assert.equal(els.get('#toast').textContent, '', 'ยอดไม่เป็น 0 ไม่ต้องเตือน')
+})
+
+test('ฟอร์มใบยืนยัน: ชุดนอนเลือกเอวกางเกงแยกช่อง ชุดที่ไม่มีกางเกงไม่ถาม · ใบเก่าที่ติ๊กเชือกผูกไว้ในรายละเอียดย้ายมาช่องเอว', () => {
+  const { api, v } = filled('pajama')
+  const field = id => api.allFields().find(f => f.id === id)
+  assert.deepEqual(field('details').options, ['ขลิบขอบสีตัดกัน'])
+  v.style = 'แขนยาว-ขายาว'
+  assert.equal(shownIds(api, v).has('waist'), true)
+  assert.equal(api.validate().some(m => m.id === 'fld_p_waist'), false, 'ตั้งต้นเอวยางยืด')
+  for (const style of ['ชุดนอนกระโปรง (เดรส)', 'สายเดี่ยว', 'Braless']) {
+    v.style = style
+    assert.equal(shownIds(api, v).has('waist'), false, style)
+  }
+  const old = loaded('pajama', { style: 'แขนยาว-ขายาว', details: ['ขลิบขอบสีตัดกัน', 'เอวยางยืด + เชือกผูก'], piping_color: 'ดำ' })
+  assert.deepEqual(old.v.details, ['ขลิบขอบสีตัดกัน'])
+  assert.equal(old.v.waist, 'เอวยางยืด + เชือกผูก')
+})
+
+test('ฟอร์มใบยืนยัน: หมวกสัตว์เลี้ยงไม่ถามการพับ · เย็บอย่างเดียวงานกางเกงไม่มีป้ายคอ / ป้ายไซซ์ติดคอ · DTF อย่างเดียวมีตำแหน่งของชิ้นงานที่ไม่ใช่เสื้อ', () => {
+  const pet = filled('pet')
+  pet.v.item = 'หมวกแก๊ป'
+  assert.equal(shownIds(pet.api, pet.v).has('fold'), false)
+  pet.v.item = 'เสื้อยืดคอกลม'
+  assert.equal(shownIds(pet.api, pet.v).has('fold'), true)
+
+  const sew = filled('svc_sew')
+  for (const garment of ['กางเกงช้าง', 'กางเกงมวยไทย']) {
+    sew.v.garment = garment
+    const ids = shownIds(sew.api, sew.v)
+    assert.equal(ids.has('neck_label') || ids.has('size_label'), false, garment)
+    assert.equal(ids.has('other_labels'), true, garment)
+  }
+  sew.v.garment = sew.api.PRODUCTS.tshirt.name
+  assert.equal(shownIds(sew.api, sew.v).has('neck_label'), true)
+
+  const dtf = filled('svc_dtf')
+  const positions = dtf.api.allFields().find(f => f.id === 'placements').positions
+  for (const p of ['หน้าอกซ้าย', 'ด้านหน้า (ชิ้นงานอื่น)', 'ด้านหลัง (ชิ้นงานอื่น)', 'ตำแหน่งอื่น (ระบุในหมายเหตุ)']) assert.ok(positions.includes(p), p)
+})
+
+test('ฟอร์มใบยืนยัน: ป้ายผ้า ผ้าพันคอ ผ้าเชียร์ ผ้าห่ม มีช่องสีผ้าพื้น (ไม่บังคับ) · ผ้ายันต์ติ๊กพู่ต้องบอกแบบและสีพู่', () => {
+  for (const product of ['banner', 'scarf', 'cheer', 'blanket']) {
+    const { api, v } = filled(product)
+    const f = api.allFields().find(x => x.id === 'fabric_color')
+    assert.ok(f && api.visible(f, v), product)
+    assert.equal(api.validate().some(m => m.id === 'fld_p_fabric_color'), false, product)
+  }
+  const { api, v } = filled('yan')
+  assert.equal(shownIds(api, v).has('tassel_detail'), false)
+  v.acc = ['ไม้แขวน', 'พู่']
+  assert.ok(api.validate().some(m => m.id === 'fld_p_tassel_detail'))
+})
+
+test('ฟอร์มใบยืนยัน: สายคล้องคอมีวัสดุสาย (ตั้งต้นโพลีเอสเตอร์) ความกว้างอื่นๆ และสีอุปกรณ์', () => {
+  const { api, v } = filled('lanyard')
+  const field = id => api.allFields().find(f => f.id === id)
+  assert.equal(api.validate().some(m => m.id === 'fld_p_material'), false)
+  assert.equal(v.material, 'ผ้าโพลีเอสเตอร์ (พิมพ์ซับลิเมชั่น)')
+  assert.equal(field('width').other, true)
+  assert.ok(field('hardware_color') && !field('hardware_color').req)
+})
+
+test('ฟอร์มใบยืนยัน: ผ้ากันเปื้อนต้องเลือกการเก็บขอบ · กุ๊นต้องบอกสีกุ๊น · ความยาวสายคล้องคอเฉพาะแบบคล้องคอ · PDF โรงงานเห็น', () => {
+  const { api, els, v } = filled('apron')
+  const missing = () => api.validate().map(m => m.id)
+  assert.ok(missing().includes('fld_p_edge'))
+  v.edge = 'กุ๊นขอบ'
+  assert.ok(missing().includes('fld_p_edge_color'))
+  assert.equal(shownIds(api, v).has('edge_size'), false)
+  v.edge_color = 'เทปกุ๊นสีดำ 2 ซม.'
+  assert.equal(missing().includes('fld_p_edge_color'), false)
+  v.edge = 'พับริมเย็บ'
+  assert.equal(shownIds(api, v).has('edge_size'), true)
+  v.style = 'ครึ่งตัว ผูกเอว'
+  assert.equal(shownIds(api, v).has('neck_len'), false)
+  v.style = 'เต็มตัว คล้องคอ'
+  v.neck_len = '60'
+  assert.equal(shownIds(api, v).has('neck_len'), true)
+  api.setCopy('fac')
+  api.renderDoc()
+  const doc = els.get('#doc').innerHTML
+  assert.match(doc, /<span>การเก็บขอบ<\/span><b>พับริมเย็บ<img/)
+  assert.match(doc, /<span>ความยาวสายคล้องคอ<\/span><b>60 ซม\.<\/b>/)
+})
+
+test('ฟอร์มใบยืนยัน: ถุงสปันบอนด์มีขนาดและสีหูเมื่อมีหู · ถุงหอมต้องบอกความกว้างเชือก / ริบบิ้น · เหรียญมีสายต้องเลือกหัวเกี่ยว', () => {
+  const sp = filled('spunbond')
+  sp.v.handle = 'เจาะหู (ไม่มีสาย)'
+  let ids = shownIds(sp.api, sp.v)
+  assert.equal(ids.has('handle_dims') || ids.has('handle_color'), false)
+  sp.v.handle = 'หูหิ้วสั้น'
+  ids = shownIds(sp.api, sp.v)
+  assert.ok(ids.has('handle_dims') && ids.has('handle_color'))
+  assert.equal(sp.api.validate().some(m => m.id === 'fld_p_handle_dims' || m.id === 'fld_p_handle_color'), false, 'ไม่บังคับ')
+
+  const sa = filled('sachet')
+  assert.ok(sa.api.validate().some(m => m.id === 'fld_p_closure_w'))
+  sa.v.closure_w = '0.6'
+  assert.equal(sa.api.validate().some(m => m.id === 'fld_p_closure_w'), false)
+
+  const md = filled('medal')
+  md.v.ribbon = 'ไม่มีสาย'
+  assert.equal(shownIds(md.api, md.v).has('hook'), false)
+  md.v.ribbon = 'มีสายคล้อง'
+  assert.ok(md.api.validate().some(m => m.id === 'fld_p_hook'))
+  assert.equal(md.api.allFields().find(f => f.id === 'ribbon_w').other, true)
 })

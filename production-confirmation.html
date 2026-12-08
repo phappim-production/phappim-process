@@ -454,19 +454,23 @@ const pjKid = v => v.wearer===PJ_KID;
 const pjStyle = v => String((pjKid(v)?v.kid_style:v.style)||'');
 const pjTopOnly = v => /กระโปรง|สายเดี่ยว|Braless/.test(pjStyle(v));
 const pjNoPants = v => pjTopOnly(v)||/ชุดหมี/.test(pjStyle(v));
-const PJ_ADULT_SETS=['ไซซ์ผู้ใหญ่','FS / PS'], PJ_KID_SETS=['ไซซ์เด็ก','ไซซ์เด็กเล็ก'];
+const PJ_WAISTS=['เอวยางยืด','เอวยางยืด + เชือกผูก'];
+const PJ_ADULT_SETS=['ไซซ์ผู้ใหญ่','FS','PS'], PJ_KID_SETS=['ไซซ์เด็ก','ไซซ์เด็กเล็ก'];
 // สลับผู้ใหญ่/เด็กแล้วชุดไซซ์ยังเป็นของอีกกลุ่มทั้งหมด = เปลี่ยนให้ · ถ้าเลือกผสมไว้เองไม่แตะ
 function pajamaWearer(v){
   const sets=v.size_sets||[], want=pjKid(v)?PJ_KID_SETS:PJ_ADULT_SETS;
   if(!sets.length||sets.some(x=>want.includes(x))) return;
-  if(sets.every(x=>(pjKid(v)?PJ_ADULT_SETS:PJ_KID_SETS).includes(x))) keepSizeQty(v,()=>{ v.size_sets=[want[0]]; });
+  if(!sets.every(x=>(pjKid(v)?PJ_ADULT_SETS:PJ_KID_SETS).includes(x))) return;
+  const before=totalQty();
+  keepSizeQty(v,()=>{ v.size_sets=[want[0]]; });
+  if(before>0&&totalQty()===0) toast(`เปลี่ยนเป็น${want[0]}แล้ว จำนวนที่กรอกไว้ไม่ได้นับ · กรอกจำนวนในตารางไซซ์ใหม่`);
 }
 function pajamaChart(v){
   if(pjKid(v)) return [];
   const m=/^แขน(สั้น|ยาว)-ขา(สั้น|ยาว)$/.exec(v.style||'');
   if(!m&&pjTopOnly(v)) return [];
   const tops=m?['แขน'+m[1]]:Object.keys(PAJAMA_TOP), bottoms=m?['ขา'+m[2]]:Object.keys(PAJAMA_BOTTOM);
-  return ['FS','PS'].map(z=>`${z}: `+[...tops.map(t=>`เสื้อ${t} ${PAJAMA_TOP[t][z]}`), ...bottoms.map(b=>`กางเกง${b} ${PAJAMA_BOTTOM[b][z]}`)].join(' · ')+' นิ้ว');
+  return fspsShown(v).map(z=>`${z}: `+[...tops.map(t=>`เสื้อ${t} ${PAJAMA_TOP[t][z]}`), ...bottoms.map(b=>`กางเกง${b} ${PAJAMA_BOTTOM[b][z]}`)].join(' · ')+' นิ้ว');
 }
 const FSPS=['FS','PS'], FSPS_PARTS=['เอว','ยืดได้ถึง','สะโพก','ยาว'];
 const FSPS_STD={ FS:['26','32','46','38'], PS:['30','40','50','39'] };
@@ -512,14 +516,24 @@ const CUT_ALL_QTY='นับจำนวนหลังตัด';
 const qtyText=()=>{ const t=totalQty(), u=prod().unit; return !cutAll(scope('p'))?`${t.toLocaleString()} ${u}`:t>0?`${CUT_ALL_QTY} (ประมาณ ${t.toLocaleString()} ${u})`:CUT_ALL_QTY; };
 const SACHET_FABRICS=['ผ้าดิบ','ผ้าคอตตอน','ผ้าลินิน','ผ้าป่าน (กระสอบ)','ผ้าไมโคร (ซับลิเมชั่น)','ผ้าซาติน','ผ้าโปร่ง (ออแกนซ่า)'];
 const SACHET_PATTERNS=['ผ้าพื้น (ไม่มีลาย)','ผ้าลายสำเร็จรูปของโรงงาน','ผ้าพิมพ์ลายตามแบบ'];
+// ใบเก่ารวมคอกับแขนไว้ในช่องเดียว · แขนกุด / แขนยาว ไม่ได้บอกคอ ปล่อยว่างให้เลือกใหม่
+function splitSportCut(part){
+  const cut=part.cut; delete part.cut;
+  if(cut===OTHER){ part.neck=OTHER; part.neck__other=part.cut__other; delete part.cut__other; return; }
+  const m=/^(คอ\S+) (แขน\S+)$/.exec(cut);
+  if(m){ part.neck=m[1]; part.sleeve=m[2]; } else if(cut) part.sleeve=cut;
+}
 function upgradeOpts(p){
   Object.entries(p&&typeof p==='object'?p:{}).forEach(([product,part])=>{ if(!part||typeof part!=='object') return;
     Object.keys(part).forEach(k=>{ const x=part[k];
       if(typeof x==='string'&&RENAMED_OPTS[x]) part[k]=RENAMED_OPTS[x];
       else if(Array.isArray(x)) part[k]=x.map(y=>typeof y==='string'&&RENAMED_OPTS[y]?RENAMED_OPTS[y]:y); });
-    // กางเกงช้างแยก FS กับ PS เป็นคนละตัวเลือก · ใบเก่าที่เลือก "FS / PS" ได้ทั้งสองไซซ์ (ชื่อคอลัมน์เดิม จำนวนไม่หาย)
-    if(product==='elephant'&&Array.isArray(part.size_sets)&&part.size_sets.includes('FS / PS'))
+    // กางเกงช้าง / ชุดนอนแยก FS กับ PS เป็นคนละตัวเลือก · ใบเก่าที่เลือก "FS / PS" ได้ทั้งสองไซซ์ (ชื่อคอลัมน์เดิม จำนวนไม่หาย)
+    if((product==='elephant'||product==='pajama')&&Array.isArray(part.size_sets)&&part.size_sets.includes('FS / PS'))
       part.size_sets=[...new Set(part.size_sets.flatMap(x=>x==='FS / PS'?['FS','PS']:[x]))];
+    if(product==='pajama'&&Array.isArray(part.details)&&part.details.includes(PJ_WAISTS[1])){
+      part.details=part.details.filter(x=>x!==PJ_WAISTS[1]); if(!part.waist) part.waist=PJ_WAISTS[1]; }
+    if((product==='sport'||product==='running')&&typeof part.cut==='string'&&!part.neck&&!part.sleeve) splitSportCut(part);
     // ถุงหอมใบเก่าใช้ช่องผ้าเก็บที่มาของลาย · ย้ายไปช่องลายผ้า แล้วให้เลือกชนิดผ้าใหม่
     if(product==='sachet'&&SACHET_PATTERNS.includes(part.fabric)&&!part.fabric_pattern){ part.fabric_pattern=part.fabric; delete part.fabric; } });
   return p;
@@ -788,7 +802,10 @@ const bagBinding = spots => [
 ];
 const PIPING = T('piping','กุ๊น / เส้นตัดต่อ',{ ph:'เช่น เย็บตัดต่อกุ๊นสีดำ · เส้นสีขาวเป็นกุ๊นทั้งหมด', wide:true });
 const FIT = C('fit','ทรง (เลือกได้หลายแบบ)',['ทรงยูนิเซ็กส์','ทรงเข้ารูป (หญิง)'],{ req:true, other:true });
-const jacketZip = v => /ซิป/.test(v.cut||'') && !/ไม่มีซิป/.test(v.cut||'');
+const spunbondStrap = v => !!v.handle && v.handle!=='เจาะหู (ไม่มีสาย)';
+const SPORT_SLEEVE = R('sleeve','แขน',['แขนสั้น','แขนยาว','แขนกุด','เสื้อกล้ามวิ่ง'],{ other:true });
+const labelSecWithNeck = when => ({ ...LABEL_SEC, fields:LABEL_SEC.fields.map(f=>NECK_LABELS.includes(f.id)?{ ...f, when }:f) });
+const jacketZip = v =>/ซิป/.test(v.cut||'') && !/ไม่มีซิป/.test(v.cut||'');
 
 function garment(o){
   const unit=o.unit||'ตัว';
@@ -803,9 +820,9 @@ function garment(o){
     sizeSec(o.sizes||['ไซซ์ผู้ใหญ่','ไซซ์เด็ก'], unit, { rowLabel:o.rowLabel, chart:o.sizeChart, measure:o.measure, fsps:o.fsps }),
     printSec(o.methods||M_GARMENT, o.positions===null?null:(o.positions||POS_SHIRT), { extra:[...(o.personal===false?[]:PERSONAL), ...(o.printExtra||[])], hint:o.printHint, def:o.printDef }),
     { title:'การเย็บ', fields:[...(o.sew||[ R('hem','ชายเสื้อ',['ลา 1 เข็ม','ลา 2 เข็ม','โพ้งริม']), THREAD ]), PIPING] },
-    ...(o.labels===false?[]:[o.neckLabels?{ ...LABEL_SEC, fields:LABEL_SEC.fields.map(f=>NECK_LABELS.includes(f.id)?{ ...f, when:o.neckLabels }:f) }:LABEL_SEC]),
+    ...(o.labels===false?[]:[o.neckLabels?labelSecWithNeck(o.neckLabels):LABEL_SEC]),
     ...(o.extraSecs||[]),
-    GARMENT_PACK,
+    o.foldWhen?{ ...GARMENT_PACK, fields:GARMENT_PACK.fields.map(f=>f.id==='fold'?{ ...f, when:o.foldWhen }:f) }:GARMENT_PACK,
   ]};
 }
 
@@ -834,9 +851,8 @@ const PRODUCTS = {
   }),
   sport: garment({ name:'เสื้อกีฬา / เสื้อองค์กรพิมพ์ลาย', measure:v=>v.set==='เสื้อ + กางเกง'?'set':'top',
     fabrics:['ไมโครเรียบ','ไมโครสปอร์ต','ผ้าเม็ดข้าวสาร','ผ้าจูติ','ผ้ารังผึ้ง'], fabricHint:'ขั้นต่ำ 10 ตัว · พิมพ์ซับลิเมชั่นเต็มตัว 360°',
-    style:[ R('cut','แบบเสื้อ',['คอกลม แขนสั้น','คอวี แขนสั้น','คอปก แขนสั้น','แขนกุด','เสื้อกล้ามวิ่ง','แขนยาว'],{ other:true }),
-      ...COLLAR(),
-      R('neck_fabric','ผ้าขอบคอ',['ผ้าเดียวกับตัว (พิมพ์ลาย)','ผ้าริบสีพื้น'],{ hint:'แถบผ้ารอบคอเสื้อ (ไม่ใช่ปก)' }), FIT,
+    style:[ R('neck','คอเสื้อ',['คอกลม','คอวี','คอปก'],{ other:true }), ...COLLAR(),
+      R('neck_fabric','ผ้าขอบคอ',['ผ้าเดียวกับตัว (พิมพ์ลาย)','ผ้าริบสีพื้น'],{ hint:'แถบผ้ารอบคอเสื้อ (ไม่ใช่ปก)' }), SPORT_SLEEVE, FIT,
       R('set','ชุด',['เสื้ออย่างเดียว','เสื้อ + กางเกง']),
       T('pants_spec','สเปกกางเกง',{ req:true, wide:true, ph:'เช่น ขาสั้น เอวยางยืด มีเชือก กระเป๋าข้าง', when:v=>v.set==='เสื้อ + กางเกง' }),
       WAIST_BAND(v=>v.set==='เสื้อ + กางเกง') ],
@@ -853,7 +869,7 @@ const PRODUCTS = {
   }),
   running: garment({ name:'เสื้อวิ่ง / ชุดงานวิ่ง',
     fabrics:['ไมโครเรียบ','ไมโครสปอร์ต','ผ้ารังผึ้ง'], fabricHint:'ขั้นต่ำ 10 ตัว',
-    style:[ R('cut','แบบเสื้อ',['คอกลม แขนสั้น','คอวี แขนสั้น','แขนกุด','เสื้อกล้ามวิ่ง','แขนยาว'],{ other:true }), ...COLLAR(), FIT ],
+    style:[ R('neck','คอเสื้อ',['คอกลม','คอวี'],{ other:true }), ...COLLAR(), SPORT_SLEEVE, FIT ],
     printDef:['ซับลิเมชั่น พิมพ์ทั้งตัว (All-over)'],
     extraSecs:[{ title:'แพ็กเกจงานวิ่ง', fields:[
       R('package','แพ็กเกจ',['สั่งเสื้ออย่างเดียว','Package A (เซ็ตเริ่มต้น)','Package B (เซ็ตยอดนิยม)','Package C (เซ็ตจัดเต็ม)','Package D (เซ็ตพรีเมียม)']),
@@ -957,8 +973,9 @@ const PRODUCTS = {
       R('style','แบบ',['แขนสั้น-ขาสั้น','แขนยาว-ขายาว','แขนสั้น-ขายาว','ชุดนอนกระโปรง (เดรส)','สายเดี่ยว','Braless'],{ other:true, when:v=>!pjKid(v) }),
       R('kid_style','แบบ',['แขนสั้น-ขาสั้น','แขนยาว-ขายาว','แขนสั้น-ขายาว','ชุดนอนกระโปรง (เดรส)','ชุดหมี (จั๊มสูท)'],{ other:true, when:pjKid }),
       R('collar','คอ',['คอปกเชิ้ต (ปกฮาวาย)','คอกลม','คอวี']),
-      C('details','รายละเอียด',['ขลิบขอบสีตัดกัน','เอวยางยืด + เชือกผูก'],{ other:true }),
+      C('details','รายละเอียด',['ขลิบขอบสีตัดกัน'],{ other:true }),
       T('piping_color','สีขลิบ',{ req:true, when:v=>(v.details||[]).includes('ขลิบขอบสีตัดกัน') }),
+      R('waist','เอวกางเกง',PJ_WAISTS,{ def:PJ_WAISTS[0], when:v=>!pjNoPants(v) }),
       WAIST_BAND(v=>!pjNoPants(v)) ],
     positions:[...POS_SHIRT,...POS_PANTS], sizes:[...PJ_ADULT_SETS,...PJ_KID_SETS], sizeChart:pajamaChart, measure:v=>pjTopOnly(v)?'top':'set',
     styleAfter:[ POCKETS(POCKET_PANTS,{ id:'pant_pocket_rows', label:'กระเป๋ากางเกง', when:v=>!pjNoPants(v) }) ],
@@ -993,11 +1010,11 @@ const PRODUCTS = {
     style:[ R('item','ชนิดสินค้า',['เสื้อยืดคอกลม','เสื้อฮาวาย','ชุดนอน','ผ้าพันคอ','หมวกบักเก็ต','หมวกแก๊ป'],{ other:true }),
       R('animal','สัตว์',['สุนัข','แมว'],{ other:true }),
       R('owner_set','เซ็ตคู่เจ้าของ',['ไม่มี','มี (ออกใบยืนยันชุดเจ้าของแยก)']) ],
-    sizes:['ไซซ์สัตว์เลี้ยง'], positions:['ด้านหลัง','ด้านหน้า','ทั้งตัว'], personal:false, labels:false, pockets:false,
+    sizes:['ไซซ์สัตว์เลี้ยง'], positions:['ด้านหลัง','ด้านหน้า','ทั้งตัว'], personal:false, labels:false, pockets:false, foldWhen:v=>!/หมวก/.test(v.item||''),
   }),
 
   banner: { cat:'flat', name:'ป้ายผ้า / ฉากผ้า', unit:'ผืน', sections:[
-    { title:'ผ้า', fields:[ R('fabric','ชนิดผ้า',['ผ้าไซลอน','ผ้าแคนวาส','ผ้าไหมอิตาลี','ผ้าดิบ','ผ้าร่ม (โพลีเอสเตอร์)','ผ้าซาติน'],{ other:true }), FABRICS_MORE() ]},
+    { title:'ผ้า', fields:[ R('fabric','ชนิดผ้า',['ผ้าไซลอน','ผ้าแคนวาส','ผ้าไหมอิตาลี','ผ้าดิบ','ผ้าร่ม (โพลีเอสเตอร์)','ผ้าซาติน'],{ other:true }), T('fabric_color','สีผ้าพื้น',{ ph:'เว้นว่าง = สีขาว / สีธรรมชาติของผ้า' }), FABRICS_MORE() ]},
     itemsSec('ผืน',{ hint:'ขนาดสำเร็จหลังเก็บขอบ' }),
     printSec(M_FLAT,null,{ title:'งานพิมพ์', def:['ซับลิเมชั่น พิมพ์เต็มผืน'],
       extra:[ R('sides','จำนวนหน้า',['พิมพ์หน้าเดียว (สีซึมด้านหลัง)','สองหน้าประกบ 2 ชั้น']) ] }),
@@ -1029,13 +1046,14 @@ const PRODUCTS = {
       R('edge','การเก็บขอบ',['พับริมเย็บ','โพ้งขอบ','ตัดร้อน','ตัดลุ่ย (ไม่เก็บขอบ)'],{ other:true }),
       HEM_SIZE('edge'),
       C('acc','อุปกรณ์',['ไม้แขวน','เชือกแขวน','รางสอดไม้','พู่'],{ other:true }),
+      T('tassel_detail','แบบและสีพู่',{ req:true, when:v=>(v.acc||[]).includes('พู่') }),
       THREAD ]},
     packSec(['พับใส่ถุงแยกผืน','มัดรวมทุก 10 ผืน','ม้วน']),
   ]},
   scarf: { cat:'flat', name:'ผ้าคลุมไหล่ / ผ้าพันคอ / ผ้าเช็ดหน้า / ผ้าโพกหัว', unit:'ผืน', sections:[
     { title:'แบบและผ้า', fields:[
       R('item','ชนิดสินค้า',['ผ้าเช็ดหน้า','ผ้าโพกหัว (Bandana)','ผ้าพันคอ','ผ้าคลุมไหล่'],{ other:true }),
-      R('fabric','ชนิดผ้า',['ผ้าคอตตอน','ผ้าไหมอิตาลี','ผ้าซาติน','ผ้าชีฟอง'],{ other:true }), FABRICS_MORE() ]},
+      R('fabric','ชนิดผ้า',['ผ้าคอตตอน','ผ้าไหมอิตาลี','ผ้าซาติน','ผ้าชีฟอง'],{ other:true }), T('fabric_color','สีผ้าพื้น',{ ph:'เว้นว่าง = สีขาว / สีธรรมชาติของผ้า' }), FABRICS_MORE() ]},
     itemsSec('ผืน',{ hint:'ขนาดยอดนิยม 50 × 50, 60 × 60, 100 × 100 ซม.' }),
     printSec(M_FLAT,null,{ title:'งานพิมพ์', def:['ซับลิเมชั่น พิมพ์เต็มผืน'], extra:[ R('sides','จำนวนหน้า',['หน้าเดียว','สองหน้าประกบ']) ] }),
     { title:'การเย็บ', fields:[
@@ -1047,7 +1065,7 @@ const PRODUCTS = {
     packSec(['พับใส่ถุงแยกผืน','พับใส่ซอง + การ์ด','ไม่ใส่ถุง']),
   ]},
   cheer: { cat:'flat', name:'ผ้าเชียร์กีฬา', unit:'ผืน', sections:[
-    { title:'ผ้า', fields:[ R('fabric','ชนิดผ้า',['ผ้าซาติน','ผ้าไหมอิตาลี','ผ้าร่ม','ผ้าโพลีเอสเตอร์'],{ other:true }), FABRICS_MORE() ]},
+    { title:'ผ้า', fields:[ R('fabric','ชนิดผ้า',['ผ้าซาติน','ผ้าไหมอิตาลี','ผ้าร่ม','ผ้าโพลีเอสเตอร์'],{ other:true }), T('fabric_color','สีผ้าพื้น',{ ph:'เว้นว่าง = สีขาว / สีธรรมชาติของผ้า' }), FABRICS_MORE() ]},
     itemsSec('ผืน',{ hint:'ขนาดยอดนิยม 14 × 130 ซม. และ 15 × 150 ซม.', hLabel:'ยาว' }),
     printSec(M_FLAT,null,{ title:'งานพิมพ์', def:['ซับลิเมชั่น พิมพ์เต็มผืน'], extra:[ R('sides','จำนวนหน้า',['หน้าเดียว','สองหน้า (ประกบ 2 ชั้น)']) ] }),
     { title:'การตัดเย็บและพู่', fields:[
@@ -1067,7 +1085,7 @@ const PRODUCTS = {
     packSec(['ซองพลาสติกใส','ซองผ้า / ซองกำมะหยี่','กล่องกระดาษ','ไม่บรรจุ']),
   ]},
   blanket: { cat:'flat', name:'ผ้านาโน / ผ้าห่ม', unit:'ผืน', sections:[
-    { title:'ผ้า', fields:[ R('fabric','ชนิดผ้า',['ผ้านาโน (Microfiber)','ผ้าขนนุ่ม (Flannel)'],{ other:true }), FABRICS_MORE() ]},
+    { title:'ผ้า', fields:[ R('fabric','ชนิดผ้า',['ผ้านาโน (Microfiber)','ผ้าขนนุ่ม (Flannel)'],{ other:true }), T('fabric_color','สีผ้าพื้น',{ ph:'เว้นว่าง = สีขาว / สีธรรมชาติของผ้า' }), FABRICS_MORE() ]},
     itemsSec('ผืน',{ hint:'Size M 75 × 120 ซม. · Size L 100 × 150 ซม.', hLabel:'ยาว' }),
     printSec(['ซับลิเมชั่น พิมพ์เต็มผืน','DTF (ฟิล์มรีดร้อน)','งานปัก'],null,{ title:'งานพิมพ์', def:['ซับลิเมชั่น พิมพ์เต็มผืน'] }),
     { title:'เก็บขอบ', fields:[ R('edge','การเก็บขอบ',['กุ๊นขอบ','โพ้งขอบ'],{ other:true }), T('edge_color','สีขอบ / สีกุ๊น'), THREAD ]},
@@ -1080,12 +1098,17 @@ const PRODUCTS = {
       T('fabric_color','สีผ้า',{ req:true }), FABRICS_MORE(),
       D('dims','ขนาดตัวผ้า',['กว้าง','ยาว'],{ hint:'มาตรฐาน 23.5 × 28 นิ้ว (ประมาณ 60 × 71 ซม.)' }),
       R('neck_strap','สายคล้องคอ',['ปรับความยาวได้','ผูก','สายไขว้หลัง'],{ when:v=>v.style==='เต็มตัว คล้องคอ' }),
+      N('neck_len','ความยาวสายคล้องคอ','ซม.',{ hint:'ปรับความยาวได้ = ใส่ความยาวที่ยืดสุด · ผูก = ความยาวสายแต่ละข้าง', when:v=>v.style==='เต็มตัว คล้องคอ' }),
       N('waist_len','ความยาวสายผูกเอวรวม','ซม.',{ hint:'มาตรฐาน 63 นิ้ว (ประมาณ 160 ซม.)' }),
       T('strap_color','สีสาย',{ ph:'เว้นว่าง = สีเดียวกับตัว' }),
       POCKETS(POCKET_APRON,{ kinds:['กระเป๋าแปะ','กระเป๋าแปะแบ่งช่อง','ช่องปากกา','กระเป๋าแปะมีฝาปิด'] }),
       VARIANTS('ผืน'), SPARE('ผืน') ]},
     printSec(['งานปัก','ซิลค์สกรีน','ดิจิทัลพริ้นท์','DTF (ฟิล์มรีดร้อน)','ไม่มีลาย'],['อก','กลางตัว','กระเป๋า','สาย'],{ def:['งานปัก'] }),
-    { title:'การเย็บ', fields:[ THREAD ]},
+    { title:'การเย็บ', fields:[
+      R('edge','การเก็บขอบ',['พับริมเย็บ','กุ๊นขอบ','โพ้งขอบ'],{ other:true, keepStd:true }),
+      { ...HEM_SIZE('edge'), keepStd:true },
+      T('edge_color','สีกุ๊น / ความกว้างกุ๊น',{ req:true, keepStd:true, ph:'เช่น เทปกุ๊นสีดำ กว้าง 2 ซม.', when:v=>v.edge==='กุ๊นขอบ' }),
+      THREAD ]},
     packSec(['พับใส่ถุงแยกผืน','พับรวม','ไม่ใส่ถุง']),
   ]},
   wristband: { cat:'flat', name:'ริสแบนด์ผ้า (Wristband)', unit:'เส้น', route:'ปกติ: พิมพ์ → รีด → ตัด → ประกอบตัวล็อก → QC+Packing', sections:[
@@ -1100,10 +1123,12 @@ const PRODUCTS = {
   ]},
   lanyard: { cat:'flat', name:'สายคล้องคอ / สายคล้องบัตร', unit:'เส้น', route:'ปกติ: พิมพ์ → รีด → ตัด → เย็บ/ประกอบอุปกรณ์ → QC+Packing', sections:[
     { title:'สเปกสาย', fields:[
-      R('width','ความกว้างสาย',['1.5 ซม.','2 ซม.','2.5 ซม.']),
+      R('material','วัสดุสาย',['ผ้าโพลีเอสเตอร์ (พิมพ์ซับลิเมชั่น)','ผ้าซาติน','ผ้าทอ'],{ other:true, def:'ผ้าโพลีเอสเตอร์ (พิมพ์ซับลิเมชั่น)' }),
+      R('width','ความกว้างสาย',['1.5 ซม.','2 ซม.','2.5 ซม.'],{ other:true, otherPh:'เช่น 3 ซม.' }),
       N('length','ความยาวสาย','ซม.',{ req:true, hint:'มาตรฐาน 40 ซม.' }),
       R('sides','การพิมพ์',['พิมพ์ด้านเดียว','พิมพ์ 2 ด้าน']),
       C('hardware','อุปกรณ์',['ก้ามปูโลหะ','ห่วงพวงกุญแจ','ตัวปรับสาย','ตัวล็อกเซฟตี้ (Safety Buckle)','ซองใส่บัตร'],{ req:true, other:true }),
+      T('hardware_color','สีอุปกรณ์',{ ph:'เช่น ก้ามปูสีเงิน ตัวล็อกสีดำ' }),
       R('card','บัตร',['ไม่มีบัตร','บัตร PVC','บัตร NFC','บัตร RFID Mifare','บัตร RFID Proximity']),
       T('card_spec','รายละเอียดบัตร',{ req:true, wide:true, ph:'ขนาด พิมพ์ 1/2 หน้า ข้อมูลรายคน', when:v=>v.card&&v.card!=='ไม่มีบัตร' }) ]},
     itemsSec('เส้น',{ size:false, nameLabel:'ลาย / สี', title:'จำนวน' }),
@@ -1148,6 +1173,8 @@ const PRODUCTS = {
       N('gsm','ความหนาผ้า','แกรม',{ req:true }),
       T('fabric_color','สีถุง',{ req:true }), FABRICS_MORE(),
       R('handle','หู',['หูหิ้วสั้น','สายสะพายยาว','เจาะหู (ไม่มีสาย)']),
+      D('handle_dims','ขนาดหู',['กว้าง','ยาว'],{ req:false, hint:'เว้นว่าง = ขนาดมาตรฐานโรงงาน', when:spunbondStrap }),
+      T('handle_color','สีหู',{ ph:'เว้นว่าง = สีเดียวกับถุง', when:spunbondStrap }),
       VARIANTS('ใบ'), SPARE('ใบ') ]},
     printSec(['ดิจิทัลพริ้นท์ (ไม่จำกัดสี)','ซิลค์สกรีน','Photo HD','ไม่มีลาย'],['ด้านหน้า','ด้านหลัง','ข้าง']),
     packSec(['มัดรวมทุก 50 ใบ','มัดรวมทุก 100 ใบ','ใส่ถุงแยกใบ']),
@@ -1178,6 +1205,7 @@ const PRODUCTS = {
       D('dims','ขนาดถุง',['กว้าง','สูง']),
       R('closure','การปิด',['หูรูดเชือก','หูรูดริบบิ้น'],{ other:true }),
       T('closure_color','สีเชือก / ริบบิ้น',{ req:true }),
+      N('closure_w','ความกว้างเชือก / ริบบิ้น','ซม.',{ req:true, hint:'ริบบิ้นมีหลายขนาด เช่น 0.6 หรือ 1' }),
       VARIANTS('ถุง'), SPARE('ถุง') ]},
     { title:'ไส้และกลิ่น', fields:[
       R('filling','ไส้',['ดอกไม้แห้ง','หินภูเขาไฟ','เม็ดน้ำหอม','ไม่ใส่ไส้ (ถุงเปล่า)'],{ other:true }),
@@ -1240,7 +1268,8 @@ const PRODUCTS = {
     itemsSec('เหรียญ',{ size:false, nameLabel:'ลาย / ชื่อรางวัล', title:'จำนวน' }),
     { title:'สายคล้อง', fields:[
       R('ribbon','ใส่สาย',['มีสายคล้อง','ไม่มีสาย']),
-      R('ribbon_w','ความกว้างสาย',['2 ซม.','2.5 ซม.'],{ when:v=>v.ribbon==='มีสายคล้อง' }),
+      R('ribbon_w','ความกว้างสาย',['2 ซม.','2.5 ซม.'],{ other:true, otherPh:'เช่น 3 ซม.', when:v=>v.ribbon==='มีสายคล้อง' }),
+      R('hook','หัวเกี่ยวเหรียญ',['ก้ามปู','ห่วง','เย็บติด'],{ other:true, when:v=>v.ribbon==='มีสายคล้อง' }),
       N('ribbon_len','ความยาวสาย','ซม.',{ hint:'มาตรฐาน 90 ซม.', when:v=>v.ribbon==='มีสายคล้อง' }),
       T('ribbon_design','ลาย / สีสาย',{ req:true, ph:'พิมพ์ลายซับลิเมชั่น หรือสีพื้น', when:v=>v.ribbon==='มีสายคล้อง' }) ]},
     packSec(['ถุงแยกเหรียญ','กล่องแยกเหรียญ','มัดรวม']),
@@ -1319,7 +1348,7 @@ PRODUCTS.svc_sew = { cat:'service', name:'เย็บอย่างเดี�
   SUPPLY({ spareUnit:'ชุด', bySize:true }),
   { title:'การเย็บ', fields:[ R('thread_owner','ด้าย',['โรงงานใช้ด้ายของโรงงาน','ลูกค้าส่งด้ายมา'],{ keepStd:true }), THREAD,
     A('sew_detail','จุดที่ต้องเย็บ / วิธีเย็บที่ลูกค้ากำหนด',{ req:true, hint:'ตะเข็บ ริม ชาย การติดคอ ฯลฯ' }), PIPING ]},
-  LABEL_SEC,
+  labelSecWithNeck(v=>!/^กางเกง/.test(garmentParts(v).length>1?String(v.garment_kind||''):garmentParts(v)[0]||'')),
   GARMENT_PACK,
 ]};
 PRODUCTS.svc_print = { cat:'service', name:'พิมพ์อย่างเดียว (ส่งกระดาษ / รีดลงผ้าลูกค้า)', unit:'หลา', route:'ส่งกระดาษ: พิมพ์ → QC + Packing · รีดลงผ้าลูกค้า: พิมพ์ → รีด → QC + Packing', sections:[
@@ -1354,7 +1383,7 @@ PRODUCTS.svc_dtf = { cat:'service', name:'DTF อย่างเดียว (�
   ]},
   SUPPLY(),
   SERVICE_SIZES('จำนวนชิ้นแยกตามไซซ์'),
-  printSec(['สกรีน DTF'],POS_SHIRT,{ customerFabric:false, def:['สกรีน DTF'], title:'ตำแหน่งลาย' }),
+  printSec(['สกรีน DTF'],[...POS_SHIRT,'ด้านหน้า (ชิ้นงานอื่น)','ด้านหลัง (ชิ้นงานอื่น)','ตำแหน่งอื่น (ระบุในหมายเหตุ)'],{ customerFabric:false, def:['สกรีน DTF'], title:'ตำแหน่งลาย' }),
   packSec(['ส่งคืนตามที่รับมา','พับใส่ถุง']),
 ]};
 // ผลิตชิ้น UV DTF ส่งลูกค้า (ไม่รีดลงสินค้า) · สั่งผลิตข้างนอก · นับเป็นแผ่นหรือชิ้นตามที่เลือก
