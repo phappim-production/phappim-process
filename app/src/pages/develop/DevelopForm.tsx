@@ -5,10 +5,11 @@ import { Card } from '../../components/ui'
 import { rpc } from '../../data/useFactoryData'
 import { requestSlot } from '../../data/requestId'
 import {
-  cleanSpec, emptyItem, emptySpec, FORMATS, hasPatternTask, MAX_DEVELOP_ITEMS, NEW_PRODUCT, OUTPUTS, PATTERN_FILE, PROD_KIND_KEYS, PROD_KINDS, PROD_UNITS, PRODUCT_GROUPS, PURPOSES,
-  prodKindOf, prodUnitOf, SEAMS, SOURCES, hasWearer, productLabel, sizesFor, WEARERS,
+  cleanSpec, emptyItem, emptySpec, FORMATS, hasPatternTask, isMultiPart, isSetProduct, MAX_DEVELOP_ITEMS, MAX_DEVELOP_PARTS, NEW_PRODUCT, nextPart, OUTPUTS,
+  PART_NAMES, partTasks, PATTERN_FILE, PROD_KIND_KEYS, PROD_KINDS, PROD_UNITS, PRODUCT_GROUPS, PURPOSES,
+  prodKindOf, prodUnitOf, SEAMS, SOURCES, hasWearer, productLabel, sizesFor, splitForSet, WEARERS,
   specProblems, TASK_GROUPS, UNITS, URGENCY, unitFor,
-  type DevelopItem, type DevelopOrder, type DevelopProduct, type DevelopSpec, type DevelopUrgency,
+  type DevelopItem, type DevelopOrder, type DevelopPart, type DevelopProduct, type DevelopSpec, type DevelopUrgency,
 } from '../../data/develop'
 import { PhotoPicker } from './DevelopPhotos'
 import { uploadDevelopPhotos } from './useDevelop'
@@ -42,10 +43,10 @@ function Field({ label, hint, children, wide }: { label: string; hint?: string; 
 
 const toggle = (xs: readonly string[], v: string) => (xs.includes(v) ? xs.filter(x => x !== v) : [...xs, v])
 
-function ProdSpecFields({ item, products, onChange, disabled }: {
-  item: DevelopItem; products: readonly DevelopProduct[]; onChange: (patch: Partial<DevelopItem>) => void; disabled: boolean
+function ProdSpecFields({ part, item, products, onChange, disabled }: {
+  part: DevelopPart; item: DevelopItem; products: readonly DevelopProduct[]; onChange: (patch: Partial<DevelopPart>) => void; disabled: boolean
 }) {
-  const kind = prodKindOf(item, products), unit = prodUnitOf(item, products)
+  const kind = prodKindOf(part, item, products), unit = prodUnitOf(part, item, products)
   const kindLabels = PROD_KIND_KEYS.map(k => PROD_KINDS[k].label)
   return (
     <div className="grid gap-3 rounded-xl bg-paper p-3">
@@ -59,12 +60,86 @@ function ProdSpecFields({ item, products, onChange, disabled }: {
         {PROD_KINDS[kind].fields.map(f => (
           <label key={f.key} className={`grid min-w-0 content-end gap-1 ${f.len ? '' : 'col-span-2 sm:col-span-1'}`}>
             <span className="text-sm font-semibold">{f.label}{f.len && <span className="font-normal text-muted"> ({unit})</span>}</span>
-            <input className={fieldClass} value={item.prod[f.key] ?? ''} maxLength={60} disabled={disabled} inputMode={f.len ? 'decimal' : undefined}
-              placeholder={f.ph ?? (f.len ? 'เช่น 28' : '')} onChange={e => onChange({ prod: { ...item.prod, [f.key]: e.target.value } })} />
+            <input className={fieldClass} value={part.prod[f.key] ?? ''} maxLength={60} disabled={disabled} inputMode={f.len ? 'decimal' : undefined}
+              placeholder={f.ph ?? (f.len ? 'เช่น 28' : '')} onChange={e => onChange({ prod: { ...part.prod, [f.key]: e.target.value } })} />
           </label>
         ))}
       </div>
     </div>
+  )
+}
+
+function PartFields({ part, item, products, onChange, disabled }: {
+  part: DevelopPart; item: DevelopItem; products: readonly DevelopProduct[]; onChange: (patch: Partial<DevelopPart>) => void; disabled: boolean
+}) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="แบบ / ทรง / ชื่อรุ่น" hint="(ถ้ามี)" wide>
+        <input className={fieldClass} value={part.style} maxLength={200} disabled={disabled} placeholder="เช่น โปโลปกเชิ้ต แขนสั้น ทรงผู้หญิง" onChange={e => onChange({ style: e.target.value })} />
+      </Field>
+      <Field label="งานที่ต้องทำ" hint="(เลือกได้หลายข้อ)" wide>
+        {TASK_GROUPS.map(([title, opts]) => (
+          <div key={title} className="grid gap-2">
+            <span className="text-sm font-bold text-muted">{title}</span>
+            <Chips label={`งานที่ต้องทำ: ${title}`} options={opts} selected={part.tasks} disabled={disabled} onToggle={v => onChange({ tasks: toggle(part.tasks, v) })} />
+          </div>
+        ))}
+        <input className={fieldClass} value={part.task_other} maxLength={300} disabled={disabled} placeholder="งานอื่น ที่ไม่มีในปุ่ม พิมพ์ได้เลย" aria-label="งานอื่น" onChange={e => onChange({ task_other: e.target.value })} />
+      </Field>
+      <Field label="ข้อมูลตั้งต้นที่มี" wide>
+        <Chips label="ข้อมูลตั้งต้นที่มี" options={SOURCES} selected={part.sources} disabled={disabled} onToggle={v => onChange({ sources: toggle(part.sources, v) })} />
+      </Field>
+      {hasPatternTask(part) && (<>
+        <Field label="ไซซ์ของต้นแบบ">
+          <input className={fieldClass} value={part.base_size} maxLength={40} disabled={disabled} placeholder="เช่น L" onChange={e => onChange({ base_size: e.target.value })} />
+        </Field>
+        <Field label="ค่าเผื่อเย็บ">
+          <Chips label="ค่าเผื่อเย็บ" options={SEAMS} selected={[part.seam]} disabled={disabled} onToggle={v => onChange({ seam: part.seam === v ? '' : v })} />
+        </Field>
+        <Field label="ไซซ์ที่ต้องทำ" hint="(เลือกได้หลายไซซ์)" wide>
+          <Chips label="ไซซ์ที่ต้องทำ" options={sizesFor(item)} selected={part.sizes} disabled={disabled} onToggle={v => onChange({ sizes: toggle(part.sizes, v) })} />
+          <input className={fieldClass} value={part.size_other} maxLength={200} disabled={disabled} placeholder="ไซซ์อื่น เช่น 4 ปี, อก 46" aria-label="ไซซ์อื่น" onChange={e => onChange({ size_other: e.target.value })} />
+        </Field>
+      </>)}
+      <Field label="ผ้า / วัสดุ" wide>
+        <input className={fieldClass} value={part.material} maxLength={200} disabled={disabled} placeholder="เช่น ผ้าจูติ TC สีกรม" onChange={e => onChange({ material: e.target.value })} />
+      </Field>
+      <Field label="สเปกงานสำหรับผลิต" hint={`(ช่องที่ไม่รู้ เว้นว่างได้${part.base_size.trim() && hasPatternTask(part) ? ` · ของไซซ์ ${part.base_size.trim()}` : ''})`} wide>
+        <ProdSpecFields part={part} item={item} products={products} onChange={onChange} disabled={disabled} />
+      </Field>
+      <Field label="โจทย์ / รายละเอียด" wide>
+        <textarea className={`${fieldClass} min-h-28 py-2`} value={part.detail} maxLength={3000} disabled={disabled} placeholder="อยากได้อะไร ปัญหาเดิมคืออะไร จุดที่ต้องระวัง"
+          onChange={e => onChange({ detail: e.target.value })} />
+      </Field>
+    </div>
+  )
+}
+
+function PartCard({ part, index, count, item, products, onChange, onRemove, disabled }: {
+  part: DevelopPart; index: number; count: number; item: DevelopItem; products: readonly DevelopProduct[]
+  onChange: (patch: Partial<DevelopPart>) => void; onRemove: () => void; disabled: boolean
+}) {
+  const [open, setOpen] = useState(true)
+  const title = `ชิ้นที่ ${index + 1}${part.name.trim() ? ` · ${part.name.trim()}` : ''}`
+  return (
+    <section aria-label={title} className="grid gap-4 rounded-xl border border-line bg-card p-3 sm:p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="min-w-0 flex-1 text-base font-bold [overflow-wrap:anywhere]">{title}</h4>
+        <button type="button" className={`${secondaryBtn} px-4`} aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'ย่อ' : 'แสดง'}</button>
+        {count > 1 && <button type="button" className={`${dangerBtn} px-4`} onClick={onRemove} disabled={disabled}>ลบชิ้น</button>}
+      </div>
+      {open ? (<>
+        <Field label="ชื่อชิ้น">
+          <Chips label="ชื่อชิ้น" options={PART_NAMES} selected={[part.name.trim()]} disabled={disabled}
+            onToggle={v => onChange({ name: part.name.trim() === v ? '' : v, prod_kind: '' })} />
+          <input className={fieldClass} value={part.name} maxLength={60} disabled={disabled} placeholder="ชื่ออื่น เช่น หมวกคลุมผม" aria-label="ชื่อชิ้น"
+            onChange={e => onChange({ name: e.target.value })} />
+        </Field>
+        <PartFields part={part} item={item} products={products} onChange={onChange} disabled={disabled} />
+      </>) : (
+        <p className="text-muted [overflow-wrap:anywhere]">{[part.style.trim(), partTasks(part) || 'ยังไม่เลือกงานที่ต้องทำ'].filter(Boolean).join(' · ')}</p>
+      )}
+    </section>
   )
 }
 
@@ -126,6 +201,16 @@ function ItemCard({ item, index, count, products, onChange, onRemove, onCopy, di
   item: DevelopItem; index: number; count: number; products: readonly DevelopProduct[]
   onChange: (patch: Partial<DevelopItem>) => void; onRemove: () => void; onCopy: () => void; disabled: boolean
 }) {
+  const multi = isMultiPart(item)
+  const setPart = (j: number, patch: Partial<DevelopPart>) => onChange({ parts: item.parts.map((p, k) => (k === j ? { ...p, ...patch } : p)) })
+  function pick(p: Pick<DevelopItem, 'product' | 'product_code'>) {
+    const parts = item.parts.map(pt => ({ ...pt, sizes: [], prod_kind: '' }))
+    onChange({ ...p, unit: '', wearer: '', parts: isSetProduct(p.product_code) && !multi ? splitForSet(parts) : parts })
+  }
+  function split() {
+    const garment = hasWearer(item, products)
+    onChange({ parts: garment ? splitForSet(item.parts) : [...item.parts, nextPart(item.parts[0])] })
+  }
   return (
     <div className="grid gap-4 rounded-2xl border border-line border-l-4 border-l-brand p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -135,46 +220,19 @@ function ItemCard({ item, index, count, products, onChange, onRemove, onCopy, di
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="สินค้า" wide>
-          <ProductPicker item={item} products={products} disabled={disabled} onPick={p => onChange({ ...p, unit: '', wearer: '', sizes: [], prod_kind: '' })} />
+          <ProductPicker item={item} products={products} disabled={disabled} onPick={pick} />
         </Field>
         {hasWearer(item, products) && (
           <Field label="สำหรับ" wide>
             <Chips label="สำหรับ" options={WEARERS} selected={[item.wearer]} disabled={disabled}
-              onToggle={v => { const wearer = item.wearer === v ? '' : v; onChange({ wearer, sizes: item.sizes.filter(z => sizesFor({ wearer }).includes(z)) }) }} />
+              onToggle={v => {
+                const wearer = item.wearer === v ? '' : v
+                onChange({ wearer, parts: item.parts.map(p => ({ ...p, sizes: p.sizes.filter(z => sizesFor({ wearer }).includes(z)) })) })
+              }} />
           </Field>
         )}
-        <Field label="แบบ / ทรง / ชื่อรุ่น" hint="(ถ้ามี)" wide>
-          <input className={fieldClass} value={item.style} maxLength={200} disabled={disabled} placeholder="เช่น โปโลปกเชิ้ต แขนสั้น ทรงผู้หญิง" onChange={e => onChange({ style: e.target.value })} />
-        </Field>
-        <Field label="งานที่ต้องทำ" hint="(เลือกได้หลายข้อ)" wide>
-          {TASK_GROUPS.map(([title, opts]) => (
-            <div key={title} className="grid gap-2">
-              <span className="text-sm font-bold text-muted">{title}</span>
-              <Chips label={`งานที่ต้องทำ: ${title}`} options={opts} selected={item.tasks} disabled={disabled} onToggle={v => onChange({ tasks: toggle(item.tasks, v) })} />
-            </div>
-          ))}
-          <input className={fieldClass} value={item.task_other} maxLength={300} disabled={disabled} placeholder="งานอื่น ที่ไม่มีในปุ่ม พิมพ์ได้เลย" aria-label="งานอื่น" onChange={e => onChange({ task_other: e.target.value })} />
-        </Field>
-        <Field label="ข้อมูลตั้งต้นที่มี" wide>
-          <Chips label="ข้อมูลตั้งต้นที่มี" options={SOURCES} selected={item.sources} disabled={disabled} onToggle={v => onChange({ sources: toggle(item.sources, v) })} />
-        </Field>
-        {hasPatternTask(item) && (<>
-          <Field label="ไซซ์ของต้นแบบ">
-            <input className={fieldClass} value={item.base_size} maxLength={40} disabled={disabled} placeholder="เช่น L" onChange={e => onChange({ base_size: e.target.value })} />
-          </Field>
-          <Field label="ค่าเผื่อเย็บ">
-            <Chips label="ค่าเผื่อเย็บ" options={SEAMS} selected={[item.seam]} disabled={disabled} onToggle={v => onChange({ seam: item.seam === v ? '' : v })} />
-          </Field>
-          <Field label="ไซซ์ที่ต้องทำ" hint="(เลือกได้หลายไซซ์)" wide>
-            <Chips label="ไซซ์ที่ต้องทำ" options={sizesFor(item)} selected={item.sizes} disabled={disabled} onToggle={v => onChange({ sizes: toggle(item.sizes, v) })} />
-            <input className={fieldClass} value={item.size_other} maxLength={200} disabled={disabled} placeholder="ไซซ์อื่น เช่น 4 ปี, อก 46" aria-label="ไซซ์อื่น" onChange={e => onChange({ size_other: e.target.value })} />
-          </Field>
-        </>)}
-        <Field label="ผ้า / วัสดุ">
-          <input className={fieldClass} value={item.material} maxLength={200} disabled={disabled} placeholder="เช่น ผ้าจูติ TC สีกรม" onChange={e => onChange({ material: e.target.value })} />
-        </Field>
-        <Field label="จำนวนตัวอย่างที่ต้องทำ">
-          <div className="flex gap-2">
+        <Field label={multi ? 'จำนวนตัวอย่างที่ต้องทำ (ทั้งชุด)' : 'จำนวนตัวอย่างที่ต้องทำ'} wide>
+          <div className="flex gap-2 sm:max-w-md">
             <input type="number" min={1} max={100000} inputMode="numeric" className={`${fieldClass} flex-1`} value={item.qty ?? ''} disabled={disabled} placeholder="ไม่ต้องทำตัวอย่าง เว้นว่าง"
               onChange={e => { const n = Number(e.target.value); onChange({ qty: e.target.value && n > 0 ? Math.min(n, 100000) : null }) }} />
             <div className="w-28 shrink-0">
@@ -184,14 +242,28 @@ function ItemCard({ item, index, count, products, onChange, onRemove, onCopy, di
             </div>
           </div>
         </Field>
-        <Field label="สเปกงานสำหรับผลิต" hint={`(ช่องที่ไม่รู้ เว้นว่างได้${item.base_size.trim() && hasPatternTask(item) ? ` · ของไซซ์ ${item.base_size.trim()}` : ''})`} wide>
-          <ProdSpecFields item={item} products={products} onChange={onChange} disabled={disabled} />
-        </Field>
-        <Field label="โจทย์ / รายละเอียด" wide>
-          <textarea className={`${fieldClass} min-h-28 py-2`} value={item.detail} maxLength={3000} disabled={disabled} placeholder="อยากได้อะไร ปัญหาเดิมคืออะไร จุดที่ต้องระวัง"
-            onChange={e => onChange({ detail: e.target.value })} />
-        </Field>
       </div>
+      {multi ? (
+        <div className="grid gap-3">
+          <div>
+            <h4 className="font-semibold">ชิ้นในชุด</h4>
+            <p className="text-muted">แต่ละชิ้นมีสเปกของตัวเอง · พิมพ์รวมในใบเดียว</p>
+          </div>
+          {item.parts.map((p, j) => (
+            <PartCard key={j} part={p} index={j} count={item.parts.length} item={item} products={products} disabled={disabled}
+              onChange={patch => setPart(j, patch)} onRemove={() => onChange({ parts: item.parts.filter((_, k) => k !== j) })} />
+          ))}
+          <button type="button" className={`${secondaryBtn} border-dashed`} disabled={disabled || item.parts.length >= MAX_DEVELOP_PARTS}
+            onClick={() => onChange({ parts: [...item.parts, nextPart(item.parts[item.parts.length - 1])] })}>
+            <IconPlus className="size-5" />{item.parts.length >= MAX_DEVELOP_PARTS ? `ครบ ${MAX_DEVELOP_PARTS} ชิ้นแล้ว` : 'เพิ่มชิ้น (ไซซ์และผ้าตั้งต้นจากชิ้นก่อน)'}
+          </button>
+        </div>
+      ) : (<>
+        <PartFields part={item.parts[0]} item={item} products={products} disabled={disabled} onChange={patch => setPart(0, patch)} />
+        <button type="button" className={`${secondaryBtn} justify-self-start border-dashed`} disabled={disabled} onClick={split}>
+          <IconPlus className="size-5" />แยกสเปกเป็นหลายชิ้น (เช่น เสื้อ + กางเกง)
+        </button>
+      </>)}
     </div>
   )
 }

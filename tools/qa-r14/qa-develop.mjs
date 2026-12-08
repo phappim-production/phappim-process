@@ -255,12 +255,39 @@ try {
     await typeInto('รอบศีรษะ', '58')
     await t.clickButton('สั่งงาน', { exact: true })
     await t.waitText('สั่งงานแล้ว', 15000)
-    const [o] = await sql(`select id, spec->'items'->0->'prod' p0, spec->'items'->1->'prod' p1, spec->'items'->1->>'prod_unit' u1 from public.develop_orders order by id desc limit 1`)
+    const [o] = await sql(`select id, spec->'items'->0->'parts'->0->'prod' p0, spec->'items'->1->'parts'->0->'prod' p1 from public.develop_orders order by id desc limit 1`)
     const want = { waist: '28', hip: '40', pants_len: '38', front_rise: '11', back_rise: '14.5', elastic: 'ยางทอ 1.5 นิ้ว', thread: 'กรม' }
-    expect(Object.keys(o.p0).length === 7 && Object.entries(want).every(([k, v]) => o.p0[k] === v) && o.p1.head === '58', JSON.stringify(o))
+    expect(Object.keys(o.p0 ?? {}).length === 7 && Object.entries(want).every(([k, v]) => o.p0[k] === v) && o.p1?.head === '58', JSON.stringify(o))
     await t.waitText('หน่วย นิ้ว: ขนาดเอว 28 · สะโพก 40 · ความยาว (วัดจากขอบยางเอวบน) 38 · เป้าหน้า 11 · เป้าหลัง 14.5 · ยางเอว ยางทอ 1.5 นิ้ว · สีด้าย กรม')
     await t.waitText('หน่วย ซม.: รอบศีรษะ 58')
     await t.screenshot('develop-prod-spec-view')
+  })
+
+  await step('ชุดนอน: แยกเสื้อ + กางเกงให้เอง · บอกชิ้นที่ยังไม่เลือกงาน · บันทึกแยกชิ้น · ใบแสดง 1.1 / 1.2 · 375 px ไม่ล้น', async () => {
+    await t.goto('admin1', '#/develop', 375)
+    await t.clickButton('สั่งงานใหม่')
+    await t.waitText('รายการงาน')
+    await t.clickButton('ชุดนอน')
+    await t.waitText('ชิ้นในชุด')
+    const titles = await t.ev(() => [...document.querySelectorAll('main section[aria-label^="ชิ้นที่"]')].map(x => x.getAttribute('aria-label')))
+    expect(JSON.stringify(titles) === JSON.stringify(['ชิ้นที่ 1 · เสื้อ', 'ชิ้นที่ 2 · กางเกง']), `ชิ้น ${JSON.stringify(titles)}`)
+    const kinds = await t.ev(() => [...document.querySelectorAll('main section[aria-label^="ชิ้นที่"]')].map(x => x.querySelector('[aria-label="ชนิดสเปก"] [aria-pressed="true"]')?.textContent))
+    expect(JSON.stringify(kinds) === JSON.stringify(['เสื้อ', 'กางเกง']), `ชนิดสเปก ${JSON.stringify(kinds)}`)
+    await t.clickButton('แกะแพทเทิร์นจากของจริง', { index: 0 })
+    await t.clickButton('สั่งงาน', { exact: true })
+    await t.waitText('งานที่ 1 ชิ้นกางเกง: เลือกงานที่ต้องทำ')
+    await t.clickButton('แก้ / ปรับแพทเทิร์นเดิม', { index: 1 })
+    const ux = await t.measureFloorUx(375)
+    expect(ux.docScrollWidth <= 375 && !ux.overflows.length, `375 px ${JSON.stringify(ux.overflows)}`)
+    await t.screenshot('develop-set-form-375')
+    await t.clickButton('สั่งงาน', { exact: true })
+    await t.waitText('สั่งงานแล้ว', 15000)
+    const [o] = await sql(`select jsonb_path_query_array(spec, '$.items[0].parts[*].name') names, jsonb_path_query_array(spec, '$.items[0].parts[*].tasks') tasks from public.develop_orders order by id desc limit 1`)
+    expect(JSON.stringify(o.names) === JSON.stringify(['เสื้อ', 'กางเกง']) && o.tasks[1][0] === 'แก้ / ปรับแพทเทิร์นเดิม', JSON.stringify(o))
+    await t.waitText('1.1 เสื้อ')
+    await t.waitText('1.2 กางเกง')
+    await t.screenshot('develop-set-view-375')
+    return 'เสื้อ + กางเกง'
   })
 
   await step('พิมพ์ใบที่ยังไม่เสร็จ: มีช่องให้ฝ่ายผลิตกรอก ไม่มีปุ่ม', async () => {
@@ -285,9 +312,13 @@ try {
     return pdf.path
   })
 
-  await step('พิมพ์ใบ 2 งานกรอกครบทุกช่อง + รูปอ้างอิง: ได้ A4 หน้าเดียว', async () => {
-    const it = (product, code) => ({ product, product_code: code, style: 'แขนยาว-ขายาว คอปก', tasks: ['แกะแพทเทิร์นจากของจริง', 'ทำไซซ์ (Grading)', 'ขึ้นตัวอย่าง'], sources: ['ของจริง / ตัวอย่าง', 'ตารางไซซ์'], base_size: 'M', sizes: ['S', 'L', 'XL', '2XL'], seam: 'รวมค่าเผื่อเย็บ', material: 'ผ้าซาตินเงา สีกรม', qty: 2, unit: 'ชุด', prod: { chest: '40', body_len: '28', shoulder: '17', sleeve_len: '22', sleeve_open: '6', waist: '28', hip: '40', pants_len: '38', front_rise: '11', back_rise: '14.5', elastic: 'ยางทอ 1.5 นิ้ว', thread: 'กรม' }, detail: 'ลูกค้าอยากได้ทรงหลวมขึ้น\nกางเกงเอวยางยืด มีเชือกผูก\nปลายขาจั๊ม' })
-    const spec = { purpose: ['พัฒนาสินค้าใหม่', 'เตรียมเสนอลูกค้า'], ref: 'ลูกค้าส่งตัวอย่างมา', items: [it('ชุดนอน', 'pajama'), it('เสื้อโปโล', 'polo')], outputs: ['ไฟล์แพทเทิร์น', 'ชิ้นตัวอย่าง', 'ตารางขนาดสำเร็จ'], formats: ['DXF', 'PDF ขนาดจริง'], files_at: 'ไดรฟ์ R&D / ชุดนอน', notes: 'ส่งก่อนประชุมวันศุกร์' }
+  await step('พิมพ์ใบ 2 งาน (ชุดนอนแยกเสื้อ + กางเกง) กรอกครบทุกช่อง + รูปอ้างอิง: ได้ A4 หน้าเดียว', async () => {
+    const part = (name, style, prod, detail) => ({ name, style, tasks: ['แกะแพทเทิร์นจากของจริง', 'ทำไซซ์ (Grading)', 'ขึ้นตัวอย่าง'], sources: ['ของจริง / ตัวอย่าง', 'ตารางไซซ์'], base_size: 'M', sizes: ['S', 'L', 'XL', '2XL'], seam: 'รวมค่าเผื่อเย็บ', material: 'ผ้าซาตินเงา สีกรม', prod, detail })
+    const top = { chest: '40', body_len: '28', shoulder: '17', sleeve_len: '22', sleeve_open: '6', thread: 'กรม' }
+    const bottom = { waist: '28', hip: '40', pants_len: '38', front_rise: '11', back_rise: '14.5', elastic: 'ยางทอ 1.5 นิ้ว', thread: 'กรม' }
+    const pajama = { product: 'ชุดนอน', product_code: 'pajama', qty: 2, unit: 'ชุด', parts: [part('เสื้อ', 'แขนยาว คอปก', top, 'ลูกค้าอยากได้ทรงหลวมขึ้น'), part('กางเกง', 'ขายาว เอวยาง', bottom, 'เอวยางยืด มีเชือกผูก\nปลายขาจั๊ม')] }
+    const polo = { product: 'เสื้อโปโล', product_code: 'polo', qty: 2, unit: 'ตัว', parts: [part('', 'แขนยาว คอปก', top, 'ลูกค้าอยากได้ทรงหลวมขึ้น\nกระดุม 3 เม็ด')] }
+    const spec = { purpose: ['พัฒนาสินค้าใหม่', 'เตรียมเสนอลูกค้า'], ref: 'ลูกค้าส่งตัวอย่างมา', items: [pajama, polo], outputs: ['ไฟล์แพทเทิร์น', 'ชิ้นตัวอย่าง', 'ตารางขนาดสำเร็จ'], formats: ['DXF', 'PDF ขนาดจริง'], files_at: 'ไดรฟ์ R&D / ชุดนอน', notes: 'ส่งก่อนประชุมวันศุกร์' }
     const id = (await sql(`with c as materialized (select set_config('request.jwt.claim.sub', '91400000-0000-0000-0000-000000000003', false) x)
       select public.save_develop_order(null, 'urgent', current_date + 5, $1::jsonb) id from c`, [JSON.stringify(spec)]))[0].id
     await t.goto('admin1', `#/develop?id=${id}`, 1440)
@@ -306,6 +337,8 @@ try {
       const pages = (raw.match(/\/Type\s*\/Page[^s]/g) || []).length
       const a4 = /MediaBox \[0 0 594\.9\d* 841\.9\d*\]/.test(raw)
       expect(pages === 1 && a4, `${w}px: ${pages} หน้า · A4 ${a4}`)
+      const text = await mainText()
+      expect(text.split('ต้นแบบ M → S, L, XL, 2XL').length - 1 === 2 && text.includes('1.1 เสื้อ · แขนยาว คอปก') && text.includes('1.2 กางเกง · ขายาว เอวยาง'), 'ค่าที่ทุกชิ้นเหมือนกันต้องแสดงครั้งเดียวต่อชุด')
       out.push(`${w}px 1 หน้า`)
     }
     return out.join(' · ')

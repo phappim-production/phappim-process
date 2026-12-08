@@ -6,12 +6,16 @@ export type DevelopStatus = 'open' | 'doing' | 'done' | 'cancelled'
 export type DevelopUrgency = 'normal' | 'urgent' | 'very_urgent'
 export type DevelopResult = 'pass' | 'rework' | 'fail'
 
-export type DevelopItem = {
-  product: string; product_code: string | null; wearer: string; style: string
+export type DevelopPart = {
+  name: string; style: string
   tasks: string[]; task_other: string; sources: string[]
   base_size: string; sizes: string[]; size_other: string; seam: string
-  material: string; qty: number | null; unit: string; detail: string
+  material: string; detail: string
   prod_kind: string; prod_unit: string; prod: Record<string, string>
+}
+export type DevelopItem = {
+  product: string; product_code: string | null; wearer: string
+  qty: number | null; unit: string; parts: DevelopPart[]
 }
 export type DevelopSpec = {
   purpose: string[]; purpose_other: string; ref: string
@@ -31,6 +35,8 @@ export type DevelopProduct = { code: string; name: string; category: string; uni
 export const DEVELOP_FOLDER = 'develop-orders'
 export const MAX_DEVELOP_PHOTOS = 12
 export const MAX_DEVELOP_ITEMS = 20
+export const MAX_DEVELOP_PARTS = 6
+export const PART_NAMES = ['เสื้อ', 'กางเกง', 'กระโปรง', 'เสื้อคลุม']
 export const NEW_PRODUCT = 'สินค้าใหม่ (ยังไม่มีในรายการ)'
 
 export const PRODUCT_GROUPS: readonly (readonly [string, string])[] = [
@@ -56,7 +62,7 @@ export const PATTERN_FILE = OUTPUTS[0]
 export const FORMATS = ['DXF', 'PDF ขนาดจริง', 'AI']
 
 export type ProdField = { key: string; label: string; len: boolean; ph?: string }
-export type ProdKind = 'top' | 'pants' | 'set' | 'flat' | 'bag' | 'hat' | 'other'
+export type ProdKind = 'top' | 'pants' | 'flat' | 'bag' | 'hat' | 'other'
 const len = (key: string, label: string): ProdField => ({ key, label, len: true })
 const TOP_FIELDS = [len('chest', 'รอบอก'), len('body_len', 'ความยาวเสื้อ (วัดจากไหล่)'), len('shoulder', 'ไหล่กว้าง'), len('sleeve_len', 'ความยาวแขน'), len('sleeve_open', 'ปลายแขน')]
 const PANTS_FIELDS = [
@@ -67,7 +73,6 @@ const THREAD: ProdField = { key: 'thread', label: 'สีด้าย', len: fal
 export const PROD_KINDS: Record<ProdKind, { label: string; unit: string; fields: readonly ProdField[] }> = {
   pants: { label: 'กางเกง', unit: 'นิ้ว', fields: [...PANTS_FIELDS, THREAD] },
   top: { label: 'เสื้อ', unit: 'นิ้ว', fields: [...TOP_FIELDS, THREAD] },
-  set: { label: 'ชุดเซ็ต เสื้อ + กางเกง', unit: 'นิ้ว', fields: [...TOP_FIELDS, ...PANTS_FIELDS, THREAD] },
   flat: { label: 'ผ้าผืน / ป้าย', unit: 'ซม.', fields: [len('width', 'กว้าง'), len('length', 'ยาว'), { key: 'hem', label: 'การเก็บริม', len: false, ph: 'เช่น พับริม 1 ซม.' }, THREAD] },
   bag: { label: 'ถุง / กระเป๋า', unit: 'ซม.', fields: [len('width', 'กว้าง'), len('height', 'สูง'), len('gusset', 'ข้าง / ก้น'), len('handle', 'ความยาวหู'), THREAD] },
   hat: { label: 'หมวก', unit: 'ซม.', fields: [len('head', 'รอบศีรษะ'), len('crown', 'ความสูงหน้าหมวก'), len('brim', 'ความยาวปีก'), THREAD] },
@@ -77,23 +82,27 @@ export const PROD_KIND_KEYS = Object.keys(PROD_KINDS) as ProdKind[]
 export const PROD_UNITS = ['นิ้ว', 'ซม.']
 const PANTS_CODES = new Set(['elephant', 'muaythai'])
 const SET_CODES = new Set(['pajama', 'scrub', 'pe', 'kids'])
+export const isSetProduct = (code: string | null) => SET_CODES.has(code ?? '')
+const PART_KIND: Record<string, ProdKind> = { 'เสื้อ': 'top', 'เสื้อคลุม': 'top', 'กางเกง': 'pants', 'กระโปรง': 'pants' }
 const isProdKind = (v: string): v is ProdKind => (PROD_KIND_KEYS as string[]).includes(v)
-export function prodKindOf(it: Pick<DevelopItem, 'prod_kind' | 'product_code'>, products: readonly DevelopProduct[]): ProdKind {
-  if (isProdKind(it.prod_kind)) return it.prod_kind
-  const code = it.product_code ?? ''
+type PartKind = Pick<DevelopPart, 'prod_kind' | 'name'>
+export function prodKindOf(part: PartKind, item: Pick<DevelopItem, 'product_code'>, products: readonly DevelopProduct[]): ProdKind {
+  if (isProdKind(part.prod_kind)) return part.prod_kind
+  const byName = PART_KIND[part.name.trim()]
+  if (byName) return byName
+  const code = item.product_code ?? ''
   if (PANTS_CODES.has(code)) return 'pants'
-  if (SET_CODES.has(code)) return 'set'
   const cat = products.find(p => p.code === code)?.category
   return cat === 'garment' ? 'top' : cat === 'flat' || cat === 'bag' || cat === 'hat' ? cat : code ? 'other' : 'top'
 }
-export const prodUnitOf = (it: Pick<DevelopItem, 'prod_kind' | 'prod_unit' | 'product_code'>, products: readonly DevelopProduct[]) =>
-  PROD_UNITS.includes(it.prod_unit) ? it.prod_unit : PROD_KINDS[prodKindOf(it, products)].unit
-export function prodLine(it: DevelopItem, products: readonly DevelopProduct[]): string {
-  const kind = PROD_KINDS[prodKindOf(it, products)], unit = prodUnitOf(it, products)
-  const filled = kind.fields.filter(f => it.prod[f.key]?.trim())
+export const prodUnitOf = (part: PartKind & Pick<DevelopPart, 'prod_unit'>, item: Pick<DevelopItem, 'product_code'>, products: readonly DevelopProduct[]) =>
+  PROD_UNITS.includes(part.prod_unit) ? part.prod_unit : PROD_KINDS[prodKindOf(part, item, products)].unit
+export function prodLine(part: DevelopPart, item: Pick<DevelopItem, 'product_code'>, products: readonly DevelopProduct[]): string {
+  const kind = PROD_KINDS[prodKindOf(part, item, products)], unit = prodUnitOf(part, item, products)
+  const filled = kind.fields.filter(f => part.prod[f.key]?.trim())
   if (!filled.length) return ''
-  const head = [it.base_size.trim() && `ไซซ์ ${it.base_size.trim()}`, filled.some(f => f.len) && `หน่วย ${unit}`].filter(Boolean).join(' · ')
-  return `${head ? `${head}: ` : ''}${filled.map(f => `${f.label} ${it.prod[f.key].trim()}`).join(' · ')}`
+  const head = [part.base_size.trim() && `ไซซ์ ${part.base_size.trim()}`, filled.some(f => f.len) && `หน่วย ${unit}`].filter(Boolean).join(' · ')
+  return `${head ? `${head}: ` : ''}${filled.map(f => `${f.label} ${part.prod[f.key].trim()}`).join(' · ')}`
 }
 
 export const URGENCY: Record<DevelopUrgency, { label: string; tone: Tone }> = {
@@ -109,11 +118,21 @@ export const EVENT_LABEL: Record<string, string> = {
   created: 'สั่งงาน', edited: 'แก้ใบ', taken: 'รับงาน', finished: 'บันทึกผล', cancelled: 'ยกเลิก',
 }
 
-export const emptyItem = (): DevelopItem => ({
-  product: '', product_code: null, wearer: '', style: '', tasks: [], task_other: '', sources: [],
-  base_size: '', sizes: [], size_other: '', seam: '', material: '', qty: null, unit: '', detail: '',
+export const emptyPart = (name = ''): DevelopPart => ({
+  name, style: '', tasks: [], task_other: '', sources: [],
+  base_size: '', sizes: [], size_other: '', seam: '', material: '', detail: '',
   prod_kind: '', prod_unit: '', prod: {},
 })
+export const emptyItem = (): DevelopItem => ({ product: '', product_code: null, wearer: '', qty: null, unit: '', parts: [emptyPart()] })
+// ชิ้นใหม่ในชุดมักใช้ไซซ์และผ้าชุดเดียวกับชิ้นก่อน
+export const nextPart = (prev: DevelopPart | undefined, name = ''): DevelopPart => ({
+  ...emptyPart(name),
+  ...(prev ? { sources: [...prev.sources], base_size: prev.base_size, sizes: [...prev.sizes], size_other: prev.size_other, seam: prev.seam, material: prev.material } : {}),
+})
+export function splitForSet(parts: readonly DevelopPart[]): DevelopPart[] {
+  const first = parts[0] ?? emptyPart()
+  return [{ ...first, name: first.name.trim() || PART_NAMES[0] }, nextPart(first, PART_NAMES[1])]
+}
 export const emptySpec = (): DevelopSpec => ({ purpose: [], purpose_other: '', ref: '', items: [emptyItem()], outputs: [], formats: [], files_at: '', notes: '' })
 
 type Row = Record<string, unknown>
@@ -124,15 +143,39 @@ const obj = (v: unknown): Row => (v && typeof v === 'object' && !Array.isArray(v
 const num = (v: unknown) => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN; return Number.isFinite(n) && n > 0 ? n : null }
 const pick = <T extends string>(v: unknown, keys: readonly T[], fallback: T): T => (keys as readonly unknown[]).includes(v) ? v as T : fallback
 
-export function toItem(v: unknown): DevelopItem {
+export function toPart(v: unknown): DevelopPart {
   const r = obj(v)
   return {
-    product: str(r.product), product_code: strOrNull(r.product_code), wearer: WEARERS.includes(str(r.wearer)) ? str(r.wearer) : '', style: str(r.style),
+    name: str(r.name), style: str(r.style),
     tasks: strs(r.tasks), task_other: str(r.task_other), sources: strs(r.sources),
     base_size: str(r.base_size), sizes: strs(r.sizes), size_other: str(r.size_other), seam: str(r.seam),
-    material: str(r.material), qty: num(r.qty), unit: str(r.unit), detail: str(r.detail),
+    material: str(r.material), detail: str(r.detail),
     prod_kind: isProdKind(str(r.prod_kind)) ? str(r.prod_kind) : '', prod_unit: PROD_UNITS.includes(str(r.prod_unit)) ? str(r.prod_unit) : '',
     prod: Object.fromEntries(Object.entries(obj(r.prod)).filter((e): e is [string, string] => typeof e[1] === 'string')),
+  }
+}
+
+const TOP_KEYS = new Set([...TOP_FIELDS, THREAD].map(f => f.key))
+const PANTS_KEYS = new Set([...PANTS_FIELDS, THREAD].map(f => f.key))
+// ใบก่อนแยกชิ้นเก็บสเปกเสื้อ + กางเกงรวมไว้ในงานเดียว (ชนิด "ชุดเซ็ต") · แยกให้ตอนเปิดใบ
+function legacyParts(r: Row): DevelopPart[] {
+  const base = toPart({ ...r, name: '' })
+  const kind = str(r.prod_kind)
+  const combined = kind === 'set' || (!kind && isSetProduct(strOrNull(r.product_code)) && Object.keys(base.prod).length > 0)
+  if (!combined) return [base]
+  const only = (keys: Set<string>) => Object.fromEntries(Object.entries(base.prod).filter(([k]) => keys.has(k)))
+  return [
+    { ...base, name: PART_NAMES[0], prod_kind: 'top', prod: only(TOP_KEYS) },
+    { ...base, name: PART_NAMES[1], style: '', detail: '', prod_kind: 'pants', prod: only(PANTS_KEYS) },
+  ]
+}
+
+export function toItem(v: unknown): DevelopItem {
+  const r = obj(v)
+  const parts = Array.isArray(r.parts) && r.parts.length ? r.parts.slice(0, MAX_DEVELOP_PARTS).map(toPart) : legacyParts(r)
+  return {
+    product: str(r.product), product_code: strOrNull(r.product_code), wearer: WEARERS.includes(str(r.wearer)) ? str(r.wearer) : '',
+    qty: num(r.qty), unit: str(r.unit), parts,
   }
 }
 
@@ -163,10 +206,13 @@ export function toDevelopEvent(r: Row): DevelopEvent {
   return { id: Number(r.id), order_id: Number(r.order_id), kind: str(r.kind), by: strOrNull(r.by), at: str(r.at), data: obj(r.data) }
 }
 
-export const hasPatternTask = (it: DevelopItem) => it.tasks.some(t => PATTERN_TASKS.has(t))
+export const hasPatternTask = (p: DevelopPart) => p.tasks.some(t => PATTERN_TASKS.has(t))
 const list = (xs: readonly string[]) => xs.map(x => x.trim()).filter(Boolean).join(', ')
-export const itemTasks = (it: DevelopItem) => list([...it.tasks, it.task_other])
-export const itemSizes = (it: DevelopItem) => list([...it.sizes, it.size_other])
+export const partTasks = (p: DevelopPart) => list([...p.tasks, p.task_other])
+export const partSizes = (p: DevelopPart) => list([...p.sizes, p.size_other])
+export const isMultiPart = (it: DevelopItem) => it.parts.length > 1 || Boolean(it.parts[0]?.name.trim())
+export const partLabel = (p: DevelopPart, index: number) => p.name.trim() || `ชิ้นที่ ${index + 1}`
+export const partHeading = (p: DevelopPart, index: number) => `${partLabel(p, index)}${p.style.trim() ? ` · ${p.style.trim()}` : ''}`
 export const purposeText = (s: DevelopSpec) => list([...s.purpose, s.purpose_other])
 export const outputsText = (s: DevelopSpec) =>
   list(s.outputs.map(o => (o === PATTERN_FILE && s.formats.length ? `${o} (${list(s.formats)})` : o)))
@@ -178,8 +224,9 @@ export const hasWearer = (it: DevelopItem, products: readonly DevelopProduct[]) 
 export const sizesFor = (it: Pick<DevelopItem, 'wearer'>) => (it.wearer === KID ? KID_SIZES : SIZES)
 export const unitFor = (it: DevelopItem, products: readonly DevelopProduct[]) =>
   it.unit || products.find(p => p.code === it.product_code)?.unit || 'ชิ้น'
-export const sizeLine = (it: DevelopItem) =>
-  `ต้นแบบ ${it.base_size.trim() || '—'} → ${itemSizes(it) || '—'}${it.seam ? ` · ${it.seam}` : ''}`
+export const sizeLine = (p: DevelopPart) =>
+  `ต้นแบบ ${p.base_size.trim() || '—'} → ${partSizes(p) || '—'}${p.seam ? ` · ${p.seam}` : ''}`
+const hasSizes = (p: DevelopPart) => hasPatternTask(p) && Boolean(p.base_size.trim() || partSizes(p))
 
 // ตรงกับ private.develop_check_spec · บอกครบทุกข้อก่อนกดบันทึก ไม่ต้องส่งไปให้ฐานข้อมูลปฏิเสธทีละข้อ
 export function specProblems(spec: DevelopSpec, due: string | null, today: string, dueChanged = true): string[] {
@@ -189,7 +236,13 @@ export function specProblems(spec: DevelopSpec, due: string | null, today: strin
   spec.items.forEach((it, i) => {
     if (!it.product.trim()) out.push(`งานที่ ${i + 1}: เลือกสินค้า (ไม่มีในรายการ เลือก "สินค้าใหม่" แล้วพิมพ์ชื่อ)`)
     else if (it.product.trim().length > 120) out.push(`งานที่ ${i + 1}: ชื่อสินค้ายาวเกิน 120 ตัวอักษร`)
-    if (!itemTasks(it)) out.push(`งานที่ ${i + 1}: เลือกงานที่ต้องทำอย่างน้อย 1 อย่าง หรือพิมพ์ในช่อง "งานอื่น"`)
+    if (it.parts.length > MAX_DEVELOP_PARTS) out.push(`งานที่ ${i + 1}: แยกได้ไม่เกิน ${MAX_DEVELOP_PARTS} ชิ้น`)
+    const multi = it.parts.length > 1
+    it.parts.forEach((p, j) => {
+      if (multi && !p.name.trim()) out.push(`งานที่ ${i + 1}: ใส่ชื่อชิ้นที่ ${j + 1} (เช่น เสื้อ กางเกง)`)
+      else if (p.name.trim().length > 60) out.push(`งานที่ ${i + 1}: ชื่อชิ้นยาวเกิน 60 ตัวอักษร`)
+      if (!partTasks(p)) out.push(`งานที่ ${i + 1}${multi ? ` ชิ้น${p.name.trim() || `ที่ ${j + 1}`}` : ''}: เลือกงานที่ต้องทำอย่างน้อย 1 อย่าง หรือพิมพ์ในช่อง "งานอื่น"`)
+    })
   })
   if (due && dueChanged) {
     const year = Number(due.slice(0, 4))
@@ -204,16 +257,19 @@ export function cleanSpec(s: DevelopSpec, products: readonly DevelopProduct[] = 
   const t = (v: string) => v.trim()
   return {
     purpose: s.purpose, purpose_other: t(s.purpose_other), ref: t(s.ref),
-    items: s.items.map(it => {
-      const pattern = hasPatternTask(it)
-      const fields = PROD_KINDS[prodKindOf(it, products)].fields
-      const prod = Object.fromEntries(fields.map(f => [f.key, t(it.prod[f.key] ?? '').slice(0, 60)]).filter(([, v]) => v))
-      return {
-        ...it, product: t(it.product), style: t(it.style), task_other: t(it.task_other), material: t(it.material), detail: t(it.detail), unit: it.qty ? it.unit : '',
-        base_size: pattern ? t(it.base_size) : '', sizes: pattern ? it.sizes : [], size_other: pattern ? t(it.size_other) : '', seam: pattern ? it.seam : '',
-        prod, prod_unit: Object.keys(prod).length ? it.prod_unit : '',
-      }
-    }),
+    items: s.items.map(it => ({
+      ...it, product: t(it.product), unit: it.qty ? it.unit : '',
+      parts: it.parts.map(p => {
+        const pattern = hasPatternTask(p)
+        const fields = PROD_KINDS[prodKindOf(p, it, products)].fields
+        const prod = Object.fromEntries(fields.map(f => [f.key, t(p.prod[f.key] ?? '').slice(0, 60)]).filter(([, v]) => v))
+        return {
+          ...p, name: t(p.name), style: t(p.style), task_other: t(p.task_other), material: t(p.material), detail: t(p.detail),
+          base_size: pattern ? t(p.base_size) : '', sizes: pattern ? p.sizes : [], size_other: pattern ? t(p.size_other) : '', seam: pattern ? p.seam : '',
+          prod, prod_unit: Object.keys(prod).length ? p.prod_unit : '',
+        }
+      }),
+    })),
     outputs: s.outputs, formats: s.outputs.includes(PATTERN_FILE) ? s.formats : [], files_at: t(s.files_at), notes: t(s.notes),
   }
 }
@@ -257,6 +313,18 @@ export function sortOrders(list: readonly DevelopOrder[]): DevelopOrder[] {
   })
 }
 
+const oneLine = (s: string) => s.trim().replace(/\s*\n+\s*/g, ' · ')
+
+function partLines(p: DevelopPart, it: DevelopItem, products: readonly DevelopProduct[]): string[] {
+  return [
+    partTasks(p) && `งาน: ${partTasks(p)}`,
+    p.sources.length > 0 && `ข้อมูลตั้งต้น: ${list(p.sources)}`,
+    hasSizes(p) && `ไซซ์: ${sizeLine(p)}`,
+    p.material.trim() && `ผ้า / วัสดุ: ${oneLine(p.material)}`,
+    prodLine(p, it, products) && `สเปกผลิต: ${prodLine(p, it, products)}`,
+  ].filter((x): x is string => Boolean(x))
+}
+
 export function lineText(o: Pick<DevelopOrder, 'doc_no' | 'urgency' | 'due_date' | 'spec'>, orderedBy: string, products: readonly DevelopProduct[]): string {
   const s = o.spec
   const L = [`ใบสั่งงาน R&D ${o.doc_no}`, `${o.urgency !== 'normal' ? `${URGENCY[o.urgency].label} · ` : ''}ต้องการภายใน ${thaiDate(o.due_date) || 'ไม่ระบุ'}`]
@@ -264,14 +332,22 @@ export function lineText(o: Pick<DevelopOrder, 'doc_no' | 'urgency' | 'due_date'
   if (purposeText(s)) L.push(`ทำเพื่อ: ${purposeText(s)}`)
   if (s.ref) L.push(`อ้างอิง: ${s.ref}`)
   s.items.forEach((it, i) => {
-    L.push('', `${i + 1}) ${productLabel(it) || '(ยังไม่เลือกสินค้า)'}${it.style ? ` · ${it.style}` : ''}`)
-    if (itemTasks(it)) L.push(`   งาน: ${itemTasks(it)}`)
-    if (it.sources.length) L.push(`   ข้อมูลตั้งต้น: ${list(it.sources)}`)
-    if (hasPatternTask(it) && (it.base_size || itemSizes(it))) L.push(`   ไซซ์: ${sizeLine(it)}`)
-    if (it.material) L.push(`   ผ้า / วัสดุ: ${it.material}`)
-    if (prodLine(it, products)) L.push(`   สเปกผลิต: ${prodLine(it, products)}`)
-    if (it.qty) L.push(`   ตัวอย่าง: ${it.qty} ${unitFor(it, products)}`)
-    if (it.detail) L.push(`   โจทย์: ${it.detail.replace(/\s*\n+\s*/g, ' · ')}`)
+    const multi = isMultiPart(it)
+    const sample = it.qty ? `ตัวอย่าง: ${it.qty} ${unitFor(it, products)}` : ''
+    const only = it.parts[0]
+    L.push('', `${i + 1}) ${productLabel(it) || '(ยังไม่เลือกสินค้า)'}${!multi && only?.style ? ` · ${only.style}` : ''}`)
+    if (multi) {
+      if (sample) L.push(`   ${sample}`)
+      it.parts.forEach((p, j) => {
+        L.push(`   • ${partHeading(p, j)}`)
+        partLines(p, it, products).forEach(x => L.push(`      ${x}`))
+        if (p.detail.trim()) L.push(`      โจทย์: ${oneLine(p.detail)}`)
+      })
+    } else if (only) {
+      partLines(only, it, products).forEach(x => L.push(`   ${x}`))
+      if (sample) L.push(`   ${sample}`)
+      if (only.detail.trim()) L.push(`   โจทย์: ${oneLine(only.detail)}`)
+    }
   })
   if (outputsText(s)) L.push('', `ส่งคืน: ${outputsText(s)}`)
   if (s.files_at) L.push(`เก็บไว้ที่: ${s.files_at}`)
@@ -281,16 +357,25 @@ export function lineText(o: Pick<DevelopOrder, 'doc_no' | 'urgency' | 'due_date'
 
 export type DevelopSeed = { no: string; product: string; job_name: string; wearer: string; material: string; notes: string }
 
-const oneLine = (s: string) => s.trim().replace(/\s*\n+\s*/g, ' · ')
+// ทุกชิ้นใช้ผ้าเดียวกัน = ไม่ต้องบอกชื่อชิ้น
+function materialText(it: DevelopItem): string {
+  const filled = it.parts.map((p, j) => [partLabel(p, j), oneLine(p.material)] as const).filter(([, m]) => m)
+  if (new Set(filled.map(([, m]) => m)).size <= 1) return filled[0]?.[1] ?? ''
+  return filled.map(([label, m]) => `${label}: ${m}`).join(' · ')
+}
 
 export function developSeed(o: Pick<DevelopOrder, 'doc_no' | 'spec' | 'result' | 'result_where' | 'result_note'>, index: number, products: readonly DevelopProduct[] = []): DevelopSeed | null {
   const it = o.spec.items[index]
   if (!it) return null
   const L = [`จากงาน R&D ${o.doc_no}${o.spec.items.length > 1 ? ` งานที่ ${index + 1}` : ''}${o.result ? ` · ผลตัวอย่าง: ${RESULT[o.result].label}` : ''}`]
-  if (it.style.trim()) L.push(`แบบ: ${oneLine(it.style)}`)
-  if (hasPatternTask(it) && (it.base_size || itemSizes(it))) L.push(`ไซซ์ที่ทำแพทเทิร์น: ${sizeLine(it)}`)
-  if (prodLine(it, products)) L.push(`สเปกผลิต: ${prodLine(it, products)}`)
-  if (it.detail.trim()) L.push(`โจทย์: ${oneLine(it.detail)}`)
+  const multi = isMultiPart(it)
+  it.parts.forEach((p, j) => {
+    const tag = multi ? `[${partLabel(p, j)}] ` : ''
+    if (p.style.trim()) L.push(`${tag}แบบ: ${oneLine(p.style)}`)
+    if (hasSizes(p)) L.push(`${tag}ไซซ์ที่ทำแพทเทิร์น: ${sizeLine(p)}`)
+    if (prodLine(p, it, products)) L.push(`${tag}สเปกผลิต: ${prodLine(p, it, products)}`)
+    if (p.detail.trim()) L.push(`${tag}โจทย์: ${oneLine(p.detail)}`)
+  })
   if (o.result_note?.trim()) L.push(`ผลงาน: ${oneLine(o.result_note)}`)
   if (o.result_where?.trim()) L.push(`ไฟล์ / ตัวอย่างอยู่ที่: ${oneLine(o.result_where)}`)
   return {
@@ -298,7 +383,7 @@ export function developSeed(o: Pick<DevelopOrder, 'doc_no' | 'spec' | 'result' |
     product: it.product_code ?? '',
     job_name: productLabel(it).trim(),
     wearer: it.wearer,
-    material: it.material.trim(),
+    material: materialText(it),
     notes: L.join('\n'),
   }
 }
@@ -345,15 +430,14 @@ export function lineProblems(drafts: readonly LineDraft[], due: string, today: s
 
 // สถานีอ่านใบ R&D ไม่ได้ จึงฝากรายละเอียดที่ต้องใช้ทำตัวอย่างไว้กับงาน
 export function sampleNote(it: DevelopItem, products: readonly DevelopProduct[]): string {
-  const parts = [
-    it.style.trim() && `แบบ: ${oneLine(it.style)}`,
-    itemTasks(it) && `งาน: ${itemTasks(it)}`,
-    hasPatternTask(it) && (it.base_size || itemSizes(it)) && `ไซซ์: ${sizeLine(it)}`,
-    it.material.trim() && `ผ้า / วัสดุ: ${oneLine(it.material)}`,
-    prodLine(it, products) && `สเปกผลิต: ${prodLine(it, products)}`,
-    it.detail.trim() && `โจทย์: ${oneLine(it.detail)}`,
-  ].filter(Boolean)
-  return parts.join('\n').slice(0, 2000)
+  const multi = isMultiPart(it)
+  const blocks = it.parts.map((p, j) => [
+    multi && `[${partLabel(p, j)}]`,
+    p.style.trim() && `แบบ: ${oneLine(p.style)}`,
+    ...partLines(p, it, products),
+    p.detail.trim() && `โจทย์: ${oneLine(p.detail)}`,
+  ].filter(Boolean).join('\n'))
+  return blocks.join('\n\n').slice(0, 2000)
 }
 
 export function lineRequests(items: readonly DevelopItem[], drafts: readonly LineDraft[], products: readonly DevelopProduct[]): LineRequest[] {
