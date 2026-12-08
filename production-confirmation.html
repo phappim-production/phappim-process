@@ -505,6 +505,8 @@ const RENAMED_OPTS = {
   'ม้วนริม (ประมาณ 0.4–0.6 ซม.)': 'ม้วนริม',
   'ทรงตรง (ชาย/ยูนิเซ็กส์)': 'ทรงยูนิเซ็กส์',
 };
+const SACHET_FABRICS=['ผ้าดิบ','ผ้าคอตตอน','ผ้าลินิน','ผ้าป่าน (กระสอบ)','ผ้าไมโคร (ซับลิเมชั่น)','ผ้าซาติน','ผ้าโปร่ง (ออแกนซ่า)'];
+const SACHET_PATTERNS=['ผ้าพื้น (ไม่มีลาย)','ผ้าลายสำเร็จรูปของโรงงาน','ผ้าพิมพ์ลายตามแบบ'];
 function upgradeOpts(p){
   Object.entries(p&&typeof p==='object'?p:{}).forEach(([product,part])=>{ if(!part||typeof part!=='object') return;
     Object.keys(part).forEach(k=>{ const x=part[k];
@@ -512,7 +514,9 @@ function upgradeOpts(p){
       else if(Array.isArray(x)) part[k]=x.map(y=>typeof y==='string'&&RENAMED_OPTS[y]?RENAMED_OPTS[y]:y); });
     // กางเกงช้างแยก FS กับ PS เป็นคนละตัวเลือก · ใบเก่าที่เลือก "FS / PS" ได้ทั้งสองไซซ์ (ชื่อคอลัมน์เดิม จำนวนไม่หาย)
     if(product==='elephant'&&Array.isArray(part.size_sets)&&part.size_sets.includes('FS / PS'))
-      part.size_sets=[...new Set(part.size_sets.flatMap(x=>x==='FS / PS'?['FS','PS']:[x]))]; });
+      part.size_sets=[...new Set(part.size_sets.flatMap(x=>x==='FS / PS'?['FS','PS']:[x]))];
+    // ถุงหอมใบเก่าใช้ช่องผ้าเก็บที่มาของลาย · ย้ายไปช่องลายผ้า แล้วให้เลือกชนิดผ้าใหม่
+    if(product==='sachet'&&SACHET_PATTERNS.includes(part.fabric)&&!part.fabric_pattern){ part.fabric_pattern=part.fabric; delete part.fabric; } });
   return p;
 }
 // รูปตัวอย่างการเย็บขอบให้ฝ่ายผลิตเทียบ (ต้นฉบับ assets/hem-fold.webp · assets/hem-roll.webp)
@@ -1154,8 +1158,10 @@ const PRODUCTS = {
   ]},
   sachet: { cat:'bag', name:'ถุงหอม', unit:'ถุง', sections:[
     { title:'แบบและขนาด', fields:[
-      R('fabric','ผ้าถุง',['ผ้าลายสำเร็จรูปของโรงงาน','ผ้าพิมพ์ลายตามแบบ','ผ้าโปร่ง (ออแกนซ่า)'],{ other:true }), FABRICS_MORE(),
-      T('pattern_code','รหัส / ชื่อลายผ้า',{ req:true, when:v=>v.fabric==='ผ้าลายสำเร็จรูปของโรงงาน' }),
+      R('fabric','ชนิดผ้า',SACHET_FABRICS,{ other:true }),
+      R('fabric_pattern','ลายผ้า',SACHET_PATTERNS),
+      T('pattern_code','รหัส / ชื่อลายผ้า',{ req:true, when:v=>v.fabric_pattern==='ผ้าลายสำเร็จรูปของโรงงาน' }),
+      T('fabric_color','สีผ้า',{ req:true, when:v=>v.fabric_pattern==='ผ้าพื้น (ไม่มีลาย)' }), FABRICS_MORE(),
       D('dims','ขนาดถุง',['กว้าง','สูง']),
       R('closure','การปิด',['หูรูดเชือก','หูรูดริบบิ้น'],{ other:true }),
       T('closure_color','สีเชือก / ริบบิ้น',{ req:true }),
@@ -1427,7 +1433,7 @@ function customerSig(x){
   return { src:x.src, on:String(x.signed_on).slice(0,10), rev:+x.rev||0, current:+x.current_rev||0 };
 }
 // ใบที่ส่งลูกค้าเซ็นแสดงเฉพาะรายการที่เจ้าของกำหนด (วัสดุ ไซซ์ จำนวน แพ็คกิ้ง) · ฝ่ายผลิตเปิดดูจากระบบเห็นครบ ข้อมูลที่บันทึกเข้าระบบไม่ถูกตัด
-const CUSTOMER_FIELDS=new Set(['fabric','fabric_rows','material','filling','handle_mat','sizes','size_chart','measure_rows','items','qty','dims','head_size',
+const CUSTOMER_FIELDS=new Set(['fabric','fabric_pattern','fabric_rows','material','filling','handle_mat','sizes','size_chart','measure_rows','items','qty','dims','head_size',
   'supplied','supply_by','supply_date','supply_spare','garment','print_output','fabric_kind','press_target','press_material','press_yards','dtf_item','film_source','sew_style','roll_size','edge','edge_size','edge_w','uv_unit','uv_use',
   'work_detail','item','type','sides','gsm','width','length','fold','fold_dims','handle_dims','blanket_size','ribbon_w','ribbon_len','rail','rail_w','rail_end','eyelet','eyelet_gap','tassel']);
 const PACK_SEC='แพ็คกิ้ง';
