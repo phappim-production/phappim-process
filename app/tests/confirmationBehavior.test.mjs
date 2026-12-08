@@ -1336,3 +1336,47 @@ test('ฟอร์มใบยืนยัน: รวม วัน เดือ�
   assert.deepEqual(api.dateParts('2026-02-30'), { y: '', m: '', d: '' })
   assert.deepEqual(api.dateParts('2026-01-05'), { y: '2026', m: '01', d: '05' })
 })
+
+test('ฟอร์มใบยืนยัน: กางเกงช้าง FS / PS มีช่องเอว ยืดได้ถึง สะโพก ยาว ใส่ค่ามาตรฐานไว้ให้ และพิมพ์ลงใบ', () => {
+  const { api, els, v } = filled('elephant')
+  v.size_sets = ['FS / PS']
+  v.sizes = [{ label: 'ลายช้าง', q: { FS: '10', PS: '5' } }]
+  const f = api.allFields().find(x => x.id === 'fsps')
+  assert.equal(api.visible(f, v), true)
+  const html = api.fieldHTML(f, 'p', v)
+  for (const [k, val] of [[0, '26'], [1, '32'], [2, '46'], [3, '38'], [4, '30'], [5, '40'], [6, '50'], [7, '39']]) {
+    assert.match(html, new RegExp(`data-k="fsps_${k}" value="${val}"`))
+  }
+  api.renderDoc()
+  const doc = els.get('#doc').innerHTML
+  assert.match(doc, /FS: เอว 26 ยืดได้ถึง 32 · สะโพก 46 · ยาว 38 นิ้ว/)
+  assert.match(doc, /PS: เอว 30 ยืดได้ถึง 40 · สะโพก 50 · ยาว 39 นิ้ว/)
+})
+
+test('ฟอร์มใบยืนยัน: แก้ขนาด FS / PS ของงานนี้ได้ · ใบพิมพ์ตามค่าที่แก้ · ลบออกแล้วไม่พิมพ์ · ระบบได้รับ', () => {
+  const { api, els, store, v } = filled('elephant')
+  v.size_sets = ['FS / PS']
+  v.sizes = [{ label: 'ลายช้าง', q: { FS: '10' } }]
+  v.fsps_3 = '37'
+  v.fsps_6 = ''
+  api.renderDoc()
+  const doc = els.get('#doc').innerHTML
+  assert.match(doc, /FS: เอว 26 ยืดได้ถึง 32 · สะโพก 46 · ยาว 37 นิ้ว/)
+  assert.match(doc, /PS: เอว 30 ยืดได้ถึง 40 · ยาว 39 นิ้ว/)
+  api.saveToSystem()
+  assert.equal(sent(store).p.elephant.fsps_3, '37')
+})
+
+test('ฟอร์มใบยืนยัน: กางเกงช้างขาสั้นไม่มีความยาวมาตรฐาน · ใช้ตารางไซซ์ลูกค้าแล้วไม่มีช่อง FS / PS และไม่ส่งเข้าระบบ', () => {
+  const { api, els, store, v } = filled('elephant')
+  v.size_sets = ['FS / PS']
+  v.sizes = [{ label: 'ลายช้าง', q: { FS: '10' } }]
+  v.cut = 'ขาสั้น'
+  api.renderDoc()
+  assert.match(els.get('#doc').innerHTML, /FS: เอว 26 ยืดได้ถึง 32 · สะโพก 46 นิ้ว/)
+  v.fsps_0 = '27'
+  v.size_chart = 'ตารางไซซ์ของลูกค้า (แนบมา)'
+  assert.equal(api.visible(api.allFields().find(x => x.id === 'fsps'), v), false)
+  api.saveToSystem()
+  assert.equal('fsps_0' in sent(store).p.elephant, false)
+})
