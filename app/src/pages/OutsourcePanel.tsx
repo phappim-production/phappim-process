@@ -11,6 +11,7 @@ import { useLang, useT, type Word } from '../i18n/lang'
 import { dangerBtn, fieldClass, okBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
 import { IconAlert, IconCheck, IconPackage } from '../components/icons'
 import { DateTimeInput } from '../components/DateTimeInput'
+import { qtyText } from '../data/cutCount'
 
 // ถาม 3 อย่างตามที่หน้างานใช้จริง: ของถึงบริษัทเมื่อไร · บริษัทใช้กี่วัน · ของถึงที่ต่อไปเมื่อไร
 
@@ -53,7 +54,7 @@ export function OutsourcePanel({ job: j, vendors, role, now, refresh, onDone }: 
   const pending = j.out ? undefined : j.outRequest
   const canAsk = role === 'production' && sendable && !pending
   const seesPending = !!pending && (admin || role === 'production' || role === 'manager')
-  const canSplit = admin && j.phase === 'production' && j.status === 'queued' && !j.rework && st !== 'qc_pack' && j.qty > 1
+  const canSplit = admin && j.phase === 'production' && j.status === 'queued' && !j.rework && st !== 'qc_pack' && !j.countPending && j.qty > 1
   // ผู้บริหารอนุมัติ/ไม่อนุมัติแล้วแผงไม่มีปุ่มเหลือ แต่ต้องยังเห็นผลที่เพิ่งกด
   if (!j.out && !canSend && !canSplit && !canAsk && !seesPending && !notice) return null
 
@@ -297,7 +298,7 @@ function PendingRequest({ job: j, request: r, role, vendors, busy, now, refresh,
         {r.vendor
           ? <div className="flex flex-wrap gap-x-2"><dt className="text-muted">บริษัทที่ฝ่ายผลิตเสนอ</dt><dd className="font-bold">{r.vendor}</dd></div>
           : <div className="flex flex-wrap gap-x-2"><dt className="text-muted">บริษัท</dt><dd className="font-semibold text-warn">ผู้บริหารเลือกตอนอนุมัติ</dd></div>}
-        <div className="flex flex-wrap gap-x-2"><dt className="text-muted">ทำ</dt><dd className="font-semibold">{stationList(r.stations)} · {j.qty.toLocaleString('th-TH')} {j.unit}</dd></div>
+        <div className="flex flex-wrap gap-x-2"><dt className="text-muted">ทำ</dt><dd className="font-semibold">{stationList(r.stations)} · {qtyText(j)}</dd></div>
         <div className="flex flex-wrap gap-x-2"><dt className="text-muted">ของถึงบริษัท</dt><dd>{t('{at} น. · ใช้ {n} วัน', { at: { at: r.arriveAt, time: true }, n: r.leadDays })}</dd></div>
         <div className="flex flex-wrap gap-x-2"><dt className="text-muted">คาดว่าของกลับ</dt><dd className="font-semibold">{t('{at} น.', { at: { at: r.backAt, time: true } })}</dd></div>
         {r.note && <div className="flex flex-wrap gap-x-2"><dt className="text-muted">หมายเหตุ</dt><dd>{r.note}</dd></div>}

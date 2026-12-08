@@ -15,6 +15,7 @@ import JobFinder from '../components/JobFinder'
 import { ContactLinks } from './OutsourcePanel'
 import { IconAlert, IconCalculator, IconCheck, IconChevronRight, IconClipboard, IconFactory, IconLayers, IconPause, IconTrendingUp, IconPackage } from '../components/icons'
 import { DateInput } from '../components/DateTimeInput'
+import { qtyText } from '../data/cutCount'
 
 type Product = { code: string; name: string }
 type Props = { jobs: Job[]; now: Date; forecast: Forecast; floor: SewFloor; products: Product[]; onOpen: (id: string) => void }
@@ -477,7 +478,7 @@ function JobTable({ rows, jobs, now, onOpen }: { rows: Row[]; jobs: Job[]; now: 
                 <span className="justify-self-end md:hidden"><Risk late={late} /></span>
                 <span className="col-span-2 min-w-0 md:col-span-1">
                   <span className="block truncate font-medium">{j.customer}</span>
-                  <span className="block truncate text-xs text-muted">{j.product} · {j.qty.toLocaleString('th-TH')} {j.unit}</span>
+                  <span className="block truncate text-xs text-muted">{j.product} · {qtyText(j)}</span>
                 </span>
                 <span className="col-span-2 grid gap-1.5 md:col-span-1">
                   <span className={j.status === 'hold' ? 'font-semibold text-danger' : ''}>{stageText(j)}</span>

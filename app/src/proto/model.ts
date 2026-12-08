@@ -74,6 +74,8 @@ export type Job = {
   productCode?: string
   unit: string
   qty: number
+  countPending?: boolean     // ตัดจนผ้าลูกค้าหมด ยังไม่ได้บันทึกจำนวนที่นับได้ · qty = 0 หรือยอดประมาณ
+  countAfterCut?: boolean
   due: Date
   route: RouteCode
   phase: Phase

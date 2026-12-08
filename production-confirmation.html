@@ -505,10 +505,11 @@ const RENAMED_OPTS = {
   'ม้วนริม (ประมาณ 0.4–0.6 ซม.)': 'ม้วนริม',
   'ทรงตรง (ชาย/ยูนิเซ็กส์)': 'ทรงยูนิเซ็กส์',
 };
-// ตัดผ้าลูกค้าจนหมดรู้ยอดจริงหลังนับ · ระบบรับงานต้องมีจำนวน จึงใส่ยอดประมาณแล้วทำใบแก้ภายหลัง
+// ข้อความต้องตรงกับ private.spec_cut_all ในฐานข้อมูลทุกตัวอักษร · ติ๊กแล้วรับงานได้โดยไม่ใส่จำนวน สถานีตัดนับแล้วบันทึกเข้าระบบเอง
 const CUT_ALL='ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)';
 const cutAll=v=>[].concat((v&&v.cut_all)||[]).includes(CUT_ALL);
-const approx=()=>cutAll(scope('p'))?'ประมาณ ':'';
+const CUT_ALL_QTY='นับจำนวนหลังตัด';
+const qtyText=()=>{ const t=totalQty(), u=prod().unit; return !cutAll(scope('p'))?`${t.toLocaleString()} ${u}`:t>0?`${CUT_ALL_QTY} (ประมาณ ${t.toLocaleString()} ${u})`:CUT_ALL_QTY; };
 const SACHET_FABRICS=['ผ้าดิบ','ผ้าคอตตอน','ผ้าลินิน','ผ้าป่าน (กระสอบ)','ผ้าไมโคร (ซับลิเมชั่น)','ผ้าซาติน','ผ้าโปร่ง (ออแกนซ่า)'];
 const SACHET_PATTERNS=['ผ้าพื้น (ไม่มีลาย)','ผ้าลายสำเร็จรูปของโรงงาน','ผ้าพิมพ์ลายตามแบบ'];
 function upgradeOpts(p){
@@ -1261,7 +1262,7 @@ const PRODUCTS = {
       C('services','บริการที่ต้องการ',['พิมพ์ผ้าซับลิเมชั่น (ผ้าเมตร)','ตัดผ้าเลเซอร์','ตัดสกรีนผ้า','สกรีน DTF','สกรีน UV DTF','รีดแพค','แซกรางดุม / ติดกระดุม','พิมพ์/สกรีนผ้าหลังตัดเย็บ','พิมพ์หนัง','พิมพ์/ตัดเฟล็ก'],{ req:true, other:true }),
       A('material','วัสดุ / ชิ้นงานที่ลูกค้าส่งมา',{ req:true, hint:'ชนิด สี จำนวนที่รับเข้า สภาพ' }),
       N('meters','จำนวนหลา (ถ้าเป็นผ้าหลา)','หลา') ]},
-    itemsSec('ชิ้น',{ nameLabel:'รายการ / ลาย', round:true, before:[ C('cut_all','วิธีนับจำนวน',[CUT_ALL],{ hint:'ติ๊กเมื่อลูกค้าให้ตัดจนผ้าหมด · ใส่จำนวนโดยประมาณในตาราง (ใช้คำนวณเวลาผลิต) · ตัดและนับเสร็จแล้วให้ทำใบแก้ใส่จำนวนจริง' }) ], hint:'ขนาดงานพิมพ์หรือขนาดชิ้นงาน · ชิ้นทรงกลมใส่ Ø เส้นผ่าศูนย์กลาง ไม่ต้องใส่กว้าง × สูง' }),
+    itemsSec('ชิ้น',{ nameLabel:'รายการ / ลาย', round:true, before:[ C('cut_all','วิธีนับจำนวน',[CUT_ALL],{ hint:'ติ๊กเมื่อลูกค้าให้ตัดจนผ้าหมด · ไม่ต้องใส่จำนวน (รู้ยอดคร่าวๆ ใส่เป็นยอดประมาณได้) · สถานีตัดนับแล้วบันทึกจำนวนจริงเข้าระบบ ไม่ต้องทำใบแก้' }) ], hint:'ขนาดงานพิมพ์หรือขนาดชิ้นงาน · ชิ้นทรงกลมใส่ Ø เส้นผ่าศูนย์กลาง ไม่ต้องใส่กว้าง × สูง' }),
     { title:'รายละเอียดงาน', fields:[ A('work_detail','รายละเอียดการทำงาน',{ req:true, hint:'ตำแหน่ง อุณหภูมิ/เวลา (ถ้ามี) เงื่อนไขพิเศษ' }), COLOR_MATCH ]},
     packSec(['ส่งคืนตามที่รับมา','พับใส่ถุง','ม้วน']),
   ]},
@@ -1740,7 +1741,7 @@ function fieldHTML(f,s,v){
 
 function updateTotals(){
   const v=scope('p'), P=prod(), t=totalQty();
-  $('#qtyBadge').textContent=`${P.name.split(' ')[0]} · รวม ${approx()}${t.toLocaleString()} ${P.unit}`;
+  $('#qtyBadge').textContent=`${P.name.split(' ')[0]} · ${cutAll(v)&&!t?CUT_ALL_QTY:'รวม '+qtyText()}`;
   const st=allFields().find(f=>f.type==='sizeTable'&&visible(f,v));
   if(st){
     const cols=sizeCols(v), rs=rows(v,st.id);
@@ -2322,7 +2323,7 @@ function saveToSystem(){
   if(location.protocol==='file:'){ alert('บันทึกเข้าระบบได้เมื่อเปิดฟอร์มจากเว็บระบบ (pp142.pages.dev/confirmation)\nตอนนี้เปิดจากไฟล์ในเครื่อง ให้ใช้ "บันทึกไฟล์" แทน'); return; }
   if(!String(state.h.doc_no||'').trim()){ alert('ใส่เลขที่ใบยืนยันก่อนบันทึกเข้าระบบ'); $('[data-k="doc_no"]')?.focus(); return; }
   const revise=revising(), btn=revise?'บันทึกการแก้เข้างาน':'บันทึกเข้าระบบ';
-  if(!(totalQty()>0)){ alert('ยังไม่มีจำนวน ใส่จำนวนในตารางไซซ์ / รายการก่อนกด "'+btn+'"'); return; }
+  if(!(totalQty()>0)&&!cutAll(scope('p'))){ alert('ยังไม่มีจำนวน ใส่จำนวนในตารางไซซ์ / รายการก่อนกด "'+btn+'"'); return; }
   let changes=[];
   if(revise){
     if(!(num(state.h.rev)>0)){ $('#fld_h_rev')?.scrollIntoView({block:'center'}); alert('ใส่ "แก้ไขครั้งที่" ก่อนบันทึกการแก้เข้างาน (ใบแรกที่รับงานคือครั้งที่ 0)'); $('[data-k="rev"]')?.focus(); return; }
@@ -2520,8 +2521,8 @@ function fieldIssue(f,v){
         const rectSet=r=>has(r,'w')||has(r,'h'), sizeOk=r=>has(r,diam.c)?num(r[diam.c])>0&&!rectSet(r):num(r.w)>0&&num(r.h)>0;
         const full=f.id==='measure_rows'
           ? r=>String(r.size??'').trim()&&f.cols.some(c=>c.c!=='size'&&String(r[c.c]??'').trim())
-          : diam ? r=>f.cols.filter(c=>!c.opt&&!c.len).every(c=>c.t==='number'?num(r[c.c])>0:String(r[c.c]??'').trim())&&sizeOk(r)
-          : r=>f.cols.filter(c=>!c.opt).every(c=>c.t==='number'?num(r[c.c])>0:String(r[c.c]??'').trim());
+          : diam ? r=>f.cols.filter(c=>!c.opt&&!c.len&&!(c.sum&&cutAll(v))).every(c=>c.t==='number'?num(r[c.c])>0:String(r[c.c]??'').trim())&&sizeOk(r)
+          : r=>f.cols.filter(c=>!c.opt&&!(c.sum&&cutAll(v))).every(c=>c.t==='number'?num(r[c.c])>0:String(r[c.c]??'').trim());
         const empty=r=>f.cols.every(c=>!String(r[c.c]??'').trim());
         const both=diam?rs.findIndex(r=>has(r,diam.c)&&rectSet(r)):-1;
         if(both>=0){ bad=true; conflict=true; why='แถวที่ '+(both+1)+' ใส่ทั้ง กว้าง × สูง และ Ø · ชิ้นทรงกลมใส่ Ø อย่างเดียว ชิ้นสี่เหลี่ยมใส่ กว้าง × สูง (ลบช่องที่ไม่ใช้ออก)'; }
@@ -2648,7 +2649,7 @@ function lineSummary(){
     const t=f.type==='radio'?(isNone(v[f.id])?'':own(v[f.id])):f.type==='check'?[].concat(v[f.id]||[]).filter(x=>!isNone(x)).map(own).join(', '):valText(f,v);
     if(t) out.push(`- ${f.label.replace(/ \(.*\)$/,'')} ${oneLine(t)}`);
   }));
-  out.push(`- จำนวนทั้งหมด ${approx()}${totalQty().toLocaleString()} ${P.unit}`+(num(v.spare)>0?` (+ เผื่อเสีย ${v.spare} ${P.unit})`:''));
+  out.push(`- จำนวนทั้งหมด ${qtyText()}`+(num(v.spare)>0?` (+ เผื่อเสีย ${v.spare} ${P.unit})`:''));
   const sampleOn=sampleDateShown(h)&&h.sample_date?' · ส่งตัวอย่าง '+lineDate(h.sample_date):'';
   if(h.sample===SAMPLE_YES) out.push(`(มีขึ้นตัวอย่าง 1 ${P.unit} ให้ลูกค้ายืนยันก่อนผลิตจริง${sampleOn})`);
   if(h.sample===SAMPLE_DEV) out.push(`(งาน Develop · ทำตัวอย่างให้ลูกค้ายืนยัน ไม่ผลิตจริง${sampleOn})`);
@@ -2675,7 +2676,7 @@ function kvHTML(fs,v){
 }
 function renderDoc(){
   const h=state.h, v=scope('p'), P=prod(), forCustomer=customerCopy();
-  const qty=`${approx()}${totalQty().toLocaleString()} ${P.unit}`;
+  const qty=qtyText();
   // หัวกระดาษ (พิมพ์ซ้ำทุกหน้า): โลโก้ + เลขที่ใบ + ลูกค้า + งาน เพื่อให้หยิบหน้าไหนก็รู้ว่าเป็นของงานอะไร · กำหนดส่งพิมพ์เฉพาะฉบับโรงงาน (ฉบับลูกค้าไม่บอกวันส่ง)
   const head=`<div class="ph">
     <img class="logo" src="${COMPANY.logo}" alt="${esc(COMPANY.name)}">
@@ -2721,7 +2722,7 @@ function renderDoc(){
         const cols=f.cols.filter(c=>!(forCustomer&&c.factory)&&(c.sum||rs.some(r=>cell(c,r))));
         if(rs.length) body+=lab+`<table class="dt"><thead><tr><th>#</th>${cols.map(c=>`<th>${esc(colLabel(c,f,v))}</th>`).join('')}</tr></thead><tbody>`+
           rs.map((r,i)=>`<tr><td>${i+1}</td>${cols.map(c=>`<td class="${c.t!=='number'&&c.t!=='img'?'l':''}">${esc(cell(c,r))}</td>`).join('')}</tr>`).join('')+
-          `</tbody>${cols.some(c=>c.sum)?`<tfoot><tr><td colspan="${cols.length}">รวม</td><td>${totalQty()}</td></tr></tfoot>`:''}</table>`;
+          `</tbody>${cols.some(c=>c.sum)?`<tfoot><tr><td colspan="${cols.length}">รวม</td><td>${cutAll(v)&&!totalQty()?CUT_ALL_QTY:totalQty()}</td></tr></tfoot>`:''}</table>`;
       }
       if(f.type==='placements'){
         const on=Object.entries(v[f.id]||{}).filter(([,p])=>p.on);

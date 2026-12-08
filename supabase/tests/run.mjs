@@ -291,6 +291,8 @@ const { flowR13Tests } = await import('./flow-r13.mjs')
 await flowR13Tests({ db, ok })
 const { flowRouteTests } = await import('./flow-routes.mjs')
 await flowRouteTests({ db, ok })
+const { cutCountTests } = await import('./cut-count.mjs')
+await cutCountTests({ db, ok })
 
 // ---- สคริปต์ล้างข้อมูลก่อนเปิดใช้ (ต้องอยู่ท้ายสุด: commit จริงและลบงาน TEST- ทั้งหมด) ----
 const { goliveCleanupTests } = await import('./golive-cleanup.mjs')

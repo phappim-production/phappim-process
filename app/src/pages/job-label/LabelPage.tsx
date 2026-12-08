@@ -10,10 +10,11 @@ import { supabase } from '../../lib/supabase'
 import { qrMatrix, qrSvgPath } from './qr'
 import { sampleText } from './sampleText'
 import { printWhenFontsReady } from '../../lib/printFonts'
+import { qtyText } from '../../data/cutCount'
 import './label.css'
 
 type LabelJob = Pick<JobRow, 'id' | 'confirmation_no' | 'customer_name' | 'job_name' | 'product_type_code' |
-  'qty' | 'unit' | 'due_date' | 'route_code' | 'needs_sample' | 'develop' | 'sample_round' | 'phase' | 'mockup_path'>
+  'qty' | 'count_after_cut' | 'cut_counted_at' | 'unit' | 'due_date' | 'route_code' | 'needs_sample' | 'develop' | 'sample_round' | 'phase' | 'mockup_path'>
 type Station = { seq: number; station_code: string }
 type Label = {
   job: LabelJob
@@ -31,7 +32,7 @@ type LoadState =
 
 const day = new Intl.DateTimeFormat('th-TH-u-ca-buddhist', { dateStyle: 'medium', timeZone: 'Asia/Bangkok' })
 const quantity = new Intl.NumberFormat('th-TH')
-const columns = 'id, confirmation_no, customer_name, job_name, product_type_code, qty, unit, due_date, route_code, needs_sample, develop, sample_round, phase, mockup_path'
+const columns = 'id, confirmation_no, customer_name, job_name, product_type_code, qty, count_after_cut, cut_counted_at, unit, due_date, route_code, needs_sample, develop, sample_round, phase, mockup_path'
 
 async function loadLabel(jobId: string, signal: AbortSignal): Promise<Label | null> {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
@@ -87,7 +88,7 @@ function LabelSheet({ label, printedOn }: { label: Label; printedOn: string }) {
         <div><dt>ลูกค้า</dt><dd>{job.customer_name}</dd></div>
         <div><dt>ชื่องาน</dt><dd>{job.job_name || '—'}</dd></div>
         <div><dt>สินค้า</dt><dd>{product}</dd></div>
-        <div><dt>จำนวน</dt><dd>{quantity.format(job.qty)} {job.unit}</dd></div>
+        <div><dt>จำนวน</dt><dd>{job.count_after_cut && !job.cut_counted_at ? qtyText({ qty: job.qty, unit: job.unit, countPending: true }) : `${quantity.format(job.qty)} ${job.unit}`}</dd></div>
         <div><dt>กำหนดส่ง</dt><dd>{day.format(dueDate(job.due_date))}</dd></div>
         <div><dt>เส้นทาง</dt><dd>{route}</dd></div>
         <div><dt>ตัวอย่าง</dt><dd>{sampleText(job)}</dd></div>

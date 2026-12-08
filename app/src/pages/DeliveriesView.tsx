@@ -8,6 +8,7 @@ import { IconAlert, IconCalendar, IconCheck, IconClock, IconPrinter, IconTruck }
 import { byDueTime, deliverySchedule, type DeliveryDay, type DeliveryItem, type DeliveryState } from '../proto/deliveries'
 import { thaiDayDiff, type Job } from '../proto/model'
 import { shortDate, stageText } from '../proto/format'
+import { qtyText } from '../data/cutCount'
 
 type Ship = { delivery?: string; address?: string; time?: string }
 type Filter = 'all' | 'notDone' | 'ready'
@@ -84,7 +85,7 @@ function Row({ item, ship, now, showDate, onOpen }: { item: DeliveryItem; ship?:
         </span>
         <span className="grid min-w-0 gap-0.5">
           <span className={`truncate font-medium ${wrapOnPrint}`}>{j.customer}</span>
-          <span className={`truncate text-sm text-muted ${wrapOnPrint}`}>{[serviceLabel(j).service, serviceLabel(j).product].filter(Boolean).join(' · ')} · {j.qty.toLocaleString('th-TH')} {j.unit}</span>
+          <span className={`truncate text-sm text-muted ${wrapOnPrint}`}>{[serviceLabel(j).service, serviceLabel(j).product].filter(Boolean).join(' · ')} · {qtyText(j)}</span>
           {ship?.delivery && (
             <span className="flex min-w-0 items-center gap-1 text-sm text-muted">
               <IconTruck className="size-4 shrink-0" />
