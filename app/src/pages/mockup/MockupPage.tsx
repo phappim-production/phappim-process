@@ -20,6 +20,7 @@ import { AnnotationCanvas } from './AnnotationCanvas'
 import { SpecPanel } from './SpecPanel'
 import { Tr } from '../../i18n/Tr'
 import { useLang, useT, type Lang } from '../../i18n/lang'
+import { qtyWord } from '../../data/cutCount'
 
 // พม่าใช้ วัน/เดือน ตัวเลข ให้ตรงกับป้ายกำหนดส่งบนจอ
 const when = (iso: string | null, lang: Lang = 'th') => iso
@@ -101,7 +102,7 @@ export default function MockupPage({ jobId, role, myStations }: { jobId: string;
           <div className="min-w-[12rem] flex-1">
             <p className="text-sm text-muted"><Tr inline th="ม็อคอัพกำกับสเปก" /></p>
             <h1 className="text-2xl font-bold [overflow-wrap:anywhere]">{data.job.no} <span className="font-medium text-muted">· {data.job.customer}</span></h1>
-            <p className="text-muted">{data.job.jobName} · {data.job.qty.toLocaleString('th-TH')} {t(data.job.unit)}</p>
+            <p className="text-muted">{data.job.jobName} · {t(qtyWord(data.job).th, qtyWord(data.job).vars)}</p>
           </div>
           <a href={`#/board?job=${encodeURIComponent(data.job.id)}`} className={secondaryBtn}><Tr th="กลับไปที่งาน" /></a>
         </div>

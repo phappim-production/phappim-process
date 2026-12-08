@@ -41,6 +41,7 @@ import { IssuesView, MyHistoryView, QueueAllView, ReportIssueView, ReviewsView }
 import { myStationsOf } from '../proto/rolePages'
 import type { OverviewView } from '../auth/menus'
 import { IconInbox } from '../components/icons'
+import { qtyWord } from '../data/cutCount'
 
 type Filter = 'all' | 'overdue' | 'hold' | 'film' | 'doneToday'
 type View = FactoryView
@@ -601,7 +602,7 @@ function JobCard({ job: j, now, sampleTag, onOpen }: { job: Job; now: Date; samp
         <span className="ml-auto text-sm"><DueLabel job={j} now={now} /></span>
       </span>
       <span className="truncate">{j.customer}</span>
-      <span className="truncate text-sm text-muted">{productLine(j, tx)} · {j.qty.toLocaleString('th-TH')} {tx(j.unit)}</span>
+      <span className="truncate text-sm text-muted">{productLine(j, tx)} · {tx(qtyWord(j).th, qtyWord(j).vars)}</span>
       {(label || j.rework) && (
         <span className="mt-0.5 flex flex-wrap gap-1">
           {/* ป้ายเวลาผลิตใช้สีของตัวเอง (ส้ม/แดง) ไม่ใช้สีแถบ ซึ่งอาจแดงเพราะเลยกำหนดส่ง */}
@@ -760,7 +761,7 @@ export function JobDrawer({ job: j, now, finish, onClose, actions, history }: { 
           <div className="rounded-2xl border border-line bg-card p-4 shadow-card">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
               <Info label="สินค้า">{j.product}</Info>
-              <Info label="จำนวน">{j.qty.toLocaleString('th-TH')} {t(j.unit)}</Info>
+              <Info label="จำนวน">{t(qtyWord(j).th, qtyWord(j).vars)}</Info>
               <Info label="กำหนดส่ง"><DueLabel job={j} now={now} long /></Info>
               <Info label="เส้นทาง">{t(ROUTES[j.route].name)}</Info>
               <Info label="ตัวอย่าง">{j.needsSample === false ? t('ไม่ขึ้นตัวอย่าง')

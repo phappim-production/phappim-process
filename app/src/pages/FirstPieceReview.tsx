@@ -7,6 +7,7 @@ import { Dialog, dangerBtn, fieldClass, okBtn, secondaryBtn } from '../component
 import { IconCamera, IconChevronRight, IconImage } from '../components/icons'
 import { PhotoViewer } from '../components/PhotoViewer'
 import { approveBlock } from '../data/photoViewer'
+import { qtyText } from '../data/cutCount'
 
 type Call = (name: string, args: Record<string, unknown>) => Promise<{ ok: true } | { ok: false; reason: string }>
 
@@ -34,7 +35,7 @@ export function FirstPieceQueue({ jobs, now, call, onOpen }: { jobs: Job[]; now:
                     {p.job.station && <Pill tone="neutral">{STATION_NAME[p.job.station]}</Pill>}
                     {p.job.status === 'hold' && <Pill tone="danger">พักงานอยู่</Pill>}
                   </span>
-                  <span className="block truncate text-sm text-muted">{p.job.customer} · {p.job.product} {p.job.qty.toLocaleString('th-TH')} {p.job.unit}</span>
+                  <span className="block truncate text-sm text-muted">{p.job.customer} · {p.job.product} {qtyText(p.job)}</span>
                 </span>
                 <span className="font-semibold text-brand">ตรวจ</span>
                 <IconChevronRight className="size-4 shrink-0 text-muted" />
@@ -94,7 +95,7 @@ function ReviewDialog({ item, gone, call, onOpen, onClose }: { item: Pending; go
 
   return (
     <Dialog title={`ชิ้นแรก ${j.no}`} icon={IconCamera} onClose={onClose} wide>
-      <p className="mt-1 text-muted">{j.customer} · {j.station ? STATION_NAME[j.station] : ''} · {j.product} {j.qty.toLocaleString('th-TH')} {j.unit}</p>
+      <p className="mt-1 text-muted">{j.customer} · {j.station ? STATION_NAME[j.station] : ''} · {j.product} {qtyText(j)}</p>
       <div className="mt-3">
         {loaded.status === 'loading' && <p role="status" className="grid aspect-[4/5] max-h-[48vh] place-items-center rounded-2xl bg-paper text-muted">กำลังโหลดรูป…</p>}
         {loaded.status === 'error' && <p role="alert" className="grid aspect-[4/5] max-h-[48vh] place-items-center rounded-2xl bg-danger-soft p-4 text-center text-danger">{loaded.message}</p>}

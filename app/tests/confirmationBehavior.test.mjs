@@ -1483,7 +1483,7 @@ test('ฟอร์มใบยืนยัน: ป้ายผ้ามีตา
   }
 })
 
-test('ฟอร์มใบยืนยัน: งานบริการติ๊ก "ตัดจนผ้าลูกค้าหมด" → จำนวนเป็นยอดประมาณ ในฟอร์ม PDF ทั้งสองฉบับ สรุปไลน์ และส่งเข้าระบบ · ไม่ติ๊กเหมือนเดิม', () => {
+test('ฟอร์มใบยืนยัน: งานบริการติ๊ก "ตัดจนผ้าลูกค้าหมด" แล้วใส่ยอดประมาณ → นับจำนวนหลังตัด (ประมาณ …) ในฟอร์ม PDF ทั้งสองฉบับ สรุปไลน์ และส่งเข้าระบบ · ไม่ติ๊กเหมือนเดิม', () => {
   const CUT_ALL = 'ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)'
   const { api, els, store, v } = filled('service')
   const field = api.allFields().find(x => x.id === 'cut_all')
@@ -1505,10 +1505,39 @@ test('ฟอร์มใบยืนยัน: งานบริการติ
     assert.match(doc, /<span>วิธีนับจำนวน<\/span><b>ตัดจนผ้าลูกค้าหมด \(นับจำนวนหลังตัด\)<\/b>/, copy)
     assert.match(doc, /<th>จำนวนโดยประมาณ \(ชิ้น\)<\/th>/, copy)
   }
-  assert.match(api.lineSummary(), /จำนวนทั้งหมด ประมาณ 10,000 ชิ้น/)
+  assert.match(api.lineSummary(), /จำนวนทั้งหมด นับจำนวนหลังตัด \(ประมาณ 10,000 ชิ้น\)/)
   assert.equal(api.totalQty(), 10000)
   api.saveToSystem()
   assert.deepEqual(sent(store).p.service.cut_all, [CUT_ALL])
+})
+
+test('ฟอร์มใบยืนยัน: ติ๊ก "ตัดจนผ้าลูกค้าหมด" แล้วเว้นจำนวนว่างได้ · PDF และสรุปไลน์บอกนับจำนวนหลังตัด · ส่งเข้าระบบได้ · ไม่ติ๊กยังต้องใส่จำนวน', () => {
+  const CUT_ALL = 'ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)'
+  const { api, els, store, g, v } = filled('service')
+  v.items = [{ name: 'ตัดเลเซอร์ลายดอก', w: '5.6', h: '11.3', qty: '' }]
+  const itemIssue = () => api.validate().find(m => m.id === 'fld_p_items')
+  assert.ok(itemIssue(), 'ไม่ติ๊ก: ไม่ใส่จำนวนต้องเตือน')
+  api.saveToSystem()
+  assert.equal(store.has(OUTBOX), false)
+  assert.ok(g.alerts.length > 0)
+
+  v.cut_all = [CUT_ALL]
+  assert.equal(itemIssue(), undefined)
+  assert.equal(api.totalQty(), 0)
+  for (const copy of ['cust', 'fac']) {
+    api.setCopy(copy)
+    api.renderDoc()
+    const doc = els.get('#doc').innerHTML
+    assert.match(doc, /จำนวน <b>นับจำนวนหลังตัด<\/b>/, copy)
+    assert.match(doc, /รวม<\/td><td>นับจำนวนหลังตัด<\/td>/, copy)
+    assert.match(doc, /ตัดเลเซอร์ลายดอก/, copy)
+    assert.doesNotMatch(doc, /ประมาณ 0|>0 ชิ้น/, copy)
+  }
+  assert.match(api.lineSummary(), /จำนวนทั้งหมด นับจำนวนหลังตัด$/m)
+  api.saveToSystem()
+  const out = sent(store)
+  assert.deepEqual(out.p.service.cut_all, [CUT_ALL])
+  assert.equal(out.summary.qty, 0)
 })
 
 test('ฟอร์มใบยืนยัน: ตัวเลือก "ตัดจนผ้าลูกค้าหมด" มีเฉพาะงานบริการอื่นๆ', () => {

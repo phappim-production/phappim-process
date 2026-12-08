@@ -14,6 +14,7 @@ import { ROUTES, STATION_NAME, flatPair, routeFitsCategory, type Job, type Route
 import { receiveForecast, type SewFloor } from '../proto/capacity'
 import { dueDateWarning, shortDate, thaiFullDate, yearOutOfRange } from '../proto/format'
 import { leadDueDate, leadLateDays, leadTimeFor } from '../proto/leadTime'
+import { COUNT_PENDING } from '../data/cutCount'
 import { Dialog, fieldClass, primaryBtn, secondaryBtn } from '../components/Dialog'
 import { IconInbox } from '../components/icons'
 import { FilePick } from '../components/FilePick'
@@ -112,7 +113,8 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
     : null, [jobs, now, floor, product, route, draft.qty, draft.needsSample, draft.develop, draft.due])
   const pdfIssue = signedFileProblem(pdf)
   const dueWarning = dueDateWarning(draft.due, now)
-  const lead = draft.qty > 0 && !draft.develop ? leadTimeFor(now, draft.qty) : null
+  const cutAll = cutAllFabric(draft.spec)
+  const lead = (draft.qty > 0 || cutAll) && !draft.develop ? leadTimeFor(now, draft.qty) : null
   const dueBeforeLead = !!lead && /^\d{4}-\d{2}-\d{2}$/.test(draft.due) && draft.due < lead.due
   const forecastOverLead = lead && forecast ? leadLateDays(forecast.finish, lead.due) : 0
   const recipeIssue = product ? sewRecipeProblem(route, floor.needsOf(product.code)) : null
@@ -120,7 +122,7 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
   const noLocked = !!picked && fromForm
   const missing = [
     !draft.no.trim() && 'เลขที่ใบยืนยัน', !draft.customer.trim() && 'ชื่อลูกค้า', !product && 'ประเภทสินค้า',
-    draft.qty <= 0 && 'จำนวน', !draft.due && 'กำหนดส่ง', yearOutOfRange(draft.due) && 'ปีของกำหนดส่ง (ใช้ ค.ศ.)',
+    draft.qty <= 0 && !cutAll && 'จำนวน', !draft.due && 'กำหนดส่ง', yearOutOfRange(draft.due) && 'ปีของกำหนดส่ง (ใช้ ค.ศ.)',
     specYearProblem(draft) && `ปีของ${specYearProblem(draft)}ในใบยืนยัน (${FORM_LOCK_REASON})`,
     draft.spec.product === 'svc_sew' && !specProduct(draft.spec) && 'สินค้าที่จะเย็บ (เลือกในฟอร์มใบยืนยัน)',
     !route && 'เส้นทางผลิต', draft.needsSample === null && 'ขึ้นตัวอย่างหรือไม่', pdf && pdfIssue && 'ไฟล์ใบยืนยันที่ลูกค้าเซ็น',
@@ -234,7 +236,7 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
             {productLocked && <span id="product-locked" className="text-sm font-normal text-muted">สินค้ามาจากใบยืนยัน · {FORM_LOCK_REASON}</span>}
           </label>
           <label className={label}>จำนวน{unit ? ` (${unit})` : ''}
-            <input type="number" min={1} inputMode="numeric" value={draft.qty || ''} onChange={e => set('qty', Math.max(0, Math.floor(Number(e.target.value) || 0)))} className={fieldClass} disabled={fromForm} aria-describedby={fromForm ? 'qty-locked' : undefined} />
+            <input type="number" min={1} inputMode="numeric" value={draft.qty || ''} placeholder={cutAll ? COUNT_PENDING : undefined} onChange={e => set('qty', Math.max(0, Math.floor(Number(e.target.value) || 0)))} className={fieldClass} disabled={fromForm} aria-describedby={fromForm ? 'qty-locked' : undefined} />
             {fromForm && <span id="qty-locked" className="text-sm font-normal text-muted">จำนวนมาจากตารางในใบยืนยัน · {FORM_LOCK_REASON}</span>}
           </label>
           <label className={label}>ผลิตเผื่อเสีย
@@ -260,7 +262,7 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
           ? `ลำดับสถานี: ${ROUTES[route].stations.map(s => STATION_NAME[s]).join(' → ')}`
           : 'แอดมินเลือกเส้นทางเองทุกงาน (ระบบไม่เลือกให้ตามเทคนิคพิมพ์) · เลือกแล้วจะเห็นลำดับสถานี'}</p>
         {customerFabric(draft.spec) && <p className="rounded-xl bg-info-soft px-3 py-2 font-medium text-info">{CUSTOMER_FABRIC_HINT}</p>}
-        {cutAllFabric(draft.spec) && <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn">{CUT_ALL_HINT}</p>}
+        {cutAll && <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn">{CUT_ALL_HINT}</p>}
         {recipeIssue && <p role="alert" className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn">{recipeIssue}</p>}
 
         {/* ขึ้นตัวอย่างเฉพาะงานที่ลูกค้าจ่ายค่าตัวอย่าง · ไม่มีค่าตั้งต้น ต้องเลือกเอง */}

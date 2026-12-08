@@ -11,6 +11,7 @@ import { isJobId } from '../../data/useFactoryData'
 import { thaiError } from '../../data/live'
 import { AnnotationCanvas } from './AnnotationCanvas'
 import { printWhenFontsReady } from '../../lib/printFonts'
+import { qtyText } from '../../data/cutCount'
 import './artwork.css'
 
 type Paper = 'A4' | 'A3'
@@ -37,7 +38,7 @@ export function ArtworkPaper({ r, paper, printedOn }: { r: Ready; paper: Paper; 
           <p>{data.job.jobName}</p>
         </div>
         <dl className="artwork-meta">
-          <div><dt>จำนวน</dt><dd>{data.job.qty.toLocaleString('th-TH')} {data.job.unit}</dd></div>
+          <div><dt>จำนวน</dt><dd>{qtyText(data.job)}</dd></div>
           <div><dt>กำหนดส่ง</dt><dd>{new Date(`${data.job.due}T00:00:00+07:00`).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' })}</dd></div>
           <div><dt>ฉบับ</dt><dd>{sheet.rev} · {SHEET_STATUS[sheet.status].text}</dd></div>
           <div><dt>อนุมัติ</dt><dd>{date(sheet.approved_at)}</dd></div>

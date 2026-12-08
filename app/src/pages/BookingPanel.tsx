@@ -4,6 +4,7 @@ import { IconCalendar } from '../components/icons'
 import { STATION_NAME, type Job } from '../proto/model'
 import { BOOKING_TIME_ZONE, bookingDay, bookingTime, checkBooking, freeDuring, groupBookings, isBookingSunday, jobsBookedDuring, moveBookingDay, MACHINE_PREFIX, MACHINE_TYPE_NAME, MACHINE_TYPES, type Booking, type Machine, type Need } from '../proto/sewing'
 import { DateInput, TimeInput } from '../components/DateTimeInput'
+import { qtyText } from '../data/cutCount'
 
 // กฎเดียวกับ public.book_machines
 type Result = { ok: true; picked?: string[] } | { ok: false; reason: string }
@@ -112,7 +113,7 @@ export function BookingPanel({ jobs, machines, bookings, needs, now, onOpen, onB
                     </span>
                     {job && (
                       <span className="mt-0.5 block truncate text-sm text-muted">
-                        {job.customer} · {job.product} {job.qty.toLocaleString('th-TH')} {job.unit}
+                        {job.customer} · {job.product} {qtyText(job)}
                         {job.station ? ` · ตอนนี้อยู่${STATION_NAME[job.station]}` : ''}
                       </span>
                     )}
@@ -187,7 +188,7 @@ export function BookingPanel({ jobs, machines, bookings, needs, now, onOpen, onB
                         <Track {...axis} nowPct={nowPct}>
                           <Bar win={win} b={g[0]} label={`${hm(g[0].starts)}–${hm(g[0].ends)} · ${job?.customer ?? ''}`} onClick={() => job && onOpen(job.id)} />
                         </Track>
-                        <span className="mt-0.5 block truncate text-xs text-muted">{job ? `${job.product} ${job.qty.toLocaleString('th-TH')} ${job.unit} · ` : ''}จักร {codes}</span>
+                        <span className="mt-0.5 block truncate text-xs text-muted">{job ? `${job.product} ${qtyText(job)} · ` : ''}จักร {codes}</span>
                       </div>
                     </div>
                   )
@@ -280,7 +281,7 @@ function BookDialog({ jobs, machines, bookings, needs, now, defaultDay, defaultS
                 <option value="">{matching.length ? 'เลือกงานที่ต้องการจอง' : 'ไม่พบงานที่ตรงกับการค้นหา'}</option>
                 {matching.map(j => (
                   <option key={j.id} value={j.id}>
-                    {j.no} · {j.product} {j.qty.toLocaleString('th-TH')} {j.unit} · ส่ง {j.due.toLocaleDateString('th-TH', { timeZone: BOOKING_TIME_ZONE, day: 'numeric', month: 'short' })}
+                    {j.no} · {j.product} {qtyText(j)} · ส่ง {j.due.toLocaleDateString('th-TH', { timeZone: BOOKING_TIME_ZONE, day: 'numeric', month: 'short' })}
                   </option>
                 ))}
               </select>

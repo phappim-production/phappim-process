@@ -125,7 +125,7 @@ export async function flowR8Tests({ db, ok }) {
         finish_station: [id], open_issue: [id, reason], close_issue: [id],
         submit_delay_report: [id, [delay.code], reason, '2099-01-02T10:00:00Z', null],
         start_sewing: [id], finish_sewing: [id], report_sewing_issue: [id, reason, false], resume_sewing: [id],
-        record_qc: [id, 1], send_rework: [id, 2, reason, 'cut'], record_sample_result: [id, true, null, null],
+        record_qc: [id, 1], record_cut_count: [id, 1], send_rework: [id, 2, reason, 'cut'], record_sample_result: [id, true, null, null],
         order_film: [id, day], receive_film: [id], move_job_ahead: [id, state === 'A' ? b : a, reason],
         send_out: [id, vendors[0].id, station ?? 'cut'], forward_out: [run ?? 0, vendors[2].id, state === 'F' ? 'press' : 'sew'],
         request_send_out: [id, station ?? 'cut'], approve_send_out: [0, vendors[0].id], reject_send_out: [0, reason], cancel_send_out_request: [0],

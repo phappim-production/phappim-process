@@ -14,6 +14,7 @@ import { problemLists, queueBoard, reportable } from '../proto/rolePages'
 import { pendingReviews } from '../proto/admin'
 import { loadReviews } from './admin/data'
 import type { QueueCall } from './StationQueue'
+import { qtyWord } from '../data/cutCount'
 
 type Notice = { ok: boolean; text: Word } | null
 
@@ -32,7 +33,7 @@ function JobRow({ job: j, now, onOpen, children }: { job: Job; now: Date; onOpen
             {j.sla && <Pill wrap tone={SLA_LABEL[j.sla].tone}>{t(SLA_LABEL[j.sla].text)}</Pill>}
             <IconChevronRight className="ml-auto size-5 text-muted" />
           </span>
-          <span className="truncate">{j.customer} · {j.product} {j.qty.toLocaleString('th-TH')} {t(j.unit)}</span>
+          <span className="truncate">{j.customer} · {j.product} {t(qtyWord(j).th, qtyWord(j).vars)}</span>
           <span className="text-sm"><DueLabel job={j} now={now} /></span>
           {j.holdReason && <span className="font-medium text-danger">{t('สาเหตุ: {reason}', { reason: j.holdReason })}</span>}
           {j.rework && <span className="font-medium text-danger">{t('ต้องแก้: {note}', { note: j.rework.reason })}</span>}

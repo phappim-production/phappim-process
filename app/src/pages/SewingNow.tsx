@@ -9,6 +9,7 @@ import { MachinePicker } from '../components/MachinePicker'
 import { StationPhotoPanel } from './StationPhotos'
 import { photoBlock } from '../data/stationPhotos'
 import { needsRevisionAck } from '../data/revisions'
+import { qtyText } from '../data/cutCount'
 
 type Result = { ok: true; text: string } | { ok: false; reason: string }
 export type SewActions = {
@@ -83,7 +84,7 @@ export function SewingNow({ jobs, machines, now, onOpen, actions, needs = {}, sh
                     {job.rework && <Pill tone="danger">งานแก้</Pill>}
                     <span className="text-sm"><DueLabel job={job} now={now} /></span>
                   </span>
-                  <span className="block text-sm text-muted">{job.customer} · {job.product} {job.qty.toLocaleString('th-TH')} {job.unit}</span>
+                  <span className="block text-sm text-muted">{job.customer} · {job.product} {qtyText(job)}</span>
                   {codes.length > 0 && <span className="block text-sm text-muted">จักร {codes.join(' · ')}</span>}
                   {held && job.holdReason
                     ? <span className="block break-words font-medium text-danger">{job.holdReason}</span>

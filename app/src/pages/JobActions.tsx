@@ -37,6 +37,7 @@ import { MaterialsCheck } from './MaterialsCheck'
 import { CustomerSignaturePanel } from './CustomerSignature'
 import { toMaterialItem, type MaterialItem, type MaterialPhoto } from '../data/materialsCheck'
 import { DateInput } from '../components/DateTimeInput'
+import { CUT_COUNT_BLOCK, canRecordCutCount, cutCountBlocks } from '../data/cutCount'
 
 type Reason = { code: string; grp: string; name: string }
 type Lead = {
@@ -188,6 +189,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
           onSave={(pass, note, day) => act('record_sample_result', { p_pass: pass, p_note: note || null, p_customer_confirmed_at: day || null },
             pass ? (j.develop ? 'ตัวอย่างผ่าน · งาน Develop เสร็จแล้ว (ไม่ผลิตจริง) · บันทึกจัดส่งเมื่อส่งตัวอย่างให้ลูกค้า' : 'ตัวอย่างผ่าน · งานไปผลิตจริงที่สถานีแรก') : `ตัวอย่างไม่ผ่าน · ขึ้นตัวอย่างรอบ ${j.sampleRound + 1}`)} />
       )}
+      {j.countAfterCut && <CutCount key={`count-${j.id}`} job={j} canRecord={canRecordCutCount(j, role, myStations)} busy={busy} act={act} />}
       {j.phase !== 'done' && <LeadPanel lead={d.sla} canReport={canReportDelay(role, canStation && inStation)} reasons={d.reasons} busy={busy} now={now} act={act} />}
       {inStation && st === 'sew' && (<>
         <Section title="เย็บงาน"><p className="text-muted"><Tr th="เริ่มเย็บ จัดการจักร และเย็บเสร็จ กดที่แท็บ จักรเย็บ" /></p>
@@ -707,10 +709,12 @@ function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy
   const missingText = (m: Substep): Word => m.kind === 'lock' ? { th: 'รอแอดมินบันทึก "{step}"', vars: { step: { th: m.name } } }
     : m.key === 'inspect' ? { th: 'QC ตรวจผ่าน {passed}/{qty} ชิ้น ยังไม่ครบ (ชิ้นไม่ผ่านให้กด "ส่งแก้")', vars: { passed: d.qcPassed, qty: j.qty } } : { th: m.name }
   const photoWait = photoBlock(j.photos)
-  const blocks: Word[] = [...missing.map(missingText), ...(needsRevisionAck(j) ? [{ th: 'กด "รับทราบใบแก้" ก่อน' }] : []), ...(photoWait ? [{ th: photoWait }] : [])]
+  const blocks: Word[] = [...missing.map(missingText), ...(cutCountBlocks(j) ? [{ th: CUT_COUNT_BLOCK }] : []),
+    ...(needsRevisionAck(j) ? [{ th: 'กด "รับทราบใบแก้" ก่อน' }] : []), ...(photoWait ? [{ th: photoWait }] : [])]
   const finishBlock: Word | null = blocks.length ? { th: 'ยังกดเสร็จไม่ได้: {list}', vars: { list: blocks } }
     : needReport ? { th: 'เกินเวลาผลิต ต้องส่งรายงานสาเหตุก่อน' } : null
   const noFilm = st === 'dtf_press' && !j.film?.received
+  const noCount = st === 'qc_pack' && j.phase === 'production' && !!j.countPending
   const no = stationNo(st)
 
   return (
@@ -719,7 +723,11 @@ function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy
         {!canPress && !(canResume && j.status === 'hold') && <p className="mb-3 text-sm text-muted">{t(role === 'qc' ? 'ฝ่าย QC กดได้เฉพาะสถานี QC + Packing' : role === 'staff' ? 'งานนี้ไม่ได้อยู่สถานีของคุณ กดได้เฉพาะสถานีที่จับคู่ไว้' : 'บทบาทนี้ดูได้อย่างเดียว')}</p>}
 
         {j.status === 'queued' && canPress && st === 'outside' && <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn"><Tr th={OUTSIDE_START_BLOCK} /></p>}
-        {j.status === 'queued' && canPress && st !== 'outside' && (noFilm ? (
+        {j.status === 'queued' && canPress && st !== 'outside' && (noCount ? (
+          <button type="button" disabled className={`${primaryBtn} w-full`} title={t('ยังไม่ได้นับจำนวนหลังตัด')}>
+            <Tr th="เริ่ม QC ไม่ได้ · ยังไม่ได้นับจำนวนหลังตัด" />
+          </button>
+        ) : noFilm ? (
           <button type="button" disabled className={`${primaryBtn} w-full`} title={t('ยังไม่ได้รับ{film}', { film })}>
             <Tr th="เริ่มไม่ได้ · ยังไม่ได้รับ{film} (แอดมินบันทึกเมื่อได้รับ)" vars={{ film }} />
           </button>
@@ -752,7 +760,8 @@ function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy
           <div className="grid gap-3">
             {/* ไม่มีเช็คลิสต์ขั้นย่อย: คนหน้างานรู้ขั้นตอนเอง */}
             {j.rework && st !== 'qc_pack' && <p className="text-muted"><Tr th="งานแก้ · แก้เสร็จกดเสร็จ งานกลับไป QC" /></p>}
-            {st === 'qc_pack' && !sample && canPress && <QcPanel job={j} passed={d.qcPassed} busy={busy} act={act} />}
+            {st === 'qc_pack' && !sample && canPress && noCount && <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn"><Tr th="ยังไม่ได้นับจำนวนหลังตัด · ให้สถานีตัดหรือฝ่ายผลิตบันทึกจำนวนที่นับได้ก่อน แล้วค่อยบันทึกผล QC" /></p>}
+            {st === 'qc_pack' && !sample && canPress && !noCount && <QcPanel job={j} passed={d.qcPassed} busy={busy} act={act} />}
             {j.photos && (
               <StationPhotoPanel job={j} gate={j.photos} canSend={canPress} now={now}
                 send={async (fn, args) => (await act(fn, args, fn === 'submit_first_piece' ? 'ส่งรูปชิ้นแรกแล้ว · รอแอดมินอนุมัติ' : 'ส่งรูปงานเสร็จแล้ว'))
@@ -797,6 +806,52 @@ function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy
         )}
       </Section>
     </>
+  )
+}
+
+function CutCount({ job: j, canRecord, busy, act }: { job: Job; canRecord: boolean; busy: boolean; act: Act }) {
+  const t = useT()
+  const [value, setValue] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [request] = useState(requestSlot)
+  const count = wholeCount(value) || null
+  const pending = !!j.countPending
+  const unit: Word = { th: j.unit }
+  const qty = j.qty.toLocaleString('th-TH')
+  if (j.phase === 'done') return null
+  const save = async () => {
+    if (!count) return
+    if (await act('record_cut_count', { p_qty: count, p_request: request.idFor(String(count)) }, { th: 'บันทึกจำนวนที่นับได้ {qty} {unit} แล้ว', vars: { qty: count.toLocaleString('th-TH'), unit } })) {
+      setValue(''); setEditing(false); request.clear()
+    }
+  }
+  return (
+    <Section title="จำนวนหลังตัด" tone={pending ? 'warn' : undefined}>
+      <p className={pending ? 'font-medium text-warn' : 'font-medium'}>
+        {pending
+          ? <Tr th={j.qty > 0 ? 'ตัดจนผ้าลูกค้าหมด · ยังไม่ได้นับ (ยอดประมาณ {qty} {unit})' : 'ตัดจนผ้าลูกค้าหมด · ยังไม่ได้นับ'} vars={{ qty, unit }} />
+          : <Tr th="นับหลังตัดได้ {qty} {unit}" vars={{ qty, unit }} />}
+      </p>
+      {pending && <p className="mt-1 text-sm text-muted"><Tr th="ตัดเสร็จแล้วนับชิ้นงาน แล้วบันทึกจำนวนที่นับได้ · ก่อนบันทึก QC เริ่มไม่ได้" /></p>}
+      {canRecord && (pending || editing) && (
+        <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          <label className="grid gap-1 font-medium">
+            <Tr th="จำนวนที่นับได้" />
+            <span className="flex items-center gap-2">
+              <input type="number" min={1} inputMode="numeric" aria-label={t('จำนวนที่นับได้')} value={value} onChange={e => setValue(e.target.value)} className={`${fieldClass} flex-1`} />
+              <span className="shrink-0 font-normal text-muted">{t(j.unit)}</span>
+            </span>
+          </label>
+          <button type="button" disabled={busy || !count} className={okBtn} onClick={() => void save()}>
+            {count ? <><IconCheck className="size-5 shrink-0" /><Tr th="บันทึกจำนวนที่นับได้" /></> : <Tr th={value.trim() ? 'ใส่จำนวนเต็ม' : 'ใส่จำนวนที่นับได้ก่อน'} />}
+          </button>
+          {editing && <button type="button" className={`${secondaryBtn} sm:col-span-2`} onClick={() => { setEditing(false); setValue('') }}><Tr th="ยกเลิก" /></button>}
+        </div>
+      )}
+      {canRecord && !pending && !editing && (
+        <button type="button" disabled={busy} className={`${secondaryBtn} mt-3 w-full`} onClick={() => setEditing(true)}><Tr th="แก้จำนวนที่นับได้" /></button>
+      )}
+    </Section>
   )
 }
 

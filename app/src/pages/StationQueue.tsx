@@ -17,6 +17,7 @@ import { needsRevisionAck } from '../data/revisions'
 import { RevisionPill } from './Revision'
 import { Perforation, RouteTrack } from '../components/RouteTrack'
 import { requestSlot } from '../data/requestId'
+import { CUT_COUNT_BLOCK, cutCountBlocks, qtyWord } from '../data/cutCount'
 
 export type QueueCall = (name: string, args: Record<string, unknown>, reload?: boolean) => Promise<{ ok: true } | { ok: false; reason: string }>
 
@@ -169,7 +170,9 @@ function QueueCard({ job: j, now, badge, first, onOpen, children, station, track
         </span>
         <span className="truncate text-base">{j.customer}</span>
         <span className="flex flex-wrap items-baseline gap-x-3 text-base text-muted">
-          <span>{j.product} · <span className="whitespace-nowrap"><b className="font-display font-semibold text-ink">{j.qty.toLocaleString('th-TH')}</b> {t(j.unit)}</span></span>
+          <span>{j.product} · {j.countPending
+            ? <b className="font-semibold text-warn">{t(qtyWord(j).th, qtyWord(j).vars)}</b>
+            : <span className="whitespace-nowrap"><b className="font-display font-semibold text-ink">{j.qty.toLocaleString('th-TH')}</b> {t(j.unit)}</span>}</span>
           <span className="ml-auto"><DueLabel job={j} now={now} /></span>
         </span>
         {j.holdReason && <span className="text-base font-medium text-danger"><Tr inline th="สาเหตุ" />: {j.holdReason}</span>}
@@ -312,6 +315,8 @@ function WorkingActions({ job: j, station, busy, run, onOpen }: { job: Job; stat
         ? <button type="button" disabled={busy} className={primaryBtn} onClick={() => void run(j, [['ack_confirmation_revision', { p_station: station }]], w('{no} รับทราบใบแก้ครั้งที่ {n} แล้ว · ผลิตตามใบล่าสุด', { no: j.no, n: j.revision?.rev ?? 0 }))}>
             <IconCheck className="size-5 shrink-0" /><Tr th="รับทราบใบแก้ครั้งที่ {n}" vars={{ n: j.revision.rev }} />
           </button>
+        : cutCountBlocks(j)
+        ? <button type="button" className={primaryBtn} onClick={onOpen}><IconPencil className="size-5 shrink-0" /><Tr th={CUT_COUNT_BLOCK} /></button>
         : photoWait
         ? <p className="grid min-h-12 content-center rounded-xl bg-paper px-3 py-2 font-medium text-muted"><Tr th="ยังกดเสร็จไม่ได้: {why}" vars={{ why: { th: photoWait } }} /></p>
         : <button type="button" disabled={busy} className={okBtn} onClick={() => setMode('finish')}><IconCheck className="size-5 shrink-0" /><Tr th="{station}เสร็จ" vars={{ station: { th: name } }} /></button>}
@@ -357,6 +362,8 @@ function WaitingActions({ job: j, first, station, canPress, canInsert, busy, run
         ? <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn sm:col-span-2"><Tr th={OUTSIDE_START_BLOCK} /></p>
         : full
         ? <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn sm:col-span-2"><Tr th="เริ่มไม่ได้ · {why}" vars={{ why: full }} /></p>
+        : station === 'qc_pack' && j.phase === 'production' && j.countPending
+        ? <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn sm:col-span-2"><Tr th="เริ่ม QC ไม่ได้ · ยังไม่ได้นับจำนวนหลังตัด" /></p>
         : noFilm
         ? <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn sm:col-span-2"><Tr th="เริ่มไม่ได้ · ยังไม่ได้รับ{film} (แอดมินบันทึกเมื่อได้รับ)" vars={{ film: { th: filmLabel(j.route) } }} /></p>
         : isFirst

@@ -42,9 +42,9 @@ export function customerFabric(spec: Spec): boolean {
   return Array.isArray(methods) && methods.some(m => text(m).startsWith('ลูกค้าส่งผ้ามาเอง'))
 }
 
-// ข้อความตัวเลือกใน production-confirmation.html (CUT_ALL) ห้ามเปลี่ยนคำ
+// ข้อความตัวเลือกใน production-confirmation.html (CUT_ALL) และ private.spec_cut_all ห้ามเปลี่ยนคำ
 const CUT_ALL = 'ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)'
-export const CUT_ALL_HINT = 'ตัดจนผ้าลูกค้าหมด: จำนวนในใบเป็นยอดประมาณ · ตัดและนับเสร็จแล้วให้แอดมินทำใบแก้ใส่จำนวนจริง ไม่อย่างนั้น QC จะตรวจไม่ครบยอด'
+export const CUT_ALL_HINT = 'ตัดจนผ้าลูกค้าหมด: รับงานได้โดยไม่ต้องมีจำนวน (ถ้ามีเป็นยอดประมาณ) · สถานีตัดนับแล้วบันทึกจำนวนจริงเข้าระบบเอง ไม่ต้องทำใบแก้ · ก่อนบันทึกจำนวน QC ยังเริ่มไม่ได้'
 
 export function cutAllFabric(spec: Spec): boolean {
   if (typeof spec.product !== 'string') return false

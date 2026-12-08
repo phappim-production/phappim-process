@@ -70,7 +70,9 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
     case 'received':
       return {
         title: word('รับงานเข้าโรงงาน'), tone: 'brand',
-        detail: joined(!!str(p.qty) && word('{qty} {unit}', { qty: num(p.qty), unit: u }),
+        detail: joined(p.count_after_cut === true
+            ? word(Number(p.qty) > 0 ? 'รอนับหลังตัด (ประมาณ {qty} {unit})' : 'รอนับหลังตัด', { qty: num(p.qty), unit: u })
+            : !!str(p.qty) && word('{qty} {unit}', { qty: num(p.qty), unit: u }),
           p.sample === false ? word('ไม่ขึ้นตัวอย่าง') : p.sample === true && word('ขึ้นตัวอย่าง'),
           p.pdf === false && word('ยังไม่มีใบที่ลูกค้าเซ็น')),
       }
@@ -127,6 +129,11 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
         detail: typeof v === 'number' ? word('ค่า {n}', { n: num(v) }) : undefined, tone: 'neutral',
       }
     }
+    case 'cut_counted':
+      return {
+        title: p.from == null ? word('นับหลังตัดได้ {qty} {unit}', { qty: num(p.qty), unit: u }) : word('แก้จำนวนหลังตัด {from} → {qty} {unit}', { from: num(p.from), qty: num(p.qty), unit: u }),
+        detail: p.estimate == null ? undefined : word('ยอดประมาณเดิม {qty} {unit}', { qty: num(p.estimate), unit: u }), tone: 'ok',
+      }
     case 'sew_count': return { title: word('กรอกยอดเย็บ {count} จาก {qty}', { count: num(p.count), qty: num(p.qty) }), tone: 'neutral' }
     case 'station_done': {
       const note = str(p.note)
