@@ -42,6 +42,16 @@ export function customerFabric(spec: Spec): boolean {
   return Array.isArray(methods) && methods.some(m => text(m).startsWith('ลูกค้าส่งผ้ามาเอง'))
 }
 
+// ข้อความตัวเลือกใน production-confirmation.html (CUT_ALL) ห้ามเปลี่ยนคำ
+const CUT_ALL = 'ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)'
+export const CUT_ALL_HINT = 'ตัดจนผ้าลูกค้าหมด: จำนวนในใบเป็นยอดประมาณ · ตัดและนับเสร็จแล้วให้แอดมินทำใบแก้ใส่จำนวนจริง ไม่อย่างนั้น QC จะตรวจไม่ครบยอด'
+
+export function cutAllFabric(spec: Spec): boolean {
+  if (typeof spec.product !== 'string') return false
+  const picked = part(spec, spec.product).cut_all
+  return Array.isArray(picked) && picked.includes(CUT_ALL)
+}
+
 export const UVDTF_UNITS = ['แผ่น', 'ชิ้น'] as const
 
 // ใบ UV DTF เลือกนับเป็นแผ่นหรือชิ้นได้ · ใบอื่นใช้หน่วยของสินค้า

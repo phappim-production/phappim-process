@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { customerFabric, customerFilm, serviceLabel, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from './service'
+import { customerFabric, customerFilm, cutAllFabric, serviceLabel, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from './service'
 import { draftFromConfirmation, syncConfirmationSpec } from './confirmation'
 import { ROUTES } from '../proto/model'
 
@@ -103,5 +103,14 @@ describe('UV DTF อย่างเดียว', () => {
   it('เส้นทางผลิตข้างนอก → QC + Packing · ไม่มีรายการของที่ลูกค้าส่งมา', () => {
     expect(ROUTES.outside.stations).toEqual(['outside', 'qc_pack'])
     expect(suppliedChecklist(spec('svc_uvdtf', { uv_unit: 'แผ่น' }))).toEqual([])
+  })
+})
+
+describe('งานบริการตัดจนผ้าลูกค้าหมด', () => {
+  it('ติ๊กในใบ = จำนวนเป็นยอดประมาณ · ไม่ติ๊ก / ใบเก่า / ไม่มีใบ = ไม่ใช่', () => {
+    expect(cutAllFabric(spec('service', { cut_all: ['ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)'] }))).toBe(true)
+    expect(cutAllFabric(spec('service', { cut_all: [] }))).toBe(false)
+    expect(cutAllFabric(spec('service'))).toBe(false)
+    expect(cutAllFabric({})).toBe(false)
   })
 })
