@@ -1289,3 +1289,27 @@ test('ฟอร์มใบยืนยัน: เปิดจากงาน R&
   assert.equal(api.state.h.customer, undefined)
   assert.equal(JSON.parse(store.get('phappim-confirm-v1.prev')).h.customer, 'ลูกค้าเดิม')
 })
+
+test('ฟอร์มใบยืนยัน: เวลานัดส่งงานเลือกเป็นแบบ 24 ชม. (00–23) ไม่ใช้ช่องเวลาของเบราว์เซอร์ที่ขึ้น AM/PM', () => {
+  const { api } = boot()
+  const field = api.HEADER.flatMap(sec => sec.fields).find(f => f.id === 'due_time')
+  const html = api.fieldHTML(field, 'h', { due_time: '14:30' })
+  assert.doesNotMatch(html, /type="time"|AM|PM/)
+  const hours = [...html.matchAll(/data-part="h"[\s\S]*?<\/select>/g)][0][0]
+  assert.deepEqual([...hours.matchAll(/<option value="(\d\d)"/g)].map(m => m[1]), Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')))
+  assert.match(html, /<option value="14" selected>14<\/option>/)
+  assert.match(html, /<option value="30" selected>30<\/option>/)
+  assert.match(api.fieldHTML(field, 'h', { due_time: '09:07' }), /<option value="07" selected>07<\/option>/)
+  assert.doesNotMatch(api.fieldHTML(field, 'h', {}), /selected/)
+})
+
+test('ฟอร์มใบยืนยัน: รวมชั่วโมง + นาทีเป็นเวลา HH:MM · เลือกแค่ชั่วโมงได้ :00 · ไม่เลือกชั่วโมง = ว่าง', () => {
+  const { api } = boot()
+  assert.equal(api.timeFrom('14', '30'), '14:30')
+  assert.equal(api.timeFrom('00', ''), '00:00')
+  assert.equal(api.timeFrom('23', '55'), '23:55')
+  assert.equal(api.timeFrom('', '30'), '')
+  assert.equal(api.timeFrom('24', '00'), '')
+  assert.deepEqual(api.timeParts('08:45'), ['08', '45'])
+  assert.deepEqual(api.timeParts('2:00 PM'), ['', ''])
+})

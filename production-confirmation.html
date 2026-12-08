@@ -70,6 +70,11 @@ body.preview main.layout{grid-template-columns:minmax(0,1fr)}
 .hint{color:var(--muted);font-size:13px;margin:-2px 0 6px}
 input[type=text],input[type=number],input[type=date],input[type=time],textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff}
 input:focus,textarea:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+.time24{display:flex;align-items:center;gap:6px}
+.time24 select{min-width:84px;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;font:inherit}
+.time24 select:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+.field.missing .time24 select{border-color:#e9c27f}
+.field.missing.hard .time24 select{border-color:#e6a49f}
 input:disabled{background:#f2f3f1;color:#9aa39d}
 .opts{--opt-min:190px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--opt-min),1fr));gap:8px}
 .opt{display:flex;align-items:flex-start;gap:8px;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer;background:var(--card);user-select:none}
@@ -1580,12 +1585,24 @@ const sampleLocked=(f,s)=>s==='h'&&f.id==='sample'&&revising()&&!!jobBase()?.h?.
 // ช่องที่กำหนดขั้นตอนผลิตของใบงานบริการ · ฐานข้อมูลไม่ยอมให้ใบแก้เปลี่ยน
 const SERVICE_KIND_FIELDS={ svc_print:'print_output', svc_dtf:'film_source', svc_uvdtf:'uv_unit' };
 const serviceLocked=(f,s)=>s==='p'&&revising()&&SERVICE_KIND_FIELDS[state.product]===f.id&&jobBase()?.product===state.product;
+// ช่องเวลาของเบราว์เซอร์แสดง AM/PM ตามภาษาเครื่อง จึงให้เลือกชั่วโมง 00–23 เอง
+const HOURS=[...Array(24)].map((_,i)=>String(i).padStart(2,'0'));
+const MINUTES=[...Array(12)].map((_,i)=>String(i*5).padStart(2,'0'));
+const timeParts=v=>{ const m=/^([01]\d|2[0-3]):([0-5]\d)/.exec(String(v||'').trim()); return m?[m[1],m[2]]:['','']; };
+const timeFrom=(h,m)=>HOURS.includes(h)?`${h}:${/^[0-5]\d$/.test(m||'')?m:'00'}`:'';
+function time24HTML(f,s,val){
+  const [hh,mm]=timeParts(val), mins=mm&&!MINUTES.includes(mm)?[...MINUTES,mm].sort():MINUTES;
+  const sel=(part,list,cur,ph,label)=>`<select data-s="${s}" data-clock="${f.id}" data-part="${part}" aria-label="${esc(f.label+' '+label)}"><option value="">${ph}</option>${list.map(x=>`<option value="${x}"${x===cur?' selected':''}>${x}</option>`).join('')}</select>`;
+  return `<div class="time24">${sel('h',HOURS,hh,'ชม.','ชั่วโมง')}<b>:</b>${sel('m',mins,mm,'นาที','นาที')}<span>น.</span></div>`;
+}
 const WIDE=['check','sizeTable','itemTable','placements','images','textarea','dims'];
 function fieldHTML(f,s,v){
   const val=v[f.id], a=`data-s="${s}" data-k="${f.id}"`;
   let b='';
   switch(f.type){
-    case 'text': case 'date': case 'time': {
+    case 'time':
+      b=time24HTML(f,s,val); break;
+    case 'text': case 'date': {
       const lock=docLocked(f,s);
       b=`<input type="${f.type}" ${a} value="${esc(val)}" placeholder="${esc(f.ph||'')}" ${lock?'disabled':''}>`;
       if(lock) b+=`<div class="hint">งานที่รับแล้วเปลี่ยนเลขที่ใบไม่ได้ · ถ้าจะเริ่มใบใหม่ กดปุ่ม &quot;ล้างฟอร์ม&quot; ด้านบน</div>`;
@@ -1994,6 +2011,9 @@ form.addEventListener('input',e=>{
 });
 form.addEventListener('change',e=>{
   const t=e.target, d=t.dataset;
+  if(d.clock){ const box=t.closest('.time24'), h=box.querySelector('[data-part="h"]'), m=box.querySelector('[data-part="m"]');
+    if(h.value&&!m.value) m.value='00';
+    scope(d.s)[d.clock]=timeFrom(h.value,m.value); t.closest('.field')?.classList.remove('missing'); save(); return; }
   if(d.product!==undefined){ const seed=state.develop_seed&&!state.p[t.value]; state.product=t.value; state.pickOpen=false; scope('p'); if(seed) applyDevelopSeed(state.develop_seed); return rerender(); }
   if(d.t&&t.type!=='checkbox'){ const r=scope('p')[d.t][+d.r]; if(d.c.startsWith('q:')) r.q[d.c.slice(2)]=t.value; else r[d.c]=t.value;
     if(d.c==='img') return rerender(); updateTotals(); save(); return; }
