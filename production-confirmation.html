@@ -998,6 +998,7 @@ const PRODUCTS = {
       THREAD ]},
     { title:'อุปกรณ์', fields:[
       R('eyelet','ตาไก่',['ไม่มี','4 มุม','รอบผืนตามระยะ','เฉพาะด้านบน'],{ hint:'ห่วงโลหะเจาะรูที่ขอบผ้า ไว้ร้อยเชือกแขวน' }),
+      N('eyelet_size','ขนาดรูตาไก่','ซม.',{ req:true, when:v=>v.eyelet&&v.eyelet!=='ไม่มี', hint:'วัดเส้นผ่านศูนย์กลางรูด้านใน เช่น 0.8 หรือ 1.2' }),
       N('eyelet_gap','ระยะห่างตาไก่','ซม.',{ req:true, when:v=>/ตามระยะ|ด้านบน/.test(v.eyelet||'') }),
       R('eyelet_color','สีตาไก่',['เงิน','ทอง','ดำ'],{ when:v=>v.eyelet&&v.eyelet!=='ไม่มี' }),
       C('acc','อุปกรณ์เสริม',['เชือก','ไม้/ท่อแขวน','หูเทป','เวลโคร'],{ other:true }),
@@ -1435,7 +1436,7 @@ function customerSig(x){
 // ใบที่ส่งลูกค้าเซ็นแสดงเฉพาะรายการที่เจ้าของกำหนด (วัสดุ ไซซ์ จำนวน แพ็คกิ้ง) · ฝ่ายผลิตเปิดดูจากระบบเห็นครบ ข้อมูลที่บันทึกเข้าระบบไม่ถูกตัด
 const CUSTOMER_FIELDS=new Set(['fabric','fabric_pattern','fabric_rows','material','filling','handle_mat','sizes','size_chart','measure_rows','items','qty','dims','head_size',
   'supplied','supply_by','supply_date','supply_spare','garment','print_output','fabric_kind','press_target','press_material','press_yards','dtf_item','film_source','sew_style','roll_size','edge','edge_size','edge_w','uv_unit','uv_use',
-  'work_detail','item','type','sides','gsm','width','length','fold','fold_dims','handle_dims','blanket_size','ribbon_w','ribbon_len','rail','rail_w','rail_end','eyelet','eyelet_gap','tassel']);
+  'work_detail','item','type','sides','gsm','width','length','fold','fold_dims','handle_dims','blanket_size','ribbon_w','ribbon_len','rail','rail_w','rail_end','eyelet','eyelet_size','eyelet_gap','tassel']);
 const PACK_SEC='แพ็คกิ้ง';
 // แอดมินส่งออกฉบับโรงงานจากฟอร์มได้ก่อนรับงาน (ให้ผู้จัดการตรวจ) · เปิดดูจากระบบเป็นฉบับโรงงานเสมอ · ไม่เก็บลงใบ
 let copyKind='cust';

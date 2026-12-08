@@ -1463,3 +1463,22 @@ test('ฟอร์มใบยืนยัน: ใบถุงหอมเก่
   assert.equal(o.fabric, 'ผ้าโปร่ง (ออแกนซ่า)')
   assert.equal(o.fabric_pattern, undefined)
 })
+
+test('ฟอร์มใบยืนยัน: ป้ายผ้ามีตาไก่ต้องใส่ขนาดรูตาไก่ (ทศนิยมได้) · ไม่มีตาไก่ไม่ถาม · PDF ทั้งสองฉบับเห็นขนาด', () => {
+  const { api, els, v } = filled('banner')
+  const size = api.allFields().find(x => x.id === 'eyelet_size')
+  v.eyelet = 'ไม่มี'
+  assert.equal(api.visible(size, v), false)
+  v.eyelet = '4 มุม'
+  assert.equal(api.visible(size, v), true)
+  assert.equal(size.unit, 'ซม.')
+  assert.ok(api.validate().some(m => m.id === 'fld_p_eyelet_size'))
+  v.eyelet_size = '1.2'
+  assert.equal(api.validate().some(m => m.id === 'fld_p_eyelet_size'), false)
+  for (const copy of ['cust', 'fac']) {
+    api.setCopy(copy)
+    api.renderDoc()
+    const doc = els.get('#doc').innerHTML
+    assert.match(doc, /<span>ขนาดรูตาไก่<\/span><b>1\.2 ซม\.<\/b>/, copy)
+  }
+})
