@@ -1414,3 +1414,71 @@ test('ฟอร์มใบยืนยัน: ใบกางเกงช้า
   const html = b.api.fieldHTML(b.api.allFields().find(x => x.id === 'size_sets'), 'p', part)
   assert.match(html, /value="Free size" checked/)
 })
+
+test('ฟอร์มใบยืนยัน: ถุงหอมเลือกชนิดผ้าแยกจากลายผ้า · ผ้าลายโรงงานต้องใส่รหัสลาย · ผ้าพื้นต้องใส่สีผ้า · PDF ทั้งสองฉบับเห็นชนิดผ้า', () => {
+  const { api, els, v } = filled('sachet')
+  const field = id => api.allFields().find(x => x.id === id)
+  assert.deepEqual(field('fabric').options, ['ผ้าดิบ', 'ผ้าคอตตอน', 'ผ้าลินิน', 'ผ้าป่าน (กระสอบ)', 'ผ้าไมโคร (ซับลิเมชั่น)', 'ผ้าซาติน', 'ผ้าโปร่ง (ออแกนซ่า)'])
+  assert.equal(field('fabric').label, 'ชนิดผ้า')
+  assert.deepEqual(field('fabric_pattern').options, ['ผ้าพื้น (ไม่มีลาย)', 'ผ้าลายสำเร็จรูปของโรงงาน', 'ผ้าพิมพ์ลายตามแบบ'])
+  assert.ok(api.validate().some(m => m.id === 'fld_p_fabric'), 'ยังไม่เลือกชนิดผ้า')
+  assert.ok(api.validate().some(m => m.id === 'fld_p_fabric_pattern'), 'ยังไม่เลือกลายผ้า')
+  v.fabric = 'ผ้าคอตตอน'
+  v.fabric_pattern = 'ผ้าลายสำเร็จรูปของโรงงาน'
+  assert.equal(api.visible(field('pattern_code'), v), true)
+  assert.equal(api.visible(field('fabric_color'), v), false)
+  assert.ok(api.validate().some(m => m.id === 'fld_p_pattern_code'))
+  v.fabric_pattern = 'ผ้าพื้น (ไม่มีลาย)'
+  assert.equal(api.visible(field('pattern_code'), v), false)
+  assert.ok(api.validate().some(m => m.id === 'fld_p_fabric_color'))
+  v.fabric_color = 'ครีม'
+  assert.equal(api.validate().some(m => /^fld_p_(fabric|fabric_pattern|fabric_color|pattern_code)$/.test(m.id)), false)
+  for (const copy of ['cust', 'fac']) {
+    api.setCopy(copy)
+    api.renderDoc()
+    const doc = els.get('#doc').innerHTML
+    assert.match(doc, /ชนิดผ้า/, copy)
+    assert.match(doc, /ผ้าคอตตอน/, copy)
+    assert.match(doc, /ผ้าพื้น \(ไม่มีลาย\)/, copy)
+  }
+})
+
+test('ฟอร์มใบยืนยัน: ใบถุงหอมเก่าที่ช่องผ้าเก็บที่มาของลาย เปิดแล้วย้ายไปช่องลายผ้า รหัสลายไม่หาย และบอกให้เลือกชนิดผ้า · ผ้าโปร่งเดิมยังเป็นชนิดผ้า', () => {
+  const store = new Map()
+  const { s, v } = filled('sachet')
+  v.fabric = 'ผ้าลายสำเร็จรูปของโรงงาน'
+  v.pattern_code = 'L-12'
+  store.set('phappim-confirm-v1', JSON.stringify({ ...s, p: { sachet: v } }))
+  const b = boot('', { store })
+  const part = b.api.scope('p')
+  assert.equal(part.fabric_pattern, 'ผ้าลายสำเร็จรูปของโรงงาน')
+  assert.equal(part.fabric, undefined)
+  assert.equal(part.pattern_code, 'L-12')
+  assert.equal(b.api.visible(b.api.allFields().find(x => x.id === 'pattern_code'), part), true)
+  assert.ok(b.api.validate().some(m => m.id === 'fld_p_fabric'))
+
+  const organza = new Map()
+  organza.set('phappim-confirm-v1', JSON.stringify({ ...s, p: { sachet: { ...v, fabric: 'ผ้าโปร่ง (ออแกนซ่า)', pattern_code: undefined } } }))
+  const o = boot('', { store: organza }).api.scope('p')
+  assert.equal(o.fabric, 'ผ้าโปร่ง (ออแกนซ่า)')
+  assert.equal(o.fabric_pattern, undefined)
+})
+
+test('ฟอร์มใบยืนยัน: ป้ายผ้ามีตาไก่ต้องใส่ขนาดรูตาไก่ (ทศนิยมได้) · ไม่มีตาไก่ไม่ถาม · PDF ทั้งสองฉบับเห็นขนาด', () => {
+  const { api, els, v } = filled('banner')
+  const size = api.allFields().find(x => x.id === 'eyelet_size')
+  v.eyelet = 'ไม่มี'
+  assert.equal(api.visible(size, v), false)
+  v.eyelet = '4 มุม'
+  assert.equal(api.visible(size, v), true)
+  assert.equal(size.unit, 'ซม.')
+  assert.ok(api.validate().some(m => m.id === 'fld_p_eyelet_size'))
+  v.eyelet_size = '1.2'
+  assert.equal(api.validate().some(m => m.id === 'fld_p_eyelet_size'), false)
+  for (const copy of ['cust', 'fac']) {
+    api.setCopy(copy)
+    api.renderDoc()
+    const doc = els.get('#doc').innerHTML
+    assert.match(doc, /<span>ขนาดรูตาไก่<\/span><b>1\.2 ซม\.<\/b>/, copy)
+  }
+})
