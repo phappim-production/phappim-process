@@ -1,4 +1,4 @@
-// ขั้นรอผลิต: แอดมินพิมพ์รายการวัตถุดิบ ติ๊กครบ ถ่ายรูป แล้วปล่อยเข้าไลน์ · ระบบจำลองในเครื่องเท่านั้น
+// ขั้นรอผลิต: แอดมินพิมพ์รายการวัตถุดิบ ติ๊กครบ (รูปไม่บังคับ) แล้วปล่อยเข้าไลน์ · ระบบจำลองในเครื่องเท่านั้น
 import { startLocalStack } from './server.mjs'
 import { openChrome, waitFor } from './chrome.mjs'
 import { createFixtures } from './fixtures.mjs'
@@ -167,8 +167,8 @@ try {
     const checked = await h.ev(() => [...document.querySelectorAll('[role="dialog"] [role="checkbox"]')].map(b => b.getAttribute('aria-checked')))
     if (checked.join() !== 'true,true') throw new Error('สถานะติ๊กหลังลบ ' + checked)
     const again = await releaseButton()
-    if (!again?.disabled || !/ถ่ายรูปวัตถุดิบอย่างน้อย 1 รูป/.test(again.reason)) throw new Error(JSON.stringify(again))
-    return 'ติ๊ก 2 · ลบ 1 · รายการเดิมคงติ๊ก · ยังติดรูป'
+    if (!again || again.disabled) throw new Error(JSON.stringify(again))
+    return 'ติ๊ก 2 · ลบ 1 · รายการเดิมคงติ๊ก · ยังไม่มีรูปก็ปล่อยได้'
   })
 
   await step('admin-photographs-materials', async () => {

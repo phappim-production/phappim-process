@@ -345,7 +345,7 @@ export function AdminTodo({ jobs, now, onOpen }: { jobs: Job[]; now: Date; onOpe
       const o = materialsOutlook(j.materialLines ?? [], now)
       items.push(o.late.length
         ? { id: j.id + 'm', tone: 'danger', tag: 'วัตถุดิบเลยกำหนด', text: `ยังไม่ได้รับ: ${o.late.map(l => l.name).join(', ')} · ตามของ หรือเลื่อนวันที่`, job: j }
-        : { id: j.id + 'm', tone: 'warn', tag: 'รอผลิต', text: o.next ? `ของถึง ${shortDate(o.next)} · เช็ควัตถุดิบ + ถ่ายรูป แล้วปล่อยเข้าไลน์` : 'เช็ควัตถุดิบ + ถ่ายรูป แล้วปล่อยเข้าไลน์การผลิต', job: j })
+        : { id: j.id + 'm', tone: 'warn', tag: 'รอผลิต', text: o.next ? `ของถึง ${shortDate(o.next)} · เช็ควัตถุดิบ แล้วปล่อยเข้าไลน์` : 'เช็ควัตถุดิบ แล้วปล่อยเข้าไลน์การผลิต', job: j })
     }
     else if (j.phase === 'sample_review') items.push(j.developOrderId !== undefined
       ? { id: j.id + 's', tone: 'info', tag: 'ใบ R&D', text: `ตัวอย่างเดินไลน์ครบ · ฝ่ายผลิตบันทึกผลที่ใบ R&D · รอมา ${duration(now.getTime() - j.since.getTime())}`, job: j }

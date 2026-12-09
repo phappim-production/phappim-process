@@ -218,7 +218,7 @@ function JobStatus({ job: j, now, onOpen }: { job: Job; now: Date; onOpen: () =>
 function Notes({ job: j, now }: { job: Job; now: Date }) {
   const notes: { tone: 'danger' | 'warn' | 'info'; icon: typeof IconAlert; text: string }[] = []
   if (j.holdReason) notes.push({ tone: 'danger', icon: IconAlert, text: `ติดปัญหา: ${j.holdReason}` })
-  if (j.phase === 'materials') notes.push({ tone: 'warn', icon: IconClock, text: 'ยังไม่เข้าไลน์การผลิต · แอดมินเช็ควัตถุดิบ + ถ่ายรูป แล้วกดปล่อยเข้าไลน์' })
+  if (j.phase === 'materials') notes.push({ tone: 'warn', icon: IconClock, text: 'ยังไม่เข้าไลน์การผลิต · แอดมินเช็ควัตถุดิบ แล้วกดปล่อยเข้าไลน์' })
   if (isWaitingFilm(j)) notes.push({ tone: isFilmLate(j, now) ? 'danger' : 'warn', icon: IconFilm, text: `รอฟิล์ม DTF · ETA ${shortDate(j.film!.eta)}${isFilmLate(j, now) ? ' (เลยแล้ว ต้องตามร้าน)' : ''}` })
   if (j.phase === 'sample_review') notes.push({ tone: 'info', icon: IconClock, text: j.developOrderId !== undefined ? 'ตัวอย่างเดินไลน์ครบแล้ว · ฝ่ายผลิตบันทึกผลที่ใบ R&D' : 'รอลูกค้ายืนยันตัวอย่าง · แอดมินควรตามลูกค้า' })
   const lastReport = j.sewingReports?.at(-1)

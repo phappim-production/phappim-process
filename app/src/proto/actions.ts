@@ -20,7 +20,7 @@ export function nextAction(j: Job, now: Date): NextAction | null {
       const late = materialsOutlook(j.materialLines ?? [], now).late
       return late.length
         ? make(word('วัตถุดิบเลยกำหนดรับ: {names} · ตามของ แล้วติ๊กเมื่อได้รับ', { names: late.map(l => l.name).join(', ') }), 'danger', 1)
-        : make(word('เช็ควัตถุดิบ + ถ่ายรูป แล้วปล่อยเข้าไลน์การผลิต'), 'warn', 3)
+        : make(word('เช็ควัตถุดิบ แล้วปล่อยเข้าไลน์การผลิต'), 'warn', 3)
     }
     case 'sample_review':
       return j.developOrderId !== undefined

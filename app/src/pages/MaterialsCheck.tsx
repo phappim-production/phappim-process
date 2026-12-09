@@ -21,14 +21,14 @@ export function MaterialsCheck({ job, items, photos, stock, issued, checkOn, fab
   const urls = usePhotoUrls(photos)
   const done = items.filter(m => m.checked_at).length
   const outlook = materialsOutlook(items.map(toLine), now)
-  const blocker = releaseBlocker(items, photos.length, stock, issued, checkOn)
+  const blocker = releaseBlocker(items, stock, issued, checkOn)
   const needs = stockNeeds(items, stock, issued)
   return (
     <section className="grid gap-3 rounded-2xl border border-warn/40 bg-card p-4 shadow-card">
       <div className="grid gap-1">
         <h3 className="flex items-center gap-2 font-semibold"><IconClock className="size-5 text-warn" /><Tr inline th="รอผลิต · เช็ควัตถุดิบ" /></h3>
         <p className="text-muted">
-          <Tr th="งานยังไม่เข้าคิวสถานี · แอดมินเช็ควัตถุดิบครบ + ถ่ายรูป แล้วกดปล่อยเข้าไลน์การผลิต" />
+          <Tr th="งานยังไม่เข้าคิวสถานี · แอดมินเช็ควัตถุดิบครบ แล้วกดปล่อยเข้าไลน์การผลิต" />
         </p>
         {admin && OUTSOURCEABLE.includes(ROUTES[job.route].stations[0]) && <p className="text-sm text-muted">ส่งออกบริษัทภายนอก (บริษัทจัดหาวัตถุดิบเอง) ไม่ต้องเช็ค และไม่ตัดสต็อก · กด "ส่งออกบริษัทภายนอก" ด้านบน</p>}
         <p className="font-medium"><Tr th="ติ๊กแล้ว {done}/{n} รายการ · รูป {m} รูป" vars={{ done, n: items.length, m: photos.length }} /></p>
@@ -312,7 +312,7 @@ function Photos({ job, photos, urls, admin, busy, act }: {
 
   return (
     <div className="grid gap-2">
-      <h4 className="font-semibold"><Tr inline th="รูปวัตถุดิบ" /></h4>
+      <h4 className="font-semibold"><Tr inline th="รูปวัตถุดิบ (ไม่บังคับ)" /></h4>
       {photos.length === 0 && !admin && <p className="text-muted"><Tr th="ยังไม่มีรูปวัตถุดิบ" /></p>}
       {photos.length > 0 && (
         <ul className="flex flex-wrap gap-5 pt-2">
@@ -340,7 +340,7 @@ function Photos({ job, photos, urls, admin, busy, act }: {
         <input id={inputId} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" disabled={busy || uploading || room <= 0}
           onChange={e => { const picked = [...(e.target.files ?? [])]; e.target.value = ''; if (picked.length) void upload(picked) }} />
         <label htmlFor={inputId} aria-disabled={busy || uploading || room <= 0}
-          className={`${photos.length ? secondaryBtn : primaryBtn} ${busy || uploading || room <= 0 ? 'pointer-events-none opacity-60' : 'cursor-pointer'}`}>
+          className={`${secondaryBtn} ${busy || uploading || room <= 0 ? 'pointer-events-none opacity-60' : 'cursor-pointer'}`}>
           <IconCamera className="size-5 shrink-0" />
           {uploading ? 'กำลังอัปโหลดรูป…' : room <= 0 ? `ครบ ${MAX_MATERIAL_PHOTOS} รูปแล้ว` : photos.length ? 'ถ่าย / เลือกรูปเพิ่ม' : 'ถ่าย / เลือกรูปวัตถุดิบ'}
         </label>
