@@ -38,9 +38,15 @@ const noSideScroll = async () => {
 }
 const bkk = days => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + days * 86_400_000))
 const planButton = () => h.ev(() => {
-  const b = [...document.querySelectorAll('[role="dialog"] button')].find(x => /บันทึกวันนัด|เลื่อนวันต้องบอกเหตุผล|เลือกวันเวลาเริ่ม|วันเวลายังเหมือนเดิม|เวลาคาดว่าเสร็จต้อง/.test(x.textContent))
-  return b ? { disabled: b.disabled, text: b.textContent.trim() } : null
+  const b = [...document.querySelectorAll('[role="dialog"] button')].find(x => x.textContent.trim() === 'บันทึกวันนัด')
+  const hint = b?.getAttribute('aria-describedby') ? document.getElementById(b.getAttribute('aria-describedby'))?.textContent.trim() ?? '' : ''
+  return b ? { disabled: b.disabled, text: hint } : null
 })
+const quickTime = (step, time) => h.ev((s, tm) => {
+  const b = [...document.querySelectorAll(`[role="dialog"] [data-plan="${s}"] button[aria-pressed]`)].find(x => x.textContent.trim().startsWith(tm))
+  b?.click()
+  return b ? b.getAttribute('aria-pressed') : null
+}, step, time)
 
 try {
   await fetch(stack.origin + '/__qa/reset', { method: 'POST' })
@@ -89,15 +95,24 @@ try {
     const startValue = await h.ev(() => document.querySelector('[role="dialog"] [data-plan="start"] [data-datetime-input]')?.getAttribute('data-value'))
     if (startValue !== `${bkk(0)}T09:00`) throw new Error('วันเวลาเริ่มตั้งต้นควรเป็นวันนี้ 09:00 · ได้ ' + startValue)
     await h.fillInput('[role="dialog"] [data-plan="start"] input[type="datetime-local"]', `${bkk(0)}T10:30`)
+    const pressed = await h.ev(() => document.querySelector('[role="dialog"] [data-plan="finish"] button[aria-pressed="true"]')?.textContent.trim())
+    if (!/^18:00/.test(pressed ?? '')) throw new Error('เวลาเสร็จตั้งต้นควรเป็น 18:00 · ได้ ' + pressed)
+    await waitDialog(/วันส่งลูกค้า \d+ \S+/, 'กล่องบอกวันส่งลูกค้าก่อนเลือกวันเสร็จ')
     await h.fillInput('[role="dialog"] [data-plan="finish"] input[type="datetime-local"]', `${bkk(6)}T15:30`)
+    if (await quickTime('finish', '13:00') === null) throw new Error('ไม่พบปุ่มเวลาเร็ว 13:00')
+    await waitDialog(/ทันวันส่งลูกค้า \d+ \S+ · เสร็จก่อน \d+ วัน/, 'กล่องบอกว่าทันวันส่ง')
     if (/เหตุผลที่เลื่อน/.test(await dialogText())) throw new Error('นัดครั้งแรกไม่ควรถามเหตุผล')
     await h.screenshot('plan-form-375', { fullPage: true })
+    await h.ev(() => document.querySelector('[role="dialog"] [data-plan="start"]')?.closest('section')?.scrollIntoView({ block: 'start' }))
+    await h.screenshot('plan-form-top-375')
     await noSideScroll()
     await h.clickButton('บันทึกวันนัด', { inside: '[role="dialog"]' })
     await waitDialog(/บันทึกวันนัดแล้ว/, 'บันทึกสำเร็จ')
     const [p] = await sql("select to_char(start_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD HH24:MI') s, to_char(finish_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD HH24:MI') f, reason from public.job_plans where job_id = $1", [job])
-    if (p?.s !== `${bkk(0)} 10:30` || p?.f !== `${bkk(6)} 15:30` || p.reason !== null) throw new Error(JSON.stringify(p))
-    await waitDialog(/เริ่ม \d+ \S+ 10:30 น\. · คาดว่าเสร็จ \d+ \S+ 15:30 น\./, 'แผงแสดงวันเวลาที่นัด')
+    if (p?.s !== `${bkk(0)} 10:30` || p?.f !== `${bkk(6)} 13:00` || p.reason !== null) throw new Error(JSON.stringify(p))
+    await waitDialog(/เริ่มทำ\s*\d+ \S+ 10:30 น\.[\s\S]*คาดว่าเสร็จ\s*\d+ \S+ 13:00 น\.[\s\S]*ส่งลูกค้า\s*\d+ \S+/, 'แผงแสดงวันเวลาที่นัด + วันส่ง')
+    await h.ev(() => [...document.querySelectorAll('[role="dialog"] section h3')].find(x => x.textContent.includes('นัดวันผลิต'))?.closest('section')?.scrollIntoView({ block: 'start' }))
+    await h.screenshot('plan-view-375')
     const msgs = await sql("select count(*)::int n from public.inbox_messages where kind = 'job_plan' and job_id = $1", [job])
     if (msgs[0].n !== 0) throw new Error('นัดครั้งแรกที่ทันวันส่ง ไม่ควรแจ้งแอดมิน')
     return `เริ่ม ${p.s} · เสร็จ ${p.f}`
@@ -118,7 +133,7 @@ try {
     await h.clickButton('บันทึกวันนัด', { inside: '[role="dialog"]' })
     await waitDialog(/เลื่อนวันแล้ว · แจ้งแอดมินแล้ว/, 'เลื่อนสำเร็จ')
     const [m] = await sql("select title, body, audience from public.inbox_messages where kind = 'job_plan' and job_id = $1", [job])
-    if (!/^เลื่อนวันเสร็จ · ไม่ทันวันส่ง SC888101/.test(m?.title) || !/คาดว่าเสร็จ .+ 11:00 น\. \(เดิม .+ 10:30 น\. – .+ 15:30 น\.\) · เหตุผล: ผ้ามาช้า 3 วัน/.test(m.body) || m.audience.join() !== 'admin') throw new Error(JSON.stringify(m))
+    if (!/^เลื่อนวันเสร็จ · ไม่ทันวันส่ง SC888101/.test(m?.title) || !/คาดว่าเสร็จ .+ 11:00 น\. \(เดิม .+ 10:30 น\. – .+ 13:00 น\.\) · เหตุผล: ผ้ามาช้า 3 วัน/.test(m.body) || m.audience.join() !== 'admin') throw new Error(JSON.stringify(m))
     await waitDialog(/เลื่อนวันผลิต: เริ่ม/, 'ประวัติงานบอกการเลื่อน', 12000)
     return 'ต้องใส่เหตุผล · เตือนเลยวันส่ง · แจ้งแอดมินพร้อมเหตุผล'
   })

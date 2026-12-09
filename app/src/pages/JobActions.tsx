@@ -2,7 +2,7 @@ import { JobStockUse } from './stock/JobStockUse'
 import { STOCK_ITEM_COLUMNS, loadStockKinds, useStockPulse } from './stock/useStock'
 import { specFabric, toStockItem, toStockMove, usedByItem, type SpecFabric, type StockItem } from '../data/stock'
 import { DELAY_REPORT_ID } from './delayReport'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import { rpc } from '../data/useFactoryData'
 import { thaiError } from '../data/live'
@@ -12,7 +12,7 @@ import { openFormWindow } from '../lib/install'
 import { contentKey, mockupProblem, shrinkImage, uploadMockup } from '../data/mockups'
 import { signFiles, uploadFile } from '../data/files'
 import { etaFromDay, missingSteps, type Substep } from '../data/stationSteps'
-import { OUTSIDE_START_BLOCK, ROUTES, STATION_NAME, filmLabel, needsFilm, stationNo, thaiDay, type Job, type StationCode, type Vendor } from '../proto/model'
+import { OUTSIDE_START_BLOCK, ROUTES, STATION_NAME, filmLabel, needsFilm, stationNo, thaiDay, thaiDayDiff, WORK_END, WORK_START, type Job, type StationCode, type Vendor } from '../proto/model'
 import { checkPlanForm, firstStartInput, planInput, planPill } from '../proto/jobPlan'
 import { Pill } from '../components/ui'
 import { OutsourcePanel } from './OutsourcePanel'
@@ -25,7 +25,8 @@ import { touchJob } from '../data/jobKey'
 import { bookingDay } from '../proto/sewing'
 import { canCancelJob, canCloseIssue, canOpenPage, canReportDelay, canSeeStockPrice, type EmployeeRole } from '../auth/access'
 import { dangerBtn, fieldClass, okBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
-import { IconAlert, IconCheck, IconFilm, IconPackage, IconPause, IconPlay } from '../components/icons'
+import { TONE } from '../components/tone'
+import { IconAlert, IconAlertCircle, IconCalendar, IconCheck, IconFilm, IconFlag, IconPackage, IconPause, IconPlay, IconTruck } from '../components/icons'
 import { Tr } from '../i18n/Tr'
 import { useT, type Word } from '../i18n/lang'
 import { QueueReasonPrompt } from './QueueReason'
@@ -38,7 +39,7 @@ import { LineSummaryButton, RevisionBanner, ViewConfirmation } from './Revision'
 import { MaterialsCheck } from './MaterialsCheck'
 import { CustomerSignaturePanel } from './CustomerSignature'
 import { fromBangkokInput, toMaterialItem, type MaterialItem, type MaterialPhoto } from '../data/materialsCheck'
-import { DateInput, DateTimeInput } from '../components/DateTimeInput'
+import { DateInput, TimeInput } from '../components/DateTimeInput'
 import { CUT_COUNT_BLOCK, canRecordCutCount, cutCountBlocks } from '../data/cutCount'
 
 type Reason = { code: string; grp: string; name: string }
@@ -824,52 +825,131 @@ function PlanPanel({ job: j, canEdit, busy, now, act }: { job: Job; canEdit: boo
   const [start, setStart] = useState('')
   const [finish, setFinish] = useState('')
   const [reason, setReason] = useState('')
+  const hintId = useId()
   const pill = planPill(j, now)
   if (!pill) return null
   const plan = j.plan
   const check = checkPlanForm(j, start, finish, reason, now)
+  const finishAt = fromBangkokInput(finish)
   const open = () => { setStart(plan ? planInput(plan.start) : firstStartInput(now)); setFinish(plan ? planInput(plan.finish) : ''); setReason(''); setEditing(true) }
   const save = async () => {
-    if (check.error) return
-    const from = fromBangkokInput(start), to = fromBangkokInput(finish)
-    if (!from || !to) return
-    const ok = await act('set_job_plan', { p_start: from.toISOString(), p_finish: to.toISOString(), p_reason: reason.trim() || null },
+    const from = fromBangkokInput(start)
+    if (check.error || !from || !finishAt) return
+    const ok = await act('set_job_plan', { p_start: from.toISOString(), p_finish: finishAt.toISOString(), p_reason: reason.trim() || null },
       plan ? { th: 'เลื่อนวันแล้ว · แจ้งแอดมินแล้ว' } : { th: 'บันทึกวันนัดแล้ว · แอดมินเห็นวันคาดว่าเสร็จแล้ว' })
     if (ok) setEditing(false)
   }
+  const ahead = finishAt ? thaiDayDiff(j.due, finishAt) : 0
   return (
-    <Section title="นัดวันผลิต" tone={pill.tone === 'danger' ? 'danger' : pill.tone === 'warn' ? 'warn' : undefined}>
+    <Section title="นัดวันผลิต" icon={<IconCalendar className="size-5" />} tone={pill.tone === 'danger' ? 'danger' : pill.tone === 'warn' ? 'warn' : undefined}>
       <p><Pill tone={pill.tone} wrap><Tr inline th={pill.text.th} vars={pill.text.vars} /></Pill></p>
-      {plan ? (
-        <p className="mt-2 font-medium">
-          <Tr inline th="เริ่ม {at} น." vars={{ at: { at: plan.start, time: true } }} /> · <Tr inline th="คาดว่าเสร็จ {at} น." vars={{ at: { at: plan.finish, time: true } }} />
-        </p>
-      ) : (
-        <p className="mt-2 text-muted"><Tr th={canEdit ? 'นัดวันเวลาเริ่มและวันเวลาคาดว่าเสร็จ ให้แอดมินแจ้งลูกค้า' : 'ฝ่ายผลิตยังไม่นัดวันเริ่มและวันคาดว่าเสร็จ'} /></p>
+      {!editing && (
+        <>
+          <dl className="mt-3 grid gap-2">
+            {plan && <PlanRow icon={IconPlay} label="เริ่มทำ"><Tr inline th="{at} น." vars={{ at: { at: plan.start, time: true } }} /></PlanRow>}
+            {plan && <PlanRow icon={IconFlag} label="คาดว่าเสร็จ" strong><Tr inline th="{at} น." vars={{ at: { at: plan.finish, time: true } }} /></PlanRow>}
+            <PlanRow icon={IconTruck} label="ส่งลูกค้า"><Tr inline th="{at}" vars={{ at: { at: j.due } }} /></PlanRow>
+          </dl>
+          {!plan && <p className="mt-3 text-muted"><Tr th={canEdit ? 'นัดวันเวลาเริ่มและวันเวลาคาดว่าเสร็จ ให้แอดมินแจ้งลูกค้า' : 'ฝ่ายผลิตยังไม่นัดวันเริ่มและวันคาดว่าเสร็จ'} /></p>}
+          {plan?.reason && <p className="mt-2 text-sm break-words text-muted"><Tr th="เหตุผลที่เลื่อนล่าสุด: {reason}" vars={{ reason: plan.reason }} /></p>}
+          {canEdit && (
+            <button type="button" disabled={busy} className={`${plan ? secondaryBtn : okBtn} mt-3 w-full`} onClick={open}>
+              <IconCalendar className="size-5 shrink-0" /><Tr th={plan ? 'เลื่อนวัน' : 'นัดวัน'} />
+            </button>
+          )}
+        </>
       )}
-      {plan?.reason && <p className="mt-1 text-sm break-words text-muted"><Tr th="เหตุผลที่เลื่อนล่าสุด: {reason}" vars={{ reason: plan.reason }} /></p>}
       {canEdit && editing && (
         <div className="mt-3 grid gap-3">
-          <div className="grid gap-3">
-            <div data-plan="start" className="grid gap-1 font-medium"><Tr th="วันเวลาเริ่ม" /><DateTimeInput label={t('วันเวลาเริ่ม')} value={start} onChange={setStart} /></div>
-            <div data-plan="finish" className="grid gap-1 font-medium"><Tr th="วันเวลาคาดว่าเสร็จ" /><DateTimeInput label={t('วันเวลาคาดว่าเสร็จ')} value={finish} min={thaiDay(now)} onChange={setFinish} /></div>
-          </div>
+          {plan && (
+            <p className="text-sm text-muted">
+              <Tr inline th="เดิม: เริ่ม {start} น. · เสร็จ {finish} น." vars={{ start: { at: plan.start, time: true }, finish: { at: plan.finish, time: true } }} />
+            </p>
+          )}
+          <PlanWhen step="start" icon={IconPlay} title="เริ่มทำ" value={start} onChange={setStart} defaultTime={WORK_START} />
+          <PlanWhen step="finish" icon={IconFlag} title="คาดว่าเสร็จ" value={finish} onChange={setFinish} defaultTime={WORK_END} minDay={thaiDay(now)} />
+          <p data-plan="due" className={`flex items-start gap-2 rounded-xl px-3 py-2 font-medium ${!finishAt ? TONE.neutral.soft : check.afterDue ? TONE.danger.soft : TONE.ok.soft}`}>
+            {finishAt && check.afterDue ? <IconAlert className="mt-0.5 size-5 shrink-0" /> : finishAt ? <IconCheck className="mt-0.5 size-5 shrink-0" /> : <IconTruck className="mt-0.5 size-5 shrink-0" />}
+            <span>
+              {!finishAt ? <Tr inline th="วันส่งลูกค้า {at}" vars={{ at: { at: j.due } }} />
+                : check.afterDue ? <Tr inline th="เลยวันส่งลูกค้า ({at}) · บันทึกได้ แต่แอดมินจะได้รับแจ้งเตือน" vars={{ at: { at: j.due } }} />
+                : ahead > 0 ? <Tr inline th="ทันวันส่งลูกค้า {at} · เสร็จก่อน {n} วัน" vars={{ at: { at: j.due }, n: ahead }} />
+                : <Tr inline th="ทันวันส่งลูกค้า {at} · เสร็จวันส่งพอดี" vars={{ at: { at: j.due } }} />}
+            </span>
+          </p>
           {check.needsReason && (
-            <label data-plan="reason" className="grid gap-1 font-medium"><Tr th="เหตุผลที่เลื่อน" />
-              <textarea rows={2} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} className={fieldClass} />
+            <label data-plan="reason" className="grid gap-1 font-semibold"><Tr th="เหตุผลที่เลื่อน" />
+              <textarea rows={2} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} placeholder={t('เช่น ผ้ามาช้า 2 วัน · จักรเย็บเสีย 1 ตัว')} className={`${fieldClass} py-2 font-normal`} />
+              <span className="text-sm font-normal text-muted"><Tr th="แอดมินเห็นเหตุผลนี้เพื่อแจ้งลูกค้า" /></span>
             </label>
           )}
-          {check.afterDue && <p role="alert" className="font-medium text-danger"><Tr th="เลยวันส่งลูกค้า ({at}) · บันทึกได้ แต่แอดมินจะได้รับแจ้งเตือน" vars={{ at: { at: j.due } }} /></p>}
-          <button type="button" disabled={busy || !!check.error} className={okBtn} onClick={() => void save()}>
-            {check.error ? <Tr th={check.error} /> : <><IconCheck className="size-5 shrink-0" /><Tr th="บันทึกวันนัด" /></>}
-          </button>
-          <button type="button" className={secondaryBtn} onClick={() => setEditing(false)}><Tr th="ยกเลิก" /></button>
+          {check.error && <p id={hintId} data-plan="hint" className="flex items-start gap-2 text-sm text-muted"><IconAlertCircle className="mt-0.5 size-4 shrink-0" /><Tr inline th={check.error} /></p>}
+          <div className="grid grid-cols-[1fr_2fr] gap-2">
+            <button type="button" className={secondaryBtn} onClick={() => setEditing(false)}><Tr th="ยกเลิก" /></button>
+            <button type="button" disabled={busy || !!check.error} aria-describedby={check.error ? hintId : undefined} className={okBtn} onClick={() => void save()}>
+              <IconCheck className="size-5 shrink-0" /><Tr th="บันทึกวันนัด" />
+            </button>
+          </div>
         </div>
       )}
-      {canEdit && !editing && (
-        <button type="button" disabled={busy} className={`${plan ? secondaryBtn : okBtn} mt-3 w-full`} onClick={open}><Tr th={plan ? 'เลื่อนวัน' : 'นัดวัน'} /></button>
-      )}
     </Section>
+  )
+}
+
+function PlanRow({ icon: Icon, label, strong, children }: { icon: typeof IconPlay; label: string; strong?: boolean; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[auto_6.5rem_1fr] items-center gap-2">
+      <span className="grid size-8 place-items-center rounded-full bg-paper text-muted"><Icon className="size-4" /></span>
+      <dt className="text-muted"><Tr th={label} /></dt>
+      <dd className={strong ? 'font-semibold' : 'font-medium'}>{children}</dd>
+    </div>
+  )
+}
+
+const QUICK_TIMES = [WORK_START, '13:00', WORK_END] as const
+
+// เลือกวันกับเวลาแยกกัน ส่งค่าเมื่อครบทั้งคู่ · เวลาตั้งต้นให้กดแค่วัน
+function PlanWhen({ step, icon: Icon, title, value, onChange, defaultTime, minDay }: {
+  step: 'start' | 'finish'; icon: typeof IconPlay; title: string; value: string; onChange: (value: string) => void; defaultTime: string; minDay?: string
+}) {
+  const t = useT()
+  const [day = '', time = ''] = value ? value.split('T') : []
+  const [draftDay, setDraftDay] = useState(day)
+  const [draftTime, setDraftTime] = useState(time || defaultTime)
+  const [seen, setSeen] = useState(value)
+  if (value !== seen) {
+    setSeen(value)
+    if (value) { setDraftDay(day); setDraftTime(time) }
+  }
+  const emit = (d: string, tm: string) => {
+    const out = d && tm ? `${d}T${tm}` : ''
+    setSeen(out)
+    onChange(out)
+  }
+  return (
+    <div role="group" aria-label={t(title)} data-plan={step} className="grid gap-3 rounded-xl border border-line bg-paper p-3">
+      <p className="flex items-center gap-2 font-semibold">
+        <span className="grid size-8 place-items-center rounded-full bg-brand-soft text-brand"><Icon className="size-4" /></span><Tr th={title} />
+      </p>
+      <span data-datetime-input data-value={value} className="grid gap-3">
+        <span className="grid gap-1">
+          <span className="text-sm text-muted"><Tr th="วันที่" /></span>
+          <DateInput label={t(title)} value={draftDay} min={minDay} onChange={d => { setDraftDay(d); emit(d, draftTime) }} />
+        </span>
+        <span className="grid gap-1">
+          <span className="text-sm text-muted"><Tr th="เวลา" /></span>
+          <TimeInput label={t(title)} value={draftTime} onChange={tm => { setDraftTime(tm); emit(draftDay, tm) }} />
+          <span role="group" aria-label={t('เลือกเวลาเร็ว')} className="grid grid-cols-3 gap-2">
+            {QUICK_TIMES.map(q => (
+              <button key={q} type="button" aria-pressed={draftTime === q} onClick={() => { setDraftTime(q); emit(draftDay, q) }}
+                className={`min-h-12 rounded-xl border text-base font-semibold ${draftTime === q ? 'border-brand bg-brand text-white' : 'border-line bg-card text-ink hover:bg-brand-soft'}`}>
+                {q} <span className="text-sm font-normal">{t('น.')}</span>
+              </button>
+            ))}
+          </span>
+        </span>
+      </span>
+    </div>
   )
 }
 
