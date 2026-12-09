@@ -1,8 +1,7 @@
-// ขั้นรอผลิต: แอดมินพิมพ์รายการวัตถุดิบ ติ๊กครบ ถ่ายรูป แล้วปล่อยเข้าไลน์ · ระบบจำลองในเครื่องเท่านั้น
+// ขั้นรอผลิต: แอดมินพิมพ์รายการวัตถุดิบ ติ๊กครบ (รูปไม่บังคับ) แล้วปล่อยเข้าไลน์ · ระบบจำลองในเครื่องเท่านั้น
 import { startLocalStack } from './server.mjs'
 import { openChrome, waitFor } from './chrome.mjs'
 import { createFixtures } from './fixtures.mjs'
-import { readFile } from 'node:fs/promises'
 
 const stack = await startLocalStack()
 if (!/^http:\/\/127\.0\.0\.1:/.test(stack.origin)) throw new Error('ต้องเป็นระบบในเครื่องเท่านั้น')
@@ -167,8 +166,8 @@ try {
     const checked = await h.ev(() => [...document.querySelectorAll('[role="dialog"] [role="checkbox"]')].map(b => b.getAttribute('aria-checked')))
     if (checked.join() !== 'true,true') throw new Error('สถานะติ๊กหลังลบ ' + checked)
     const again = await releaseButton()
-    if (!again?.disabled || !/ถ่ายรูปวัตถุดิบอย่างน้อย 1 รูป/.test(again.reason)) throw new Error(JSON.stringify(again))
-    return 'ติ๊ก 2 · ลบ 1 · รายการเดิมคงติ๊ก · ยังติดรูป'
+    if (!again || again.disabled) throw new Error(JSON.stringify(again))
+    return 'ติ๊ก 2 · ลบ 1 · รายการเดิมคงติ๊ก · ยังไม่มีรูปก็ปล่อยได้'
   })
 
   await step('admin-photographs-materials', async () => {
@@ -249,17 +248,15 @@ try {
   await step('sample-job-goes-to-sample', async () => {
     const [m] = await sql("select array_agg(id) ids from public.job_materials where job_id = $1", [sample])
     for (const mid of m.ids) await as(id('admin1'), 'public.check_material($2::bigint, true)', [mid])
-    const photo = 'SC888002/abcdef12.jpg'
-    await sql("insert into private.file_objects (kind, path, size, content_type) values ('mockups', $1, 40, 'image/jpeg')", [photo])
-    stack.r2Store.set('mockups/' + photo, { bytes: new Uint8Array(await readFile(fx.backJpg)), type: 'image/jpeg' })
-    await as(id('admin1'), 'public.add_material_photos($2::uuid, $3::text[])', [sample, [photo]])
     await h.goto('admin1', `#/board?job=${sample}`, 1440)
-    await waitDialog(/ติ๊กแล้ว 2\/2 รายการ · รูป 1 รูป/, 'พร้อมปล่อย')
+    await waitDialog(/ติ๊กแล้ว 2\/2 รายการ · รูป 0 รูป/, 'พร้อมปล่อยโดยไม่มีรูป')
     await h.clickButton('ปล่อยเข้าไลน์การผลิต', { exact: true, inside: '[role="dialog"]' })
     await waitDialog(/ไปขึ้นตัวอย่างที่สถานีแรก/, 'กล่องยืนยันงานตัวอย่าง')
     await h.clickButton('ยืนยันปล่อยเข้าไลน์', { exact: true, inside: '[role="dialog"]' })
     await waitFor(async () => (await sql('select phase from public.jobs where id = $1', [sample]))[0].phase === 'sample', 'งานไปขึ้นตัวอย่าง', 10000)
-    return 'งานขึ้นตัวอย่างไปขั้นตัวอย่าง'
+    const [ev] = await sql("select payload from public.events where job_id = $1 and type = 'released'", [sample])
+    if (ev?.payload?.photos !== 0) throw new Error(JSON.stringify(ev))
+    return 'ไม่มีรูปวัตถุดิบก็ปล่อยได้ · งานขึ้นตัวอย่างไปขั้นตัวอย่าง'
   })
 
   await step('outsource-from-waiting-without-check', async () => {

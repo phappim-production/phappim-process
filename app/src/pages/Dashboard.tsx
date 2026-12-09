@@ -570,7 +570,7 @@ const materialsLate = (j: Job, now: Date) => j.phase === 'materials' && material
 
 function receivedWhere(jobs: Job[], no: string): string {
   const phase = jobs.find(j => j.no === no)?.phase
-  if (phase === 'materials') return ' · อยู่คอลัมน์ "รอผลิต" เช็ควัตถุดิบ + ถ่ายรูป แล้วกดปล่อยเข้าไลน์การผลิต'
+  if (phase === 'materials') return ' · อยู่คอลัมน์ "รอผลิต" เช็ควัตถุดิบ แล้วกดปล่อยเข้าไลน์การผลิต'
   return phase ? ' · ขึ้นบอร์ดสถานีแรกทันที' : ''
 }
 
