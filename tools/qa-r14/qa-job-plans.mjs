@@ -1,4 +1,4 @@
-// ฝ่ายผลิตนัดวันเริ่ม + วันคาดว่าเสร็จหลังปล่อยงาน · เลื่อนต้องมีเหตุผล · แอดมินเห็นบนบอร์ด รายละเอียดงาน หน้ากำหนดส่ง และกล่องจดหมาย · ระบบจำลองในเครื่องเท่านั้น
+// ฝ่ายผลิตนัดวันเวลาเริ่ม + วันเวลาคาดว่าเสร็จหลังปล่อยงาน · เลื่อนต้องมีเหตุผล · แอดมินเห็นบนบอร์ด รายละเอียดงาน หน้ากำหนดส่ง และกล่องจดหมาย · ระบบจำลองในเครื่องเท่านั้น
 import { startLocalStack } from './server.mjs'
 import { openChrome, waitFor } from './chrome.mjs'
 
@@ -38,9 +38,15 @@ const noSideScroll = async () => {
 }
 const bkk = days => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + days * 86_400_000))
 const planButton = () => h.ev(() => {
-  const b = [...document.querySelectorAll('[role="dialog"] button')].find(x => /บันทึกวันนัด|เลื่อนวันต้องบอกเหตุผล|เลือกวันเริ่ม|วันที่ยังเหมือนเดิม|วันคาดว่าเสร็จต้อง/.test(x.textContent))
-  return b ? { disabled: b.disabled, text: b.textContent.trim() } : null
+  const b = [...document.querySelectorAll('[role="dialog"] button')].find(x => x.textContent.trim() === 'บันทึกวันนัด')
+  const hint = b?.getAttribute('aria-describedby') ? document.getElementById(b.getAttribute('aria-describedby'))?.textContent.trim() ?? '' : ''
+  return b ? { disabled: b.disabled, text: hint } : null
 })
+const quickTime = (step, time) => h.ev((s, tm) => {
+  const b = [...document.querySelectorAll(`[role="dialog"] [data-plan="${s}"] button[aria-pressed]`)].find(x => x.textContent.trim().startsWith(tm))
+  b?.click()
+  return b ? b.getAttribute('aria-pressed') : null
+}, step, time)
 
 try {
   await fetch(stack.origin + '/__qa/reset', { method: 'POST' })
@@ -83,19 +89,30 @@ try {
 
   await step('production-sets-plan-375', async () => {
     await h.goto('prod1', `#/board?job=${job}`, 375)
-    await waitDialog(/นัดวันเริ่มและวันคาดว่าเสร็จ ให้แอดมินแจ้งลูกค้า/, 'แผงนัดวันฝั่งฝ่ายผลิต')
+    await waitDialog(/นัดวันเวลาเริ่มและวันเวลาคาดว่าเสร็จ ให้แอดมินแจ้งลูกค้า/, 'แผงนัดวันฝั่งฝ่ายผลิต')
     await h.clickButton('นัดวัน', { exact: true, inside: '[role="dialog"]' })
-    await waitFor(async () => (await planButton())?.disabled === true && /เลือกวันเริ่ม/.test((await planButton()).text), 'ยังไม่เลือกวันเสร็จ = ปุ่มบอกเหตุผล')
-    await h.fillInput('[role="dialog"] [data-plan="start"] input[type="date"]', bkk(0))
-    await h.fillInput('[role="dialog"] [data-plan="finish"] input[type="date"]', bkk(6))
+    await waitFor(async () => (await planButton())?.disabled === true && /เลือกวันเวลาเริ่ม/.test((await planButton()).text), 'ยังไม่เลือกวันเวลาเสร็จ = ปุ่มบอกเหตุผล')
+    const startValue = await h.ev(() => document.querySelector('[role="dialog"] [data-plan="start"] [data-datetime-input]')?.getAttribute('data-value'))
+    if (startValue !== `${bkk(0)}T09:00`) throw new Error('วันเวลาเริ่มตั้งต้นควรเป็นวันนี้ 09:00 · ได้ ' + startValue)
+    await h.fillInput('[role="dialog"] [data-plan="start"] input[type="datetime-local"]', `${bkk(0)}T10:30`)
+    const pressed = await h.ev(() => document.querySelector('[role="dialog"] [data-plan="finish"] button[aria-pressed="true"]')?.textContent.trim())
+    if (!/^18:00/.test(pressed ?? '')) throw new Error('เวลาเสร็จตั้งต้นควรเป็น 18:00 · ได้ ' + pressed)
+    await waitDialog(/วันส่งลูกค้า \d+ \S+/, 'กล่องบอกวันส่งลูกค้าก่อนเลือกวันเสร็จ')
+    await h.fillInput('[role="dialog"] [data-plan="finish"] input[type="datetime-local"]', `${bkk(6)}T15:30`)
+    if (await quickTime('finish', '13:00') === null) throw new Error('ไม่พบปุ่มเวลาเร็ว 13:00')
+    await waitDialog(/ทันวันส่งลูกค้า \d+ \S+ · เสร็จก่อน \d+ วัน/, 'กล่องบอกว่าทันวันส่ง')
     if (/เหตุผลที่เลื่อน/.test(await dialogText())) throw new Error('นัดครั้งแรกไม่ควรถามเหตุผล')
     await h.screenshot('plan-form-375', { fullPage: true })
+    await h.ev(() => document.querySelector('[role="dialog"] [data-plan="start"]')?.closest('section')?.scrollIntoView({ block: 'start' }))
+    await h.screenshot('plan-form-top-375')
     await noSideScroll()
     await h.clickButton('บันทึกวันนัด', { inside: '[role="dialog"]' })
     await waitDialog(/บันทึกวันนัดแล้ว/, 'บันทึกสำเร็จ')
-    const [p] = await sql('select start_on::text s, finish_on::text f, reason from public.job_plans where job_id = $1', [job])
-    if (p?.s !== bkk(0) || p?.f !== bkk(6) || p.reason !== null) throw new Error(JSON.stringify(p))
-    await waitDialog(/คาดว่าเสร็จ \d+ \S+/, 'แผงแสดงวันที่นัด')
+    const [p] = await sql("select to_char(start_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD HH24:MI') s, to_char(finish_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD HH24:MI') f, reason from public.job_plans where job_id = $1", [job])
+    if (p?.s !== `${bkk(0)} 10:30` || p?.f !== `${bkk(6)} 13:00` || p.reason !== null) throw new Error(JSON.stringify(p))
+    await waitDialog(/เริ่มทำ\s*\d+ \S+ 10:30 น\.[\s\S]*คาดว่าเสร็จ\s*\d+ \S+ 13:00 น\.[\s\S]*ส่งลูกค้า\s*\d+ \S+/, 'แผงแสดงวันเวลาที่นัด + วันส่ง')
+    await h.ev(() => [...document.querySelectorAll('[role="dialog"] section h3')].find(x => x.textContent.includes('นัดวันผลิต'))?.closest('section')?.scrollIntoView({ block: 'start' }))
+    await h.screenshot('plan-view-375')
     const msgs = await sql("select count(*)::int n from public.inbox_messages where kind = 'job_plan' and job_id = $1", [job])
     if (msgs[0].n !== 0) throw new Error('นัดครั้งแรกที่ทันวันส่ง ไม่ควรแจ้งแอดมิน')
     return `เริ่ม ${p.s} · เสร็จ ${p.f}`
@@ -105,8 +122,8 @@ try {
     await h.goto('prod1', `#/board?job=${job}`, 768)
     await waitDialog(/คาดว่าเสร็จ/, 'แผงนัดวัน')
     await h.clickButton('เลื่อนวัน', { exact: true, inside: '[role="dialog"]' })
-    await waitFor(async () => /วันที่ยังเหมือนเดิม/.test((await planButton())?.text ?? ''), 'วันเดิม = กดบันทึกไม่ได้ บอกเหตุผล')
-    await h.fillInput('[role="dialog"] [data-plan="finish"] input[type="date"]', bkk(25))
+    await waitFor(async () => /วันเวลายังเหมือนเดิม/.test((await planButton())?.text ?? ''), 'วันเวลาเดิม = กดบันทึกไม่ได้ บอกเหตุผล')
+    await h.fillInput('[role="dialog"] [data-plan="finish"] input[type="datetime-local"]', `${bkk(25)}T11:00`)
     await waitDialog(/เลยวันส่งลูกค้า \(.+\) · บันทึกได้ แต่แอดมินจะได้รับแจ้งเตือน/, 'เตือนเลยวันส่ง')
     const b = await planButton()
     if (!b?.disabled || !/เลื่อนวันต้องบอกเหตุผล/.test(b.text)) throw new Error(JSON.stringify(b))
@@ -116,7 +133,7 @@ try {
     await h.clickButton('บันทึกวันนัด', { inside: '[role="dialog"]' })
     await waitDialog(/เลื่อนวันแล้ว · แจ้งแอดมินแล้ว/, 'เลื่อนสำเร็จ')
     const [m] = await sql("select title, body, audience from public.inbox_messages where kind = 'job_plan' and job_id = $1", [job])
-    if (!/^เลื่อนวันเสร็จ · ไม่ทันวันส่ง SC888101/.test(m?.title) || !/เหตุผล: ผ้ามาช้า 3 วัน/.test(m.body) || m.audience.join() !== 'admin') throw new Error(JSON.stringify(m))
+    if (!/^เลื่อนวันเสร็จ · ไม่ทันวันส่ง SC888101/.test(m?.title) || !/คาดว่าเสร็จ .+ 11:00 น\. \(เดิม .+ 10:30 น\. – .+ 13:00 น\.\) · เหตุผล: ผ้ามาช้า 3 วัน/.test(m.body) || m.audience.join() !== 'admin') throw new Error(JSON.stringify(m))
     await waitDialog(/เลื่อนวันผลิต: เริ่ม/, 'ประวัติงานบอกการเลื่อน', 12000)
     return 'ต้องใส่เหตุผล · เตือนเลยวันส่ง · แจ้งแอดมินพร้อมเหตุผล'
   })
@@ -127,7 +144,7 @@ try {
     await h.screenshot('plan-board-late-1440')
     await h.goto('admin1', `#/board?job=${job}`, 1440)
     await waitDialog(/เหตุผลที่เลื่อนล่าสุด: ผ้ามาช้า 3 วัน/, 'รายละเอียดงานบอกเหตุผล')
-    await waitDialog(/ฝ่ายผลิตนัดเสร็จ คาดว่าเสร็จ \d+ \S+ · ไม่ทันวันส่ง/, 'หัวรายละเอียดงานบอกวันที่ฝ่ายผลิตนัด')
+    await waitDialog(/ฝ่ายผลิตนัดเสร็จ คาดว่าเสร็จ \d+ \S+ 11:00 น\. · ไม่ทันวันส่ง/, 'หัวรายละเอียดงานบอกวันเวลาที่ฝ่ายผลิตนัด')
     await h.screenshot('plan-drawer-admin-1440')
     return 'การ์ดแดง ไม่ทันวันส่ง · รายละเอียดงานมีเหตุผล'
   })
@@ -136,7 +153,7 @@ try {
     await h.goto('admin1', '#/deliveries', 1440)
     await h.waitText('SC888101')
     const text = await bodyText()
-    if (!/คาดว่าเสร็จ \d+ \S+ · ไม่ทันวันส่ง/.test(text) || !/ยังไม่นัดวันเสร็จ/.test(text)) throw new Error(text.slice(0, 600))
+    if (!/คาดว่าเสร็จ \d+ \S+ 11:00 น\. · ไม่ทันวันส่ง/.test(text) || !/ยังไม่นัดวันเสร็จ/.test(text)) throw new Error(text.slice(0, 600))
     await h.screenshot('plan-deliveries-1440')
     await h.goto('admin1', '#/deliveries', 375)
     await h.waitText('SC888101')
@@ -163,18 +180,18 @@ try {
   await step('overdue-plan-must-move-forward', async () => {
     const [{ id: late }] = await sql("select id from public.jobs where confirmation_no = 'SC888102'")
     await as(id('prod1'), `public.set_job_plan($2::uuid, current_date, current_date + 3) as x`, [late])
-    await sql("update public.job_plans set start_on = current_date - 6, finish_on = current_date - 1 where job_id = $1", [late])
+    await sql("update public.job_plans set start_at = now() - interval '6 days', finish_at = date_trunc('minute', now()) - interval '1 minute' where job_id = $1", [late])
     await h.goto('prod1', `#/board?job=${late}`, 375)
-    await waitDialog(/เลยวันที่นัดเสร็จ/, 'ป้ายเลยวันที่นัด')
+    await waitDialog(/เลยเวลานัดเสร็จ \d+ \S+ \d\d:\d\d น\./, 'ป้ายเลยเวลานัด (เลยไป 1 นาที)')
     await h.clickButton('เลื่อนวัน', { exact: true, inside: '[role="dialog"]' })
-    await waitFor(async () => /วันคาดว่าเสร็จต้องไม่ก่อนวันนี้/.test((await planButton())?.text ?? ''), 'วันเดิมผ่านไปแล้ว = ปุ่มบอกเหตุผล')
-    await h.fillInput('[role="dialog"] [data-plan="finish"] input[type="date"]', bkk(3))
+    await waitFor(async () => /เวลาคาดว่าเสร็จต้องไม่ก่อนตอนนี้/.test((await planButton())?.text ?? ''), 'เวลาเดิมผ่านไปแล้ว = ปุ่มบอกเหตุผล')
+    await h.fillInput('[role="dialog"] [data-plan="finish"] input[type="datetime-local"]', `${bkk(3)}T16:00`)
     await h.fillInput('[role="dialog"] [data-plan="reason"] textarea', 'ตัดงานช้า')
     await h.clickButton('บันทึกวันนัด', { inside: '[role="dialog"]' })
     await waitDialog(/เลื่อนวันแล้ว/, 'เลื่อนจากวันที่เลยแล้ว')
-    await waitDialog(/คาดว่าเสร็จ \d+ \S+/, 'ป้ายกลับเป็นวันใหม่')
-    if (/เลยวันที่นัดเสร็จ/.test(await dialogText())) throw new Error('ป้ายแดงยังค้าง')
-    return 'นัดเลยวันแล้วขึ้นแดง · เลื่อนไปวันใหม่ได้ ป้ายกลับเป็นปกติ'
+    await waitDialog(/คาดว่าเสร็จ \d+ \S+ 16:00 น\./, 'ป้ายกลับเป็นวันเวลาใหม่')
+    if (/เลยเวลานัดเสร็จ/.test(await dialogText())) throw new Error('ป้ายแดงยังค้าง')
+    return 'เลยเวลานัด 1 นาทีขึ้นแดง · เลื่อนไปวันเวลาใหม่ได้ ป้ายกลับเป็นปกติ'
   })
 
   await step('split-part-gets-own-plan', async () => {
@@ -182,7 +199,7 @@ try {
     const rows = await sql('select job_id from public.job_plans where job_id = any($1::uuid[])', [[job, part]])
     if (rows.length !== 1 || rows[0].job_id !== job) throw new Error(JSON.stringify(rows))
     await h.goto('prod1', `#/board?job=${part}`, 375)
-    await waitDialog(/นัดวันเริ่มและวันคาดว่าเสร็จ ให้แอดมินแจ้งลูกค้า/, 'ส่วนที่แบ่งออกยังไม่มีวันนัด')
+    await waitDialog(/นัดวันเวลาเริ่มและวันเวลาคาดว่าเสร็จ ให้แอดมินแจ้งลูกค้า/, 'ส่วนที่แบ่งออกยังไม่มีวันนัด')
     return 'งานแม่เก็บวันเดิม · ส่วนที่แบ่งออกต้องนัดเอง'
   })
 
