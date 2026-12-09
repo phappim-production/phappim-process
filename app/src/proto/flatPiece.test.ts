@@ -91,9 +91,9 @@ describe('อ่านจากใบยืนยัน', () => {
     expect(piecesFromSpec(part)).toEqual([{ ...newPiece('pc1', 101.6, 50.8, 2, 'ป้ายหน้าร้าน'), hem: 3 }])
   })
   it('สินค้าที่มีรายการขนาดแต่ไม่มีตารางไซซ์ = ผ้าผืน', () => {
-    const j = readJobSpec({ product: 'banner', p: { banner: { fabric: 'ผ้าไซลอน', items: [{ w: 300, h: 100, qty: 4 }] } } })
+    const j = readJobSpec({ product: 'banner', p: { banner: { fabric: 'ผ้าโซลอน', items: [{ w: 300, h: 100, qty: 4 }] } } })
     expect(j.type).toBe('flat')
-    expect(j.fabric).toBe('ผ้าไซลอน')
+    expect(j.fabric).toBe('ผ้าโซลอน')
     expect(j.pieces[0]).toMatchObject({ w: 300, h: 100, qty: 4, hem: 2 })
     expect(readJobSpec({ product: 'tshirt', p: { tshirt: { sizes: [{ q: { M: 1 } }] } } }).type).toBe('tee')
   })
