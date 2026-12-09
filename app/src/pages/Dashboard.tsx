@@ -10,6 +10,8 @@ import {
 import { sewFloorOf, simulate } from '../proto/capacity'
 import { planPill } from '../proto/jobPlan'
 import { durationWord, relDayWord } from '../proto/format'
+import { DoneJobResults } from '../components/DoneJobResults'
+import { useDoneJobSearch } from '../data/useDoneJobSearch'
 import { Card, DueLabel, MockupThumb, Pill, RouteBadge, StatTile, ViewSwitch, pillGroup, pillItem, pillOff, pillOn } from '../components/ui'
 import { thaiError } from '../data/live'
 import { jobKey, jobVersion } from '../data/jobKey'
@@ -280,6 +282,8 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
   const matchingColumns = columns.filter(c => station === 'all' ? (byColumn.get(c.key)?.length ?? 0) > 0 : c.key === station)
   const visibleCount = matchingColumns.reduce((sum, c) => sum + (byColumn.get(c.key)?.length ?? 0), 0)
   const hasFilters = filter !== 'all' || route !== 'all' || wholeFactory
+  const shownIds = matchingColumns.flatMap(c => (byColumn.get(c.key) ?? []).map(j => j.id))
+  const doneSearch = useDoneJobSearch(view === 'board' && activeTab === 'board' && !focusStation ? query : '', shownIds)
   const openVersion = openJob ? `${jobKey(openJob)}#${jobVersion(openJob.id)}` : ''
   const drawer = openJob && (
     <JobDrawer job={openJob} now={now} onClose={() => setOpenId(null)}
@@ -476,7 +480,7 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
             )}
           </div>
           {visibleCount === 0 ? (
-            <Card className="p-5 text-muted"><Tr th="ไม่พบงานตามที่เลือก" /></Card>
+            !doneSearch.loading && !doneSearch.hits.length && <Card className="p-5 text-muted"><Tr th="ไม่พบงานตามที่เลือก" /></Card>
           ) : (
             // สถานีเรียงบนลงล่างตามลำดับกระบวนการ อ่านต่อกันได้ ไม่กระโดดซ้าย-ขวาเหมือนตารางหลายคอลัมน์
             <div className="grid min-w-0 gap-5">
@@ -494,6 +498,7 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
               ))}
             </div>
           )}
+          <DoneJobResults search={doneSearch} onOpen={setOpenId} />
           </>)}
         </div>
       )}

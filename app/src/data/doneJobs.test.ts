@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { doneJobFilter, doneLabel, toDoneHits, type DoneJobRow } from './doneJobs'
+import { doneJobFilter, doneLabel, doneWord, toDoneHits, type DoneJobRow } from './doneJobs'
+import { translate } from '../i18n/lang'
 
 const row = (over: Partial<DoneJobRow>): DoneJobRow => ({
   id: 'a', confirmation_no: 'SC691475-01', customer_name: 'โรงเรียนบ้านสวน', job_name: 'เสื้อกีฬาสี', product_type_code: 'sport',
@@ -35,4 +36,13 @@ describe('ค้นงานที่เสร็จแล้วจากฐา�
     expect(doneLabel({ finishedAt: new Date('2025-12-31T20:00:00Z'), deliveredAt: null })).toBe('เสร็จ 1 ม.ค. 69 · ยังไม่บันทึกส่ง')
     expect(doneLabel({ finishedAt: null, deliveredAt: null })).toBe('เสร็จแล้ว')
   })
+})
+
+it('ป้ายงานที่เสร็จแล้วบนบอร์ดแปลได้ทั้งไทยและพม่า · บอกวันจัดส่งหรือวันเสร็จ', () => {
+  const delivered = doneWord({ finishedAt: new Date('2026-11-02T03:00:00Z'), deliveredAt: new Date('2026-11-30T18:00:00Z') })
+  expect(translate('th', delivered.th, delivered.vars)).toBe('จัดส่งแล้ว 1 ธ.ค.')
+  expect(translate('my', delivered.th, delivered.vars)).toBe('ပို့ပြီး 01/12')
+  const waiting = doneWord({ finishedAt: new Date('2026-11-02T03:00:00Z'), deliveredAt: null })
+  expect(translate('th', waiting.th, waiting.vars)).toBe('เสร็จ 2 พ.ย. · ยังไม่บันทึกส่ง')
+  expect(doneWord({ finishedAt: null, deliveredAt: null })).toEqual({ th: 'เสร็จแล้ว' })
 })
