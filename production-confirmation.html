@@ -705,6 +705,14 @@ function POCKETS(positions, x={}){
       { c:'note', label:'ระยะอ้างอิง / สี / หมายเหตุ', t:'text', opt:true },
     ]};
 }
+const BUTTON_POS = ['สาบหน้า','ปลายแขน','ปก (ปกติดกระดุม)','กระเป๋า'];
+function BUTTON_DETAIL(when, x={}){
+  return [
+    T('button_color','สีกระดุม',{ req:true, ph:'เช่น ขาว · ดำ · สีเดียวกับผ้า', when }),
+    N('button_count','จำนวนกระดุมต่อตัว','เม็ด',{ req:true, when }),
+    C('button_pos','ตำแหน่งกระดุม',x.positions||BUTTON_POS,{ req:true, other:true, def:x.def, when }),
+  ];
+}
 const TECH_DETAIL = [
   T('emb_colors','งานปัก: สีด้ายปัก / จำนวนสี',{ req:true, wide:true, ph:'เช่น 3 สี: ขาว ทอง กรมท่า (เทียบเบอร์ด้าย)', when:v=>has(v,'print_method',/ปัก/) }),
   T('ink_colors','งานสกรีน: สีหมึก / จำนวนสี',{ req:true, wide:true, ph:'เช่น 2 สี: ขาว + ทอง', when:v=>has(v,'print_method',/ซิลค์|สกรีนบน|^สกรีน$/) }),
@@ -888,6 +896,7 @@ const PRODUCTS = {
       T('placket_color','สีสาบ',{ req:true, when:v=>v.placket==='แต่งสีสาบ' }),
       R('buttons','กระดุม',['2 เม็ด','3 เม็ด'],{ other:true }),
       T('button_color','สีกระดุม',{ ph:'เว้นว่าง = ตามสีผ้า' }),
+      C('button_pos','ตำแหน่งกระดุม',BUTTON_POS,{ req:true, other:true, def:['สาบหน้า'] }),
       FIT,
       ],
     printDef:['งานปัก'],
@@ -928,7 +937,8 @@ const PRODUCTS = {
   hawaii: garment({ name:'เสื้อฮาวาย / เสื้อสงกรานต์',
     fabrics:['ผ้าไหมอิตาลี','ผ้าเรยอน','ผ้าคอตตอน'], fabricHint:'ขั้นต่ำ 100 ตัว · พิมพ์ผ้าก่อนตัดเย็บ',
     style:[ FIT, R('collar','ปก',['ปกฮาวาย (ปกเปิด)','ปกเชิ้ต']), R('sleeve','แขน',['แขนสั้น','แขนยาว']),
-      R('button','กระดุม',['กระดุมพลาสติกสีเข้ากับผ้า','กระดุมกะลา','กระดุมมุก'],{ other:true }),
+      R('button','ชนิดกระดุม',['กระดุมพลาสติกสีเข้ากับผ้า','กระดุมกะลา','กระดุมมุก'],{ other:true }),
+      ...BUTTON_DETAIL(undefined,{ def:['สาบหน้า'] }),
       R('pattern_match','การต่อลาย',['ต่อลายตรงกระเป๋า / สาบ','ไม่ต้องต่อลาย']) ],
     printDef:['ซับลิเมชั่น พิมพ์ทั้งตัว (All-over)'],
   }),
@@ -936,7 +946,8 @@ const PRODUCTS = {
     fabrics:['ผ้าโทเร','ผ้า TC','ผ้าคอตตอน','ผ้าวาเลนติโน่'],
     style:[ R('gown_style','แบบ',['แขนยาว ตัวยาว','แขนสั้น ตัวสั้น','แขนสั้น ตัวยาว']), FIT,
       R('collar','ปก',['ปกสูท','ปกเชิ้ต'],{ other:true }),
-      R('button','กระดุม',['กระดุมพลาสติก','กระดุมแป๊ก'],{ other:true }) ],
+      R('button','ชนิดกระดุม',['กระดุมพลาสติก','กระดุมแป๊ก'],{ other:true }),
+      ...BUTTON_DETAIL(undefined,{ def:['สาบหน้า'] }) ],
     methods:['งานปัก','ซิลค์สกรีน','DTF (ฟิล์มรีดร้อน)','ไม่มีลาย'], printDef:['งานปัก'],
   }),
   scrub: garment({ name:'ชุดสครับ / ชุดผ่าตัด', unit:'ชุด',
@@ -952,18 +963,21 @@ const PRODUCTS = {
   }),
   student: garment({ name:'เสื้อนักศึกษา',
     fabrics:['ผ้าโทเร','ผ้าวาเลนติโน่','ผ้า TC','ผ้าคอตตอน','ไมโครเรียบ (พิมพ์ลาย)'],
-    style:[ R('cut','แบบเสื้อ',['เสื้อเชิ้ต','เสื้อโปโล','เสื้อยืดคอกลม'],{ other:true }), ...COLLAR(), R('sleeve','แขน',['แขนสั้น','แขนยาว']), FIT ],
+    style:[ R('cut','แบบเสื้อ',['เสื้อเชิ้ต','เสื้อโปโล','เสื้อยืดคอกลม'],{ other:true }), ...COLLAR(), R('sleeve','แขน',['แขนสั้น','แขนยาว']), FIT,
+      ...BUTTON_DETAIL(v=>/เชิ้ต|โปโล/.test(v.cut||''),{ def:['สาบหน้า'] }) ],
     methods:['งานปัก','ซับลิเมชั่น + ตัดเลเซอร์','ซิลค์สกรีน','DTF (ฟิล์มรีดร้อน)'], printDef:['งานปัก'],
   }),
   mourning: garment({ name:'เสื้อดำ / เสื้อไว้ทุกข์',
     fabrics:['คอตตอน 100%','TC (คอตตอน/โพลี)','ไมโครเรียบ'],
-    style:[ R('cut','แบบเสื้อ',['เสื้อยืดคอกลม','เสื้อยืดคอวี','เสื้อโปโล']), ...COLLAR(), R('sleeve','แขน',['แขนสั้น','แขนยาว']), FIT ],
+    style:[ R('cut','แบบเสื้อ',['เสื้อยืดคอกลม','เสื้อยืดคอวี','เสื้อโปโล']), ...COLLAR(), R('sleeve','แขน',['แขนสั้น','แขนยาว']), FIT,
+      ...BUTTON_DETAIL(v=>v.cut==='เสื้อโปโล',{ def:['สาบหน้า'] }) ],
     printDef:['ไม่มีลาย'],
   }),
   kids: garment({ name:'ชุดเด็ก / เสื้อผ้าเด็กอ่อน', measure:v=>/กางเกง|ชุดนอน/.test(v.item||'')?'set':'top',
     fabrics:['คอตตอน 100%','คอตตอนสแปนเด็กซ์','ไมโครเรียบ'],
     style:[ R('item','ชนิดชุด',['เสื้อยืด','บอดี้สูท','ชุดเซ็ตเสื้อ + กางเกง','ชุดนอน','เดรส'],{ other:true }),
       C('closure','การปิด / เปิด',['กระดุมแป๊ก','ซิป','ยางยืด'],{ other:true }),
+      ...BUTTON_DETAIL(v=>(v.closure||[]).includes('กระดุมแป๊ก'),{ positions:['สาบหน้า','เป้า (บอดี้สูท)','ไหล่','ปลายแขน'] }),
       WAIST_BAND(v=>/กางเกง|ชุดนอน/.test(v.item||'')) ],
     sizes:['ไซซ์เด็กเล็ก','ไซซ์เด็ก'],
   }),
@@ -973,6 +987,7 @@ const PRODUCTS = {
       R('style','แบบ',['แขนสั้น-ขาสั้น','แขนยาว-ขายาว','แขนสั้น-ขายาว','ชุดนอนกระโปรง (เดรส)','สายเดี่ยว','Braless'],{ other:true, when:v=>!pjKid(v) }),
       R('kid_style','แบบ',['แขนสั้น-ขาสั้น','แขนยาว-ขายาว','แขนสั้น-ขายาว','ชุดนอนกระโปรง (เดรส)','ชุดหมี (จั๊มสูท)'],{ other:true, when:pjKid }),
       R('collar','คอ',['คอปกเชิ้ต (ปกฮาวาย)','คอกลม','คอวี']),
+      ...BUTTON_DETAIL(v=>v.collar==='คอปกเชิ้ต (ปกฮาวาย)',{ def:['สาบหน้า'] }),
       C('details','รายละเอียด',['ขลิบขอบสีตัดกัน'],{ other:true }),
       T('piping_color','สีขลิบ',{ req:true, when:v=>(v.details||[]).includes('ขลิบขอบสีตัดกัน') }),
       R('waist','เอวกางเกง',PJ_WAISTS,{ def:PJ_WAISTS[0], when:v=>!pjNoPants(v) }),
@@ -1961,6 +1976,7 @@ const CO_FIELDS=[
   ['side_seam','ตะเข็บข้าง'],['hem','ชายเสื้อ'],['thread','สีด้าย'],['neck_label','ป้ายคอ'],['size_label','ป้ายไซซ์'],
   ['color_match','การเทียบสี'],['art_file','ไฟล์งาน'],['notes','หมายเหตุ'],['edge','ริม'],['edge_size','ขนาดริม'],['roll_size','ขนาดม้วนริม'],['sew_style','รูปแบบการเย็บ'],
   ['logo_pos','ตำแหน่งโลโก้'],['print_pos','ตำแหน่งและขนาดโลโก้'],['bag','ใส่ถุง'],['fold','การพับ'],['box_note','การแพ็ค'],
+  ['button','ชนิดกระดุม'],['buttons','กระดุม'],['button_color','สีกระดุม'],['button_count','จำนวนกระดุม'],['button_pos','ตำแหน่งกระดุม'],
 ];
 function coRefs(forCustomer=false){
   const v=scope('p'), out=[], ms=[].concat(v.print_method||[]).filter(m=>!/ไม่มีลาย/.test(m));

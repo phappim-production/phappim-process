@@ -180,6 +180,7 @@ const FIELD_LABEL: Record<string, string> = {
   hem: 'ชายเสื้อ', thread: 'สีด้าย', neck_label: 'ป้ายคอ', size_label: 'ป้ายไซซ์', color_match: 'การเทียบสี',
   art_file: 'ไฟล์งาน', notes: 'หมายเหตุ', edge: 'ริม', edge_size: 'ขนาดริม', roll_size: 'ขนาดม้วนริม', sew_style: 'รูปแบบการเย็บ', logo_pos: 'ตำแหน่งโลโก้', print_pos: 'ตำแหน่งและขนาดโลโก้',
   bag: 'ใส่ถุง', fold: 'การพับ', box_note: 'การแพ็ค',
+  button: 'ชนิดกระดุม', buttons: 'กระดุม', button_color: 'สีกระดุม', button_count: 'จำนวนกระดุม', button_pos: 'ตำแหน่งกระดุม',
 }
 
 type Obj = Record<string, unknown>
