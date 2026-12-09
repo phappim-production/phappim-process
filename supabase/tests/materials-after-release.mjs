@@ -2,9 +2,10 @@
 import { readFileSync } from 'node:fs'
 
 export async function materialsAfterReleaseTests({ db, ok }) {
-  const file = '20261231230000_materials_after_release.sql'
-  try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
-  catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
+  for (const file of ['20261231230000_materials_after_release.sql', '20261231240000_materials_line_alert_key.sql']) {
+    try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
+    catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
+  }
   const U = {
     admin: '00000000-0000-0000-0000-00000000f401', prod: '00000000-0000-0000-0000-00000000f402',
     mgr: '00000000-0000-0000-0000-00000000f403', staff: '00000000-0000-0000-0000-00000000f404',
@@ -75,6 +76,15 @@ export async function materialsAfterReleaseTests({ db, ok }) {
     await db.query('select private.inbox_scan_all()')
     const late = await one(`select body, audience from public.inbox_messages where kind = 'materials_late' and job_id = $1`, [a])
     ok('หลังปล่อย ของเลยกำหนดยังเตือน แอดมิน + ฝ่ายผลิต', !!late && late.audience.join() === 'admin,production' && /อยู่ในไลน์การผลิตแล้ว · ยังไม่ได้รับ 1 รายการ: ป้ายคอ/.test(late.body), JSON.stringify(late))
+
+    const d = await receive('SC-MAR-D')
+    await call(U.admin, `public.add_job_material('${d}', 'ซิป', now() + interval '1 day')`)
+    await db.query(`update public.job_materials set eta = now() - interval '1 day' where job_id = $1`, [d])
+    await db.query('select private.inbox_scan_all()')
+    await pass('ของเลยกำหนดตอนรอผลิต (เตือนแอดมินแล้ว) ปล่อยเข้าไลน์', U.admin, `public.release_job('${d}')`)
+    await db.query('select private.inbox_scan_all()')
+    const sameDay = (await db.query(`select audience from public.inbox_messages where kind = 'materials_late' and job_id = $1 order by id`, [d])).rows.map(r => r.audience.join())
+    ok('ปล่อยวันเดียวกับที่แอดมินได้เตือน ฝ่ายผลิตยังได้เตือน', sameDay.join('|') === 'admin|admin,production', JSON.stringify(sameDay))
 
     const w = await receive('SC-MAR-W')
     await db.query(`update public.jobs set stage_entered_at = now() - interval '6 days' where id = $1`, [w])

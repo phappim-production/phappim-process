@@ -207,15 +207,15 @@ try {
       await sql("insert into private.file_objects (kind, path, size, content_type) values ('mockups', $1, 40, 'image/jpeg')", [photo])
       await as(id('admin1'), 'public.add_material_photos($2::uuid, $3::text[])', [c.id, [photo]])
       const film = await sql('select id from public.job_materials where job_id = $1 and key is not null', [c.id])
-      if (film.length) {
-        let blocked = ''
-        try { await as(id('admin1'), 'public.release_job($2::uuid)', [c.id]) } catch (e) { blocked = e.message }
-        if (!/ยังไม่ได้ติ๊กวัตถุดิบ: ฟิล์ม DTF/.test(blocked)) throw new Error(`${c.no} ยังไม่ได้ติ๊กฟิล์มแต่ปล่อยได้: ${blocked}`)
-        for (const m of film) await as(id('admin1'), 'public.check_material($2::bigint, true)', [m.id])
-      }
       await as(id('admin1'), 'public.release_job($2::uuid)', [c.id])
       const [j] = await sql('select phase, current_station from public.job_live where id = $1', [c.id])
       if (j.phase !== 'production' || j.current_station !== c.station) throw new Error(`${c.no} ${JSON.stringify(j)}`)
+      if (film.length) {
+        let blocked = ''
+        try { await as(id('prod1'), 'public.start_in_queue($2::uuid, $3)', [c.id, 'ทดสอบฟิล์มยังไม่มา']) } catch (e) { blocked = e.message }
+        if (!/ยังไม่ได้รับฟิล์ม/.test(blocked)) throw new Error(`${c.no} ปล่อยตอนฟิล์มยังไม่มา แต่รีดฟิล์มเริ่มได้: ${blocked}`)
+        for (const m of film) await as(id('prod1'), 'public.check_material($2::bigint, true)', [m.id])
+      }
     }
     return 'ทุกงานเข้าสถานีที่ถูกต้อง'
   })
