@@ -1784,3 +1784,38 @@ test('ฟอร์มใบยืนยัน: ถุงสปันบอนด
   assert.ok(md.api.validate().some(m => m.id === 'fld_p_hook'))
   assert.equal(md.api.allFields().find(f => f.id === 'ribbon_w').other, true)
 })
+
+test('ฟอร์มใบยืนยัน: งานที่มีกระดุมต้องบอกสีกระดุม จำนวนเม็ด และตำแหน่ง · งานที่ไม่มีกระดุมไม่ถาม', () => {
+  const errors = api => new Set(api.validate().map(m => m.id))
+  for (const product of ['hawaii', 'gown']) {
+    const { api, v } = filled(product)
+    const shown = shownIds(api, v)
+    for (const id of ['button_color', 'button_count', 'button_pos']) assert.ok(shown.has(id), `${product} ${id}`)
+    const e = errors(api)
+    assert.ok(e.has('fld_p_button_color') && e.has('fld_p_button_count'), product)
+    v.button_color = 'ขาว'
+    v.button_count = 6
+    v.button_pos = ['สาบหน้า', 'ปลายแขน']
+    const after = errors(api)
+    assert.ok(!after.has('fld_p_button_color') && !after.has('fld_p_button_count') && !after.has('fld_p_button_pos'), product)
+  }
+
+  const cases = [
+    ['student', 'cut', 'เสื้อยืดคอกลม', 'เสื้อเชิ้ต'],
+    ['mourning', 'cut', 'เสื้อยืดคอกลม', 'เสื้อโปโล'],
+    ['pajama', 'collar', 'คอกลม', 'คอปกเชิ้ต (ปกฮาวาย)'],
+    ['kids', 'closure', ['ซิป'], ['ซิป', 'กระดุมแป๊ก']],
+  ]
+  for (const [product, field, without, withButtons] of cases) {
+    const { api, v } = filled(product)
+    v[field] = without
+    assert.equal(shownIds(api, v).has('button_count'), false, `${product} ไม่มีกระดุม`)
+    v[field] = withButtons
+    const shown = shownIds(api, v)
+    assert.ok(shown.has('button_color') && shown.has('button_count') && shown.has('button_pos'), `${product} มีกระดุม`)
+  }
+
+  const { api, v } = filled('polo')
+  assert.ok(shownIds(api, v).has('button_pos'))
+  assert.equal(filled('tshirt').api.allFields().some(f => f.id === 'button_count'), false)
+})
