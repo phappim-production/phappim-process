@@ -223,7 +223,7 @@ test('วันคาดว่าเสร็จใหม่: ใช้ 18:00 �
 test('ใบที่แก้หลังรับงาน → ค่าส่งให้ revise_job_spec · ไม่เก็บค่าชั่วคราวของฟอร์มในสเปก', () => {
   const a = reviseArgs(form({
     revise_job: true, from_job: true, mockup: 'data:image/jpeg;base64,AAAA', mockup_path: 'SC691451/a.jpg', job_img: 'https://x/y',
-    changes: ['สีผ้าพื้น', ' สีผ้าพื้น ', '', 5, 'ที่อยู่จัดส่ง'],
+    changes: ['สีเนื้อผ้า', ' สีเนื้อผ้า ', '', 5, 'ที่อยู่จัดส่ง'],
     h: { doc_no: ' SC691451 ', rev: '2', job_name: 'เสื้อทีม', customer: 'บริษัท เซอร์ราวด์', due_date: '2026-12-05', sample: 'ไม่ขึ้นตัวอย่าง' },
   }))
   assert.equal(a.p_rev, 2)
@@ -232,7 +232,7 @@ test('ใบที่แก้หลังรับงาน → ค่าส่
   assert.equal(a.p_due_date, '2026-12-05')
   assert.equal(a.p_needs_sample, false)
   assert.equal(a.p_customer_name, 'บริษัท เซอร์ราวด์')
-  assert.deepEqual(a.p_changes, ['สีผ้าพื้น', 'ที่อยู่จัดส่ง'])
+  assert.deepEqual(a.p_changes, ['สีเนื้อผ้า', 'ที่อยู่จัดส่ง'])
   for (const k of ['imgs', 'revise_job', 'from_job', 'mockup', 'mockup_path', 'job_img', 'changes']) assert.ok(!(k in a.p_spec), k)
   assert.equal(a.p_spec.product, 'polo')
   assert.equal(a.p_spec.h.doc_no, ' SC691451 ')
