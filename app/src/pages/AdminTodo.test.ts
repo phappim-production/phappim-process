@@ -12,7 +12,7 @@ const job: Job = {
 }
 
 it('รายการต้องตามบนภาพรวมใช้คำ "เลยกำหนด X วัน" ตรงกับบอร์ด', () => {
-  const html = renderToStaticMarkup(createElement(AdminTodo, { jobs: [job], now, atRisk: [], onOpen: () => {} }))
+  const html = renderToStaticMarkup(createElement(AdminTodo, { jobs: [job], now, onOpen: () => {} }))
   expect(html).toContain('เลยกำหนด 2 วัน')
   expect(html).not.toContain('เลยกำหนดส่ง')
 })

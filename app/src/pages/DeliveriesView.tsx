@@ -20,7 +20,6 @@ function stateLabel(item: DeliveryItem): { tone: Tone; text: string } {
   const j = item.job
   const s: Record<DeliveryState, () => { tone: Tone; text: string }> = {
     late: () => ({ tone: 'danger', text: `ยังไม่เสร็จ · ${stageText(j)}` }),
-    risk: () => ({ tone: 'danger', text: `คาดว่าเสร็จ ${shortDate(item.finish!)} · ไม่ทัน ${thaiDayDiff(item.finish!, j.due)} วัน` }),
     hold: () => ({ tone: 'danger', text: stageText(j) }),
     sample: () => ({ tone: 'warn', text: stageText(j) }),
     waiting: () => ({ tone: 'warn', text: stageText(j) }),
@@ -95,20 +94,17 @@ function Row({ item, ship, now, showDate, onOpen }: { item: DeliveryItem; ship?:
         </span>
         <span className="flex flex-wrap items-center gap-1 sm:justify-end">
           <Pill tone={label.tone} wrap>{label.text}</Pill>
-          {item.finish && (item.state === 'waiting' || item.state === 'doing' || item.state === 'hold' || item.state === 'out') && (
-            <span className="text-xs text-muted">คาดว่าเสร็จ {shortDate(item.finish)}</span>
-          )}
         </span>
       </button>
     </li>
   )
 }
 
-export function DeliveriesView({ jobs, now, finishOf, canDeliver, onOpen }: {
-  jobs: Job[]; now: Date; finishOf: (j: Job) => Date | undefined; canDeliver: boolean; onOpen: (id: string) => void
+export function DeliveriesView({ jobs, now, canDeliver, onOpen }: {
+  jobs: Job[]; now: Date; canDeliver: boolean; onOpen: (id: string) => void
 }) {
   const [filter, setFilter] = useState<Filter>('all')
-  const plan = useMemo(() => deliverySchedule(jobs, now, finishOf), [jobs, now, finishOf])
+  const plan = useMemo(() => deliverySchedule(jobs, now), [jobs, now])
   const keys = useMemo(() => [...plan.days.flatMap(d => d.items), ...plan.deliveredToday].map(i => `${i.job.id}:${i.job.revision?.rev ?? 0}`).sort(), [plan])
   const { ship, failed } = useShipping(keys)
   const keep = (i: DeliveryItem) => filter === 'all' || (filter === 'ready' ? i.state === 'ready' : i.state !== 'ready')
@@ -126,11 +122,10 @@ export function DeliveriesView({ jobs, now, finishOf, canDeliver, onOpen }: {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 print:hidden">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 print:hidden">
         <StatTile icon={IconAlert} label="เลยกำหนด ยังไม่ส่ง" value={s.overdue} tone="danger" note="ต้องตามด่วน" noteOnPhone />
         <StatTile icon={IconTruck} label="ต้องส่งวันนี้" value={s.today} tone="warn" note={`พร้อมส่ง ${s.todayReady} งาน`} noteOnPhone />
         <StatTile icon={IconCalendar} label="ส่งพรุ่งนี้" value={s.tomorrow} tone="brand" note={`7 วันข้างหน้า ${s.week} งาน`} noteOnPhone />
-        <StatTile icon={IconClock} label="คาดว่าเสร็จไม่ทันส่ง" value={s.risk} tone="danger" note="จากคิวและกำลังผลิตตอนนี้" noteOnPhone />
       </div>
 
       <div className="print:hidden">

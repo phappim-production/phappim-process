@@ -3,14 +3,13 @@ import { DONE_SEARCH_MIN, doneJobFilter, doneLabel, searchDoneJobs, type DoneJob
 import { thaiError } from '../data/live'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ROUTES, STATION_NAME, STATUS_NAME, isFilmLate, isWaitingFilm, type Job } from '../proto/model'
-import { lateDays, workdayToDate, type Forecast } from '../proto/capacity'
 import { duration, shortDate, stageSteps, stageText } from '../proto/format'
 import { DueLabel, MockupThumb, Pill, RouteBadge } from './ui'
 import { IconAlert, IconCheck, IconChevronRight, IconClock, IconFilm, IconSearch, IconX } from './icons'
 
-type Props = { jobs: Job[]; now: Date; forecast: Forecast; onOpen: (id: string) => void }
+type Props = { jobs: Job[]; now: Date; onOpen: (id: string) => void }
 
-export default function JobFinder({ jobs, now, forecast, onOpen }: Props) {
+export default function JobFinder({ jobs, now, onOpen }: Props) {
   const [q, setQ] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
   const [focus, setFocus] = useState(false)
@@ -54,9 +53,8 @@ export default function JobFinder({ jobs, now, forecast, onOpen }: Props) {
   const job = jobs.find(j => j.id === picked) ?? null
   const pick = (j: Job) => { setPicked(j.id); setQ(j.no); setFocus(false) }
   const quick = useMemo(() => jobs.filter(j => j.phase !== 'done')
-    .map(j => ({ j, late: lateDays(workdayToDate(forecast.finishDay.get(j.id) ?? 0, now), j.due) }))
-    .sort((a, b) => Number(b.j.status === 'hold') - Number(a.j.status === 'hold') || b.late - a.late)
-    .slice(0, 5).map(x => x.j), [jobs, forecast, now])
+    .sort((a, b) => Number(b.status === 'hold') - Number(a.status === 'hold') || a.due.getTime() - b.due.getTime())
+    .slice(0, 5), [jobs])
 
   return (
     <section className="rounded-2xl border border-line/80 bg-card shadow-card">
@@ -136,18 +134,16 @@ export default function JobFinder({ jobs, now, forecast, onOpen }: Props) {
         )}
       </div>
 
-      {job && <JobStatus job={job} now={now} forecast={forecast} onOpen={() => onOpen(job.id)} />}
+      {job && <JobStatus job={job} now={now} onOpen={() => onOpen(job.id)} />}
     </section>
   )
 }
 
-function JobStatus({ job: j, now, forecast, onOpen }: { job: Job; now: Date; forecast: Forecast; onOpen: () => void }) {
+function JobStatus({ job: j, now, onOpen }: { job: Job; now: Date; onOpen: () => void }) {
   const { steps, current } = stageSteps(j)
   const all = [...steps, 'พร้อมส่ง']
   const cur = j.phase === 'done' ? all.length - 1 : current
   const hold = j.status === 'hold'
-  const finish = j.phase !== 'done' ? workdayToDate(forecast.finishDay.get(j.id) ?? 0, now) : null
-  const late = finish ? lateDays(finish, j.due) : 0
   const next = j.phase !== 'done' ? all[cur + 1] : null
   const where = (j.phase === 'production' || j.phase === 'sample') && j.station ? STATION_NAME[j.station]
     : j.phase === 'materials' ? 'รอผลิต' : j.phase === 'sample_review' ? (j.developOrderId !== undefined ? 'รอบันทึกผลที่ใบ R&D' : 'รอลูกค้ายืนยันตัวอย่าง') : j.phase === 'done' ? (j.delivered ? 'จัดส่งแล้ว' : 'รอจัดส่ง') : all[cur]
@@ -193,7 +189,6 @@ function JobStatus({ job: j, now, forecast, onOpen }: { job: Job; now: Date; for
         </div>
         <div className="ml-auto grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
           <Fact label="กำหนดส่ง"><DueLabel job={j} now={now} long /></Fact>
-          {finish && <Fact label="คาดว่าเสร็จ"><span className={late > 0 ? 'font-semibold text-danger' : 'font-semibold text-ok'}>{shortDate(finish)} {late > 0 ? `(ช้า ${late} วัน)` : '(ทัน)'}</span></Fact>}
           {next && <Fact label="ขั้นต่อไป">{next}</Fact>}
         </div>
       </div>

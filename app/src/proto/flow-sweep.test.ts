@@ -123,7 +123,7 @@ describe('เส้นทางฟิล์มที่ยังไม่ได�
   })
 
   it('งานที่ต้องตามของแอดมินมีรายการ "ยังไม่ได้สั่งฟิล์ม" · งานที่สั่งแล้วยังขึ้น "รอฟิล์ม"', () => {
-    const html = (j: Job) => renderToStaticMarkup(createElement(AdminTodo, { jobs: [j], now, atRisk: [], onOpen: () => {} }))
+    const html = (j: Job) => renderToStaticMarkup(createElement(AdminTodo, { jobs: [j], now, onOpen: () => {} }))
     expect(html(job)).toContain('ยังไม่ได้สั่งฟิล์ม')
     expect(html({ ...job, station: 'dtf_press' })).toContain('งานรอที่สถานีรีดฟิล์มแล้ว')
     expect(html({ ...job, film: { eta: new Date('2026-11-26T18:00:00+07:00'), received: false } })).toContain('รอฟิล์ม')

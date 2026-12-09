@@ -1,13 +1,13 @@
 import { materialsOutlook } from '../data/materialsCheck'
 import { serviceLabel } from '../data/service'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { decideBoardJob, fetchBoardJob, rpc, useFactoryData, type FactoryData } from '../data/useFactoryData'
 import {
   COLUMNS, ROUTES, SLA_LABEL, byQueue, isOutLate, STATION_NAME, STATUS_NAME, stationNo,
   filmLabel, savedStation, startStation, isDoneToday, isFilmLate, isFilmNotOrdered, isOverdue, isWaitingFilm, needsFilm, queueHead,
   type ColumnKey, type Job, type RouteCode, type StationCode,
 } from '../proto/model'
-import { lateDays, sewFloorOf, simulate, workdayToDate } from '../proto/capacity'
+import { sewFloorOf, simulate } from '../proto/capacity'
 import { durationWord, relDayWord } from '../proto/format'
 import { Card, DueLabel, MockupThumb, Pill, RouteBadge, StatTile, ViewSwitch, pillGroup, pillItem, pillOff, pillOn } from '../components/ui'
 import { thaiError } from '../data/live'
@@ -90,7 +90,7 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
   const [received, setReceived] = useState<string | null>(null)
   const [draftId, setDraftId] = useState<string | undefined>(undefined)
   const now = useNow(30_000)
-  const { jobs: allJobs, machines, bookings, needs, products, shared } = data
+  const { jobs: allJobs, machines, bookings, needs, shared } = data
   const noOf = (jobId: string) => allJobs.find(j => j.id === jobId)?.no ?? ''
   async function call<T>(name: string, args: Record<string, unknown>, reload = true) {
     const r = await rpc<T>(name, args)
@@ -220,7 +220,6 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
   const floor = useMemo(() => sewFloorOf(machines, needs, shared), [machines, needs, shared])
   // คิดจากงานทั้งโรงงาน งานนอกขอบเขตของบทบาทก็แย่งกำลังผลิตเหมือนกัน
   const forecast = useMemo(() => simulate(allJobs, now, undefined, floor), [allJobs, now, floor])
-  const finishOf = useCallback((j: Job) => { const d = forecast.finishDay.get(j.id); return d === undefined ? undefined : workdayToDate(d, now) }, [forecast, now])
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -280,11 +279,9 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
   const matchingColumns = columns.filter(c => station === 'all' ? (byColumn.get(c.key)?.length ?? 0) > 0 : c.key === station)
   const visibleCount = matchingColumns.reduce((sum, c) => sum + (byColumn.get(c.key)?.length ?? 0), 0)
   const hasFilters = filter !== 'all' || route !== 'all' || wholeFactory
-  const openDay = openJob && openJob.phase !== 'done' ? forecast.finishDay.get(openJob.id) : undefined
-  const openFinish = openDay === undefined ? undefined : workdayToDate(openDay, now)
   const openVersion = openJob ? `${jobKey(openJob)}#${jobVersion(openJob.id)}` : ''
   const drawer = openJob && (
-    <JobDrawer job={openJob} now={now} finish={openFinish} onClose={() => setOpenId(null)}
+    <JobDrawer job={openJob} now={now} onClose={() => setOpenId(null)}
       actions={<JobActions key={`actions-${openJob.id}`} job={openJob} queueHead={queueHead(openJob, allJobs)} role={role} myStations={myScope.pressStations} version={openVersion} now={now} refresh={refresh} vendors={data.vendors} onCancelled={setClosedNotice} />}
       history={<JobHistory key={`history-${openJob.id}`} jobId={openJob.id} unit={openJob.unit} role={role} version={openVersion} now={now} onChanged={refresh} />} />
   )
@@ -292,7 +289,7 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
     <FirstPieceQueue jobs={allJobs} now={now} call={call} onOpen={setOpenId} />
   )
   const receive = receiving && (
-    <ReceiveJob jobs={allJobs} now={now} floor={floor} draftId={draftId} onClose={() => setReceiving(false)} onDone={async no => {
+    <ReceiveJob now={now} floor={floor} draftId={draftId} onClose={() => setReceiving(false)} onDone={async no => {
       setReceiving(false)
       setReceived(no)
       await refresh()
@@ -325,7 +322,7 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
           {view === 'reviews' && <ReviewsView jobs={allJobs} now={now} role={role} call={call} onOpen={setOpenId} />}
           {view === 'history' && <MyHistoryView jobs={allJobs} onOpen={setOpenId} />}
           {view === 'queueAll' && <QueueAllView jobs={allJobs} now={now} onOpen={setOpenId} />}
-          {view === 'deliveries' && <DeliveriesView jobs={allJobs} now={now} finishOf={finishOf} canDeliver={canReceive} onOpen={setOpenId} />}
+          {view === 'deliveries' && <DeliveriesView jobs={allJobs} now={now} canDeliver={canReceive} onOpen={setOpenId} />}
           {view === 'dept' && <>
             <RoleSummary scope={myScope} jobs={allJobs} machines={machines} now={now}
               onPick={t => { window.location.hash = t === 'todo' ? '#/queue' : t === 'sewing' ? '#/sewing' : '#/board' }} />
@@ -345,7 +342,7 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
           <PageHeader title="ภาพรวมการผลิต" today={today} updated={loadedAt} />
           {linkNotice}{doneNotice}{approvals}
           {receiveBar}
-          <Overview initialView={overviewView} jobs={jobs} now={now} forecast={forecast} floor={floor} products={products} onOpen={setOpenId} />
+          <Overview initialView={overviewView} jobs={jobs} now={now} forecast={forecast} onOpen={setOpenId} />
         </div>
         {drawer}
         {receive}
@@ -662,7 +659,7 @@ function CardStatus({ job: j, now }: { job: Job; now: Date }) {
   return <div className="mt-2.5 flex flex-col items-start gap-1.5 border-t border-dashed border-line pt-2.5 text-xs">{rows}</div>
 }
 
-export function JobDrawer({ job: j, now, finish, onClose, actions, history }: { job: Job; now: Date; finish?: Date; onClose: () => void; actions?: ReactNode; history?: ReactNode }) {
+export function JobDrawer({ job: j, now, onClose, actions, history }: { job: Job; now: Date; onClose: () => void; actions?: ReactNode; history?: ReactNode }) {
   const t = useT()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -682,7 +679,6 @@ export function JobDrawer({ job: j, now, finish, onClose, actions, history }: { 
 
   const stations = ROUTES[j.route].stations
   const curIdx = j.station ? stations.indexOf(j.station) : -1
-  const late = finish ? lateDays(finish, j.due) : 0
   const since = durationWord(now.getTime() - j.since.getTime())
   const steps: { label: Word; state: StepState }[] = [
     { label: { th: 'รับงานเข้า' }, state: 'done' },
@@ -729,13 +725,6 @@ export function JobDrawer({ job: j, now, finish, onClose, actions, history }: { 
               <IconFilm className="size-5 shrink-0" /><Tr th="ผังวางโลโก้ DTF" />
             </a>
           </div>
-          {finish && (
-            <div className={`mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl px-3 py-2 text-sm ${late > 0 ? 'bg-danger-soft text-danger' : 'bg-ok-soft text-ok'}`}>
-              {late > 0 ? <IconAlert className="size-4" /> : <IconCheck className="size-4" />}
-              <span>{t('คาดว่าเสร็จ {at}', { at: { at: finish } })}</span>
-              <span className="ml-auto text-xs opacity-90">{late > 0 ? t('ไม่ทันกำหนด {n} วัน', { n: late }) : t('ทันกำหนดส่ง')}</span>
-            </div>
-          )}
         </header>
 
         <div className="grid gap-4 p-4 text-sm">

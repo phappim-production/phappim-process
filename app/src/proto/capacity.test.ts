@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CAPACITY, LEAD, SEW_LINE_RATE, receiveForecast, hasSewMinutes, lineRate, SEW_MAX_LINES, canOpenLine, lateDays, linesFor, machineSets, piecesPerDay, sewFloorOf, simulate, verdict, workdaysUntil, workdayToDate } from './capacity'
+import { CAPACITY, LEAD, SEW_LINE_RATE, hasSewMinutes, lineRate, SEW_MAX_LINES, canOpenLine, lateDays, linesFor, machineSets, piecesPerDay, sewFloorOf, simulate, verdict, workdaysUntil, workdayToDate } from './capacity'
 import { thaiDay, type Job } from './model'
 
 const day = (date: number) => new Date(2026, 10, date)
@@ -116,17 +116,15 @@ describe('คาดการณ์คิวโรงงาน', () => {
   })
 
   it.each([
-    [3, 0, 'ok'],
-    [3.01, 0, 'tight'],
-    [6, 0, 'tight'],
-    [6.01, 0, 'full'],
-    [1, 1, 'tight'],
-    [7, 1, 'full'],
-  ])('คิว %s วันและงานเสี่ยง %s งาน ระดับ %s', (days, atRisk, level) => {
+    [3, 'ok'],
+    [3.01, 'tight'],
+    [6, 'tight'],
+    [6.01, 'full'],
+  ])('คิว %s วัน ระดับ %s', (days, level) => {
     const result = simulate([{ ...job, station: 'sew', qty: days * CAPACITY.sew }], friday)
 
     expect(result.bottleneck).toBe('sew')
-    expect(verdict(result, atRisk).level).toBe(level)
+    expect(verdict(result).level).toBe(level)
   })
 })
 
@@ -137,7 +135,7 @@ describe('งานรอแต่ละสถานี: รออยู่ต�
     expect(result.upcoming.cut.qty).toBe(10_000)
     expect(result.upcoming.qc_pack.qty).toBe(10_000)
     expect(result.load.qc_pack.qty).toBe(10_000)
-    expect(verdict(result, 0).level).toBe('ok')
+    expect(verdict(result).level).toBe('ok')
   })
 
   it('งานที่รอหน้าตัด = รออยู่ที่ตัด · สถานีถัดไปเป็นจะเข้ามา', () => {
@@ -253,22 +251,7 @@ describe('ไลน์เย็บตามจักรที่มี', () => {
   })
 })
 
-describe('คาดวันเสร็จตอนแอดมินส่งงานเข้า (เตือนอย่างเดียว)', () => {
-  it('ไม่ขึ้นตัวอย่าง: เข้าสถานีแรกทันที · ขึ้นตัวอย่าง: เผื่อตัวอย่าง + ลูกค้ายืนยัน', () => {
-    const plain = receiveForecast([], friday, undefined, { route: 'plain', qty: 10, productCode: 'tshirt', needsSample: false, due: '2026-11-30' })
-    const sample = receiveForecast([], friday, undefined, { route: 'plain', qty: 10, productCode: 'tshirt', needsSample: true, due: '2026-11-30' })
-    expect(plain.finish).toEqual(friday)
-    expect(sample.finish.getTime()).toBeGreaterThan(plain.finish.getTime())
-    expect(plain.late).toBeLessThan(0)
-  })
-
-  it('งาน Develop: คาดว่าเสร็จหลังตัวอย่าง ไม่นับเวลาผลิตจริง', () => {
-    const big = { route: 'normal' as const, qty: 1000, productCode: 'tshirt', needsSample: true, due: '2026-11-30' }
-    const dev = receiveForecast([], friday, undefined, { ...big, develop: true })
-    expect(dev.finish).toEqual(workdayToDate(LEAD.sample + LEAD.sampleReview, friday))
-    expect(dev.finish.getTime()).toBeLessThan(receiveForecast([], friday, undefined, big).finish.getTime())
-  })
-
+describe('งาน Develop ในคิว', () => {
   it('งาน Develop ที่อยู่ในโรงงาน: ไม่กินกำลังผลิตของสถานี · คาดเสร็จเมื่อลูกค้ายืนยันตัวอย่าง', () => {
     const dev: Job = { ...job, id: 'dev', qty: 1000, phase: 'sample', develop: true }
     const result = simulate([job, dev], friday)
@@ -276,15 +259,6 @@ describe('คาดวันเสร็จตอนแอดมินส่ง�
     expect(result.finishDay.get('j1')).toBe(simulate([job], friday).finishDay.get('j1'))
     expect(result.finishDay.get('dev')).toBe(LEAD.sample + LEAD.sampleReview)
     expect(simulate([{ ...dev, phase: 'sample_review', station: undefined, status: undefined }], friday).finishDay.get('dev')).toBe(LEAD.sampleReview)
-  })
-
-  it('งานใหญ่กำหนดส่งใกล้: บอกว่าช้ากี่วัน', () => {
-    const r = receiveForecast([], friday, undefined, { route: 'normal', qty: 1000, productCode: 'tshirt', needsSample: false, due: '2026-11-21' })
-    expect(r.late).toBeGreaterThan(0)
-  })
-
-  it('ยังไม่ใส่กำหนดส่ง: ไม่ตัดสินว่าทันหรือไม่', () => {
-    expect(receiveForecast([], friday, undefined, { route: 'plain', qty: 10, needsSample: false, due: '' }).late).toBeNull()
   })
 })
 
