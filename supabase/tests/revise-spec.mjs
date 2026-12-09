@@ -66,7 +66,7 @@ export async function reviseSpecTests({ db, ok, as }) {
   } catch { ok('แอดมินแก้ตาราง jobs ตรงไม่ได้ (ต้องผ่านฟังก์ชัน)', true) }
 
   const r1 = await call(U.admin, args(a, { ...s1, mockup_path: 'x/y.jpg', from_job: true, revise_job: true },
-    { qty: 120, due: '2026-12-25', changes: ['สีผ้าพื้น', 'ที่อยู่จัดส่ง', 'สีผ้าพื้น', ' '] }))
+    { qty: 120, due: '2026-12-25', changes: ['สีเนื้อผ้า', 'ที่อยู่จัดส่ง', 'สีเนื้อผ้า', ' '] }))
   ok('แอดมินบันทึกใบแก้เข้างานได้', r1.changed === true && r1.rev === 1, JSON.stringify(r1))
   const j1 = await jobRow(a)
   ok('สเปกใหม่อยู่ในงาน', j1.spec.p.tshirt.fabric_color === 'ดำ' && j1.spec.h.address === 'ที่อยู่ใหม่')
@@ -78,13 +78,13 @@ export async function reviseSpecTests({ db, ok, as }) {
   ok('ลง events 1 แถว', ev1.length === 1 && ev1[0].station_code !== null, JSON.stringify(ev1))
   ok('events จดจำนวน + กำหนดส่ง + ช่องที่แก้ (ไม่ซ้ำ ไม่ว่าง)', ev1[0]?.payload.summary.includes('จำนวน 100 → 120')
     && ev1[0]?.payload.summary.some(x => x.startsWith('กำหนดส่ง 20/12/2569 → 25/12/2569'))
-    && JSON.stringify(ev1[0]?.payload.fields) === JSON.stringify(['สีผ้าพื้น', 'ที่อยู่จัดส่ง']), JSON.stringify(ev1[0]?.payload))
+    && JSON.stringify(ev1[0]?.payload.fields) === JSON.stringify(['สีเนื้อผ้า', 'ที่อยู่จัดส่ง']), JSON.stringify(ev1[0]?.payload))
   ok('events เก็บจำนวน/กำหนดส่งเดิมและใหม่ (หน้าเว็บแปลเป็นภาษาพม่าได้)', ev1[0]?.payload.qty_from === 100 && ev1[0]?.payload.qty_to === 120
     && ev1[0]?.payload.due_from === '2026-12-20' && ev1[0]?.payload.due_to === '2026-12-25' && ev1[0]?.payload.renamed.length === 0, JSON.stringify(ev1[0]?.payload))
   const in1 = await inbox(a)
   ok('แจ้งกล่องจดหมายทุกฝ่าย', in1.length === 1 && ['admin', 'production', 'supervisor', 'qc', 'manager'].every(r => in1[0].audience.includes(r)))
   ok('ข้อความแจ้งบอกครั้งที่ + สิ่งที่เปลี่ยน', /แก้ใบยืนยัน SC-RV-1 ครั้งที่ 1/.test(in1[0]?.title) && /จำนวน 100 → 120/.test(in1[0]?.body)
-    && /ช่องที่แก้: สีผ้าพื้น, ที่อยู่จัดส่ง/.test(in1[0]?.body), in1[0]?.body)
+    && /ช่องที่แก้: สีเนื้อผ้า, ที่อยู่จัดส่ง/.test(in1[0]?.body), in1[0]?.body)
 
   const same = await call(U.admin, args(a, s1, { qty: 120, due: '2026-12-25' }))
   ok('บันทึกซ้ำแบบไม่มีอะไรเปลี่ยน = ไม่ลง events ไม่แจ้งซ้ำ', same.changed === false && (await events(a)).length === 1 && (await inbox(a)).length === 1)

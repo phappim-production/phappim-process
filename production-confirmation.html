@@ -812,7 +812,7 @@ function garment(o){
   return { cat:'garment', name:o.name, unit, route:o.route, sections:[
     { title:'ผ้า', fields:[
       R('fabric','ชนิดผ้า',o.fabrics,{ other:true, hint:o.fabricHint }),
-      T('fabric_color','สีผ้าพื้น',{ req:true, hint:o.colorHint }), FABRICS_MORE(),
+      T('fabric_color','สีเนื้อผ้า',{ req:true, hint:o.colorHint }), FABRICS_MORE(),
       N('fabric_width','หน้าผ้า','นิ้ว',{ hint:'ความกว้างของม้วนผ้า · ใส่เมื่อมีผลกับการตัด' }),
       ...(o.fabricExtra||[]),
     ]},
@@ -1014,7 +1014,7 @@ const PRODUCTS = {
   }),
 
   banner: { cat:'flat', name:'ป้ายผ้า / ฉากผ้า', unit:'ผืน', sections:[
-    { title:'ผ้า', fields:[ R('fabric','ชนิดผ้า',['ผ้าโซลอน','ผ้าแคนวาส','ผ้าไหมอิตาลี','ผ้าดิบ','ผ้าร่ม (โพลีเอสเตอร์)','ผ้าซาติน'],{ other:true }), T('fabric_color','สีผ้าพื้น',{ ph:'เว้นว่าง = สีขาว / สีธรรมชาติของผ้า' }), FABRICS_MORE() ]},
+    { title:'ผ้า', fields:[ R('fabric','ชนิดผ้า',['ผ้าโซลอน','ผ้าแคนวาส','ผ้าไหมอิตาลี','ผ้าดิบ','ผ้าร่ม (โพลีเอสเตอร์)','ผ้าซาติน'],{ other:true }), T('fabric_color','สีเนื้อผ้า',{ ph:'เว้นว่าง = สีขาว / สีธรรมชาติของผ้า' }), FABRICS_MORE() ]},
     itemsSec('ผืน',{ hint:'ขนาดสำเร็จหลังเก็บขอบ' }),
     printSec(M_FLAT,null,{ title:'งานพิมพ์', def:['ซับลิเมชั่น พิมพ์เต็มผืน'],
       extra:[ R('sides','จำนวนหน้า',['พิมพ์หน้าเดียว (สีซึมด้านหลัง)','สองหน้าประกบ 2 ชั้น']) ] }),
@@ -1038,7 +1038,7 @@ const PRODUCTS = {
     { title:'แบบและผ้า', fields:[
       R('yan_type','แบบ',['ผ้ายันต์ (ผืน)','ธงกฐินแบบแขวนยาว (1.30 ม. × 19 นิ้ว)','ธงกฐินรุ่นกลาง (19 × 12 นิ้ว)','ธงกฐินไวนิลรุ่นกลาง (19 × 12 นิ้ว)','ธงกฐินแบบเล็ก (แขวนหน้ารถ / แจก)'],{ other:true }),
       R('fabric','วัสดุ',['ผ้าดิบ','ผ้าไหมอิตาลี','ผ้าซาติน','ผ้าโทเร','ไวนิล'],{ other:true }),
-      T('fabric_color','สีผ้าพื้น',{ req:true }), FABRICS_MORE() ]},
+      T('fabric_color','สีเนื้อผ้า',{ req:true }), FABRICS_MORE() ]},
     itemsSec('ผืน',{ hint:'ใส่ขนาดสำเร็จ แม้เป็นขนาดมาตรฐาน' }),
     printSec(['ดิจิทัลพริ้นท์ (ไม่จำกัดสี/ขนาด)','ซิลค์สกรีน (1–2 สี, ไม่เกิน 40 × 60 ซม.)','DTF (ไม่เกิน 60 × 100 ซม.)'],null,{ title:'งานพิมพ์',
       extra:[ R('sides','จำนวนหน้า',['หน้าเดียว','สองหน้า']) ] }),
@@ -1053,7 +1053,7 @@ const PRODUCTS = {
   scarf: { cat:'flat', name:'ผ้าคลุมไหล่ / ผ้าพันคอ / ผ้าเช็ดหน้า / ผ้าโพกหัว', unit:'ผืน', sections:[
     { title:'แบบและผ้า', fields:[
       R('item','ชนิดสินค้า',['ผ้าเช็ดหน้า','ผ้าโพกหัว (Bandana)','ผ้าพันคอ','ผ้าคลุมไหล่'],{ other:true }),
-      R('fabric','ชนิดผ้า',['ผ้าคอตตอน','ผ้าไหมอิตาลี','ผ้าซาติน','ผ้าชีฟอง'],{ other:true }), T('fabric_color','สีผ้าพื้น',{ ph:'เว้นว่าง = สีขาว / สีธรรมชาติของผ้า' }), FABRICS_MORE() ]},
+      R('fabric','ชนิดผ้า',['ผ้าคอตตอน','ผ้าไหมอิตาลี','ผ้าซาติน','ผ้าชีฟอง'],{ other:true }), T('fabric_color','สีเนื้อผ้า',{ ph:'เว้นว่าง = สีขาว / สีธรรมชาติของผ้า' }), FABRICS_MORE() ]},
     itemsSec('ผืน',{ hint:'ขนาดยอดนิยม 50 × 50, 60 × 60, 100 × 100 ซม.' }),
     printSec(M_FLAT,null,{ title:'งานพิมพ์', def:['ซับลิเมชั่น พิมพ์เต็มผืน'], extra:[ R('sides','จำนวนหน้า',['หน้าเดียว','สองหน้าประกบ']) ] }),
     { title:'การเย็บ', fields:[
@@ -1065,7 +1065,7 @@ const PRODUCTS = {
     packSec(['พับใส่ถุงแยกผืน','พับใส่ซอง + การ์ด','ไม่ใส่ถุง']),
   ]},
   cheer: { cat:'flat', name:'ผ้าเชียร์กีฬา', unit:'ผืน', sections:[
-    { title:'ผ้า', fields:[ R('fabric','ชนิดผ้า',['ผ้าซาติน','ผ้าไหมอิตาลี','ผ้าร่ม','ผ้าโพลีเอสเตอร์'],{ other:true }), T('fabric_color','สีผ้าพื้น',{ ph:'เว้นว่าง = สีขาว / สีธรรมชาติของผ้า' }), FABRICS_MORE() ]},
+    { title:'ผ้า', fields:[ R('fabric','ชนิดผ้า',['ผ้าซาติน','ผ้าไหมอิตาลี','ผ้าร่ม','ผ้าโพลีเอสเตอร์'],{ other:true }), T('fabric_color','สีเนื้อผ้า',{ ph:'เว้นว่าง = สีขาว / สีธรรมชาติของผ้า' }), FABRICS_MORE() ]},
     itemsSec('ผืน',{ hint:'ขนาดยอดนิยม 14 × 130 ซม. และ 15 × 150 ซม.', hLabel:'ยาว' }),
     printSec(M_FLAT,null,{ title:'งานพิมพ์', def:['ซับลิเมชั่น พิมพ์เต็มผืน'], extra:[ R('sides','จำนวนหน้า',['หน้าเดียว','สองหน้า (ประกบ 2 ชั้น)']) ] }),
     { title:'การตัดเย็บและพู่', fields:[
@@ -1085,7 +1085,7 @@ const PRODUCTS = {
     packSec(['ซองพลาสติกใส','ซองผ้า / ซองกำมะหยี่','กล่องกระดาษ','ไม่บรรจุ']),
   ]},
   blanket: { cat:'flat', name:'ผ้านาโน / ผ้าห่ม', unit:'ผืน', sections:[
-    { title:'ผ้า', fields:[ R('fabric','ชนิดผ้า',['ผ้านาโน (Microfiber)','ผ้าขนนุ่ม (Flannel)'],{ other:true }), T('fabric_color','สีผ้าพื้น',{ ph:'เว้นว่าง = สีขาว / สีธรรมชาติของผ้า' }), FABRICS_MORE() ]},
+    { title:'ผ้า', fields:[ R('fabric','ชนิดผ้า',['ผ้านาโน (Microfiber)','ผ้าขนนุ่ม (Flannel)'],{ other:true }), T('fabric_color','สีเนื้อผ้า',{ ph:'เว้นว่าง = สีขาว / สีธรรมชาติของผ้า' }), FABRICS_MORE() ]},
     itemsSec('ผืน',{ hint:'Size M 75 × 120 ซม. · Size L 100 × 150 ซม.', hLabel:'ยาว' }),
     printSec(['ซับลิเมชั่น พิมพ์เต็มผืน','DTF (ฟิล์มรีดร้อน)','งานปัก'],null,{ title:'งานพิมพ์', def:['ซับลิเมชั่น พิมพ์เต็มผืน'] }),
     { title:'เก็บขอบ', fields:[ R('edge','การเก็บขอบ',['กุ๊นขอบ','โพ้งขอบ'],{ other:true }), T('edge_color','สีขอบ / สีกุ๊น'), THREAD ]},
@@ -1957,7 +1957,7 @@ function coSizeOf(idx=0){
 }
 const CO_FIELDS=[
   ['fit','ทรง'],['neck','คอเสื้อ'],['neck_fabric','ผ้าขอบคอ'],['neck_color','สีขอบคอ'],['sleeve','แขน'],['sleeve_end','ปลายแขน'],['collar','ปก'],
-  ['fabric','ชนิดผ้า'],['fabric_color','สีผ้าพื้น'],['gsm','น้ำหนักผ้า'],['fabric_width','หน้าผ้า'],['print_method','เทคนิคพิมพ์'],
+  ['fabric','ชนิดผ้า'],['fabric_color','สีเนื้อผ้า'],['gsm','น้ำหนักผ้า'],['fabric_width','หน้าผ้า'],['print_method','เทคนิคพิมพ์'],
   ['side_seam','ตะเข็บข้าง'],['hem','ชายเสื้อ'],['thread','สีด้าย'],['neck_label','ป้ายคอ'],['size_label','ป้ายไซซ์'],
   ['color_match','การเทียบสี'],['art_file','ไฟล์งาน'],['notes','หมายเหตุ'],['edge','ริม'],['edge_size','ขนาดริม'],['roll_size','ขนาดม้วนริม'],['sew_style','รูปแบบการเย็บ'],
   ['logo_pos','ตำแหน่งโลโก้'],['print_pos','ตำแหน่งและขนาดโลโก้'],['bag','ใส่ถุง'],['fold','การพับ'],['box_note','การแพ็ค'],

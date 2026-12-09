@@ -56,10 +56,10 @@ describe('ไทม์ไลน์: แก้ใบยืนยันหลั�
   const row = (payload: Record<string, unknown>): EventRow =>
     ({ id: 5, type: 'spec_revised', phase: 'production', station_code: 'print', payload, by: null, at: '2026-11-23T03:00:00Z' })
   it('บอกครั้งที่แก้ จำนวน/กำหนดส่งที่เปลี่ยน และช่องที่แก้', () => {
-    expect(eventLine(row({ rev: 2, fields: ['สีผ้าพื้น', 'ที่อยู่จัดส่ง'], mockup_stale: 0, qty_from: 100, qty_to: 120,
+    expect(eventLine(row({ rev: 2, fields: ['สีเนื้อผ้า', 'ที่อยู่จัดส่ง'], mockup_stale: 0, qty_from: 100, qty_to: 120,
       due_from: '2026-12-20', due_to: '2026-12-20', spare_from: 2, spare_to: 2, renamed: ['ชื่องาน'] }), names, 'ตัว')).toEqual({
       title: 'แก้ใบยืนยัน ครั้งที่ 2 · ผลิตตามสเปกใหม่', tone: 'warn',
-      detail: 'จำนวน 100 → 120 ตัว · ชื่องาน · ช่องที่แก้: สีผ้าพื้น, ที่อยู่จัดส่ง',
+      detail: 'จำนวน 100 → 120 ตัว · ชื่องาน · ช่องที่แก้: สีเนื้อผ้า, ที่อยู่จัดส่ง',
     })
   })
   it('เลื่อนกำหนดส่ง = บอกวันเดิมและวันใหม่', () => {
