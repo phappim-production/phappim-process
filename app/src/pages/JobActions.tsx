@@ -13,7 +13,7 @@ import { contentKey, mockupProblem, shrinkImage, uploadMockup } from '../data/mo
 import { signFiles, uploadFile } from '../data/files'
 import { etaFromDay, missingSteps, type Substep } from '../data/stationSteps'
 import { OUTSIDE_START_BLOCK, ROUTES, STATION_NAME, filmLabel, needsFilm, stationNo, thaiDay, type Job, type StationCode, type Vendor } from '../proto/model'
-import { checkPlanForm, planDate, planPill } from '../proto/jobPlan'
+import { checkPlanForm, firstStartInput, planInput, planPill } from '../proto/jobPlan'
 import { Pill } from '../components/ui'
 import { OutsourcePanel } from './OutsourcePanel'
 import { FilePick } from '../components/FilePick'
@@ -37,8 +37,8 @@ import { needsRevisionAck } from '../data/revisions'
 import { LineSummaryButton, RevisionBanner, ViewConfirmation } from './Revision'
 import { MaterialsCheck } from './MaterialsCheck'
 import { CustomerSignaturePanel } from './CustomerSignature'
-import { toMaterialItem, type MaterialItem, type MaterialPhoto } from '../data/materialsCheck'
-import { DateInput } from '../components/DateTimeInput'
+import { fromBangkokInput, toMaterialItem, type MaterialItem, type MaterialPhoto } from '../data/materialsCheck'
+import { DateInput, DateTimeInput } from '../components/DateTimeInput'
 import { CUT_COUNT_BLOCK, canRecordCutCount, cutCountBlocks } from '../data/cutCount'
 
 type Reason = { code: string; grp: string; name: string }
@@ -820,7 +820,6 @@ function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy
 
 function PlanPanel({ job: j, canEdit, busy, now, act }: { job: Job; canEdit: boolean; busy: boolean; now: Date; act: Act }) {
   const t = useT()
-  const today = thaiDay(now)
   const [editing, setEditing] = useState(false)
   const [start, setStart] = useState('')
   const [finish, setFinish] = useState('')
@@ -829,10 +828,12 @@ function PlanPanel({ job: j, canEdit, busy, now, act }: { job: Job; canEdit: boo
   if (!pill) return null
   const plan = j.plan
   const check = checkPlanForm(j, start, finish, reason, now)
-  const open = () => { setStart(plan?.start ?? today); setFinish(plan?.finish ?? ''); setReason(''); setEditing(true) }
+  const open = () => { setStart(plan ? planInput(plan.start) : firstStartInput(now)); setFinish(plan ? planInput(plan.finish) : ''); setReason(''); setEditing(true) }
   const save = async () => {
     if (check.error) return
-    const ok = await act('set_job_plan', { p_start: start, p_finish: finish, p_reason: reason.trim() || null },
+    const from = fromBangkokInput(start), to = fromBangkokInput(finish)
+    if (!from || !to) return
+    const ok = await act('set_job_plan', { p_start: from.toISOString(), p_finish: to.toISOString(), p_reason: reason.trim() || null },
       plan ? { th: 'เลื่อนวันแล้ว · แจ้งแอดมินแล้ว' } : { th: 'บันทึกวันนัดแล้ว · แอดมินเห็นวันคาดว่าเสร็จแล้ว' })
     if (ok) setEditing(false)
   }
@@ -841,17 +842,17 @@ function PlanPanel({ job: j, canEdit, busy, now, act }: { job: Job; canEdit: boo
       <p><Pill tone={pill.tone} wrap><Tr inline th={pill.text.th} vars={pill.text.vars} /></Pill></p>
       {plan ? (
         <p className="mt-2 font-medium">
-          <Tr inline th="เริ่ม {at}" vars={{ at: { at: planDate(plan.start) } }} /> · <Tr inline th="คาดว่าเสร็จ {at}" vars={{ at: { at: planDate(plan.finish) } }} />
+          <Tr inline th="เริ่ม {at} น." vars={{ at: { at: plan.start, time: true } }} /> · <Tr inline th="คาดว่าเสร็จ {at} น." vars={{ at: { at: plan.finish, time: true } }} />
         </p>
       ) : (
-        <p className="mt-2 text-muted"><Tr th={canEdit ? 'นัดวันเริ่มและวันคาดว่าเสร็จ ให้แอดมินแจ้งลูกค้า' : 'ฝ่ายผลิตยังไม่นัดวันเริ่มและวันคาดว่าเสร็จ'} /></p>
+        <p className="mt-2 text-muted"><Tr th={canEdit ? 'นัดวันเวลาเริ่มและวันเวลาคาดว่าเสร็จ ให้แอดมินแจ้งลูกค้า' : 'ฝ่ายผลิตยังไม่นัดวันเริ่มและวันคาดว่าเสร็จ'} /></p>
       )}
       {plan?.reason && <p className="mt-1 text-sm break-words text-muted"><Tr th="เหตุผลที่เลื่อนล่าสุด: {reason}" vars={{ reason: plan.reason }} /></p>}
       {canEdit && editing && (
         <div className="mt-3 grid gap-3">
           <div className="grid gap-3">
-            <label data-plan="start" className="grid gap-1 font-medium"><Tr th="วันเริ่ม" /><DateInput label={t('วันเริ่ม')} value={start} onChange={setStart} /></label>
-            <label data-plan="finish" className="grid gap-1 font-medium"><Tr th="วันคาดว่าเสร็จ" /><DateInput label={t('วันคาดว่าเสร็จ')} value={finish} min={today} onChange={setFinish} invalid={check.afterDue} /></label>
+            <div data-plan="start" className="grid gap-1 font-medium"><Tr th="วันเวลาเริ่ม" /><DateTimeInput label={t('วันเวลาเริ่ม')} value={start} onChange={setStart} /></div>
+            <div data-plan="finish" className="grid gap-1 font-medium"><Tr th="วันเวลาคาดว่าเสร็จ" /><DateTimeInput label={t('วันเวลาคาดว่าเสร็จ')} value={finish} min={thaiDay(now)} onChange={setFinish} /></div>
           </div>
           {check.needsReason && (
             <label data-plan="reason" className="grid gap-1 font-medium"><Tr th="เหตุผลที่เลื่อน" />
