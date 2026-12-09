@@ -9,6 +9,8 @@ import { byDueTime, deliverySchedule, type DeliveryDay, type DeliveryItem, type 
 import { thaiDayDiff, type Job } from '../proto/model'
 import { shortDate, stageText } from '../proto/format'
 import { qtyText } from '../data/cutCount'
+import { planPill } from '../proto/jobPlan'
+import { thai } from '../i18n/word'
 
 type Ship = { delivery?: string; address?: string; time?: string }
 type Filter = 'all' | 'notDone' | 'ready'
@@ -72,6 +74,7 @@ const wrapOnPrint = 'print:overflow-visible print:whitespace-normal'
 function Row({ item, ship, now, showDate, onOpen }: { item: DeliveryItem; ship?: Ship; now: Date; showDate?: boolean; onOpen: (id: string) => void }) {
   const j = item.job
   const label = stateLabel(item)
+  const plan = planPill(j, now)
   const late = item.state !== 'delivered' && thaiDayDiff(j.due, now) < 0
   return (
     <li>
@@ -94,6 +97,7 @@ function Row({ item, ship, now, showDate, onOpen }: { item: DeliveryItem; ship?:
         </span>
         <span className="flex flex-wrap items-center gap-1 sm:justify-end">
           <Pill tone={label.tone} wrap>{label.text}</Pill>
+          {plan && <Pill tone={plan.tone} wrap>{thai(plan.text)}</Pill>}
         </span>
       </button>
     </li>

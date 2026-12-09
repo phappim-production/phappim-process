@@ -122,6 +122,13 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
       return e.phase === 'production'
         ? { title: word('เข้าผลิตจริงที่สถานีแรก'), detail: word('งานนี้ไม่ขึ้นตัวอย่าง'), tone: 'ok' }
         : { title: word('ไปขึ้นตัวอย่าง{round}', { round }), tone: 'ok' }
+    case 'plan_set':
+      return { title: word('นัดวันผลิต: เริ่ม {start} · คาดว่าเสร็จ {finish}', { start: date(p.start), finish: date(p.finish) }),
+        detail: p.late === true ? word('เลยวันส่งลูกค้า') : undefined, tone: p.late === true ? 'danger' : 'ok' }
+    case 'plan_changed':
+      return { title: word('เลื่อนวันผลิต: เริ่ม {start} · คาดว่าเสร็จ {finish}', { start: date(p.start), finish: date(p.finish) }),
+        detail: joined(word('เดิม {start} – {finish}', { start: date(p.from_start), finish: date(p.from_finish) }), free(str(p.reason)), p.late === true && word('เลยวันส่งลูกค้า')),
+        tone: p.late === true ? 'danger' : 'warn' }
     case 'film_ordered': return { title: word('บันทึกสั่งฟิล์ม'), detail: word('คาดว่าได้รับ {at}', { at: date(p.eta) }), tone: 'neutral' }
     case 'film_received': return { title: word('ได้รับฟิล์มแล้ว'), tone: 'ok' }
     case 'station_start':

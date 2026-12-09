@@ -13,8 +13,8 @@ import type { Job, Vendor } from '../proto/model'
 import type { Booking, Machine, MachineType, Need } from '../proto/sewing'
 import {
   RPC_TIMEOUT_MS, SLOW_REPLY, withTimeout,
-  attachHolds, attachMaterials, attachOutRequests, attachOutRuns, attachSla, attachSpecSheets, attachStationNotes, sharedTypes, thaiError, toBookings, toJobs, toMachines, toNeeds, toVendors, type MaterialRow, type SpecAckRow, type SpecSheetRow, type OutRunRow, type OutRequestRow,
-  type AssignmentRow, type BookingRow, type HoldRow, type JobRow, type MachineRow, type ProductRow, type ReworkRow, type SewEventRow, type SlaFlagRow, type StationNoteRow,
+  attachHolds, attachMaterials, attachPlans, attachOutRequests, attachOutRuns, attachSla, attachSpecSheets, attachStationNotes, sharedTypes, thaiError, toBookings, toJobs, toMachines, toNeeds, toVendors, type MaterialRow, type SpecAckRow, type SpecSheetRow, type OutRunRow, type OutRequestRow,
+  type AssignmentRow, type BookingRow, type HoldRow, type JobRow, type MachineRow, type ProductRow, type ReworkRow, type SewEventRow, type SlaFlagRow, type StationNoteRow, type PlanRow,
 } from './live'
 
 export type FactoryData = { stationMachines: StationMachine[]; vendors: Vendor[]; jobs: Job[]; machines: Machine[]; bookings: Booking[]; needs: Record<string, Need[]>; products: ProductRow[]; shared: MachineType[] }
@@ -25,8 +25,9 @@ export type LoadState =
 
 const DAY = 86_400_000
 // ตารางที่เปลี่ยนแล้วต้องโหลดใหม่ · ทุกการกดงานบันทึก events จึงครอบทุกขั้นของงาน
-const WATCH = ['jobs', 'outsource_runs', 'events', 'job_materials', 'job_material_photos', 'issues', 'sewing_machines', 'machine_assignments', 'machine_bookings'] as const
+const WATCH = ['jobs', 'outsource_runs', 'events', 'job_materials', 'job_plans', 'job_material_photos', 'issues', 'sewing_machines', 'machine_assignments', 'machine_bookings'] as const
 // เฉพาะคอลัมน์ที่หน้าจอใช้ · ไม่ดึง spec (คำตอบทั้งใบยืนยัน) เพราะโหลดใหม่ทุกครั้งที่มีคนกด
+const PLAN_COLUMNS = 'job_id, start_on, finish_on, reason, set_at'
 const JOB_COLUMNS = 'id, confirmation_no, customer_name, job_name, product_type_code, qty, count_after_cut, cut_counted_at, unit, due_date, route_code, phase, current_station, station_status, stage_entered_at, sample_round, needs_sample, develop, develop_order_id, materials_waiting_depts, dtf_film_eta, dtf_film_received_at, sew_count, is_rework, rework_qty, hold_reason, finished_at, queue_seq, mockup_path, delivered_at, delivery_note'
 
 // งานเสร็จที่จัดส่งแล้วเก่ากว่า 14 วันไม่ต้องแสดง · งานเสร็จที่ยังไม่จัดส่งต้องอยู่จนกว่าแอดมินจะบันทึกส่ง · ส่งใน 24 ชม. ยังอยู่ (หน้ากำหนดส่ง "ส่งแล้ววันนี้")
@@ -64,17 +65,18 @@ export async function fetchBoardJob(id: string, signal: AbortSignal): Promise<Jo
     return null
   }
   const row = result.data as JobRow
-  const [products, reworks, sewEvents, notes] = await Promise.all([
+  const [products, reworks, sewEvents, notes, plan] = await Promise.all([
     supabase.from('product_types').select('code, name').eq('code', row.product_type_code).abortSignal(signal),
     supabase.from('qc_results').select('job_id, failed, reasons, at').eq('job_id', id).gt('failed', 0).abortSignal(signal),
     supabase.from('events').select('job_id, type, payload, at').eq('job_id', id).eq('station_code', 'sew')
       .in('type', ['sewing_issue_reported', 'hold']).abortSignal(signal),
     supabase.from('events').select('job_id, station_code, payload, at').eq('job_id', id).eq('type', 'station_note').abortSignal(signal),
+    supabase.from('job_plans').select(PLAN_COLUMNS).eq('job_id', id).abortSignal(signal),
   ])
   const failed = [products, reworks, sewEvents].find(response => response.error)
   if (failed?.error) throw new Error(failed.error.message)
   const jobs = toJobs([row], products.data as ProductRow[], reworks.data as ReworkRow[], sewEvents.data as SewEventRow[])
-  const [job] = await withMockups(attachStationNotes(jobs, notes.error ? [] : (notes.data ?? []) as StationNoteRow[]))
+  const [job] = await withMockups(attachPlans(attachStationNotes(jobs, notes.error ? [] : (notes.data ?? []) as StationNoteRow[]), plan.error ? [] : (plan.data ?? []) as PlanRow[]))
   return job ?? null
 }
 
@@ -111,13 +113,14 @@ async function load(): Promise<FactoryData> {
   if (failed?.error) throw new Error(failed.error.message)
   const ids = (jobs.data as JobRow[]).map(r => r.id)
   const stationIds = (jobs.data as JobRow[]).filter(r => r.current_station).map(r => r.id)
-  const [reworks, sewEvents, specSheets, specAcks, materialRows, noteRows] = await Promise.all([
+  const [reworks, sewEvents, specSheets, specAcks, materialRows, noteRows, planRows] = await Promise.all([
     forJobs(ids, part => client.from('qc_results').select('job_id, failed, reasons, at').in('job_id', part).gt('failed', 0)),
     forJobs(ids, part => client.from('events').select('job_id, type, payload, at').in('job_id', part).eq('station_code', 'sew').in('type', ['sewing_issue_reported', 'hold'])),
     forJobs(ids, part => client.from('mockup_sheets').select('id, job_id, rev').in('job_id', part).eq('status', 'approved')),
     forJobs(ids, part => client.from('mockup_acks').select('sheet_id, station_code').in('job_id', part)),
     forJobs(ids, part => client.from('job_materials').select('job_id, name, eta, checked_at').in('job_id', part).order('id')),
     forJobs(stationIds, part => client.from('events').select('job_id, station_code, payload, at').in('job_id', part).eq('type', 'station_note')),
+    forJobs(ids, part => client.from('job_plans').select(PLAN_COLUMNS).in('job_id', part)),
   ])
   const late = [reworks, sewEvents].find(r => r.error)
   if (late?.error) throw new Error(late.error.message)
@@ -138,7 +141,9 @@ async function load(): Promise<FactoryData> {
   const materials = materialRows.error ? [] : (materialRows.data ?? []) as MaterialRow[]
   // อ่านคอมเมนต์สถานีไม่ได้ = การ์ดไม่แสดงคอมเมนต์ ไม่ทำให้บอร์ดโหลดไม่ขึ้น
   const notes = noteRows.error ? [] : (noteRows.data ?? []) as StationNoteRow[]
-  const held = attachStationNotes(attachMaterials(attachHolds(toJobs(jobs.data as JobRow[], statics.products, reworks.data as ReworkRow[], sewEvents.data as SewEventRow[]), holds.error ? [] : (holds.data ?? []) as HoldRow[]), materials), notes)
+  // ฐานที่ยังไม่มีตารางวันนัด (migration ยังไม่ลง) = การ์ดขึ้นว่ายังไม่นัด ไม่ทำให้บอร์ดโหลดไม่ขึ้น
+  const plans = planRows.error ? [] : (planRows.data ?? []) as PlanRow[]
+  const held = attachPlans(attachStationNotes(attachMaterials(attachHolds(toJobs(jobs.data as JobRow[], statics.products, reworks.data as ReworkRow[], sewEvents.data as SewEventRow[]), holds.error ? [] : (holds.data ?? []) as HoldRow[]), materials), notes), plans)
   return {
     stationMachines: toStationMachines(stationRows),
     vendors,

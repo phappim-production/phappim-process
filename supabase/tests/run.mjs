@@ -285,6 +285,8 @@ const { materialsPhotoOptionalTests } = await import('./materials-photo-optional
 await materialsPhotoOptionalTests({ db, ok })
 const { materialsAfterReleaseTests } = await import('./materials-after-release.mjs')
 await materialsAfterReleaseTests({ db, ok })
+const { jobPlansTests } = await import('./job-plans.mjs')
+await jobPlansTests({ db, ok })
 
 // ---- เดินงานครบทุกเส้นทางด้วยค่าตั้งค่าเดียวกับระบบจริง (ธุรกรรมเดียว · rollback ตอนจบ) ----
 const { flowR8Tests } = await import('./flow-r8.mjs')

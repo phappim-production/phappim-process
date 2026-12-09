@@ -105,6 +105,14 @@ describe('ไทม์ไลน์: เช็ควัตถุดิบก่�
     expect(eventLine(row('material_photos', { added: 3 }), names).title).toBe('ถ่ายรูปวัตถุดิบ 3 รูป')
     expect(eventLine(row('material_photo_removed', { path: 'a/b.jpg' }), names).title).toBe('ลบรูปวัตถุดิบ 1 รูป')
   })
+  it('ฝ่ายผลิตนัดวัน / เลื่อนวัน = บอกวันใหม่ วันเดิม เหตุผล และแดงเมื่อเลยวันส่ง', () => {
+    expect(eventLine(row('plan_set', { start: '2026-12-10', finish: '2026-12-18', late: false }, 'production'), names))
+      .toEqual({ title: 'นัดวันผลิต: เริ่ม 10 ธ.ค. · คาดว่าเสร็จ 18 ธ.ค.', detail: undefined, tone: 'ok' })
+    expect(eventLine(row('plan_set', { start: '2026-12-10', finish: '2026-12-28', late: true }, 'production'), names))
+      .toMatchObject({ detail: 'เลยวันส่งลูกค้า', tone: 'danger' })
+    expect(eventLine(row('plan_changed', { start: '2026-12-10', finish: '2026-12-20', from_start: '2026-12-10', from_finish: '2026-12-18', reason: 'จักรเสีย', late: false }, 'production'), names))
+      .toEqual({ title: 'เลื่อนวันผลิต: เริ่ม 10 ธ.ค. · คาดว่าเสร็จ 20 ธ.ค.', detail: 'เดิม 10 ธ.ค. – 18 ธ.ค. · จักรเสีย', tone: 'warn' })
+  })
   it('แอดมินปล่อยเข้าไลน์ = บอกยอดที่เช็คและที่ไปต่อ · ปล่อยเองตอนรับงาน = ข้อความเดิม', () => {
     expect(eventLine(row('released', { manual: true, materials: 4, photos: 2 }, 'production'), names))
       .toEqual({ title: 'ปล่อยเข้าไลน์การผลิต', detail: 'เช็ควัตถุดิบครบ 4 รายการ · รูป 2 รูป · เข้าผลิตจริงที่สถานีแรก', tone: 'ok' })

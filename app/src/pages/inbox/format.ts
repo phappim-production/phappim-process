@@ -26,6 +26,7 @@ export type InboxKind =
   | 'outsource_decided'
   | 'develop_new'
   | 'develop_done'
+  | 'job_plan'
 
 export type InboxItem = {
   id: number
@@ -82,6 +83,7 @@ export const KIND_LABELS: Record<InboxKind, string> = {
   outsource_decided: 'ผลคำขอส่งออก',
   develop_new: 'งาน R&D ใหม่',
   develop_done: 'งาน R&D เสร็จ',
+  job_plan: 'นัดวันผลิต',
 }
 
 export function kindTone(kind: InboxKind): Tone {

@@ -12,7 +12,9 @@ import { openFormWindow } from '../lib/install'
 import { contentKey, mockupProblem, shrinkImage, uploadMockup } from '../data/mockups'
 import { signFiles, uploadFile } from '../data/files'
 import { etaFromDay, missingSteps, type Substep } from '../data/stationSteps'
-import { OUTSIDE_START_BLOCK, ROUTES, STATION_NAME, filmLabel, needsFilm, stationNo, type Job, type StationCode, type Vendor } from '../proto/model'
+import { OUTSIDE_START_BLOCK, ROUTES, STATION_NAME, filmLabel, needsFilm, stationNo, thaiDay, type Job, type StationCode, type Vendor } from '../proto/model'
+import { checkPlanForm, planDate, planPill } from '../proto/jobPlan'
+import { Pill } from '../components/ui'
 import { OutsourcePanel } from './OutsourcePanel'
 import { FilePick } from '../components/FilePick'
 import { relDayWord, spaced, thaiFullDate, wholeCount } from '../proto/format'
@@ -156,6 +158,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
   const floor = role === 'production' || role === 'supervisor' || owner
   const admin = role === 'admin' || owner
   const materialsEditor = admin || role === 'production'
+  const planEditor = role === 'production' || owner
   const st = j.station
   const canStation = !!st && (floor || (role === 'qc' && st === 'qc_pack') || (role === 'staff' && myStations.includes(st)))
   const inStation = (j.phase === 'sample' || j.phase === 'production') && !!st && j.status !== 'out'
@@ -180,6 +183,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
       <OutsourcePanel job={j} vendors={vendors} role={role} now={now} refresh={refresh} onDone={text => setNotice({ ok: true, text: { th: text } })} />
       {j.phase === 'done' && <Delivery job={j} admin={admin} busy={busy} now={now} act={act} />}
       {j.phase === 'materials' && <MaterialsCheck job={j} items={d.materials} photos={d.photos} stock={d.stock} issued={d.issued} checkOn={d.checkOn} fabric={d.fabric} admin={admin} busy={busy} now={now} act={act} />}
+      <PlanPanel key={`plan-${j.id}`} job={j} canEdit={planEditor} busy={busy} now={now} act={act} />
       {(j.phase === 'sample' || j.phase === 'sample_review' || j.phase === 'production') && (
         <MaterialsCheck job={j} items={d.materials} photos={d.photos} stock={[]} issued={d.issued} checkOn={d.checkOn} admin={materialsEditor} busy={busy} now={now} act={act} />
       )}
@@ -811,6 +815,60 @@ function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy
         )}
       </Section>
     </>
+  )
+}
+
+function PlanPanel({ job: j, canEdit, busy, now, act }: { job: Job; canEdit: boolean; busy: boolean; now: Date; act: Act }) {
+  const t = useT()
+  const today = thaiDay(now)
+  const [editing, setEditing] = useState(false)
+  const [start, setStart] = useState('')
+  const [finish, setFinish] = useState('')
+  const [reason, setReason] = useState('')
+  const pill = planPill(j, now)
+  if (!pill) return null
+  const plan = j.plan
+  const check = checkPlanForm(j, start, finish, reason, now)
+  const open = () => { setStart(plan?.start ?? today); setFinish(plan?.finish ?? ''); setReason(''); setEditing(true) }
+  const save = async () => {
+    if (check.error) return
+    const ok = await act('set_job_plan', { p_start: start, p_finish: finish, p_reason: reason.trim() || null },
+      plan ? { th: 'เลื่อนวันแล้ว · แจ้งแอดมินแล้ว' } : { th: 'บันทึกวันนัดแล้ว · แอดมินเห็นวันคาดว่าเสร็จแล้ว' })
+    if (ok) setEditing(false)
+  }
+  return (
+    <Section title="นัดวันผลิต" tone={pill.tone === 'danger' ? 'danger' : pill.tone === 'warn' ? 'warn' : undefined}>
+      <p><Pill tone={pill.tone} wrap><Tr inline th={pill.text.th} vars={pill.text.vars} /></Pill></p>
+      {plan ? (
+        <p className="mt-2 font-medium">
+          <Tr inline th="เริ่ม {at}" vars={{ at: { at: planDate(plan.start) } }} /> · <Tr inline th="คาดว่าเสร็จ {at}" vars={{ at: { at: planDate(plan.finish) } }} />
+        </p>
+      ) : (
+        <p className="mt-2 text-muted"><Tr th={canEdit ? 'นัดวันเริ่มและวันคาดว่าเสร็จ ให้แอดมินแจ้งลูกค้า' : 'ฝ่ายผลิตยังไม่นัดวันเริ่มและวันคาดว่าเสร็จ'} /></p>
+      )}
+      {plan?.reason && <p className="mt-1 text-sm break-words text-muted"><Tr th="เหตุผลที่เลื่อนล่าสุด: {reason}" vars={{ reason: plan.reason }} /></p>}
+      {canEdit && editing && (
+        <div className="mt-3 grid gap-3">
+          <div className="grid gap-3">
+            <label data-plan="start" className="grid gap-1 font-medium"><Tr th="วันเริ่ม" /><DateInput label={t('วันเริ่ม')} value={start} onChange={setStart} /></label>
+            <label data-plan="finish" className="grid gap-1 font-medium"><Tr th="วันคาดว่าเสร็จ" /><DateInput label={t('วันคาดว่าเสร็จ')} value={finish} min={today} onChange={setFinish} invalid={check.afterDue} /></label>
+          </div>
+          {check.needsReason && (
+            <label data-plan="reason" className="grid gap-1 font-medium"><Tr th="เหตุผลที่เลื่อน" />
+              <textarea rows={2} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} className={fieldClass} />
+            </label>
+          )}
+          {check.afterDue && <p role="alert" className="font-medium text-danger"><Tr th="เลยวันส่งลูกค้า ({at}) · บันทึกได้ แต่แอดมินจะได้รับแจ้งเตือน" vars={{ at: { at: j.due } }} /></p>}
+          <button type="button" disabled={busy || !!check.error} className={okBtn} onClick={() => void save()}>
+            {check.error ? <Tr th={check.error} /> : <><IconCheck className="size-5 shrink-0" /><Tr th="บันทึกวันนัด" /></>}
+          </button>
+          <button type="button" className={secondaryBtn} onClick={() => setEditing(false)}><Tr th="ยกเลิก" /></button>
+        </div>
+      )}
+      {canEdit && !editing && (
+        <button type="button" disabled={busy} className={`${plan ? secondaryBtn : okBtn} mt-3 w-full`} onClick={open}><Tr th={plan ? 'เลื่อนวัน' : 'นัดวัน'} /></button>
+      )}
+    </Section>
   )
 }
 

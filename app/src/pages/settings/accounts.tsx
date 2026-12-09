@@ -158,6 +158,7 @@ const inboxDescriptions: Record<InboxKind, string> = {
   outsource_decided: 'เมื่อผู้บริหารอนุมัติ (ฝ่ายผลิต แอดมิน) หรือไม่อนุมัติ (ฝ่ายผลิต) คำขอส่งออก',
   develop_new: 'เมื่อมีใบสั่งงาน Develop ใหม่ (ฝ่ายผลิต)',
   develop_done: 'เมื่องาน Develop บันทึกผลแล้ว (คนสั่งงาน ผู้บริหาร)',
+  job_plan: 'ฝ่ายผลิตเลื่อนวัน หรือนัดเสร็จเลยวันส่งลูกค้า (แอดมิน) · งานที่ยังไม่นัดวัน (ฝ่ายผลิต วันละครั้ง) · เลยวันที่นัดเสร็จ (แอดมิน ฝ่ายผลิต)',
 }
 
 export function InboxTab({ data, controls }: TabProps<'inbox'>) {
