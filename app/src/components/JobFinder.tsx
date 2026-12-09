@@ -1,6 +1,6 @@
 import { serviceLabel } from '../data/service'
-import { DONE_SEARCH_MIN, doneJobFilter, doneLabel, searchDoneJobs, type DoneJobHit } from '../data/doneJobs'
-import { thaiError } from '../data/live'
+import { DONE_SEARCH_MIN, doneLabel, type DoneJobHit } from '../data/doneJobs'
+import { useDoneJobSearch } from '../data/useDoneJobSearch'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ROUTES, STATION_NAME, STATUS_NAME, isFilmLate, isWaitingFilm, type Job } from '../proto/model'
 import { duration, shortDate, stageSteps, stageText } from '../proto/format'
@@ -14,11 +14,8 @@ export default function JobFinder({ jobs, now, onOpen }: Props) {
   const [picked, setPicked] = useState<string | null>(null)
   const [focus, setFocus] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  const [found, setFound] = useState<{ q: string; hits: DoneJobHit[]; error?: string } | null>(null)
-  const term = q.trim()
-  const searchable = doneJobFilter(term) !== null
-  const boardKey = useMemo(() => jobs.map(j => j.id).sort().join(','), [jobs])
-  const boardIds = useMemo(() => new Set(boardKey.split(',')), [boardKey])
+  const boardIds = useMemo(() => jobs.map(j => j.id), [jobs])
+  const { searchable, loading: doneLoading, hits: doneHits, error: doneError } = useDoneJobSearch(q, boardIds)
 
   const matches = useMemo(() => {
     const s = q.trim().toLowerCase().replace(/\s+/g, '')
@@ -26,22 +23,7 @@ export default function JobFinder({ jobs, now, onOpen }: Props) {
     return jobs.filter(j => `${j.no}${j.customer}${j.product}`.toLowerCase().replace(/\s+/g, '').includes(s)).slice(0, 6)
   }, [jobs, q])
 
-  useEffect(() => {
-    if (!searchable) return
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      searchDoneJobs(term, boardIds, controller.signal)
-        .then(hits => { if (!controller.signal.aborted) setFound({ q: term, hits }) })
-        .catch((error: unknown) => {
-          if (!controller.signal.aborted) setFound({ q: term, hits: [], error: thaiError(error instanceof Error ? error.message : undefined) })
-        })
-    }, 300)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [term, searchable, boardIds])
-  const done = searchable && found?.q === term ? found : null
-  const doneLoading = searchable && !done
-  const doneHits = done?.hits ?? []
-  const nothing = !matches.length && (!searchable || (done !== null && !done.error && !doneHits.length))
+  const nothing = !matches.length && (!searchable || (!doneLoading && !doneError && !doneHits.length))
   const openDone = (h: DoneJobHit) => { setFocus(false); onOpen(h.id) }
 
   useEffect(() => {
@@ -95,7 +77,7 @@ export default function JobFinder({ jobs, now, onOpen }: Props) {
                 </button>
               </li>
             ))}
-            {(doneLoading || done?.error || doneHits.length > 0) && (
+            {(doneLoading || doneError || doneHits.length > 0) && (
               <li className="border-t border-line bg-paper/60 px-4 py-2 text-xs font-semibold text-muted">งานที่เสร็จแล้ว · ซ่อนจากกระดานแล้ว</li>
             )}
             {doneHits.map(h => (
@@ -115,7 +97,7 @@ export default function JobFinder({ jobs, now, onOpen }: Props) {
               </li>
             ))}
             {doneLoading && <li role="status" className="px-4 py-3 text-sm text-muted">กำลังค้นงานที่เสร็จแล้ว…</li>}
-            {done?.error && <li role="alert" className="px-4 py-3 text-sm text-danger">{done.error}</li>}
+            {doneError && <li role="alert" className="px-4 py-3 text-sm text-danger">{doneError}</li>}
             {nothing && (
               <li className="px-4 py-3 text-sm text-muted">
                 ไม่พบงานที่ตรงกับ "{q}"{!searchable && ` · พิมพ์อย่างน้อย ${DONE_SEARCH_MIN} ตัวเพื่อค้นงานที่เสร็จแล้วด้วย`}

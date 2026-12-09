@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { boardStatics } from './lookups'
 import { signMockups } from './mockups'
+import type { Word } from '../i18n/lang'
 
 export type DoneJobHit = {
   id: string; no: string; customer: string; jobName: string; product: string
@@ -41,6 +42,12 @@ export function doneLabel(hit: Pick<DoneJobHit, 'finishedAt' | 'deliveredAt'>): 
   if (hit.deliveredAt) return `จัดส่งแล้ว ${doneDate(hit.deliveredAt)}`
   if (hit.finishedAt) return `เสร็จ ${doneDate(hit.finishedAt)} · ยังไม่บันทึกส่ง`
   return 'เสร็จแล้ว'
+}
+
+export function doneWord(hit: Pick<DoneJobHit, 'finishedAt' | 'deliveredAt'>): Word {
+  if (hit.deliveredAt) return { th: 'จัดส่งแล้ว {at}', vars: { at: { at: hit.deliveredAt } } }
+  if (hit.finishedAt) return { th: 'เสร็จ {at} · ยังไม่บันทึกส่ง', vars: { at: { at: hit.finishedAt } } }
+  return { th: 'เสร็จแล้ว' }
 }
 
 export async function searchDoneJobs(query: string, skip: ReadonlySet<string>, signal: AbortSignal): Promise<DoneJobHit[]> {
