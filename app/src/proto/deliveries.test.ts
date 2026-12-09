@@ -10,11 +10,10 @@ const base: Job = {
 }
 const job = (id: string, patch: Partial<Job>): Job => ({ ...base, id, no: id, ...patch })
 
-it('สถานะส่งของ: เสร็จแล้ว = พร้อมส่ง · เลยกำหนด = แดง · คาดว่าเสร็จหลังวันส่ง = เสี่ยงไม่ทัน', () => {
+it('สถานะส่งของ: เสร็จแล้ว = พร้อมส่ง · เลยกำหนด = แดง · ยังไม่เลยกำหนดบอกขั้นที่งานอยู่', () => {
   expect(deliveryState(job('a', { phase: 'done', station: undefined, status: undefined }), now)).toBe('ready')
   expect(deliveryState(job('b', { due: day('2026-11-25') }), now)).toBe('late')
-  expect(deliveryState(job('c', { due: day('2026-11-28') }), now, day('2026-11-30'))).toBe('risk')
-  expect(deliveryState(job('d', { due: day('2026-11-28') }), now, day('2026-11-28'))).toBe('waiting')
+  expect(deliveryState(job('d', { due: day('2026-11-28') }), now)).toBe('waiting')
   expect(deliveryState(job('e', { due: day('2026-11-28'), status: 'hold' }), now)).toBe('hold')
   expect(deliveryState(job('f', { due: day('2026-11-28'), phase: 'sample_review', station: undefined, status: undefined }), now)).toBe('sample')
   expect(deliveryState(job('g', { due: day('2026-11-28'), status: 'out' }), now)).toBe('out')
@@ -32,41 +31,38 @@ it('ตารางส่งของ: เลยกำหนด → วันน
     job('MON', { due: day('2026-11-30') }),
     job('SENT', { phase: 'done', delivered: { at: day('2026-11-20'), note: '' } }),
   ]
-  const r = deliverySchedule(jobs, now, () => undefined)
+  const r = deliverySchedule(jobs, now)
   expect(r.days.map(d => d.kind)).toEqual(['overdue', 'today', 'tomorrow', 'day', 'later'])
   expect(r.days.map(d => d.items.map(i => i.job.no))).toEqual([['LATE'], ['TODAY-WAIT', 'TODAY-READY'], ['TOMORROW'], ['MON'], ['LATER']])
-  expect(r.summary).toEqual({ overdue: 1, today: 2, todayReady: 1, tomorrow: 1, week: 4, risk: 0 })
+  expect(r.summary).toEqual({ overdue: 1, today: 2, todayReady: 1, tomorrow: 1, week: 4 })
   expect(r.deliveredToday).toEqual([])
 })
 
 it('ตารางส่งของ: งานที่บันทึกส่งวันนี้แยกไว้ให้ดูว่าออกไปแล้ว', () => {
-  const r = deliverySchedule([job('SENT', { phase: 'done', delivered: { at: new Date('2026-11-26T08:00:00+07:00'), note: 'รถบริษัท' } })], now, () => undefined)
+  const r = deliverySchedule([job('SENT', { phase: 'done', delivered: { at: new Date('2026-11-26T08:00:00+07:00'), note: 'รถบริษัท' } })], now)
   expect(r.days).toEqual([])
   expect(r.deliveredToday.map(i => i.job.no)).toEqual(['SENT'])
 })
 
-it('ตารางส่งของ: วันเดียวกันเรียงเรื่องที่ต้องตามก่อน (เสี่ยงไม่ทัน → ติดปัญหา → รอคิว → กำลังทำ → พร้อมส่ง)', () => {
+it('ตารางส่งของ: วันเดียวกันเรียงเรื่องที่ต้องตามก่อน (ติดปัญหา → รอคิว → กำลังทำ → พร้อมส่ง)', () => {
   const due = day('2026-11-28')
   const jobs = [
     job('READY', { due, phase: 'done', station: undefined, status: undefined }),
     job('DOING', { due, status: 'doing' }),
     job('HOLD', { due, status: 'hold' }),
-    job('RISK', { due }),
     job('WAIT', { due }),
   ]
-  const r = deliverySchedule(jobs, now, j => (j.no === 'RISK' ? day('2026-12-02') : undefined))
-  expect(r.days[0].items.map(i => i.job.no)).toEqual(['RISK', 'HOLD', 'WAIT', 'DOING', 'READY'])
-  expect(r.days[0].items[0].finish).toEqual(day('2026-12-02'))
-  expect(r.summary.risk).toBe(1)
+  const r = deliverySchedule(jobs, now)
+  expect(r.days[0].items.map(i => i.job.no)).toEqual(['HOLD', 'WAIT', 'DOING', 'READY'])
 })
 
 it('ตารางส่งของ: นับวันตามเวลาไทย · หลังเที่ยงคืนไทยงานของเมื่อวานเป็นเลยกำหนดทันที', () => {
-  const r = deliverySchedule([job('X', { due: day('2026-11-26') })], new Date('2026-11-27T00:05:00+07:00'), () => undefined)
+  const r = deliverySchedule([job('X', { due: day('2026-11-26') })], new Date('2026-11-27T00:05:00+07:00'))
   expect(r.days[0].kind).toBe('overdue')
 })
 
 it('ตารางส่งของ: เกิน 14 วันรวมไว้ในหลังจากนั้น เรียงตามวันส่ง', () => {
-  const r = deliverySchedule([job('B', { due: day('2027-01-20') }), job('A', { due: day('2027-01-05') }), job('D14', { due: day('2026-12-10') })], now, () => undefined)
+  const r = deliverySchedule([job('B', { due: day('2027-01-20') }), job('A', { due: day('2027-01-05') }), job('D14', { due: day('2026-12-10') })], now)
   expect(r.days.map(d => d.kind)).toEqual(['day', 'later'])
   expect(r.days[1].items.map(i => i.job.no)).toEqual(['A', 'B'])
 })

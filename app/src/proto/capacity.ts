@@ -267,20 +267,10 @@ export function lateDays(finish: Date, due: Date) {
   return Math.round((thaiStart(finish).getTime() - thaiStart(due).getTime()) / 86_400_000)
 }
 
-// เตือนอย่างเดียว ไม่บล็อกการรับงาน
-export function receiveForecast(jobs: Job[], now: Date, floor: SewFloor | undefined,
-  job: { route: RouteCode; qty: number; productCode?: string; needsSample: boolean; develop?: boolean; due: string }): { finish: Date; late: number | null } {
-  const lead = job.needsSample ? LEAD.sample + LEAD.sampleReview : 0
-  const r = job.develop ? null : simulate(jobs, now, { route: job.route, qty: Math.max(1, job.qty), productCode: job.productCode, lead }, floor)
-  const finish = workdayToDate(r ? r.extraFinishDay ?? 0 : lead, now)
-  const late = /^\d{4}-\d{2}-\d{2}$/.test(job.due) ? lateDays(finish, new Date(`${job.due}T00:00:00`)) : null
-  return { finish, late }
-}
-
 export type Verdict = { level: 'ok' | 'tight' | 'full'; title: string }
-export function verdict(f: Forecast, atRisk: number): Verdict {
+export function verdict(f: Forecast): Verdict {
   const days = f.now[f.nowBottleneck].days
   if (days > QUEUE_FULL_DAYS) return { level: 'full', title: 'คิวเต็ม · รับงานใหม่ได้เฉพาะงานที่กำหนดส่งไม่เร่ง' }
-  if (days > QUEUE_OK_DAYS || atRisk > 0) return { level: 'tight', title: 'รับได้ แต่ต้องดูกำหนดส่ง' }
+  if (days > QUEUE_OK_DAYS) return { level: 'tight', title: 'รับได้ แต่ต้องดูกำหนดส่ง' }
   return { level: 'ok', title: 'รับงานใหม่เพิ่มได้' }
 }

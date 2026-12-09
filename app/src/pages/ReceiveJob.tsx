@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { seedFromConfirmation } from '../data/mockupSheets'
 import { supabase } from '../lib/supabase'
 import { rpc } from '../data/useFactoryData'
@@ -10,10 +10,10 @@ import { draftLabel, formDataFromDraft, INBOX_KEY, type DraftRow } from '../data
 import { formInSameWindow, openFormWindow } from '../lib/install'
 import { specMockups } from '../data/jobMockups'
 import { CUSTOMER_FABRIC_HINT, CUT_ALL_HINT, SERVICE_ROUTES, customerFabric, cutAllFabric, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from '../data/service'
-import { ROUTES, STATION_NAME, flatPair, routeFitsCategory, type Job, type RouteCode } from '../proto/model'
-import { receiveForecast, type SewFloor } from '../proto/capacity'
+import { ROUTES, STATION_NAME, flatPair, routeFitsCategory, type RouteCode } from '../proto/model'
+import type { SewFloor } from '../proto/capacity'
 import { dueDateWarning, shortDate, thaiFullDate, yearOutOfRange } from '../proto/format'
-import { leadDueDate, leadLateDays, leadTimeFor } from '../proto/leadTime'
+import { leadDueDate, leadTimeFor } from '../proto/leadTime'
 import { COUNT_PENDING } from '../data/cutCount'
 import { Dialog, fieldClass, primaryBtn, secondaryBtn } from '../components/Dialog'
 import { IconInbox } from '../components/icons'
@@ -28,9 +28,9 @@ const NEW_CONFIRMATION_FORM = '/confirmation?new=1'
 const EMPTY: ReceiveDraft = { no: '', rev: 0, customer: '', jobName: '', product: '', qty: 0, spare: 0, due: '', route: null, needsSample: null, develop: false, spec: {} }
 
 // PDF ที่ลูกค้าเซ็นไม่บังคับ แนบทีหลังได้ที่รายละเอียดงาน
-export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
+export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
   onClose: () => void; onDone: (no: string) => void
-  jobs: Job[]; now: Date; floor: SewFloor
+  now: Date; floor: SewFloor
   draftId?: string                          // เปิดมาจาก "ส่งงานเข้าโรงงานเลย" หลังบันทึกใบจากฟอร์ม
 }) {
   const [products, setProducts] = useState<Product[] | null>(null)
@@ -55,6 +55,16 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
     return () => { alive = false }
   }, [])
 
+  function pickDraft(row: DraftRow | undefined) {
+    setPicked(row?.id ?? '')
+    if (!row) return
+    const d = draftFromConfirmation(row.data)
+    if (!d) { setJsonNote({ ok: false, text: `อ่านใบ ${row.confirmation_no} ไม่ได้ ให้เปิดในฟอร์มแล้วบันทึกเข้าระบบอีกครั้ง` }); return }
+    setDraft(d)
+    setJsonName('')
+    setJsonNote({ ok: true, text: `ดึงข้อมูลจากใบ ${row.confirmation_no} แล้ว · ตรวจอีกครั้งก่อนรับงาน` })
+  }
+
   useEffect(() => {
     let alive = true
     void supabase?.from('confirmation_drafts').select('id, confirmation_no, customer_name, data, updated_at')
@@ -69,16 +79,6 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
       })
     return () => { alive = false }
   }, [draftId])   // หน้าต่างเปิดใหม่ทุกครั้ง draftId จึงไม่เปลี่ยนระหว่างเปิด
-
-  function pickDraft(row: DraftRow | undefined) {
-    setPicked(row?.id ?? '')
-    if (!row) return
-    const d = draftFromConfirmation(row.data)
-    if (!d) { setJsonNote({ ok: false, text: `อ่านใบ ${row.confirmation_no} ไม่ได้ ให้เปิดในฟอร์มแล้วบันทึกเข้าระบบอีกครั้ง` }); return }
-    setDraft(d)
-    setJsonName('')
-    setJsonNote({ ok: true, text: `ดึงข้อมูลจากใบ ${row.confirmation_no} แล้ว · ตรวจอีกครั้งก่อนรับงาน` })
-  }
 
   // แก้ใบที่บันทึกไว้: ส่งข้อมูลให้ฟอร์มผ่าน localStorage แล้วเปิดฟอร์มแท็บใหม่
   async function openInForm() {
@@ -108,15 +108,11 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
   // เลือก DTF ไว้แล้วเปลี่ยนสินค้า (เสื้อ ↔ ผ้าผืน) หรือสั่งซ้ำจากงานเก่า ใช้ DTF แบบที่สินค้านี้ใช้ได้ ไม่ส่งค่าที่ฐานข้อมูลจะปฏิเสธ
   const route: RouteCode | null = draft.route && !routeChoices.includes(draft.route) ? flatPair(draft.route) ?? draft.route : draft.route
   // เตือนอย่างเดียว ไม่บล็อกการส่งงานเข้า
-  const forecast = useMemo(() => product && route && draft.qty > 0 && draft.needsSample !== null
-    ? receiveForecast(jobs, now, floor, { route, qty: draft.qty, productCode: product.code, needsSample: draft.needsSample, develop: draft.develop, due: draft.due })
-    : null, [jobs, now, floor, product, route, draft.qty, draft.needsSample, draft.develop, draft.due])
   const pdfIssue = signedFileProblem(pdf)
   const dueWarning = dueDateWarning(draft.due, now)
   const cutAll = cutAllFabric(draft.spec)
   const lead = (draft.qty > 0 || cutAll) && !draft.develop ? leadTimeFor(now, draft.qty) : null
   const dueBeforeLead = !!lead && /^\d{4}-\d{2}-\d{2}$/.test(draft.due) && draft.due < lead.due
-  const forecastOverLead = lead && forecast ? leadLateDays(forecast.finish, lead.due) : 0
   const recipeIssue = product ? sewRecipeProblem(route, floor.needsOf(product.code)) : null
   // ใบที่เลือกจากรายการ ระบบจับคู่ใบกับงานด้วยเลขที่ใบ · เปลี่ยนเลขแล้วใบเดิมค้างในรายการและรับซ้ำได้
   const noLocked = !!picked && fromForm
@@ -286,15 +282,6 @@ export function ReceiveJob({ onClose, onDone, jobs, now, floor, draftId }: {
           {pdf && pdfIssue && <span role="alert" className="text-sm text-danger">{pdfIssue}</span>}
         </label>
 
-        {forecast && (
-          <p role="status" className={`rounded-xl px-3 py-2 font-medium ${forecast.late === null ? 'bg-brand-soft text-ink' : forecast.late > 0 ? 'bg-danger-soft text-danger' : 'bg-ok-soft text-ok'}`}>
-            คาดว่าเสร็จ {forecast.finish.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' })}
-            {forecast.late === null ? '' : forecast.late > 0
-              ? ` · ช้ากว่ากำหนดส่ง ${forecast.late} วัน · แจ้งลูกค้าหรือตกลงวันส่งใหม่ก่อน (ยังส่งงานเข้าได้)`
-              : ' · ทันกำหนดส่ง'}
-            {forecastOverLead > 0 && ` · คาดเกินเวลาผลิต ${forecastOverLead} วัน`}
-          </p>
-        )}
         {error && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 font-medium text-danger">{error}</p>}
         <div className="grid gap-2">
           <button type="button" className={primaryBtn} disabled={missing.length > 0 || !!saving} onClick={() => void submit()}>

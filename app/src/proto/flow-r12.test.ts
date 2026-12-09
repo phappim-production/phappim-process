@@ -7,7 +7,7 @@ import { OutsourcePanel } from '../pages/OutsourcePanel'
 import { StationQueue } from '../pages/StationQueue'
 import { reportMetrics, reportWindow, type ReportRows } from '../pages/reports/metrics'
 import { nextAction } from './actions'
-import { CAPACITY, LEAD, receiveForecast, simulate, workdayToDate } from './capacity'
+import { CAPACITY, LEAD, simulate, workdayToDate } from './capacity'
 import { OUTSIDE_START_BLOCK, ROUTES, STATION_NAME, type Job, type StationCode } from './model'
 
 const now = new Date('2026-11-19T04:00:00+07:00')
@@ -21,9 +21,8 @@ const job: Job = {
 describe('C14 ผลิตข้างนอกทั้งหมด', () => {
   it.each(['hat', 'pillow'])('ประมาณวันเสร็จสำหรับ %s โดยไม่ใช้สูตรจักร', productCode => {
     expect(ROUTES.outside.stations).toEqual(['outside', 'qc_pack'])
-    const result = receiveForecast([], now, undefined, { route: 'outside', qty: 10, productCode, needsSample: false, due: '2026-12-21' })
-    expect(result.finish).toEqual(workdayToDate(LEAD.outside + 10 / CAPACITY.qc_pack, now))
-    expect(result.late).toBeLessThan(0)
+    const result = simulate([], now, { route: 'outside', qty: 10, productCode, lead: 0 })
+    expect(result.extraFinishDay).toBeCloseTo(LEAD.outside + 10 / CAPACITY.qc_pack)
   })
 
   it('งานข้างนอกเริ่มพร้อมกัน ส่วน QC ใช้กำลังผลิตร่วม', () => {

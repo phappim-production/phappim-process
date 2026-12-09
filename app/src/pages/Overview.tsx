@@ -1,11 +1,10 @@
 import { materialsOutlook } from '../data/materialsCheck'
 import { useMemo, useState } from 'react'
 import type { OverviewView } from '../auth/menus'
-import { DEFAULT_SEW_PRODUCT, LEAD, QUEUE_FULL_DAYS, QUEUE_OK_DAYS, hasSewMinutes, lateDays, lineRate, linesFor, machineSets, simulate, verdict, workdayToDate, type Forecast, type SewFloor } from '../proto/capacity'
-import { MACHINE_TYPE_NAME } from '../proto/sewing'
-import { ROUTES, STATION_NAME, WORK_END, byQueue, filmLabel, isFilmNotOrdered, isOutLate, isWaitingFilm, stationCounts, isDueSoon, isFilmLate, isDoneToday, isOverdue, type Job, type RouteCode, type StationCode } from '../proto/model'
+import { QUEUE_FULL_DAYS, QUEUE_OK_DAYS, verdict, type Forecast } from '../proto/capacity'
+import { STATION_NAME, byQueue, filmLabel, isFilmNotOrdered, isOutLate, isWaitingFilm, stationCounts, isDueSoon, isFilmLate, isDoneToday, isOverdue, type Job, type StationCode } from '../proto/model'
 import { YEAR_PROBLEM, dayDiff, duration, shortDate, stageSteps, stageText, yearOutOfRange } from '../proto/format'
-import { leadDueDate, leadLateDays, leadTimeFor } from '../proto/leadTime'
+import { LEAD_RULES, leadDueDate, leadLateDays, leadTimeFor } from '../proto/leadTime'
 import { Card, CardHeader, DueLabel, MockupThumb, Pill, RouteBadge, StageDots, StatTile, ViewSwitch } from '../components/ui'
 import { TONE, type Tone } from '../components/tone'
 import { STATION_THEME } from '../components/stationTheme'
@@ -17,9 +16,7 @@ import { IconAlert, IconCalculator, IconCheck, IconChevronRight, IconClipboard, 
 import { DateInput } from '../components/DateTimeInput'
 import { qtyText } from '../data/cutCount'
 
-type Product = { code: string; name: string }
-type Props = { jobs: Job[]; now: Date; forecast: Forecast; floor: SewFloor; products: Product[]; onOpen: (id: string) => void }
-type Row = { job: Job; finish: Date; late: number; leadLate?: number }
+type Props = { jobs: Job[]; now: Date; forecast: Forecast; onOpen: (id: string) => void }
 
 const OVERVIEW_VIEWS = [
   // ป้ายสั้นให้ครบ 3 แท็บบนจอ 375 px
@@ -28,44 +25,35 @@ const OVERVIEW_VIEWS = [
   ['plan', 'วางแผนรับ'],
 ] as const
 
-export default function Overview({ initialView = 'follow', jobs, now, forecast, floor, products, onOpen }: Props & { initialView?: OverviewView }) {
+export default function Overview({ initialView = 'follow', jobs, now, forecast, onOpen }: Props & { initialView?: OverviewView }) {
   const [view, setView] = useState<OverviewView>(initialView)
-  const rows: Row[] = useMemo(() => jobs.filter(j => j.phase !== 'done').map(j => {
-    const finish = workdayToDate(forecast.finishDay.get(j.id) ?? 0, now)
-    return { job: j, finish, late: lateDays(finish, j.due), leadLate: j.lead ? leadLateDays(finish, j.lead.due) : 0 }
-  }).sort((a, b) => b.late - a.late || a.job.due.getTime() - b.job.due.getTime()), [jobs, forecast, now])
-
-  const atRisk = rows.filter(r => r.late > 0)
-  const followUp = rows.filter(r => r.late > 0 || (r.leadLate ?? 0) > 0)
+  const rows = useMemo(() => jobs.filter(j => j.phase !== 'done').sort((a, b) => a.due.getTime() - b.due.getTime()), [jobs])
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4">
-      <KpiRow jobs={jobs} now={now} atRisk={atRisk.length} />
+      <KpiRow jobs={jobs} now={now} />
       <ViewSwitch variant="sub" label="มุมมองภาพรวม" value={view} onChange={setView} options={OVERVIEW_VIEWS} />
       <section hidden={view !== 'follow'} className="grid gap-4">
         <StationNow jobs={jobs} now={now} />
         <OutsideCard jobs={jobs} now={now} onOpen={onOpen} />
-        <AdminTodo jobs={jobs} now={now} atRisk={followUp} onOpen={onOpen} />
+        <AdminTodo jobs={jobs} now={now} onOpen={onOpen} />
       </section>
       <section hidden={view !== 'find'}>
-        <JobFinder jobs={jobs} now={now} forecast={forecast} onOpen={onOpen} />
+        <JobFinder jobs={jobs} now={now} onOpen={onOpen} />
         <details className="mt-4">
           <summary className="min-h-12 cursor-pointer rounded-xl border border-line bg-card p-3 font-semibold">
             ดูงานในโรงงานทั้งหมด ({rows.length})
           </summary>
           <div className="mt-3">
             <JobTable rows={rows} jobs={jobs} now={now} onOpen={onOpen} />
-            <p className="mt-3 text-sm text-muted">
-              วันที่คาดว่าเสร็จอิงกำลังผลิตต่อวันที่รอยืนยันกับหน้างาน คำนวณวันทำงานจันทร์–เสาร์และเผื่อเพิ่ม {LEAD.hold} วันสำหรับงานที่ติดปัญหา
-            </p>
           </div>
         </details>
       </section>
       <section hidden={view !== 'plan'}>
         <div className="grid gap-4">
-          <VerdictHero forecast={forecast} atRisk={atRisk.length} />
+          <VerdictHero forecast={forecast} />
           <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
-            <NewJobCheck shown={view === 'plan'} jobs={jobs} now={now} floor={floor} products={products} />
+            <NewJobCheck now={now} />
             <StationLoadCard forecast={forecast} />
           </div>
         </div>
@@ -74,7 +62,7 @@ export default function Overview({ initialView = 'follow', jobs, now, forecast, 
   )
 }
 
-function KpiRow({ jobs, now, atRisk }: { jobs: Job[]; now: Date; atRisk: number }) {
+function KpiRow({ jobs, now }: { jobs: Job[]; now: Date }) {
   const active = jobs.filter(j => j.phase !== 'done')
   const overdue = active.filter(j => isOverdue(j, now)).length
   const soon = active.filter(j => !isOverdue(j, now) && isDueSoon(j, now)).length
@@ -85,14 +73,14 @@ function KpiRow({ jobs, now, atRisk }: { jobs: Job[]; now: Date; atRisk: number 
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <StatTile icon={IconFactory} tone="brand" label="งานในโรงงาน" value={active.length} note={`${active.reduce((s, j) => s + j.qty, 0).toLocaleString('th-TH')} ชิ้น`} />
       <StatTile icon={IconAlert} tone="danger" label="เลยกำหนดส่ง" value={overdue} note={soon ? `ใกล้ส่งอีก ${soon} งาน` : 'ไม่มีงานใกล้ส่ง'} />
-      <StatTile icon={IconPause} tone="danger" label="ติดปัญหา / พักงาน" value={hold} note={atRisk ? `เสี่ยงไม่ทัน ${atRisk} งาน` : 'ทุกงานคาดว่าทัน'} />
+      <StatTile icon={IconPause} tone="danger" label="ติดปัญหา / พักงาน" value={hold} note={hold ? 'ดูสาเหตุในงานที่ต้องตาม' : 'ไม่มีงานติดปัญหา'} />
       <StatTile icon={IconCheck} tone="ok" label="เสร็จวันนี้" value={done} note={toShip ? `รอจัดส่ง ${toShip} งาน` : 'ส่งครบทุกงาน'} noteOnPhone={toShip > 0} />
     </div>
   )
 }
 
-function VerdictHero({ forecast, atRisk }: { forecast: Forecast; atRisk: number }) {
-  const v = verdict(forecast, atRisk)
+function VerdictHero({ forecast }: { forecast: Forecast }) {
+  const v = verdict(forecast)
   const b = forecast.now[forecast.nowBottleneck]
   const theme = {
     ok: { bg: 'border-l-ok', tone: 'ok' as Tone, label: 'รับได้' },
@@ -112,9 +100,8 @@ function VerdictHero({ forecast, atRisk }: { forecast: Forecast; atRisk: number 
             <p className="mt-2 text-sm text-muted">เกณฑ์: คิวไม่เกิน {QUEUE_OK_DAYS} วัน = รับได้ · {QUEUE_OK_DAYS}–{QUEUE_FULL_DAYS} วัน = ดูกำหนดส่ง · เกิน {QUEUE_FULL_DAYS} วัน = คิวเต็ม</p>
           </div>
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <HeroStat label="คอขวดตอนนี้" value={b.jobs ? STATION_NAME[forecast.nowBottleneck] : 'ไม่มีงานรอ'} note={`งานรออยู่ ~${days(b.days)} วันทำงาน`} />
-          <HeroStat label="งานเสี่ยงไม่ทันกำหนด" value={`${atRisk} งาน`} note={atRisk ? 'ควรเคลียร์ก่อนรับงานด่วน' : 'ทุกงานคาดว่าทัน'} />
           <HeroStat label="ชิ้นงานที่รออยู่ที่คอขวด" value={`${Math.round(b.qty).toLocaleString('th-TH')} ชิ้น`} note={`${b.jobs} งาน · ทำได้ ~${Math.round(b.rate)}/วัน`} />
         </div>
       </div>
@@ -132,48 +119,21 @@ function HeroStat({ label, value, note }: { label: string; value: string; note: 
   )
 }
 
-function NewJobCheck({ shown, jobs, now, floor, products }: { shown: boolean; jobs: Job[]; now: Date; floor: SewFloor; products: Product[] }) {
-  const [route, setRoute] = useState<RouteCode>('normal')
-  const [product, setProduct] = useState(DEFAULT_SEW_PRODUCT)
+function NewJobCheck({ now }: { now: Date }) {
   const [qty, setQty] = useState(300)
   const [due, setDue] = useState('')
 
   const qtyOk = Number.isFinite(qty) && qty >= 1
-  // แท็บนี้ถูกซ่อนเป็นส่วนใหญ่ · จำลองคิวเฉพาะตอนที่เปิดดู (ช่องที่กรอกไว้ยังอยู่)
-  const r = useMemo(() => shown ? simulate(jobs, now, { route, qty: Math.max(1, qty || 0), productCode: product }, floor) : null, [shown, jobs, now, route, qty, product, floor])
-  // ตารางเทียบวันเสร็จตามจำนวน (เส้นทางเดียวกัน) ไว้ตอบลูกค้าได้ทันที
-  const quotes = useMemo(() => !shown ? [] : [100, 500, 1000, 2000].map(q => {
-    const d = workdayToDate(simulate(jobs, now, { route, qty: q, productCode: product }, floor).extraFinishDay ?? 0, now)
-    const std = leadTimeFor(now, q)
-    return { q, d, std, over: leadLateDays(d, std.due) > 0 }
-  }), [shown, jobs, now, route, product, floor])
-  if (!r) return null
-  const finish = workdayToDate(r.extraFinishDay ?? 0, now)
-  const dueBad = yearOutOfRange(due)
-  const dueDate = due && !dueBad ? new Date(`${due}T${WORK_END}`) : null
-  const late = dueDate ? lateDays(finish, dueDate) : null
   const std = leadTimeFor(now, Math.max(1, qty || 0))
-  const overStd = leadLateDays(finish, std.due)
+  const stdDue = leadDueDate(std.due)
+  const dueBad = yearOutOfRange(due)
+  const late = due && !dueBad ? leadLateDays(stdDue, due) : null
   const input = 'w-full min-w-0 rounded-xl border border-line bg-card px-3 pt-2 pb-3 outline-none focus:border-brand focus:ring-2 focus:ring-brand/15'
 
   return (
     <Card className="flex h-full flex-col">
-      <CardHeader icon={IconCalculator} title="ถ้ารับงานใหม่วันนี้ จะเสร็จเมื่อไร" sub="ใช้ตอบลูกค้าหรือต่อรองวันส่ง" />
+      <CardHeader icon={IconCalculator} title="ถ้ารับงานใหม่วันนี้ ต้องผลิตเสร็จภายในเมื่อไร" sub="ตามเวลาผลิตมาตรฐาน · ใช้ตอบลูกค้าหรือต่อรองวันส่ง" />
       <div className="grid grid-cols-2 gap-3 px-5 text-sm">
-        <label className="col-span-2 grid gap-1">
-          <span className="text-xs font-medium text-muted">เส้นทาง</span>
-          <select value={route} onChange={e => setRoute(e.target.value as RouteCode)} className={input}>
-            {(Object.keys(ROUTES) as RouteCode[]).map(k => <option key={k} value={k}>{ROUTES[k].name}</option>)}
-          </select>
-        </label>
-        <label className="col-span-2 grid gap-1">
-          <span className="text-xs font-medium text-muted">สินค้า (ใช้จักรเย็บต่างกัน)</span>
-          <select value={product} onChange={e => setProduct(e.target.value)} className={input}>
-            {products.length === 0 && <option value={DEFAULT_SEW_PRODUCT}>เสื้อยืด</option>}
-            {products.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
-          </select>
-        </label>
-        {ROUTES[route].stations.includes('sew') && <SewLineNote product={product} floor={floor} />}
         <label className="grid gap-1">
           <span className="text-xs font-medium text-muted">จำนวน (ชิ้น)</span>
           <input type="number" min={1} inputMode="numeric" value={Number.isNaN(qty) ? '' : qty} onChange={e => setQty(e.target.value === '' ? NaN : Number(e.target.value))}
@@ -186,65 +146,41 @@ function NewJobCheck({ shown, jobs, now, floor, products }: { shown: boolean; jo
         </label>
       </div>
       {!qtyOk ? (
-        <p className="mx-5 mt-4 rounded-2xl bg-warn-soft p-4 text-sm font-semibold text-warn">ใส่จำนวนชิ้นอย่างน้อย 1 ชิ้น เพื่อคำนวณวันเสร็จ</p>
+        <p className="mx-5 mt-4 rounded-2xl bg-warn-soft p-4 text-sm font-semibold text-warn">ใส่จำนวนชิ้นอย่างน้อย 1 ชิ้น เพื่อดูวันที่ต้องเสร็จ</p>
       ) : (
       <div className={`mx-5 mt-4 flex items-center gap-4 rounded-2xl p-4 ${late === null ? 'bg-brand-soft' : late > 0 ? 'bg-danger-soft' : 'bg-ok-soft'}`}>
         <div className="grid size-14 shrink-0 place-items-center rounded-xl bg-card text-center leading-tight shadow-card">
-          <span className="text-xs text-muted">{finish.toLocaleDateString('th-TH', { month: 'short' })}</span>
-          <span className="text-xl font-bold">{finish.getDate()}</span>
+          <span className="text-xs text-muted">{stdDue.toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', month: 'short' })}</span>
+          <span className="text-xl font-bold">{stdDue.toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric' })}</span>
         </div>
         <div className="min-w-0 text-sm">
-          <p className="text-muted">คาดว่าเสร็จ</p>
-          <p className="text-lg font-bold">{finish.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          <p className="text-muted">เวลาผลิตมาตรฐาน {std.days} วันทำงาน · ต้องเสร็จภายใน</p>
+          <p className="text-lg font-bold">{stdDue.toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'long', day: 'numeric', month: 'long' })}</p>
           {late !== null && (
             <p className={`font-semibold ${late > 0 ? 'text-danger' : 'text-ok'}`}>
-              {late > 0 ? `ไม่ทันวันที่ลูกค้าต้องการ (ช้าไป ${late} วัน)` : 'ทันวันที่ลูกค้าต้องการ'}
+              {late > 0 ? `ลูกค้าต้องการเร็วกว่าเวลาผลิตมาตรฐาน ${late} วัน · ตกลงวันส่งหรือวางแผนเร่งงาน` : 'ทันวันที่ลูกค้าต้องการ'}
             </p>
           )}
-          {r.extraWaitAt && <p className="text-xs text-muted">รอคิวนานที่สุดที่ {STATION_NAME[r.extraWaitAt]}</p>}
+          <p className="text-xs text-muted">นับวันนี้เป็นวันที่ 1 ไม่นับวันอาทิตย์</p>
         </div>
       </div>
       )}
-      {qtyOk && (
-        <p className={`mx-5 mt-3 rounded-xl px-3 py-2 text-sm font-medium ${overStd > 0 ? 'bg-danger-soft text-danger' : 'bg-ok-soft text-ok'}`}>
-          เวลาผลิตมาตรฐาน {std.days} วันทำงาน (นับวันนี้เป็นวันที่ 1 ไม่นับวันอาทิตย์) · ต้องเสร็จภายใน {shortDate(leadDueDate(std.due))}
-          {overStd > 0 ? ` · คิวตอนนี้คาดว่าเกิน ${overStd} วัน ต้องแทรกคิวหรือเร่งงาน` : ' · คิวตอนนี้ทันเวลาผลิต'}
-        </p>
-      )}
       <div className="mx-5 mt-auto pt-5 pb-5">
-        <p className="mb-2 text-xs font-medium text-muted">เทียบวันเสร็จตามจำนวน · {ROUTES[route].short}</p>
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {quotes.map(({ q, d, std, over }) => (
-            <li key={q}>
-              <button onClick={() => setQty(q)} aria-pressed={qty === q}
-                className={`w-full rounded-xl border px-3 py-2 text-left transition hover:border-brand ${qty === q ? 'border-brand bg-brand-soft' : 'border-line bg-card'}`}>
-                <span className="block text-xs text-muted">{q.toLocaleString('th-TH')} ชิ้น</span>
-                <span className="block font-semibold tabular-nums">{shortDate(d)}</span>
-                <span className={`block text-xs ${over ? 'font-semibold text-danger' : 'text-muted'}`}>มาตรฐาน {std.days} วัน · {shortDate(leadDueDate(std.due))}</span>
-              </button>
-            </li>
-          ))}
+        <p className="mb-2 text-xs font-medium text-muted">เวลาผลิตมาตรฐานตามจำนวน</p>
+        <ul className="grid gap-2 sm:grid-cols-3">
+          {LEAD_RULES.map(r => {
+            const on = qtyOk && qty >= r.from && (r.to === null || qty <= r.to)
+            return (
+              <li key={r.from} className={`rounded-xl border px-3 py-2 ${on ? 'border-brand bg-brand-soft' : 'border-line bg-card'}`}>
+                <span className="block text-xs text-muted">{r.to === null ? `${r.from.toLocaleString('th-TH')} ชิ้นขึ้นไป` : `${r.from.toLocaleString('th-TH')}–${r.to.toLocaleString('th-TH')} ชิ้น`}</span>
+                <span className="block font-semibold">{r.days} วันทำงาน</span>
+                <span className="block text-xs text-muted">ภายใน {shortDate(leadDueDate(leadTimeFor(now, r.from).due))}</span>
+              </li>
+            )
+          })}
         </ul>
       </div>
     </Card>
-  )
-}
-
-function SewLineNote({ product, floor }: { product: string; floor: SewFloor }) {
-  const needs = floor.needsOf(product)
-  const sets = machineSets(needs, floor.ready)
-  const missing = needs.filter(n => (floor.ready[n.type] ?? 0) < n.qty)
-  return (
-    <div className="col-span-2 grid gap-1 rounded-xl bg-paper p-3">
-      {needs.length === 0
-        ? <p className="font-semibold text-warn">ยังไม่ได้ตั้งจักรที่สินค้านี้ใช้ (หน้าตั้งค่า) · คิดเฉพาะจำนวนช่าง</p>
-        : <p>ใช้จักร {needs.map(n => `${MACHINE_TYPE_NAME[n.type]} ×${n.qty}`).join(' · ')}</p>}
-      {sets === 0
-        ? <p className="font-semibold text-danger">จักรไม่ครบชุด: ขาด {missing.map(n => `${MACHINE_TYPE_NAME[n.type]} ${n.qty - (floor.ready[n.type] ?? 0)} ตัว`).join(' · ')} · เย็บได้เมื่อซ่อม/เพิ่มจักร</p>
-        : <p className="text-muted">เย็บพร้อมกันได้ {linesFor(needs, floor.ready)} ไลน์ (ถ้าไม่มีงานอื่นใช้จักรเดียวกัน) · ไลน์ละช่าง 3 คน ~{lineRate(product)} ชิ้น/วัน</p>}
-      {!!floor.shared?.length && <p className="text-muted">ใช้ร่วมได้ทุกไลน์ (ไม่นับในชุดจักร): {floor.shared.map(t => MACHINE_TYPE_NAME[t]).join(' · ')}</p>}
-      {!hasSewMinutes(product) && <p className="font-semibold text-warn">ยังไม่มีเวลาเย็บจริงของสินค้านี้ · คิดเวลาเท่าเสื้อยืดไปก่อน</p>}
-    </div>
   )
 }
 
@@ -385,10 +321,9 @@ function OutsideCard({ jobs, now, onOpen }: { jobs: Job[]; now: Date; onOpen: (i
   )
 }
 
-export function AdminTodo({ jobs, now, atRisk, onOpen }: { jobs: Job[]; now: Date; atRisk: Row[]; onOpen: (id: string) => void }) {
+export function AdminTodo({ jobs, now, onOpen }: { jobs: Job[]; now: Date; onOpen: (id: string) => void }) {
   const [expanded, setExpanded] = useState(false)
   const items: { id: string; tone: Tone; tag: string; text: string; job: Job }[] = []
-  const lateBy = new Map(atRisk.map(r => [r.job.id, r]))
   for (const j of jobs) {
     if (j.phase === 'done') continue
     if (isOutLate(j, now)) items.push({ id: j.id + 'o', tone: 'danger', tag: 'ของข้างนอกเลยกำหนด', text: `${j.out!.vendor} · คาดว่าถึง ${shortDate(j.out!.backAt)}`, job: j })
@@ -415,16 +350,6 @@ export function AdminTodo({ jobs, now, atRisk, onOpen }: { jobs: Job[]; now: Dat
     else if (j.phase === 'sample_review') items.push(j.developOrderId !== undefined
       ? { id: j.id + 's', tone: 'info', tag: 'ใบ R&D', text: `ตัวอย่างเดินไลน์ครบ · ฝ่ายผลิตบันทึกผลที่ใบ R&D · รอมา ${duration(now.getTime() - j.since.getTime())}`, job: j }
       : { id: j.id + 's', tone: 'info', tag: 'ตามลูกค้า', text: `ยืนยันตัวอย่าง · รอมา ${duration(now.getTime() - j.since.getTime())}`, job: j })
-    // ยังไม่เลยกำหนดแต่คาดว่าไม่ทัน → แจ้งลูกค้าล่วงหน้า หรือให้หัวหน้าพิจารณาแทรกคิว
-    else if (lateBy.has(j.id)) {
-      const r = lateBy.get(j.id)!
-      const leadLate = r.leadLate ?? 0
-      const leadDue = j.lead && `ต้องเสร็จภายใน ${shortDate(leadDueDate(j.lead.due))} (${j.lead.days} วันทำงาน)`
-      if (r.late > 0) items.push({ id: j.id + 'r', tone: 'warn', tag: `คาดไม่ทัน ${r.late} วัน`,
-        text: [`คาดเสร็จ ${shortDate(r.finish)}`, `ส่ง ${shortDate(j.due)}`, leadLate > 0 && `เกินเวลาผลิต ${leadLate} วัน`, 'แจ้งลูกค้าหรือขอแทรกคิว'].filter(Boolean).join(' · '), job: j })
-      else items.push({ id: j.id + 'l', tone: 'warn', tag: `คาดเกินเวลาผลิต ${leadLate} วัน`,
-        text: [`คาดเสร็จ ${shortDate(r.finish)}`, leadDue, 'ขอแทรกคิวหรือเร่งงาน'].filter(Boolean).join(' · '), job: j })
-    }
   }
   const rank: Partial<Record<Tone, number>> = { danger: 0, warn: 1, info: 2 }
   items.sort((a, b) => (rank[a.tone] ?? 9) - (rank[b.tone] ?? 9) || byQueue(a.job, b.job))
@@ -458,24 +383,23 @@ export function AdminTodo({ jobs, now, atRisk, onOpen }: { jobs: Job[]; now: Dat
   )
 }
 
-function JobTable({ rows, jobs, now, onOpen }: { rows: Row[]; jobs: Job[]; now: Date; onOpen: (id: string) => void }) {
-  const cols = 'md:grid-cols-[8.5rem_minmax(0,1.3fr)_minmax(0,1.6fr)_8.5rem_6.5rem_7rem]'
+function JobTable({ rows, jobs, now, onOpen }: { rows: Job[]; jobs: Job[]; now: Date; onOpen: (id: string) => void }) {
+  const cols = 'md:grid-cols-[8.5rem_minmax(0,1.3fr)_minmax(0,1.6fr)_8.5rem]'
   return (
     <Card className="overflow-hidden">
       <CardHeader icon={IconLayers} title={`งานในโรงงาน ${rows.length} งาน`} sub="สัดส่วนงานแต่ละช่วง" />
       <Pipeline jobs={jobs} now={now} />
       <div className={`hidden gap-3 border-y border-line bg-paper/70 px-5 py-2 text-xs font-medium text-muted md:grid ${cols}`}>
-        <span>เลขที่</span><span>ลูกค้า / สินค้า</span><span>ขั้นตอนตอนนี้</span><span>กำหนดส่ง</span><span>คาดเสร็จ</span><span>ทันไหม</span>
+        <span>เลขที่</span><span>ลูกค้า / สินค้า</span><span>ขั้นตอนตอนนี้</span><span>กำหนดส่ง</span>
       </div>
       <ul className="divide-y divide-line">
-        {rows.map(({ job: j, finish, late }) => {
+        {rows.map(j => {
           const st = stageSteps(j)
           return (
             <li key={j.id}>
               <button onClick={() => onOpen(j.id)}
                 className={`grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 px-5 py-3 text-left text-sm transition hover:bg-paper md:items-center ${cols}`}>
                 <span className="flex items-center gap-1.5 font-semibold">{j.no}<RouteBadge route={j.route} /></span>
-                <span className="justify-self-end md:hidden"><Risk late={late} /></span>
                 <span className="col-span-2 min-w-0 md:col-span-1">
                   <span className="block truncate font-medium">{j.customer}</span>
                   <span className="block truncate text-xs text-muted">{j.product} · {qtyText(j)}</span>
@@ -484,9 +408,7 @@ function JobTable({ rows, jobs, now, onOpen }: { rows: Row[]; jobs: Job[]; now: 
                   <span className={j.status === 'hold' ? 'font-semibold text-danger' : ''}>{stageText(j)}</span>
                   <StageDots steps={st.steps} current={st.current} hold={j.status === 'hold'} />
                 </span>
-                <span className="text-xs md:text-sm"><span className="text-muted md:hidden">กำหนดส่ง </span><DueLabel job={j} now={now} long /></span>
-                <span className="justify-self-end text-xs tabular-nums md:justify-self-auto md:text-sm"><span className="text-muted md:hidden">คาดเสร็จ </span>{shortDate(finish)}</span>
-                <span className="hidden md:block"><Risk late={late} /></span>
+                <span className="col-span-2 text-xs md:col-span-1 md:text-sm"><span className="text-muted md:hidden">กำหนดส่ง </span><DueLabel job={j} now={now} long /></span>
               </button>
             </li>
           )
@@ -494,12 +416,6 @@ function JobTable({ rows, jobs, now, onOpen }: { rows: Row[]; jobs: Job[]; now: 
       </ul>
     </Card>
   )
-}
-
-function Risk({ late }: { late: number }) {
-  if (late > 0) return <Pill tone="danger" dot>ไม่ทัน {late} วัน</Pill>
-  if (late === 0) return <Pill tone="warn" dot>พอดีกำหนด</Pill>
-  return <Pill tone="ok" dot>ทัน</Pill>
 }
 
 function days(n: number) {
