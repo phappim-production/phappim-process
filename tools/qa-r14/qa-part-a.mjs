@@ -267,7 +267,7 @@ async function runA1(ctx) {
         if (!next) break
         next.click()
       }
-      clickRadio('p', 'fabric', 'ผ้าไซลอน')
+      clickRadio('p', 'fabric', 'ผ้าโซลอน')
       clickRadio('p', 'sides', 'พิมพ์หน้าเดียว (สีซึมด้านหลัง)')
       clickRadio('p', 'edge', 'พับริมเย็บ 4 ด้าน')
       clickRadio('p', 'thread', 'ตามสีผ้า')
