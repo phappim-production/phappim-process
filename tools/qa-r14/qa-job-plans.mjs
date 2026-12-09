@@ -159,6 +159,43 @@ try {
     await h.waitText('ยังไม่นัดวันเริ่ม/วันเสร็จ 1 งาน')
     return 'เตือนฝ่ายผลิตรวม 1 ข้อความ · เฉพาะงานที่ปล่อยก่อนวันนี้และยังไม่นัด'
   })
+
+  await step('overdue-plan-must-move-forward', async () => {
+    const [{ id: late }] = await sql("select id from public.jobs where confirmation_no = 'SC888102'")
+    await as(id('prod1'), `public.set_job_plan($2::uuid, current_date, current_date + 3) as x`, [late])
+    await sql("update public.job_plans set start_on = current_date - 6, finish_on = current_date - 1 where job_id = $1", [late])
+    await h.goto('prod1', `#/board?job=${late}`, 375)
+    await waitDialog(/เลยวันที่นัดเสร็จ/, 'ป้ายเลยวันที่นัด')
+    await h.clickButton('เลื่อนวัน', { exact: true, inside: '[role="dialog"]' })
+    await waitFor(async () => /วันคาดว่าเสร็จต้องไม่ก่อนวันนี้/.test((await planButton())?.text ?? ''), 'วันเดิมผ่านไปแล้ว = ปุ่มบอกเหตุผล')
+    await h.fillInput('[role="dialog"] [data-plan="finish"] input[type="date"]', bkk(3))
+    await h.fillInput('[role="dialog"] [data-plan="reason"] textarea', 'ตัดงานช้า')
+    await h.clickButton('บันทึกวันนัด', { inside: '[role="dialog"]' })
+    await waitDialog(/เลื่อนวันแล้ว/, 'เลื่อนจากวันที่เลยแล้ว')
+    await waitDialog(/คาดว่าเสร็จ \d+ \S+/, 'ป้ายกลับเป็นวันใหม่')
+    if (/เลยวันที่นัดเสร็จ/.test(await dialogText())) throw new Error('ป้ายแดงยังค้าง')
+    return 'นัดเลยวันแล้วขึ้นแดง · เลื่อนไปวันใหม่ได้ ป้ายกลับเป็นปกติ'
+  })
+
+  await step('split-part-gets-own-plan', async () => {
+    const [{ x: part }] = await as(id('admin1'), 'public.split_job($2::uuid, 20) as x', [job])
+    const rows = await sql('select job_id from public.job_plans where job_id = any($1::uuid[])', [[job, part]])
+    if (rows.length !== 1 || rows[0].job_id !== job) throw new Error(JSON.stringify(rows))
+    await h.goto('prod1', `#/board?job=${part}`, 375)
+    await waitDialog(/นัดวันเริ่มและวันคาดว่าเสร็จ ให้แอดมินแจ้งลูกค้า/, 'ส่วนที่แบ่งออกยังไม่มีวันนัด')
+    return 'งานแม่เก็บวันเดิม · ส่วนที่แบ่งออกต้องนัดเอง'
+  })
+
+  await step('supervisor-and-staff-read-only', async () => {
+    for (const who of ['sup1', 'staff_single']) {
+      await h.goto(who, `#/board?job=${job}`, 375)
+      await waitDialog(/นัดวันผลิต/, `แผงนัดวัน (${who})`)
+      const button = await h.ev(() => [...document.querySelectorAll('[role="dialog"] button')].some(b => ['นัดวัน', 'เลื่อนวัน'].includes(b.textContent.trim())))
+      if (button) throw new Error(`${who} เห็นปุ่มนัดวัน`)
+      await noSideScroll()
+    }
+    return 'ผู้ควบคุมงาน + พนักงานสถานีดูได้อย่างเดียว'
+  })
 } finally {
   await chrome.close()
   await stack.close?.()
