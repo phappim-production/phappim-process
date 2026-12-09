@@ -112,7 +112,9 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
       }
       if (p.manual === true) return {
         title: word('ปล่อยเข้าไลน์การผลิต'), tone: 'ok',
-        detail: joined(p.photos === 0
+        detail: joined(typeof p.pending === 'number' && p.pending > 0
+          ? word('วัตถุดิบ {n} รายการ · ยังไม่ได้รับ {k} รายการ', { n: num(p.materials), k: num(p.pending) })
+          : p.photos === 0
           ? word('เช็ควัตถุดิบครบ {n} รายการ · ไม่มีรูป', { n: num(p.materials) })
           : word('เช็ควัตถุดิบครบ {n} รายการ · รูป {m} รูป', { n: num(p.materials), m: num(p.photos) }),
           e.phase === 'production' ? word('เข้าผลิตจริงที่สถานีแรก') : word('ไปขึ้นตัวอย่าง{round}', { round })),

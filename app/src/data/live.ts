@@ -126,7 +126,7 @@ export function attachMaterials(jobs: Job[], rows: MaterialRow[]): Job[] {
     list.push({ name: r.name, eta: r.eta ? new Date(r.eta) : null, checked: !!r.checked_at })
     byJob.set(r.job_id, list)
   }
-  return jobs.map(j => (j.phase === 'materials' && byJob.has(j.id) ? { ...j, materialLines: byJob.get(j.id) } : j))
+  return jobs.map(j => (byJob.has(j.id) ? { ...j, materialLines: byJob.get(j.id) } : j))
 }
 
 export function attachStationNotes(jobs: Job[], rows: StationNoteRow[]): Job[] {

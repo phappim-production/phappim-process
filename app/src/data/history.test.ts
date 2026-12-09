@@ -113,6 +113,12 @@ describe('ไทม์ไลน์: เช็ควัตถุดิบก่�
       .toBe('เช็ควัตถุดิบครบ 3 รายการ · ไม่มีรูป · เข้าผลิตจริงที่สถานีแรก')
     expect(eventLine(row('released', {}, 'production'), names).title).toBe('เข้าผลิตจริงที่สถานีแรก')
   })
+  it('ปล่อยตอนของยังไม่ครบ = บอกจำนวนที่ยังไม่ได้รับ', () => {
+    expect(eventLine(row('released', { manual: true, materials: 4, pending: 2, photos: 0 }, 'production'), names).detail)
+      .toBe('วัตถุดิบ 4 รายการ · ยังไม่ได้รับ 2 รายการ · เข้าผลิตจริงที่สถานีแรก')
+    expect(eventLine(row('released', { manual: true, materials: 4, pending: 0, photos: 0 }, 'production'), names).detail)
+      .toBe('เช็ควัตถุดิบครบ 4 รายการ · ไม่มีรูป · เข้าผลิตจริงที่สถานีแรก')
+  })
 })
 
 it('ไทม์ไลน์: ส่งออกบริษัทภายนอกจากรอผลิต = บอกว่าไม่ต้องเช็ควัตถุดิบ', () => {

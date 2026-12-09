@@ -5,7 +5,7 @@ import { yearOutOfRange } from '../proto/format'
 import { mockupProblem, mockupThumbUrl, shrinkImage, signMockups, uploadMockup } from '../data/mockups'
 import { leadTimeFor } from '../proto/leadTime'
 import { fieldClass, okBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
-import { IconCamera, IconCheck, IconClock, IconIssue, IconX } from '../components/icons'
+import { IconCamera, IconCheck, IconClock, IconIssue, IconPackage, IconPlus, IconX } from '../components/icons'
 import { Tr } from '../i18n/Tr'
 import { MaterialStockRow, StockPickFields } from './stock/MaterialStock'
 import { amountText, fabricSuggestions, itemLabel, parseQty, pickProblem, stockChoices, type SpecFabric, type StockItem } from '../data/stock'
@@ -19,19 +19,30 @@ export function MaterialsCheck({ job, items, photos, stock, issued, checkOn, fab
   admin: boolean; busy: boolean; now: Date; act: Act
 }) {
   const urls = usePhotoUrls(photos)
+  const [opened, setOpened] = useState(false)
+  const released = job.phase !== 'materials'
   const done = items.filter(m => m.checked_at).length
   const outlook = materialsOutlook(items.map(toLine), now)
   const blocker = releaseBlocker(items, stock, issued, checkOn)
   const needs = stockNeeds(items, stock, issued)
+  if (released && !items.length) {
+    if (!admin) return null
+    if (!opened) return <button type="button" className={`${secondaryBtn} justify-self-start`} onClick={() => setOpened(true)}><IconPlus className="size-5" />เพิ่มรายการของที่สั่ง</button>
+  }
   return (
-    <section className="grid gap-3 rounded-2xl border border-warn/40 bg-card p-4 shadow-card">
+    <section className={`grid gap-3 rounded-2xl border bg-card p-4 shadow-card ${released && !outlook.late.length ? 'border-line' : released ? 'border-danger/40' : 'border-warn/40'}`}>
       <div className="grid gap-1">
-        <h3 className="flex items-center gap-2 font-semibold"><IconClock className="size-5 text-warn" /><Tr inline th="รอผลิต · เช็ควัตถุดิบ" /></h3>
-        <p className="text-muted">
-          <Tr th="งานยังไม่เข้าคิวสถานี · แอดมินเช็ควัตถุดิบครบ แล้วกดปล่อยเข้าไลน์การผลิต" />
-        </p>
-        {admin && OUTSOURCEABLE.includes(ROUTES[job.route].stations[0]) && <p className="text-sm text-muted">ส่งออกบริษัทภายนอก (บริษัทจัดหาวัตถุดิบเอง) ไม่ต้องเช็ค และไม่ตัดสต็อก · กด "ส่งออกบริษัทภายนอก" ด้านบน</p>}
-        <p className="font-medium"><Tr th="ติ๊กแล้ว {done}/{n} รายการ · รูป {m} รูป" vars={{ done, n: items.length, m: photos.length }} /></p>
+        {released ? (<>
+          <h3 className="flex items-center gap-2 font-semibold"><IconPackage className="size-5 text-brand" /><Tr inline th="ของที่สั่ง · ได้รับแล้ว {done}/{n} รายการ" vars={{ done, n: items.length }} /></h3>
+          <p className="text-muted"><Tr th="ทุกสถานีเห็นรายการนี้ · ของมาถึงแล้วติ๊ก หรือเลื่อนวันที่ถ้าของจะมาช้า" /></p>
+        </>) : (<>
+          <h3 className="flex items-center gap-2 font-semibold"><IconClock className="size-5 text-warn" /><Tr inline th="รอผลิต · เช็ควัตถุดิบ" /></h3>
+          <p className="text-muted">
+            <Tr th="งานยังไม่เข้าคิวสถานี · ใส่รายการวัตถุดิบพร้อมวันที่ของจะมา แล้วกดปล่อยเข้าไลน์ได้เลย ไม่ต้องรอของครบ" />
+          </p>
+          {admin && OUTSOURCEABLE.includes(ROUTES[job.route].stations[0]) && <p className="text-sm text-muted">ส่งออกบริษัทภายนอก (บริษัทจัดหาวัตถุดิบเอง) ไม่ต้องเช็ค และไม่ตัดสต็อก · กด "ส่งออกบริษัทภายนอก" ด้านบน</p>}
+          <p className="font-medium"><Tr th="ติ๊กแล้ว {done}/{n} รายการ · รูป {m} รูป" vars={{ done, n: items.length, m: photos.length }} /></p>
+        </>)}
         {outlook.unset > 0 && (
           <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn"><Tr th={'ยังไม่ใส่วันคาดว่าได้รับ {n} รายการ · กด "ใส่วันที่คาดว่าได้รับ" ใต้รายการ'} vars={{ n: outlook.unset }} /></p>
         )}
@@ -41,9 +52,9 @@ export function MaterialsCheck({ job, items, photos, stock, issued, checkOn, fab
           </p>
         )}
       </div>
-      <Checklist items={items} stock={stock} issued={issued} fabric={fabric} admin={admin} busy={busy} now={now} act={act} />
-      <Photos job={job} photos={photos} urls={urls} admin={admin} busy={busy} act={act} />
-      {admin && <Release key={blocker ?? 'ready'} job={job} blocker={blocker} needs={needs} busy={busy} now={now} act={act} />}
+      <Checklist items={items} stock={released ? [] : stock} issued={issued} fabric={fabric} admin={admin} released={released} busy={busy} now={now} act={act} />
+      {(!released || photos.length > 0) && <Photos job={job} photos={photos} urls={urls} admin={admin && !released} busy={busy} act={act} />}
+      {admin && !released && <Release key={blocker ?? 'ready'} job={job} items={items} blocker={blocker} needs={needs} busy={busy} now={now} act={act} />}
     </section>
   )
 }
@@ -91,8 +102,8 @@ function EtaEditor({ item, busy, act, onDone }: { item: MaterialItem; busy: bool
   )
 }
 
-function Checklist({ items, stock, issued, fabric, admin, busy, now, act }: {
-  items: MaterialItem[]; stock: StockItem[]; issued: ReadonlyMap<number, number>; fabric: SpecFabric | null; admin: boolean; busy: boolean; now: Date; act: Act
+function Checklist({ items, stock, issued, fabric, admin, released, busy, now, act }: {
+  items: MaterialItem[]; stock: StockItem[]; issued: ReadonlyMap<number, number>; fabric: SpecFabric | null; admin: boolean; released: boolean; busy: boolean; now: Date; act: Act
 }) {
   const [typed, setTyped] = useState('')
   const [eta, setEta] = useState('')
@@ -175,10 +186,13 @@ function Checklist({ items, stock, issued, fabric, admin, busy, now, act }: {
         <ul className="grid gap-2">
           {items.map(m => {
             const checked = !!m.checked_at
+            // ได้รับฟิล์มแล้วหลังปล่อย = รีดฟิล์มเริ่มได้แล้ว ฐานข้อมูลไม่ให้ยกเลิก
+            const locked = released && checked && isFilmItem(m)
+            const removable = admin && !isFilmItem(m) && !(released && m.stock_item_id)
             return (
               <li key={m.id} className="grid gap-1">
                 <div className="flex items-center gap-2">
-                  {admin ? (
+                  {admin && !locked ? (
                     <button type="button" role="checkbox" aria-checked={checked} disabled={busy}
                       onClick={() => void act('check_material', { p_material_id: m.id, p_checked: !checked }, checked ? `ยกเลิกติ๊ก "${m.name}" แล้ว${m.eta ? '' : ' · กด "เลื่อนวันที่คาดว่าได้รับ" ใส่วันที่ของจะมา'}` : `ติ๊ก "${m.name}" แล้ว (ได้รับของแล้ว)`, false)}
                       className={`flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl border px-3 py-2 text-left disabled:opacity-60 ${checked ? 'border-ok/40 bg-ok-soft' : 'border-line bg-card hover:bg-brand-soft'}`}>
@@ -199,7 +213,7 @@ function Checklist({ items, stock, issued, fabric, admin, busy, now, act }: {
                       </span>
                     </p>
                   )}
-                  {admin && !isFilmItem(m) && (
+                  {removable && (
                     <button type="button" disabled={busy} aria-label={`ลบ "${m.name}" ออกจากรายการ`}
                       onClick={() => void remove(m.name)}
                       className="grid size-12 shrink-0 place-items-center rounded-xl border border-line text-danger hover:bg-danger-soft disabled:opacity-60">
@@ -207,8 +221,8 @@ function Checklist({ items, stock, issued, fabric, admin, busy, now, act }: {
                     </button>
                   )}
                 </div>
-                {admin && isFilmItem(m) && (
-                  <p className="text-sm text-muted">ติ๊กเมื่อได้รับของ · ปล่อยเข้าไลน์แล้วรีดฟิล์มเริ่มได้เลย ไม่ต้องกดได้รับซ้ำ · รายการนี้ลบไม่ได้</p>
+                {admin && isFilmItem(m) && !locked && (
+                  <p className="text-sm text-muted">{released ? 'ติ๊กเมื่อได้รับของ = บันทึกได้รับฟิล์ม รีดฟิล์มเริ่มได้ · รายการนี้ลบไม่ได้' : 'ติ๊กเมื่อได้รับของ · ปล่อยเข้าไลน์แล้วรีดฟิล์มเริ่มได้เลย ไม่ต้องกดได้รับซ้ำ · รายการนี้ลบไม่ได้'}</p>
                 )}
                 {admin && !checked && editing !== m.id && (
                   <button type="button" disabled={busy} className={`${secondaryBtn} justify-self-start`} onClick={() => setEditing(m.id)}>
@@ -216,7 +230,7 @@ function Checklist({ items, stock, issued, fabric, admin, busy, now, act }: {
                   </button>
                 )}
                 {admin && !checked && editing === m.id && <EtaEditor item={m} busy={busy} act={act} onDone={() => setEditing(null)} />}
-                <MaterialStockRow materialId={m.id} name={m.name} itemId={m.stock_item_id ?? null} qty={m.stock_qty ?? null} stock={stock} issued={issued} admin={admin} busy={busy} act={act} />
+                {!released && <MaterialStockRow materialId={m.id} name={m.name} itemId={m.stock_item_id ?? null} qty={m.stock_qty ?? null} stock={stock} issued={issued} admin={admin} busy={busy} act={act} />}
               </li>
             )
           })}
@@ -224,7 +238,7 @@ function Checklist({ items, stock, issued, fabric, admin, busy, now, act }: {
       )}
       {admin && (
         <form onSubmit={e => void add(e)} className="grid gap-2 rounded-xl border border-line p-3">
-          <p className="font-medium">เพิ่มรายการวัตถุดิบ</p>
+          <p className="font-medium">{released ? 'เพิ่มรายการของที่สั่ง' : 'เพิ่มรายการวัตถุดิบ'}</p>
           {canPick && fabric && suggest.length > 0 && (
             <div className="grid gap-2 rounded-xl bg-brand-soft p-3">
               <p className="font-medium text-brand">ใบยืนยันใช้ {itemLabel({ name: fabric.name, variant: fabric.color })} · มีในสต็อก</p>
@@ -350,12 +364,13 @@ function Photos({ job, photos, urls, admin, busy, act }: {
   )
 }
 
-function Release({ job, blocker, needs, busy, now, act }: { job: Job; blocker: string | null; needs: readonly StockNeed[]; busy: boolean; now: Date; act: Act }) {
+function Release({ job, items, blocker, needs, busy, now, act }: { job: Job; items: readonly MaterialItem[]; blocker: string | null; needs: readonly StockNeed[]; busy: boolean; now: Date; act: Act }) {
   const [confirm, setConfirm] = useState(false)
   const first = STATION_NAME[ROUTES[job.route].stations[0]]
   const where = job.needsSample === false ? `เข้าคิวสถานี${first}` : 'ไปขึ้นตัวอย่างที่สถานีแรก'
   const lead = leadTimeFor(now, job.qty)
   const reasonId = useId()
+  const pending = items.filter(m => !m.checked_at).map(m => m.name)
 
   if (blocker) {
     return (
@@ -369,7 +384,9 @@ function Release({ job, blocker, needs, busy, now, act }: { job: Job; blocker: s
   return (
     <div className="grid gap-2 rounded-xl bg-ok-soft p-3">
       <p className="font-medium">ปล่อย {job.no} เข้าไลน์การผลิต: {where}</p>
-      <p className="text-muted">งานต่อท้ายคิว · เวลาผลิต {lead.days} วันทำงานเริ่มนับวันนี้ · ปล่อยแล้วแก้รายการวัตถุดิบและรูปไม่ได้</p>
+      <p className="text-muted">งานต่อท้ายคิว · เวลาผลิต {lead.days} วันทำงานเริ่มนับวันนี้</p>
+      {pending.length > 0 && <p className="font-medium text-warn">ของยังไม่ได้รับ {pending.length} รายการ: {pending.join(', ')}</p>}
+      <p className="text-sm text-muted">ทุกสถานีเห็นรายการของที่สั่งพร้อมวันที่ของจะมา · ปล่อยแล้วแอดมินและฝ่ายผลิตยังติ๊กของที่มาถึง เลื่อนวันที่ และเพิ่มรายการได้ · รูปวัตถุดิบเพิ่มไม่ได้แล้ว</p>
       {needs.length > 0 && (
         <div className="grid gap-1">
           <p className="font-medium">ตัดสต็อกให้งานนี้ทันที:</p>

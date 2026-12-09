@@ -125,8 +125,6 @@ export function stockProblem(needs: readonly StockNeed[]): string | null {
 export function releaseBlocker(items: readonly MaterialItem[], stock: readonly StockItem[] = [], issued: ReadonlyMap<number, number> = new Map(), checkOn = true): string | null {
   if (checkOn) {
     if (!items.length) return 'เพิ่มรายการวัตถุดิบที่ต้องเช็คอย่างน้อย 1 รายการก่อนปล่อยเข้าไลน์'
-    const left = items.filter(m => !m.checked_at).map(m => m.name)
-    if (left.length) return `ยังไม่ได้ติ๊กวัตถุดิบ: ${left.join(', ')} · เช็คของให้ครบก่อนปล่อยเข้าไลน์`
   }
   return stockProblem(stockNeeds(items, stock, issued))
 }

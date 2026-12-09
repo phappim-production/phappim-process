@@ -15,6 +15,7 @@ import { StationPhotoPanel } from './StationPhotos'
 import { photoBlock } from '../data/stationPhotos'
 import { needsRevisionAck } from '../data/revisions'
 import { RevisionPill } from './Revision'
+import { StationMaterials } from './StationMaterials'
 import { Perforation, RouteTrack } from '../components/RouteTrack'
 import { requestSlot } from '../data/requestId'
 import { CUT_COUNT_BLOCK, cutCountBlocks, qtyWord } from '../data/cutCount'
@@ -178,6 +179,7 @@ function QueueCard({ job: j, now, badge, first, onOpen, children, station, track
         {j.holdReason && <span className="text-base font-medium text-danger"><Tr inline th="สาเหตุ" />: {j.holdReason}</span>}
         </span>
       </button>
+      <StationMaterials job={j} now={now} />
       {station && <StationNoteList job={j} station={station} />}
       {track && <RouteTrack route={j.route} station={station} />}
       {track && children && <Perforation />}
