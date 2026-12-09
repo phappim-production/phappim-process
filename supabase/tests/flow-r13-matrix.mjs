@@ -194,6 +194,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       cancel_stock_order: [admin, [orderedItem.id]],
       save_placement_standard: [admin, [{ sizes: [{ id: 'M' }], rules: {} }, standardVersion]],
       save_job_placement: [admin, [queued, 0, 'tee', '#ffffff', { placements: [], logos: {}, standard: {} }]],
+      set_job_plan: [production, [queued, '2099-01-02', '2099-01-05', 'ทดสอบสิทธิ์']],
     }
     const probes = [...Object.keys(roster), 'anon']
     const discrepancies = []
@@ -221,7 +222,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 87)
+    assert.equal(result.length, 88)
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())
     return result.length + ' RPC × ' + probes.length + ' บัญชี'

@@ -88,6 +88,7 @@ export type Job = {
   developOrderId?: number    // ตัวอย่างจากใบ R&D: ผลบันทึกที่ใบ R&D ไม่มีใบยืนยันลูกค้า
   materials: Record<Dept, boolean>
   materialLines?: { name: string; eta: Date | null; checked: boolean }[]
+  plan?: { start: string; finish: string; reason: string | null; at: Date }  // วันที่ YYYY-MM-DD ตามวันไทย
   film?: { eta: Date; received: boolean }  // เฉพาะเส้นทางที่สั่งฟิล์ม (DTF / DTG / สกรีน)
   sewCount?: number
   sewingReports?: { reason: string; at: Date; paused: boolean }[]

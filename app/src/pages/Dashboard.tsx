@@ -8,6 +8,7 @@ import {
   type ColumnKey, type Job, type RouteCode, type StationCode,
 } from '../proto/model'
 import { sewFloorOf, simulate } from '../proto/capacity'
+import { planPill } from '../proto/jobPlan'
 import { durationWord, relDayWord } from '../proto/format'
 import { Card, DueLabel, MockupThumb, Pill, RouteBadge, StatTile, ViewSwitch, pillGroup, pillItem, pillOff, pillOn } from '../components/ui'
 import { thaiError } from '../data/live'
@@ -588,6 +589,7 @@ function JobCard({ job: j, now, sampleTag, onOpen }: { job: Job; now: Date; samp
     : j.phase === 'sample' && j.station ? tx(STATION_NAME[j.station])
     : j.status ? tx(STATUS_NAME[j.status]) : null
   const tone = stripe(j, now)
+  const plan = planPill(j, now)
   const StatusIcon = j.status === 'hold' ? IconPause : j.sla ? IconAlert : j.status === 'doing' ? IconPlay : j.status === 'out' ? IconUsers : j.phase === 'done' ? IconCheck : IconClock
   return (
     <button type="button" onClick={onOpen}
@@ -600,11 +602,12 @@ function JobCard({ job: j, now, sampleTag, onOpen }: { job: Job; now: Date; samp
       </span>
       <span className="truncate">{j.customer}</span>
       <span className="truncate text-sm text-muted">{productLine(j, tx)} · {tx(qtyWord(j).th, qtyWord(j).vars)}</span>
-      {(label || j.rework) && (
+      {(label || j.rework || plan) && (
         <span className="mt-0.5 flex flex-wrap gap-1">
           {/* ป้ายเวลาผลิตใช้สีของตัวเอง (ส้ม/แดง) ไม่ใช้สีแถบ ซึ่งอาจแดงเพราะเลยกำหนดส่ง */}
           {label && <Pill tone={j.sla && label === tx(SLA_LABEL[j.sla].text) ? SLA_LABEL[j.sla].tone : tone}><StatusIcon className="size-4" />{label}</Pill>}
           {j.rework && <Pill tone="danger">{tx('งานแก้')}</Pill>}
+          {plan && <Pill tone={plan.tone}>{tx(plan.text.th, plan.text.vars)}</Pill>}
           <RevisionPill job={j} />
         </span>
       )}
@@ -680,6 +683,7 @@ export function JobDrawer({ job: j, now, onClose, actions, history }: { job: Job
   const stations = ROUTES[j.route].stations
   const curIdx = j.station ? stations.indexOf(j.station) : -1
   const since = durationWord(now.getTime() - j.since.getTime())
+  const plan = planPill(j, now)
   const steps: { label: Word; state: StepState }[] = [
     { label: { th: 'รับงานเข้า' }, state: 'done' },
     { label: { th: 'เช็ควัตถุดิบ · ปล่อยเข้าไลน์' }, state: (j.phase === 'materials' ? 'current' : 'done') as StepState },
@@ -752,6 +756,7 @@ export function JobDrawer({ job: j, now, onClose, actions, history }: { job: Job
               <Info label="สินค้า">{j.product}</Info>
               <Info label="จำนวน">{t(qtyWord(j).th, qtyWord(j).vars)}</Info>
               <Info label="กำหนดส่ง"><DueLabel job={j} now={now} long /></Info>
+              {plan && <Info label="ฝ่ายผลิตนัดเสร็จ"><Pill tone={plan.tone} wrap>{t(plan.text.th, plan.text.vars)}</Pill></Info>}
               <Info label="เส้นทาง">{t(ROUTES[j.route].name)}</Info>
               <Info label="ตัวอย่าง">{j.needsSample === false ? t('ไม่ขึ้นตัวอย่าง')
                 : j.develop ? t(j.phase === 'done' ? 'งาน Develop · ผ่านแล้ว (รอบ {n}) · ไม่ผลิตจริง' : 'งาน Develop · รอบที่ {n} · ผ่านแล้วจบงาน ไม่ผลิตจริง', { n: j.sampleRound })

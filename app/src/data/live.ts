@@ -129,6 +129,14 @@ export function attachMaterials(jobs: Job[], rows: MaterialRow[]): Job[] {
   return jobs.map(j => (byJob.has(j.id) ? { ...j, materialLines: byJob.get(j.id) } : j))
 }
 
+export type PlanRow = { job_id: string; start_on: string; finish_on: string; reason: string | null; set_at: string }
+
+export function attachPlans(jobs: Job[], rows: PlanRow[]): Job[] {
+  if (!rows.length) return jobs
+  const byJob = new Map(rows.map(r => [r.job_id, { start: r.start_on, finish: r.finish_on, reason: r.reason, at: new Date(r.set_at) }]))
+  return jobs.map(j => (byJob.has(j.id) ? { ...j, plan: byJob.get(j.id) } : j))
+}
+
 export function attachStationNotes(jobs: Job[], rows: StationNoteRow[]): Job[] {
   if (!rows.length) return jobs
   const byJob = new Map<string, NonNullable<Job['stationNotes']>>()

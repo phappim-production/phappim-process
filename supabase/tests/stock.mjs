@@ -5,6 +5,8 @@ export async function stockTests({ db, ok }) {
   const file = '20261222000000_stock.sql'
   // เฟส 3 เปลี่ยน stock_apply เป็น 10 อาร์กิวเมนต์ · รันไฟล์เฟส 1 ซ้ำจะได้ 2 แบบชนกัน
   await db.exec('drop function if exists private.stock_apply(public.stock_items, text, numeric, int, uuid, text, bigint, text, bigint, bigint)')
+  // ไฟล์เฟส 1 ตั้งรายการชนิดข้อความแจ้งเตือนชุดเก่า · ลบชนิดที่เพิ่มทีหลังก่อนรันซ้ำ
+  await db.exec("delete from public.inbox_messages where kind = 'job_plan'")
   try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
   catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
   const U = {

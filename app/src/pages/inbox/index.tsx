@@ -31,6 +31,8 @@ export default function InboxPage({ inbox }: { inbox: Inbox }) {
       window.location.hash = '#/stock'
     } else if (item.kind === 'develop_new' || item.kind === 'develop_done') {
       window.location.hash = item.developId ? `#/develop?id=${item.developId}` : '#/develop'
+    } else if (item.kind === 'job_plan') {
+      window.location.hash = '#/board'
     }
   }
 
