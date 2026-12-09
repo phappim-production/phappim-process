@@ -27,9 +27,8 @@ describe('ปล่อยเข้าไลน์การผลิตได้�
   it('ยังไม่มีรายการ = ปล่อยไม่ได้', () => {
     expect(releaseBlocker([])).toMatch(/เพิ่มรายการวัตถุดิบ/)
   })
-  it('บอกชื่อรายการที่ยังไม่ติ๊ก', () => {
-    expect(releaseBlocker([item(1, 'ผ้า', true), item(2, 'ด้าย'), item(3, 'ป้ายคอ')]))
-      .toBe('ยังไม่ได้ติ๊กวัตถุดิบ: ด้าย, ป้ายคอ · เช็คของให้ครบก่อนปล่อยเข้าไลน์')
+  it('ของยังไม่มาครบ = ปล่อยได้ (สถานีเห็นรายการที่ยังไม่ได้รับ)', () => {
+    expect(releaseBlocker([item(1, 'ผ้า', true), item(2, 'ด้าย'), item(3, 'ป้ายคอ')])).toBeNull()
   })
   it('ติ๊กครบ = ปล่อยได้ ไม่ต้องมีรูป', () => {
     expect(releaseBlocker([item(1, 'ผ้า', true), item(2, 'ด้าย', true)])).toBeNull()
@@ -116,8 +115,8 @@ describe('ของจากสต็อกที่จะตัดตอนป�
     expect(releaseBlocker([item(1, 'ผ้า')], [], new Map(), false)).toBeNull()
     expect(releaseBlocker([{ ...fromStock(1, 'ถุง', 3, 300), checked_at: null }], [bag], new Map(), false)).toMatch(/^สต็อก "ถุงแพ็ค · 20×30" เหลือ 250 ใบ ไม่พอ/)
   })
-  it('ติ๊กไม่ครบบอกก่อนเรื่องสต็อก', () => {
-    expect(releaseBlocker([{ ...fromStock(1, 'ถุง', 3, 999), checked_at: null }], [bag])).toMatch(/^ยังไม่ได้ติ๊ก/)
+  it('ยังไม่ติ๊กแต่สต็อกไม่พอ = บอกเรื่องสต็อก', () => {
+    expect(releaseBlocker([{ ...fromStock(1, 'ถุง', 3, 999), checked_at: null }], [bag])).toMatch(/^สต็อก "ถุงแพ็ค · 20×30" เหลือ 250 ใบ ไม่พอ/)
   })
   it('แปลงแถวจากฐานข้อมูล (numeric เป็นข้อความได้)', () => {
     expect(toMaterialItem({ id: 5, name: 'ผ้า', checked_at: null, eta: null, stock_item_id: '7', stock_qty: '12.5' }))

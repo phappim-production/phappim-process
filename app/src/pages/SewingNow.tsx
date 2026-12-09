@@ -7,6 +7,7 @@ import { type Booking, type Machine, type MachineType, type Need } from '../prot
 import { pickGroups, type PickTile } from '../proto/machinePick'
 import { MachinePicker } from '../components/MachinePicker'
 import { StationPhotoPanel } from './StationPhotos'
+import { StationMaterials } from './StationMaterials'
 import { photoBlock } from '../data/stationPhotos'
 import { needsRevisionAck } from '../data/revisions'
 import { qtyText } from '../data/cutCount'
@@ -125,6 +126,7 @@ export function SewingNow({ jobs, machines, now, onOpen, actions, needs = {}, sh
                     )}
                   </div>
                 )}
+                {job.materialLines?.length ? <div className="sm:col-span-2"><StationMaterials job={job} now={now} /></div> : null}
               </li>
             )
           })}

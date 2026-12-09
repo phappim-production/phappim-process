@@ -1,4 +1,4 @@
-// ขั้นรอผลิต: แอดมินพิมพ์รายการวัตถุดิบ ติ๊กครบ (รูปไม่บังคับ) แล้วปล่อยเข้าไลน์ · ระบบจำลองในเครื่องเท่านั้น
+// ขั้นรอผลิต: แอดมินใส่รายการวัตถุดิบพร้อมวันที่ แล้วปล่อยเข้าไลน์ได้โดยของยังไม่ครบ · ทุกสถานีเห็นของที่สั่ง · ระบบจำลองในเครื่องเท่านั้น
 import { startLocalStack } from './server.mjs'
 import { openChrome, waitFor } from './chrome.mjs'
 import { createFixtures } from './fixtures.mjs'
@@ -159,15 +159,15 @@ try {
     await waitDialog(/ติ๊กแล้ว 2\/3 รายการ/, 'ยอดติ๊ก 2/3')
     await waitDialog(/ได้รับแล้ว/, 'ได้รับแล้ว')
     const b = await releaseButton()
-    if (!b?.disabled || b.reason !== 'ยังไม่ได้ติ๊กวัตถุดิบ: ป้ายคอ · เช็คของให้ครบก่อนปล่อยเข้าไลน์') throw new Error(JSON.stringify(b))
-    await h.ev(() => document.querySelector('[role="dialog"] button[aria-label=\'ลบ "ป้ายคอ" ออกจากรายการ\']').click())
-    await waitDialog(/ลบ "ป้ายคอ" ออกจากรายการแล้ว/, 'ลบป้ายคอ')
+    if (!b || b.disabled) throw new Error('ป้ายคอยังไม่มา ต้องปล่อยได้ ' + JSON.stringify(b))
+    await h.ev(() => document.querySelector('[role="dialog"] button[aria-label=\'ลบ "ด้ายสีดำ" ออกจากรายการ\']').click())
+    await waitDialog(/ลบ "ด้ายสีดำ" ออกจากรายการแล้ว/, 'ลบด้าย')
     await waitFor(() => h.ev(() => document.querySelectorAll('[role="dialog"] [role="checkbox"]').length === 2), 'รายการโหลดใหม่หลังลบ', 10000)
     const checked = await h.ev(() => [...document.querySelectorAll('[role="dialog"] [role="checkbox"]')].map(b => b.getAttribute('aria-checked')))
-    if (checked.join() !== 'true,true') throw new Error('สถานะติ๊กหลังลบ ' + checked)
+    if (checked.join() !== 'true,false') throw new Error('สถานะติ๊กหลังลบ ' + checked)
     const again = await releaseButton()
     if (!again || again.disabled) throw new Error(JSON.stringify(again))
-    return 'ติ๊ก 2 · ลบ 1 · รายการเดิมคงติ๊ก · ยังไม่มีรูปก็ปล่อยได้'
+    return 'ติ๊ก 2 · ลบ 1 · รายการเดิมคงสถานะ · ป้ายคอยังไม่มา ไม่มีรูป ก็ปล่อยได้'
   })
 
   await step('admin-photographs-materials', async () => {
@@ -184,6 +184,8 @@ try {
     const before = (await sql('select queue_seq from public.jobs where id = $1', [earlier]))[0].queue_seq
     await h.clickButton('ปล่อยเข้าไลน์การผลิต', { exact: true, inside: '[role="dialog"]' })
     await waitDialog(/ปล่อย SC888001 เข้าไลน์การผลิต: เข้าคิวสถานีตัด/, 'กล่องยืนยัน')
+    await waitDialog(/ของยังไม่ได้รับ 1 รายการ: ป้ายคอ/, 'กล่องยืนยันบอกของที่ยังไม่มา')
+    await waitDialog(/ทุกสถานีเห็นรายการของที่สั่ง/, 'กล่องยืนยันบอกว่าสถานีเห็นรายการ')
     await h.screenshot('materials-confirm-375')
     await h.clickButton('ยืนยันปล่อยเข้าไลน์', { exact: true, inside: '[role="dialog"]' })
     await waitFor(() => h.ev(() => document.body.innerText.includes('ปล่อย SC888001 เข้าไลน์การผลิตแล้ว')), 'ข้อความปล่อยแล้ว', 10000)
@@ -191,7 +193,7 @@ try {
     if (j.phase !== 'production' || j.current_station !== 'cut' || j.station_status !== 'queued') throw new Error(JSON.stringify(j))
     if (!(Number(j.queue_seq) > Number(before))) throw new Error(`คิว ${j.queue_seq} ไม่ต่อท้าย ${before}`)
     const [e] = await sql("select payload from public.events where job_id = $1 and type = 'released'", [plain])
-    if (e.payload.manual !== true || e.payload.materials !== 2 || e.payload.photos !== 1) throw new Error(JSON.stringify(e.payload))
+    if (e.payload.manual !== true || e.payload.materials !== 2 || e.payload.pending !== 1 || e.payload.photos !== 1) throw new Error(JSON.stringify(e.payload))
     const [lead] = await sql('select sla from public.job_live where id = $1', [plain])
     const today = (await sql("select (now() at time zone 'Asia/Bangkok')::date::text d"))[0].d
     if (lead.sla?.lead_start !== today) throw new Error('เวลาผลิตเริ่ม ' + JSON.stringify(lead.sla))
@@ -202,16 +204,59 @@ try {
     await h.goto('admin1', `#/board?job=${plain}`, 1440)
     await waitDialog(/ปล่อยเข้าไลน์การผลิต/, 'ประวัติ')
     const t = await dialogText()
-    for (const want of ['ตั้งรายการวัตถุดิบ', 'ถ่ายรูปวัตถุดิบ 1 รูป', 'เช็ควัตถุดิบครบ 2 รายการ · รูป 1 รูป']) if (!t.includes(want)) throw new Error('ไม่มี ' + want)
-    if (t.includes('รอผลิต · เช็ควัตถุดิบ')) throw new Error('แผงเช็ควัตถุดิบยังอยู่หลังปล่อย')
-    return 'ประวัติงานครบ'
+    for (const want of ['ตั้งรายการวัตถุดิบ', 'ถ่ายรูปวัตถุดิบ 1 รูป', 'วัตถุดิบ 2 รายการ · ยังไม่ได้รับ 1 รายการ', 'ของที่สั่ง · ได้รับแล้ว 1/2 รายการ']) if (!t.includes(want)) throw new Error('ไม่มี ' + want)
+    if (t.includes('รอผลิต · เช็ควัตถุดิบ')) throw new Error('แผงรอผลิตยังอยู่หลังปล่อย')
+    if (/เลือกจากสต็อก|ปล่อยเข้าไลน์การผลิต$|ถ่าย \/ เลือกรูป/.test(t)) throw new Error('หลังปล่อยยังมีปุ่มสต็อก/ปล่อย/ถ่ายรูป')
+    return 'ประวัติบอกของที่ยังไม่ได้รับ · แผงกลายเป็น "ของที่สั่ง"'
   })
 
+  const cardText = () => h.ev(() => [...document.querySelectorAll('article')].find(a => a.textContent.includes('SC888001'))?.innerText.replace(/\s+/g, ' ') ?? '')
   await step('staff-sees-released-job', async () => {
     await h.goto('staff_single', '#/board', 375)
     await h.waitText('SC888001', 12000)
-    return 'พนักงานตัดเห็นงานหลังปล่อย'
+    await waitFor(async () => /ได้รับแล้ว 1\/2 รายการ/.test(await cardText()), 'การ์ดสถานีบอกยอดของที่ได้รับ', 10000)
+    const t = await cardText()
+    if (!/ป้ายคอ · .*คาดว่าได้รับ \d+ \S+ 11:00 น\./.test(t) || !/ได้รับแล้ว: ผ้าคอตตอน 32 สีขาว 60 หลา/.test(t)) throw new Error(t.slice(0, 400))
+    await h.screenshot('materials-station-card-375')
+    return 'พนักงานตัดเห็นงาน + ของที่สั่ง ป้ายคอยังไม่มาพร้อมวันที่'
   })
+
+  await step('production-updates-after-release', async () => {
+    await h.goto('prod1', `#/board?job=${plain}`, 768)
+    await waitDialog(/ของที่สั่ง · ได้รับแล้ว 1\/2 รายการ/, 'ฝ่ายผลิตเห็นแผงของที่สั่ง')
+    await h.clickButton(/^ป้ายคอ/, { inside: '[role="dialog"]' })
+    await waitDialog(/ติ๊ก "ป้ายคอ" แล้ว/, 'ฝ่ายผลิตติ๊กป้ายคอ')
+    await waitDialog(/ได้รับแล้ว 2\/2 รายการ/, 'ยอด 2/2')
+    await addItem('กระดุมเพิ่ม', { eta: bkk(-1, '08:00') })
+    await waitDialog(/เพิ่ม "กระดุมเพิ่ม" แล้ว/, 'ฝ่ายผลิตเพิ่มรายการหลังปล่อย')
+    await waitDialog(/วัตถุดิบเลยกำหนดรับ 1 รายการ: กระดุมเพิ่ม/, 'เตือนเลยกำหนดหลังปล่อย')
+    const [ev] = await sql("select phase from public.events where job_id = $1 and type = 'material_added' order by at desc limit 1", [plain])
+    if (ev.phase !== 'production') throw new Error(JSON.stringify(ev))
+    await h.goto('staff_single', '#/board', 375)
+    await waitFor(async () => /ได้รับแล้ว 2\/3 รายการ/.test(await cardText()), 'สถานีเห็นรายการใหม่', 12000)
+    if (!/กระดุมเพิ่ม · .*เลยกำหนดรับ/.test(await cardText())) throw new Error(await cardText())
+    if (!(await h.ev(() => !![...document.querySelectorAll('article')].find(a => a.textContent.includes('SC888001'))?.querySelector('section.bg-danger-soft')))) throw new Error('กล่องของที่สั่งไม่แดงเมื่อเลยกำหนด')
+    await h.screenshot('materials-station-late-375')
+    return 'ฝ่ายผลิตติ๊ก + เพิ่มรายการหลังปล่อย · สถานีเห็นทันที เลยกำหนดขึ้นแดง'
+  })
+
+  for (const w of [375, 768, 1440]) {
+    await step(`released-ux-${w}`, async () => {
+      for (const [who, hash] of [['prod1', `#/board?job=${plain}`], ['staff_single', '#/board']]) {
+        await h.goto(who, hash, w)
+        await h.waitText('ของที่สั่ง', 12000)
+        await new Promise(r => setTimeout(r, 700))
+        const m = await h.ev(() => {
+          const root = document.querySelector('[role="dialog"]') ?? document.body
+          const wide = [...root.querySelectorAll('*')].filter(el => el.getClientRects().length && !el.closest('.overflow-auto,.overflow-x-auto') && el.getBoundingClientRect().right > innerWidth + 2).map(el => el.tagName + ':' + el.textContent.trim().slice(0, 30))
+          return { scroll: document.documentElement.scrollWidth, wide: wide.slice(0, 4) }
+        })
+        if (m.scroll > w + 1 || m.wide.length) throw new Error(who + ' ' + JSON.stringify(m))
+        await h.screenshot(`materials-released-${who}-${w}`)
+      }
+      return `กว้าง ${w} ไม่ล้น (แผงฝ่ายผลิต + การ์ดสถานี)`
+    })
+  }
 
   await step('production-read-only', async () => {
     for (const name of ['ผ้าโพลี', 'หมึกสีแดง']) await as(id('admin1'), "public.add_job_material($2::uuid, $3, now() + interval '2 days')", [sample, name])
@@ -246,17 +291,15 @@ try {
   }
 
   await step('sample-job-goes-to-sample', async () => {
-    const [m] = await sql("select array_agg(id) ids from public.job_materials where job_id = $1", [sample])
-    for (const mid of m.ids) await as(id('admin1'), 'public.check_material($2::bigint, true)', [mid])
     await h.goto('admin1', `#/board?job=${sample}`, 1440)
-    await waitDialog(/ติ๊กแล้ว 2\/2 รายการ · รูป 0 รูป/, 'พร้อมปล่อยโดยไม่มีรูป')
+    await waitDialog(/ติ๊กแล้ว 0\/2 รายการ · รูป 0 รูป/, 'ยังไม่ได้รับของ ไม่มีรูป')
     await h.clickButton('ปล่อยเข้าไลน์การผลิต', { exact: true, inside: '[role="dialog"]' })
     await waitDialog(/ไปขึ้นตัวอย่างที่สถานีแรก/, 'กล่องยืนยันงานตัวอย่าง')
     await h.clickButton('ยืนยันปล่อยเข้าไลน์', { exact: true, inside: '[role="dialog"]' })
     await waitFor(async () => (await sql('select phase from public.jobs where id = $1', [sample]))[0].phase === 'sample', 'งานไปขึ้นตัวอย่าง', 10000)
     const [ev] = await sql("select payload from public.events where job_id = $1 and type = 'released'", [sample])
-    if (ev?.payload?.photos !== 0) throw new Error(JSON.stringify(ev))
-    return 'ไม่มีรูปวัตถุดิบก็ปล่อยได้ · งานขึ้นตัวอย่างไปขั้นตัวอย่าง'
+    if (ev?.payload?.photos !== 0 || ev?.payload?.pending !== 2) throw new Error(JSON.stringify(ev))
+    return 'ของยังไม่มาสักรายการ ไม่มีรูป ก็ปล่อยได้ · งานขึ้นตัวอย่างไปขั้นตัวอย่าง'
   })
 
   await step('outsource-from-waiting-without-check', async () => {

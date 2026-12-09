@@ -110,14 +110,13 @@ async function load(): Promise<FactoryData> {
   const failed = [jobs, machines, assignments, bookings, outRuns].find(r => r.error)
   if (failed?.error) throw new Error(failed.error.message)
   const ids = (jobs.data as JobRow[]).map(r => r.id)
-  const waitingIds = (jobs.data as JobRow[]).filter(r => r.phase === 'materials').map(r => r.id)
   const stationIds = (jobs.data as JobRow[]).filter(r => r.current_station).map(r => r.id)
   const [reworks, sewEvents, specSheets, specAcks, materialRows, noteRows] = await Promise.all([
     forJobs(ids, part => client.from('qc_results').select('job_id, failed, reasons, at').in('job_id', part).gt('failed', 0)),
     forJobs(ids, part => client.from('events').select('job_id, type, payload, at').in('job_id', part).eq('station_code', 'sew').in('type', ['sewing_issue_reported', 'hold'])),
     forJobs(ids, part => client.from('mockup_sheets').select('id, job_id, rev').in('job_id', part).eq('status', 'approved')),
     forJobs(ids, part => client.from('mockup_acks').select('sheet_id, station_code').in('job_id', part)),
-    forJobs(waitingIds, part => client.from('job_materials').select('job_id, name, eta, checked_at').in('job_id', part).order('id')),
+    forJobs(ids, part => client.from('job_materials').select('job_id, name, eta, checked_at').in('job_id', part).order('id')),
     forJobs(stationIds, part => client.from('events').select('job_id, station_code, payload, at').in('job_id', part).eq('type', 'station_note')),
   ])
   const late = [reworks, sewEvents].find(r => r.error)

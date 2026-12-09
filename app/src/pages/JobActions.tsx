@@ -55,10 +55,11 @@ const CONFIRMATION_FORM = '/confirmation'
 async function loadDetail(id: string, station: StationCode | undefined, phase: Job['phase'], fromDevelop: boolean): Promise<Detail> {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
   const none = Promise.resolve({ data: [], error: null })
+  const listed = phase === 'materials' || phase === 'sample' || phase === 'sample_review' || phase === 'production'
   const [live, materials, photos, stock, moves, settings, spec, stations, reasons] = await Promise.all([
     supabase.from('job_live').select('visit, qc_passed, sla, dtf_film_ordered_at, confirmation_pdf_path').eq('id', id).single(),
-    phase === 'materials' ? supabase.from('job_materials').select('id, name, checked_at, eta, stock_item_id, stock_qty, from_stock, key').eq('job_id', id).order('id') : none,
-    phase === 'materials' ? supabase.from('job_material_photos').select('id, path').eq('job_id', id).order('id') : none,
+    listed ? supabase.from('job_materials').select('id, name, checked_at, eta, stock_item_id, stock_qty, from_stock, key').eq('job_id', id).order('id') : none,
+    listed ? supabase.from('job_material_photos').select('id, path').eq('job_id', id).order('id') : none,
     // พนักงานสถานี/QC ไม่เห็นงานรอผลิตอยู่แล้ว · RLS ของ stock_items กรองอีกชั้น
     phase === 'materials' ? supabase.from('stock_items').select(STOCK_ITEM_COLUMNS) : none,
     phase === 'materials' ? supabase.from('stock_moves').select('item_id, type, qty').eq('job_id', id) : none,
@@ -154,6 +155,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
   const owner = role === 'owner'
   const floor = role === 'production' || role === 'supervisor' || owner
   const admin = role === 'admin' || owner
+  const materialsEditor = admin || role === 'production'
   const st = j.station
   const canStation = !!st && (floor || (role === 'qc' && st === 'qc_pack') || (role === 'staff' && myStations.includes(st)))
   const inStation = (j.phase === 'sample' || j.phase === 'production') && !!st && j.status !== 'out'
@@ -178,6 +180,9 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
       <OutsourcePanel job={j} vendors={vendors} role={role} now={now} refresh={refresh} onDone={text => setNotice({ ok: true, text: { th: text } })} />
       {j.phase === 'done' && <Delivery job={j} admin={admin} busy={busy} now={now} act={act} />}
       {j.phase === 'materials' && <MaterialsCheck job={j} items={d.materials} photos={d.photos} stock={d.stock} issued={d.issued} checkOn={d.checkOn} fabric={d.fabric} admin={admin} busy={busy} now={now} act={act} />}
+      {(j.phase === 'sample' || j.phase === 'sample_review' || j.phase === 'production') && (
+        <MaterialsCheck job={j} items={d.materials} photos={d.photos} stock={[]} issued={d.issued} checkOn={d.checkOn} admin={materialsEditor} busy={busy} now={now} act={act} />
+      )}
       {canOpenPage(role, 'stock', myStations) && <JobStockUse jobId={j.id} version={version} prices={canSeeStockPrice(role)} />}
       {needsFilm(j) && (
         <Film job={j} ordered={d.filmOrdered} admin={admin} busy={busy} now={now}
