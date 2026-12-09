@@ -109,6 +109,8 @@ describe('ไทม์ไลน์: เช็ควัตถุดิบก่�
     expect(eventLine(row('released', { manual: true, materials: 4, photos: 2 }, 'production'), names))
       .toEqual({ title: 'ปล่อยเข้าไลน์การผลิต', detail: 'เช็ควัตถุดิบครบ 4 รายการ · รูป 2 รูป · เข้าผลิตจริงที่สถานีแรก', tone: 'ok' })
     expect(eventLine(row('released', { manual: true, materials: 1, photos: 1 }, 'sample'), names).detail).toMatch(/ไปขึ้นตัวอย่าง$/)
+    expect(eventLine(row('released', { manual: true, materials: 3, photos: 0 }, 'production'), names).detail)
+      .toBe('เช็ควัตถุดิบครบ 3 รายการ · ไม่มีรูป · เข้าผลิตจริงที่สถานีแรก')
     expect(eventLine(row('released', {}, 'production'), names).title).toBe('เข้าผลิตจริงที่สถานีแรก')
   })
 })

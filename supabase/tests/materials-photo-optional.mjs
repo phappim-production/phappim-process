@@ -2,9 +2,10 @@
 import { readFileSync } from 'node:fs'
 
 export async function materialsPhotoOptionalTests({ db, ok }) {
-  const file = '20261231210000_materials_photo_optional.sql'
-  try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
-  catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
+  for (const file of ['20261231210000_materials_photo_optional.sql', '20261231220000_materials_late_text.sql']) {
+    try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
+    catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
+  }
   const U = { admin: '00000000-0000-0000-0000-00000000f301', prod: '00000000-0000-0000-0000-00000000f302' }
   const val = async (sql, args = []) => Object.values((await db.query(sql, args)).rows[0] ?? {})[0]
   const run = async (uid, sql) => {
@@ -47,6 +48,13 @@ export async function materialsPhotoOptionalTests({ db, ok }) {
     ok('ปล่อยแล้วเข้าสถานีแรก รอคิว', s.phase === 'production' && s.station_seq === 1 && s.station_status === 'queued', JSON.stringify(s))
     const ev = await val(`select payload from public.events where job_id = $1 and type = 'released'`, [a])
     ok('event ปล่อยงานบันทึกจำนวนรูป 0', ev?.manual === true && ev?.materials === 2 && ev?.photos === 0, JSON.stringify(ev))
+
+    const late = await receive('SC-MP-B')
+    await keep(U.admin, `public.add_job_material('${late}', 'ผ้า', now() + interval '1 day')`)
+    await db.query(`update public.jobs set stage_entered_at = now() - interval '6 days' where id = $1`, [late])
+    await db.query('select private.inbox_scan_all()')
+    const body = await val(`select body from public.inbox_messages where kind = 'materials_late' and job_id = $1`, [late])
+    ok('เตือนรอผลิตนาน: บอกให้เช็ควัตถุดิบแล้วปล่อย ไม่บอกให้ถ่ายรูป', /เช็ควัตถุดิบ แล้วกดปล่อยเข้าไลน์/.test(body ?? '') && !/ถ่ายรูป/.test(body ?? '') && /ยังไม่ได้ติ๊ก 1 รายการ/.test(body ?? ''), body)
   } finally {
     await db.exec('rollback')
   }
