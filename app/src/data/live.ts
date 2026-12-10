@@ -20,6 +20,7 @@ export type JobRow = {
   visit?: number
   sample_round: number
   needs_sample?: boolean     // ไม่มีในแถวเก่า = ขึ้นตัวอย่าง
+  sample?: string | null
   sample_qty?: string | null
   sample_order?: string | null
   sample_note?: string | null
@@ -243,7 +244,7 @@ export function toJobs(rows: JobRow[], products: ProductRow[], reworks: ReworkRo
       since: new Date(r.stage_entered_at),
       sampleRound: r.sample_round,
       needsSample: r.needs_sample ?? true,
-      sample: sampleSpec(r, r.develop === true),
+      sample: r.develop_order_id ? undefined : sampleSpec(r, r.develop === true),
       develop: r.develop === true,
       materials: Object.fromEntries(DEPTS.map(d => [d, !waiting.has(d)])) as Record<Dept, boolean>,
     }

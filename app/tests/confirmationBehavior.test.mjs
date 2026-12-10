@@ -1856,3 +1856,14 @@ test('ฟอร์มใบยืนยัน: จำนวนตัวอย่
   s.h.sample_order = 'แยกจากออร์เดอร์ (ไม่นับรวม)'
   assert.equal(api.validate().some(m => m.id === 'fld_h_sample_qty'), false)
 })
+
+test('ฟอร์มใบยืนยัน: งาน Develop บอกจำนวนตัวอย่างในสรุปไลน์และข้อตกลง · ไม่มีหักจากออร์เดอร์', () => {
+  const { api, els, s, v } = filled()
+  v.size_sets = ['ไซซ์ผู้ใหญ่']
+  v.sizes = [{ label: 'ขาว', q: { M: '3' } }]
+  Object.assign(s.h, { sample: 'ขึ้นตัวอย่าง (งาน Develop · จบที่ตัวอย่าง ไม่ผลิตจริง)', sample_qty: '3', sample_order: 'หักจากออร์เดอร์ (ตัวอย่างที่ผ่านนับเป็นของส่งลูกค้า)' })
+  assert.match(api.lineSummary(), /งาน Develop · ทำตัวอย่าง 3 ตัว ให้ลูกค้ายืนยัน/)
+  api.renderDoc()
+  assert.match(els.get('#doc').innerHTML, /ฝ่ายผลิตทำตัวอย่าง 3 ตัว ให้ลูกค้ายืนยัน งานจบที่ตัวอย่าง/)
+  assert.equal(api.validate().some(m => m.id === 'fld_h_sample_qty'), false)
+})

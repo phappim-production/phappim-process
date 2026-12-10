@@ -70,7 +70,7 @@ test('สรุปส่งไลน์: ใบแก้บอกครั้ง
   Object.assign(b.api.state.h, { rev: '2', sample: SAMPLE_DEV, sample_date: '2026-11-01' })
   const lines = b.api.lineSummary().split('\n')
   assert.equal(lines[0], 'SC690172 บ. ลูกค้าทดสอบ (แก้ไขครั้งที่ 2)')
-  assert.equal(lines.at(-1), '(งาน Develop · ทำตัวอย่างให้ลูกค้ายืนยัน ไม่ผลิตจริง · ส่งตัวอย่าง 01/11/2569)')
+  assert.equal(lines.at(-1), '(งาน Develop · ทำตัวอย่าง 1 ผืน ให้ลูกค้ายืนยัน ไม่ผลิตจริง · ส่งตัวอย่าง 01/11/2569)')
 })
 
 test('สรุปส่งไลน์: ข้อความหลายบรรทัดในช่องหมายเหตุรวมเป็นบรรทัดเดียว', () => {

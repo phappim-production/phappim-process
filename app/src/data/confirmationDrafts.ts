@@ -160,6 +160,9 @@ export function reorderFormData(spec: unknown, from: Reorder, images: readonly R
   const h: Record<string, unknown> = { ...(s.h as Record<string, unknown>), doc_no: '', rev: '', due_date: '', due_time: '', sample: NO_SAMPLE }
   delete h.issue_date
   delete h.sample_date
+  delete h.sample_qty
+  delete h.sample_order
+  delete h.sample_note
   out.h = h
   out.p = Object.fromEntries(Object.entries(s.p as Record<string, unknown>).map(([k, v]) => [k, withoutPerOrderDates(v, from.develop)]))
   out.imgs = images.map(m => (m.ref ? { name: m.name, src: '', ref: m.ref } : { name: m.name, src: m.src }))

@@ -391,7 +391,7 @@ const sampleQty = h => { const n=Math.floor(num(h.sample_qty)); return n>=1?n:1;
 const sampleInOrder = h => h.sample===SAMPLE_YES&&h.sample_order===SAMPLE_IN_ORDER;
 const sampleAfter = h => { const t=totalQty(); return sampleInOrder(h)&&!cutAll(scope('p'))&&t>sampleQty(h)?t-sampleQty(h):null; };
 const sampleSummary = (h,u) => `${sampleQty(h)} ${u}`+(sampleInOrder(h)?` · หักจากออร์เดอร์`+(sampleAfter(h)!==null?` (ตัวอย่างผ่าน = ผลิตจริงอีก ${sampleAfter(h).toLocaleString()} ${u})`:''):'');
-const sampleNote = () => state.h.sample===SAMPLE_YES ? `ขึ้นตัวอย่าง ${sampleSummary(state.h,'ชิ้น')} ให้ลูกค้ายืนยันก่อนผลิตจริง` : state.h.sample===SAMPLE_DEV ? 'งาน Develop: ทำตัวอย่างให้ลูกค้ายืนยัน จบที่ตัวอย่าง ไม่ผลิตจริง' : state.h.sample ? 'งานนี้ไม่ขึ้นตัวอย่าง ผลิตจริงตามใบนี้' : 'ยังไม่ได้เลือกว่าขึ้นตัวอย่างหรือไม่';
+const sampleNote = () => state.h.sample===SAMPLE_YES ? `ขึ้นตัวอย่าง ${sampleSummary(state.h,'ชิ้น')} ให้ลูกค้ายืนยันก่อนผลิตจริง` : state.h.sample===SAMPLE_DEV ? `งาน Develop: ทำตัวอย่าง ${sampleQty(state.h)} ชิ้นให้ลูกค้ายืนยัน จบที่ตัวอย่าง ไม่ผลิตจริง` : state.h.sample ? 'งานนี้ไม่ขึ้นตัวอย่าง ผลิตจริงตามใบนี้' : 'ยังไม่ได้เลือกว่าขึ้นตัวอย่างหรือไม่';
 const ADULT = ['SS','S','M','L','XL','2XL','3XL','4XL','5XL','6XL','7XL','8XL','9XL','10XL'];
 const KIDS  = ['เด็ก SS','เด็ก S','เด็ก M','เด็ก L','เด็ก XL'];
 
@@ -2718,7 +2718,7 @@ function lineSummary(){
   const sampleOn=sampleDateShown(h)&&h.sample_date?' · ส่งตัวอย่าง '+lineDate(h.sample_date):'';
   if(h.sample===SAMPLE_YES) out.push(`(มีขึ้นตัวอย่าง ${sampleSummary(h,P.unit)} ให้ลูกค้ายืนยันก่อนผลิตจริง${sampleOn})`);
   if(sampleDateShown(h)&&String(h.sample_note||'').trim()) out.push(`- หมายเหตุตัวอย่าง ${oneLine(String(h.sample_note).trim())}`);
-  if(h.sample===SAMPLE_DEV) out.push(`(งาน Develop · ทำตัวอย่างให้ลูกค้ายืนยัน ไม่ผลิตจริง${sampleOn})`);
+  if(h.sample===SAMPLE_DEV) out.push(`(งาน Develop · ทำตัวอย่าง ${sampleQty(h)} ${P.unit} ให้ลูกค้ายืนยัน ไม่ผลิตจริง${sampleOn})`);
   return out.filter(Boolean).join('\n');
 }
 function openLine(){
@@ -2832,7 +2832,7 @@ function renderDoc(){
   x+=`<div class="close">${mockup?'':`<div class="d-mock">${esc(MOCKUP_NOTE)}</div>`}
     <div class="d-accept"><b>${esc(ACCEPT_TITLE)}</b>${esc(ACCEPT_TEXT)}</div>
     <ol class="d-terms">${[...TERMS,...(P.cat==='service'&&state.product!=='svc_uvdtf'?TERMS_SERVICE:[])].map(t=>`<li>${esc(t)}</li>`).join('')}</ol>
-    <div class="d-note"><b>ข้อตกลง:</b> ลูกค้าตรวจสอบรายละเอียดทั้งหมดในใบนี้แล้ว ${state.h.sample===SAMPLE_YES?`ฝ่ายผลิตจะผลิตตัวอย่าง ${sampleSummary(state.h,P.unit)} ให้ลูกค้ายืนยันก่อนผลิตจริง`:state.h.sample===SAMPLE_DEV?'งานนี้เป็นงาน Develop ฝ่ายผลิตทำตัวอย่างให้ลูกค้ายืนยัน งานจบที่ตัวอย่าง ไม่ผลิตจริง (ผลิตจริงต้องทำใบยืนยันใหม่)':'งานนี้ไม่ขึ้นตัวอย่าง ฝ่ายผลิตผลิตจริงตามใบนี้'}
+    <div class="d-note"><b>ข้อตกลง:</b> ลูกค้าตรวจสอบรายละเอียดทั้งหมดในใบนี้แล้ว ${state.h.sample===SAMPLE_YES?`ฝ่ายผลิตจะผลิตตัวอย่าง ${sampleSummary(state.h,P.unit)} ให้ลูกค้ายืนยันก่อนผลิตจริง`:state.h.sample===SAMPLE_DEV?`งานนี้เป็นงาน Develop ฝ่ายผลิตทำตัวอย่าง ${sampleQty(state.h)} ${P.unit} ให้ลูกค้ายืนยัน งานจบที่ตัวอย่าง ไม่ผลิตจริง (ผลิตจริงต้องทำใบยืนยันใหม่)`:'งานนี้ไม่ขึ้นตัวอย่าง ฝ่ายผลิตผลิตจริงตามใบนี้'}
     และผลิตตามรายละเอียดในใบนี้เท่านั้น <b>รายการที่ไม่ได้ระบุในใบนี้ถือว่าไม่มี / ไม่ต้องทำ</b> การแก้ไขหลังเซ็นต้องออกใบยืนยันฉบับใหม่ และอาจมีผลต่อกำหนดส่ง</div>
     <div class="sign${forCustomer?'':' s3'}">${(forCustomer?SIGNERS_CUSTOMER:SIGNERS_FACTORY).map(sig).join('')}</div></div>`;
 
