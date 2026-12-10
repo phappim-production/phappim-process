@@ -161,7 +161,7 @@ export async function flowR8Tests({ db, ok }) {
         finish_develop_order: [0, 'pass', null, null], cancel_develop_order: [0, reason],
         save_placement_standard: [{ sizes: [{ id: 'M' }], rules: {} }, (await one('select version from public.placement_standard')).version],
         save_job_placement: [id, 0, 'tee', '#ffffff', { placements: [], logos: {}, standard: {} }],
-        set_job_plan: [id, day, '2099-01-07', reason],
+        set_job_plan: [id, day, '2099-01-07', reason], set_station_eta: [id, station ?? 'cut', '2099-01-07', reason],
       }
       assert.deepEqual(functions.filter(name => !Object.hasOwn(args, name)), [])
       for (const name of functions) {

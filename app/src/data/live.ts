@@ -16,6 +16,7 @@ export type JobRow = {
   current_station: StationCode | null
   station_status: StationStatus | null
   stage_entered_at: string
+  visit?: number
   sample_round: number
   needs_sample?: boolean     // ไม่มีในแถวเก่า = ขึ้นตัวอย่าง
   develop?: boolean
@@ -36,6 +37,7 @@ export type JobRow = {
   delivery_note?: string | null
 }
 export type ProductRow = { code: string; name: string }
+export type StationEtaRow = { job_id: string; station_code: string | null; phase: string; payload: { visit?: unknown; finish?: unknown; from?: unknown; reason?: unknown } | null; at: string }
 export type StationNoteRow = { job_id: string; station_code: string | null; payload: { note?: unknown } | null; at: string }
 export type ReworkRow = { job_id: string; failed: number; reasons: string[] | null; at: string }
 export type SewEventRow = { job_id: string; type: string; payload: { reason?: string } | null; at: string }
@@ -137,6 +139,26 @@ export function attachPlans(jobs: Job[], rows: PlanRow[]): Job[] {
   return jobs.map(j => (byJob.has(j.id) ? { ...j, plan: byJob.get(j.id) } : j))
 }
 
+// เวลาคาดเสร็จนับเฉพาะรอบสถานีปัจจุบัน (สถานี + เฟส + visit) · ใช้รายการล่าสุด
+export function attachStationEtas(jobs: Job[], rows: StationEtaRow[]): Job[] {
+  if (!rows.length) return jobs
+  const latest = new Map<string, StationEtaRow>()
+  for (const r of rows) {
+    const key = `${r.job_id}|${r.station_code}|${r.phase}|${String(r.payload?.visit)}`
+    const seen = latest.get(key)
+    if (!seen || seen.at <= r.at) latest.set(key, r)
+  }
+  return jobs.map(j => {
+    if (!j.station || j.visit == null) return j
+    const r = latest.get(`${j.id}|${j.station}|${j.phase}|${j.visit}`)
+    const finish = typeof r?.payload?.finish === 'string' ? new Date(r.payload.finish) : null
+    if (!r || !finish || Number.isNaN(finish.getTime())) return j
+    const from = typeof r.payload?.from === 'string' ? new Date(r.payload.from) : null
+    const reason = typeof r.payload?.reason === 'string' && r.payload.reason.trim() ? r.payload.reason.trim() : null
+    return { ...j, stationEta: { finish, from, reason, at: new Date(r.at) } }
+  })
+}
+
 export function attachStationNotes(jobs: Job[], rows: StationNoteRow[]): Job[] {
   if (!rows.length) return jobs
   const byJob = new Map<string, NonNullable<Job['stationNotes']>>()
@@ -221,6 +243,7 @@ export function toJobs(rows: JobRow[], products: ProductRow[], reworks: ReworkRo
       materials: Object.fromEntries(DEPTS.map(d => [d, !waiting.has(d)])) as Record<Dept, boolean>,
     }
     if (r.current_station) job.station = r.current_station
+    if (r.visit != null) job.visit = Number(r.visit)
     if (r.develop_order_id) job.developOrderId = Number(r.develop_order_id)
     if (r.station_status) job.status = r.station_status
     // ได้รับฟิล์มโดยไม่มีวันคาดว่าได้รับ = ใช้วันที่ได้รับ ไม่อย่างนั้นหน้าจอจะบอกว่ายังไม่ได้สั่งทั้งที่ฐานข้อมูลให้เริ่มรีดได้

@@ -89,6 +89,8 @@ export type Job = {
   materials: Record<Dept, boolean>
   materialLines?: { name: string; eta: Date | null; checked: boolean }[]
   plan?: { start: Date; finish: Date; reason: string | null; at: Date }
+  visit?: number
+  stationEta?: { finish: Date; from: Date | null; reason: string | null; at: Date }
   film?: { eta: Date; received: boolean }  // เฉพาะเส้นทางที่สั่งฟิล์ม (DTF / DTG / สกรีน)
   sewCount?: number
   sewingReports?: { reason: string; at: Date; paused: boolean }[]
