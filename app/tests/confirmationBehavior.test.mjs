@@ -1867,3 +1867,35 @@ test('ฟอร์มใบยืนยัน: งาน Develop บอกจำ
   assert.match(els.get('#doc').innerHTML, /ฝ่ายผลิตทำตัวอย่าง 3 ตัว ให้ลูกค้ายืนยัน งานจบที่ตัวอย่าง/)
   assert.equal(api.validate().some(m => m.id === 'fld_h_sample_qty'), false)
 })
+
+test('ฟอร์มใบยืนยัน: แก้ใบหลังรับงาน ล็อกเฉพาะยอดตัวอย่างที่หักจากออร์เดอร์ · ใบเก่าไม่มีช่องนี้เลือก "แยกจากออร์เดอร์" ได้', () => {
+  const { api, g } = boot()
+  api.loadData({ h: { doc_no: 'SC-S1', customer: 'ลูกค้า', rev: '', sample: SAMPLE_YES, issue_date: '2026-11-24', due_date: '2026-12-20' },
+    p: { tshirt: { size_sets: ['ไซซ์ผู้ใหญ่'], sizes: [{ label: 'ขาว', q: { M: '10' } }] } }, product: 'tshirt', from_job: true }, 'x')
+  assert.equal(api.revising(), true)
+  api.state.pickOpen = false
+  api.state.h.rev = '1'
+  const lock = () => g.alerts.some(m => /หลังรับงานไม่ได้ \(ระบบใช้นับยอด QC\)/.test(m))
+  Object.assign(api.state.h, { sample_order: 'แยกจากออร์เดอร์ (ไม่นับรวม)', sample_qty: '2' })
+  api.saveToSystem()
+  assert.equal(lock(), false)
+  api.state.h.sample_order = 'หักจากออร์เดอร์ (ตัวอย่างที่ผ่านนับเป็นของส่งลูกค้า)'
+  api.saveToSystem()
+  assert.match(g.alerts.at(-1), /แก้กลับเป็น แยกจากออร์เดอร์ \(ไม่นับรวม\)/)
+})
+
+test('ฟอร์มใบยืนยัน: งานที่หักจากออร์เดอร์แล้ว เปลี่ยนจำนวนตัวอย่างหลังรับงานไม่ได้ · บอกค่าเดิม', () => {
+  const { api, g } = boot()
+  api.loadData({ h: { doc_no: 'SC-S2', customer: 'ลูกค้า', rev: '', sample: SAMPLE_YES, sample_qty: '2', sample_order: 'หักจากออร์เดอร์ (ตัวอย่างที่ผ่านนับเป็นของส่งลูกค้า)', issue_date: '2026-11-24', due_date: '2026-12-20' },
+    p: { tshirt: { size_sets: ['ไซซ์ผู้ใหญ่'], sizes: [{ label: 'ขาว', q: { M: '10' } }] } }, product: 'tshirt', from_job: true }, 'x')
+  api.state.pickOpen = false
+  api.state.h.rev = '1'
+  api.state.h.sample_qty = '3'
+  api.saveToSystem()
+  assert.match(g.alerts.at(-1), /แก้กลับเป็น ตัวอย่าง 2 ชิ้น · หักจากออร์เดอร์/)
+  api.state.h.sample_note = 'ไซซ์ M'
+  api.state.h.sample_qty = '2'
+  const before = g.alerts.length
+  api.saveToSystem()
+  assert.equal(g.alerts.slice(before).some(m => /หลังรับงานไม่ได้ \(ระบบใช้นับยอด QC\)/.test(m)), false)
+})

@@ -389,6 +389,8 @@ const SAMPLE_IN_ORDER = 'หักจากออร์เดอร์ (ตั�
 const SAMPLE_APART = 'แยกจากออร์เดอร์ (ไม่นับรวม)';
 const sampleQty = h => { const n=Math.floor(num(h.sample_qty)); return n>=1?n:1; };
 const sampleInOrder = h => h.sample===SAMPLE_YES&&h.sample_order===SAMPLE_IN_ORDER;
+// ล็อกหลังรับงานเฉพาะยอดที่นับเป็นผ่าน QC · แยกจากออร์เดอร์เปลี่ยนจำนวนได้ (ใบเก่าไม่มีช่องนี้ = แยก)
+const sampleCredit = h => sampleInOrder(h)?sampleQty(h):0;
 const sampleAfter = h => { const t=totalQty(); return sampleInOrder(h)&&!cutAll(scope('p'))&&t>sampleQty(h)?t-sampleQty(h):null; };
 const sampleSummary = (h,u) => `${sampleQty(h)} ${u}`+(sampleInOrder(h)?` · หักจากออร์เดอร์`+(sampleAfter(h)!==null?` (ตัวอย่างผ่าน = ผลิตจริงอีก ${sampleAfter(h).toLocaleString()} ${u})`:''):'');
 const sampleNote = () => state.h.sample===SAMPLE_YES ? `ขึ้นตัวอย่าง ${sampleSummary(state.h,'ชิ้น')} ให้ลูกค้ายืนยันก่อนผลิตจริง` : state.h.sample===SAMPLE_DEV ? `งาน Develop: ทำตัวอย่าง ${sampleQty(state.h)} ชิ้นให้ลูกค้ายืนยัน จบที่ตัวอย่าง ไม่ผลิตจริง` : state.h.sample ? 'งานนี้ไม่ขึ้นตัวอย่าง ผลิตจริงตามใบนี้' : 'ยังไม่ได้เลือกว่าขึ้นตัวอย่างหรือไม่';
@@ -2392,7 +2394,7 @@ function saveToSystem(){
     const base=jobBase();
     if(base?.product&&base.product!==state.product){ alert('เปลี่ยนชนิดสินค้าหลังรับงานไม่ได้\nถ้าลูกค้าเปลี่ยนสินค้า ให้ผู้บริหารยกเลิกงานนี้แล้วรับใบใหม่'); return; }
     if(base&&String(base.h?.sample||'')!==String(state.h.sample||'')){ alert('เปลี่ยน "ขึ้นตัวอย่าง" หลังรับงานไม่ได้\nเลือกกลับเป็น "'+(base.h?.sample||'—')+'" แล้วกดบันทึกอีกครั้ง'); $('#fld_h_sample')?.scrollIntoView({block:'center'}); return; }
-    if(base&&(sampleQty(base.h||{})!==sampleQty(state.h)||String(base.h?.sample_order||'')!==String(state.h.sample_order||''))){ alert('เปลี่ยนจำนวนตัวอย่าง / หักจากออร์เดอร์ หลังรับงานไม่ได้ (ระบบใช้นับยอด QC)\nแก้กลับเป็น ตัวอย่าง '+sampleQty(base.h||{})+' ชิ้น · '+(base.h?.sample_order||SAMPLE_APART)+' แล้วกดบันทึกอีกครั้ง'); $('#fld_h_sample_qty')?.scrollIntoView({block:'center'}); return; }
+    if(base&&sampleCredit(base.h||{})!==sampleCredit(state.h)){ alert('เปลี่ยน "หักจากออร์เดอร์" หรือจำนวนตัวอย่างที่หักจากออร์เดอร์ หลังรับงานไม่ได้ (ระบบใช้นับยอด QC)\nแก้กลับเป็น '+(sampleCredit(base.h||{})?'ตัวอย่าง '+sampleQty(base.h||{})+' ชิ้น · หักจากออร์เดอร์':'แยกจากออร์เดอร์ (ไม่นับรวม)')+' แล้วกดบันทึกอีกครั้ง'); $('#fld_h_sample_order')?.scrollIntoView({block:'center'}); return; }
     missing=validate(); showAlert();
     const hard=missing.filter(m=>m.hard);
     if(hard.length){ rerender(); scrollTo(0,0); alert('ต้องแก้ '+hard.length+' รายการก่อนบันทึกการแก้เข้างาน (ดูกล่องแดงด้านบน)'); return; }
