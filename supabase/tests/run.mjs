@@ -293,6 +293,8 @@ const { sampleInOrderTests } = await import('./sample-in-order.mjs')
 await sampleInOrderTests({ db, ok })
 const { photoRequiredSinceTests } = await import('./photo-required-since.mjs')
 await photoRequiredSinceTests({ db, ok })
+const { sampleCreditReviseLockTests } = await import('./sample-credit-revise-lock.mjs')
+await sampleCreditReviseLockTests({ db, ok })
 
 // ---- เดินงานครบทุกเส้นทางด้วยค่าตั้งค่าเดียวกับระบบจริง (ธุรกรรมเดียว · rollback ตอนจบ) ----
 const { flowR8Tests } = await import('./flow-r8.mjs')
