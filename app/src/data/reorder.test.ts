@@ -5,7 +5,7 @@ import { draftFromConfirmation, specDueTime, syncConfirmationSpec } from './conf
 const oldSpec = {
   h: {
     doc_no: 'SC690100', rev: 2, job_name: 'เสื้อทีม', customer: 'ร้าน ก', issue_date: '2026-11-02',
-    due_date: '2026-11-20', due_time: '10:30', sample: 'ขึ้นตัวอย่าง (ลูกค้าจ่ายค่าตัวอย่าง)', sample_date: '2026-11-08',
+    due_date: '2026-11-20', due_time: '10:30', sample: 'ขึ้นตัวอย่าง (ลูกค้าจ่ายค่าตัวอย่าง)', sample_date: '2026-11-08', sample_qty: '2', sample_order: 'หักจากออร์เดอร์ (ตัวอย่างที่ผ่านนับเป็นของส่งลูกค้า)', sample_note: 'ไซซ์ M',
   },
   product: 'tshirt',
   p: { tshirt: { sizes: [{ label: 'แบบ 1', q: { M: 30, L: 20 }, img: 1 }], spare: 3 } },
@@ -27,6 +27,7 @@ describe('สั่งซ้ำจากงานเดิม', () => {
     expect(h.sample).toBe('ไม่ขึ้นตัวอย่าง')
     expect('issue_date' in h).toBe(false)
     expect('sample_date' in h).toBe(false)
+    expect(['sample_qty', 'sample_order', 'sample_note'].filter(k => k in h)).toEqual([])
     expect(h.customer).toBe('ร้าน ก')
   })
 

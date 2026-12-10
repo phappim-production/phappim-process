@@ -193,6 +193,14 @@ describe('ไทม์ไลน์: เวลาคาดว่าเสร็�
   })
 })
 
+describe('ไทม์ไลน์: ตัวอย่างหักจากออร์เดอร์', () => {
+  const res = (payload: Record<string, unknown>): EventRow => ({ id: 13, type: 'sample_result', phase: 'sample_review', station_code: null, payload, by: null, at: '2026-12-10T03:00:00Z' })
+  it('ผ่าน + หักจากออร์เดอร์ = บอกจำนวนที่นับเป็นผ่าน QC · แยกจากออร์เดอร์ไม่มีรายละเอียด', () => {
+    expect(eventLine(res({ round: 1, pass: true, in_order: 2 }), names, 'ตัว').detail).toBe('นับตัวอย่าง 2 ตัว เป็นผ่าน QC (หักจากออร์เดอร์)')
+    expect(eventLine(res({ round: 1, pass: true }), names, 'ตัว').detail).toBeUndefined()
+  })
+})
+
 describe('ไทม์ไลน์: คอมเมนต์ที่สถานี', () => {
   const note = (phase: string, payload: Record<string, unknown>): EventRow => ({ id: 11, type: 'station_note', phase, station_code: 'print', payload, by: null, at: '2026-12-03T04:00:00Z' })
   it('บอกสถานีและข้อความ · สีปกติ (ไม่ใช่พักงาน)', () => {

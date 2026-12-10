@@ -1,4 +1,6 @@
 
+import type { SampleSpec } from './sampleSpec.ts'
+
 export type StationCode = 'outside' | 'print' | 'press' | 'cut' | 'dtf_press' | 'emb' | 'sew' | 'qc_pack'
 export type RouteCode = 'outside' | 'normal' | 'dtf' | 'dtg' | 'screen' | 'emb' | 'print_emb' | 'print_dtf' | 'dtf_flat' | 'print_dtf_flat' | 'cut_only' | 'plain'
   | 'sew_only' | 'print_only' | 'print_press_only' | 'press_only' | 'dtf_only'
@@ -84,6 +86,7 @@ export type Job = {
   since: Date                // เวลาที่เข้าขั้นปัจจุบัน
   sampleRound: number
   needsSample?: boolean      // false = ลูกค้าไม่จ่ายค่าตัวอย่าง เข้าผลิตจริงเลย
+  sample?: SampleSpec
   develop?: boolean          // งาน Develop: ลูกค้ายืนยันตัวอย่างผ่าน = งานเสร็จ ไม่ผลิตจริง
   developOrderId?: number    // ตัวอย่างจากใบ R&D: ผลบันทึกที่ใบ R&D ไม่มีใบยืนยันลูกค้า
   materials: Record<Dept, boolean>

@@ -161,7 +161,7 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
     case 'sample_sent': return { title: word('ส่งตัวอย่างให้แอดมิน{round}', { round }), tone: 'info' }
     case 'sample_result':
       return p.pass === true
-        ? { title: word('ตัวอย่างผ่าน{round}', { round }), tone: 'ok' }
+        ? { title: word('ตัวอย่างผ่าน{round}', { round }), detail: Number(p.in_order) > 0 ? word('นับตัวอย่าง {qty} {unit} เป็นผ่าน QC (หักจากออร์เดอร์)', { qty: num(p.in_order), unit: u }) : undefined, tone: 'ok' }
         : { title: word('ตัวอย่างไม่ผ่าน{round}', { round }), detail: str(p.note) ? word('ต้องแก้: {note}', { note: str(p.note) }) : undefined, tone: 'danger' }
     case 'qc_result': return { title: word('บันทึกผ่าน QC {qty} {unit}', { qty: num(p.passed), unit: u }), tone: 'ok' }
     case 'rework':

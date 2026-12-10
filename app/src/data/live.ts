@@ -1,6 +1,7 @@
 // แยกเป็น pure function เพื่อทดสอบได้โดยไม่ต้องต่อ Supabase
 import { isStationCode, thaiDay, thaiWorkEnd, usesFilm, type OutRequest, type OutRun, type Vendor, type Dept, type Job, type Phase, type RouteCode, type SlaLevel, type StationCode, type StationStatus } from '../proto/model.ts'
 import type { Booking, Machine, MachineStatus, MachineType, Need } from '../proto/sewing.ts'
+import { sampleSpec } from '../proto/sampleSpec.ts'
 
 export type JobRow = {
   id: string
@@ -19,6 +20,10 @@ export type JobRow = {
   visit?: number
   sample_round: number
   needs_sample?: boolean     // ไม่มีในแถวเก่า = ขึ้นตัวอย่าง
+  sample?: string | null
+  sample_qty?: string | null
+  sample_order?: string | null
+  sample_note?: string | null
   develop?: boolean
   develop_order_id?: number | null
   materials_waiting_depts: Dept[] | null
@@ -239,6 +244,7 @@ export function toJobs(rows: JobRow[], products: ProductRow[], reworks: ReworkRo
       since: new Date(r.stage_entered_at),
       sampleRound: r.sample_round,
       needsSample: r.needs_sample ?? true,
+      sample: r.develop_order_id ? undefined : sampleSpec(r, r.develop === true),
       develop: r.develop === true,
       materials: Object.fromEntries(DEPTS.map(d => [d, !waiting.has(d)])) as Record<Dept, boolean>,
     }

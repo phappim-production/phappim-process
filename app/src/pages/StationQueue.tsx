@@ -182,6 +182,11 @@ function QueueCard({ job: j, now, badge, first, onOpen, children, station, track
             : <span className="whitespace-nowrap"><b className="font-display font-semibold text-ink">{j.qty.toLocaleString('th-TH')}</b> {t(j.unit)}</span>}</span>
           <span className="ml-auto"><DueLabel job={j} now={now} /></span>
         </span>
+        {j.phase === 'sample' && j.sample && (
+          <span className="text-base font-semibold text-info">
+            {t('ทำตัวอย่าง {n} {unit}', { n: j.sample.qty, unit: { th: j.unit } })}{j.sample.note && <span className="font-medium text-ink"> · {j.sample.note}</span>}
+          </span>
+        )}
         {j.holdReason && <span className="text-base font-medium text-danger"><Tr inline th="สาเหตุ" />: {j.holdReason}</span>}
         </span>
       </button>

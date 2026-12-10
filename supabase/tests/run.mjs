@@ -289,6 +289,8 @@ const { jobPlansTests } = await import('./job-plans.mjs')
 await jobPlansTests({ db, ok })
 const { stationEtaTests } = await import('./station-eta.mjs')
 await stationEtaTests({ db, ok })
+const { sampleInOrderTests } = await import('./sample-in-order.mjs')
+await sampleInOrderTests({ db, ok })
 
 // ---- เดินงานครบทุกเส้นทางด้วยค่าตั้งค่าเดียวกับระบบจริง (ธุรกรรมเดียว · rollback ตอนจบ) ----
 const { flowR8Tests } = await import('./flow-r8.mjs')

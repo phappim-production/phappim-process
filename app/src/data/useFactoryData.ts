@@ -29,7 +29,7 @@ const WATCH = ['jobs', 'outsource_runs', 'events', 'job_materials', 'job_plans',
 // เฉพาะคอลัมน์ที่หน้าจอใช้ · ไม่ดึง spec (คำตอบทั้งใบยืนยัน) เพราะโหลดใหม่ทุกครั้งที่มีคนกด
 const PLAN_COLUMNS = 'job_id, start_at, finish_at, reason, set_at'
 const ETA_COLUMNS = 'job_id, station_code, phase, payload, at'
-const JOB_COLUMNS = 'id, confirmation_no, customer_name, job_name, product_type_code, qty, count_after_cut, cut_counted_at, unit, due_date, route_code, phase, current_station, station_status, stage_entered_at, visit, sample_round, needs_sample, develop, develop_order_id, materials_waiting_depts, dtf_film_eta, dtf_film_received_at, sew_count, is_rework, rework_qty, hold_reason, finished_at, queue_seq, mockup_path, delivered_at, delivery_note'
+const JOB_COLUMNS = 'id, confirmation_no, customer_name, job_name, product_type_code, qty, count_after_cut, cut_counted_at, unit, due_date, route_code, phase, current_station, station_status, stage_entered_at, visit, sample_round, needs_sample, spec->h->>sample, spec->h->>sample_qty, spec->h->>sample_order, spec->h->>sample_note, develop, develop_order_id, materials_waiting_depts, dtf_film_eta, dtf_film_received_at, sew_count, is_rework, rework_qty, hold_reason, finished_at, queue_seq, mockup_path, delivered_at, delivery_note'
 
 // งานเสร็จที่จัดส่งแล้วเก่ากว่า 14 วันไม่ต้องแสดง · งานเสร็จที่ยังไม่จัดส่งต้องอยู่จนกว่าแอดมินจะบันทึกส่ง · ส่งใน 24 ชม. ยังอยู่ (หน้ากำหนดส่ง "ส่งแล้ววันนี้")
 export function boardJobsFilter(now: Date): string {

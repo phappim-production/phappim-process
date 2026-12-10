@@ -1,4 +1,5 @@
 import { JobStockUse } from './stock/JobStockUse'
+import { productionAfterSample } from '../proto/sampleSpec.ts'
 import { STOCK_ITEM_COLUMNS, loadStockKinds, useStockPulse } from './stock/useStock'
 import { specFabric, toStockItem, toStockMove, usedByItem, type SpecFabric, type StockItem } from '../data/stock'
 import { DELAY_REPORT_ID } from './delayReport'
@@ -198,7 +199,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
       {j.phase === 'sample_review' && j.developOrderId === undefined && (
         <SampleResult job={j} admin={admin} busy={busy}
           onSave={(pass, note, day) => act('record_sample_result', { p_pass: pass, p_note: note || null, p_customer_confirmed_at: day || null },
-            pass ? (j.develop ? 'ตัวอย่างผ่าน · งาน Develop เสร็จแล้ว (ไม่ผลิตจริง) · บันทึกจัดส่งเมื่อส่งตัวอย่างให้ลูกค้า' : 'ตัวอย่างผ่าน · งานไปผลิตจริงที่สถานีแรก') : `ตัวอย่างไม่ผ่าน · ขึ้นตัวอย่างรอบ ${j.sampleRound + 1}`)} />
+            pass ? (j.develop ? 'ตัวอย่างผ่าน · งาน Develop เสร็จแล้ว (ไม่ผลิตจริง) · บันทึกจัดส่งเมื่อส่งตัวอย่างให้ลูกค้า' : j.sample?.inOrder ? `ตัวอย่างผ่าน · นับตัวอย่าง ${Math.min(j.sample.qty, j.qty)} ${j.unit} เป็นผ่าน QC · ผลิตจริงอีก ${productionAfterSample(j.qty, j.sample).toLocaleString('th-TH')} ${j.unit}` : 'ตัวอย่างผ่าน · งานไปผลิตจริงที่สถานีแรก') : `ตัวอย่างไม่ผ่าน · ขึ้นตัวอย่างรอบ ${j.sampleRound + 1}`)} />
       )}
       {j.countAfterCut && <CutCount key={`count-${j.id}`} job={j} canRecord={canRecordCutCount(j, role, myStations)} busy={busy} act={act} />}
       {j.phase !== 'done' && <LeadPanel lead={d.sla} canReport={canReportDelay(role, canStation && inStation)} reasons={d.reasons} busy={busy} now={now} act={act} />}
@@ -654,10 +655,19 @@ function SampleResult({ job: j, admin, busy, onSave }: {
   const [note, setNote] = useState('')
   const [day, setDay] = useState('')
   const [confirm, setConfirm] = useState<boolean | null>(null)
+  const sample = j.develop ? null : j.sample
   if (!admin) return <Section title={{ th: 'รอผลตัวอย่าง (รอบ {n})', vars: { n: j.sampleRound } }}><p className="text-muted"><Tr th="แอดมินบันทึกผลหลังลูกค้ายืนยัน" /></p></Section>
   return (
     <Section title={`บันทึกผลตัวอย่าง (รอบ ${j.sampleRound})`}>
       <div className="grid gap-3">
+        {sample && (
+          <div className={`rounded-xl px-3 py-2 ${sample.inOrder ? 'bg-info-soft text-info' : 'bg-paper text-muted'}`}>
+            <p className="font-semibold">ตัวอย่าง {sample.qty.toLocaleString('th-TH')} {j.unit} · {sample.inOrder
+              ? `หักจากออร์เดอร์ · ผ่านแล้วผลิตจริงอีก ${productionAfterSample(j.qty, sample).toLocaleString('th-TH')} ${j.unit} (QC นับตัวอย่าง ${Math.min(sample.qty, j.qty).toLocaleString('th-TH')} ${j.unit} เป็นผ่านแล้ว)`
+              : `แยกจากออร์เดอร์ · ผ่านแล้วผลิตจริงครบ ${j.qty.toLocaleString('th-TH')} ${j.unit}`}</p>
+            {sample.note && <p className="mt-1 text-ink">หมายเหตุตัวอย่าง: {sample.note}</p>}
+          </div>
+        )}
         <label className="grid gap-1 font-medium">วันที่ลูกค้ายืนยัน
           <DateInput label="วันที่ลูกค้ายืนยัน" value={day} onChange={setDay} />
         </label>
@@ -672,7 +682,7 @@ function SampleResult({ job: j, admin, busy, onSave }: {
             </button>
           </div>
         ) : (
-          <Confirm text={confirm ? (j.develop ? 'ยืนยันตัวอย่างผ่าน? งาน Develop จะจบ (เสร็จ · รอส่ง) · ถ้าลูกค้าจะผลิตจริง กด "เปิดใบยืนยันผลิตจริงจากตัวอย่างนี้" ที่ขึ้นหลังบันทึก' : 'ยืนยันตัวอย่างผ่าน? งานจะไปผลิตจริงทั้งก้อน') : `ยืนยันไม่ผ่าน? งานจะกลับไปขึ้นตัวอย่างรอบ ${j.sampleRound + 1}`}
+          <Confirm text={confirm ? (j.develop ? 'ยืนยันตัวอย่างผ่าน? งาน Develop จะจบ (เสร็จ · รอส่ง) · ถ้าลูกค้าจะผลิตจริง กด "เปิดใบยืนยันผลิตจริงจากตัวอย่างนี้" ที่ขึ้นหลังบันทึก' : sample?.inOrder ? `ยืนยันตัวอย่างผ่าน? ตัวอย่าง ${sample.qty} ${j.unit} นับเป็นผ่าน QC · งานไปผลิตจริงอีก ${productionAfterSample(j.qty, sample).toLocaleString('th-TH')} ${j.unit}` : 'ยืนยันตัวอย่างผ่าน? งานจะไปผลิตจริงทั้งก้อน') : `ยืนยันไม่ผ่าน? งานจะกลับไปขึ้นตัวอย่างรอบ ${j.sampleRound + 1}`}
             busy={busy} danger={!confirm} onYes={async () => { if (await onSave(confirm, note.trim(), day)) setConfirm(null) }} onNo={() => setConfirm(null)} />
         )}
       </div>
