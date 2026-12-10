@@ -2005,7 +2005,7 @@ test('ฟอร์มใบยืนยัน: หัวข้อที่เพ
   v.measure_cols = [{ id: 'm1', label: 'ต้นแขน' }, { id: 'm2', label: 'ไหล่' }]
   v.measure_rows = [{ size: 'S', chest: '38', m1: '14', m2: '17' }, { size: 'M', chest: '42', m1: '16', m2: '18.5' }]
   const html = api.fieldHTML(f(), 'p', v)
-  assert.match(html, /data-mcol="m1" value="ต้นแขน"/)
+  assert.match(html, /data-mcol="m1" data-key="measure_cols" value="ต้นแขน"/)
   assert.match(html, /data-t="measure_rows" data-r="1" data-c="m2" value="18.5"/)
   for (const copy of ['cust', 'fac']) {
     api.setCopy(copy)
@@ -2078,4 +2078,58 @@ test('ฟอร์มใบยืนยัน: ชุดนอน PDF ฝ่า�
   api.rerender()
   assert.doesNotMatch(els.get('#nav').innerHTML, /<span class="t">กางเกง<\/span>/)
   assert.match(els.get('#nav').innerHTML, /<span class="t">เสื้อ<\/span>/)
+})
+
+const pjMeasure = (api, v) => api.allFields().filter(f => f.measure && api.visible(f, v)).map(f => [f.id, f.label, !!f.req, api.fieldHTML(f, 'p', v)])
+
+test('ฟอร์มใบยืนยัน: ชุดนอนมีตารางขนาดเสื้อและกางเกงแยกกันเสมอ · กำหนดขนาดเองแล้วบังคับกรอก', () => {
+  const { api, v } = filled('pajama')
+  Object.assign(v, { style: 'แขนยาว-ขายาว', size_chart: 'ตารางไซซ์มาตรฐานโรงงาน' })
+  let t = pjMeasure(api, v)
+  assert.deepEqual(t.map(([id, label, req]) => [id, label, req]), [['measure_rows', 'ขนาดสำเร็จ เสื้อ', false], ['pant_measure_rows', 'ขนาดสำเร็จ กางเกง', false]])
+  assert.match(t[0][3], /รอบอก[\s\S]*ความยาวตัว[\s\S]*ความยาวแขน/)
+  assert.doesNotMatch(t[0][3], /รอบเอว/)
+  assert.match(t[1][3], /รอบเอว[\s\S]*รอบสะโพก[\s\S]*ความยาวขา/)
+  assert.match(t[1][3], /data-act="addmcol" data-key="pant_measure_cols"/)
+  v.size_chart = 'กำหนดขนาดเอง (ตามตารางด้านล่าง)'
+  t = pjMeasure(api, v)
+  assert.deepEqual(t.map(([, , req]) => req), [true, true])
+  const top = api.allFields().find(f => f.id === 'measure_rows' && api.visible(f, v))
+  v.measure_rows = []
+  assert.match(api.fieldIssue(top, v).why, /ใส่ไซซ์และขนาด/)
+})
+
+test('ฟอร์มใบยืนยัน: ชุดนอนเดรสมีแค่ตารางขนาดเสื้อ · ไม่ส่งขนาดกางเกงเข้าระบบ', () => {
+  const { api, store, v } = filled('pajama')
+  Object.assign(v, { size_sets: ['ไซซ์ผู้ใหญ่'], sizes: [{ label: 'ขาว', q: { M: '5' } }], style: 'ชุดนอนกระโปรง (เดรส)', size_chart: 'กำหนดขนาดเอง (ตามตารางด้านล่าง)', measure_rows: [{ size: 'M', chest: '42' }] })
+  assert.deepEqual(pjMeasure(api, v).map(([id]) => id), ['measure_rows'])
+  api.saveToSystem()
+  const p = sent(store).p.pajama
+  assert.deepEqual(p.measure_rows, [{ size: 'M', chest: '42' }])
+  assert.equal('pant_measure_rows' in p, false)
+})
+
+test('ฟอร์มใบยืนยัน: ชุดนอน PDF ขึ้นตารางขนาดเสื้อ และขนาดกางเกงแยกกัน · หัวข้อที่เพิ่มของกางเกงอยู่ตารางกางเกง', () => {
+  const { api, els, store, v } = filled('pajama')
+  Object.assign(v, { size_sets: ['ไซซ์ผู้ใหญ่'], sizes: [{ label: 'ขาว', q: { M: '5' } }], style: 'แขนยาว-ขายาว', size_chart: 'กำหนดขนาดเอง (ตามตารางด้านล่าง)',
+    measure_rows: [{ size: 'M', chest: '42', length: '27' }],
+    pant_measure_cols: [{ id: 'm1', label: 'ปลายขา' }], pant_measure_rows: [{ size: 'M', waist: '28', leg: '38', m1: '7' }] })
+  for (const copy of ['cust', 'fac']) {
+    api.setCopy(copy)
+    api.renderDoc()
+    const doc = els.get('#doc').innerHTML
+    assert.match(doc, /ขนาดสำเร็จ เสื้อ \(นิ้ว\)<\/div><table class="dt"><thead><tr><th>#<\/th><th>ไซซ์<\/th><th>รอบอก<\/th><th>ความยาวตัว<\/th><\/tr>/, copy)
+    assert.match(doc, /ขนาดสำเร็จ กางเกง \(นิ้ว\)<\/div><table class="dt"><thead><tr><th>#<\/th><th>ไซซ์<\/th><th>รอบเอว<\/th><th>ความยาวขา<\/th><th>ปลายขา<\/th><\/tr>/, copy)
+  }
+  api.saveToSystem()
+  const p = sent(store).p.pajama
+  assert.deepEqual(p.pant_measure_cols, [{ id: 'm1', label: 'ปลายขา' }])
+  assert.equal(p.pant_measure_rows[0].m1, '7')
+})
+
+test('ฟอร์มใบยืนยัน: ชุดนอนใบเก่าที่กรอกขนาดกางเกงไว้ในตารางเดียว ยังเห็นในตารางเสื้อ', () => {
+  const { api, v } = filled('pajama')
+  Object.assign(v, { style: 'แขนยาว-ขายาว', size_chart: 'กำหนดขนาดเอง (ตามตารางด้านล่าง)', measure_rows: [{ size: 'M', chest: '42', waist: '28' }] })
+  const top = pjMeasure(api, v)[0][3]
+  assert.match(top, /data-t="measure_rows" data-r="0" data-c="waist" value="28"/)
 })
