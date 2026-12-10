@@ -1912,3 +1912,59 @@ test('ฟอร์มใบยืนยัน: จำนวนตัวอย่
   s.h.sample_qty = '3'
   assert.match(api.lineSummary(), /ขึ้นตัวอย่าง 3 ตัว · หักจากออร์เดอร์/)
 })
+
+const finRow = (doc, z, n) => new RegExp(`<tr><td><b>${z}</b></td>((?:<td>[^<]*</td>){${n}})</tr>`).exec(doc)?.[1].match(/<td>([^<]*)<\/td>/g).map(c => c.slice(4, -5))
+
+test('ฟอร์มใบยืนยัน: สัตว์เลี้ยงเลือกผ้าพันคอ ชุดไซซ์เปลี่ยนเป็น S M L XL เอง · เปลี่ยนกลับเป็นเสื้อ ชุดไซซ์กลับเป็นไซซ์สัตว์เลี้ยง', () => {
+  const { api, v } = filled('pet')
+  assert.deepEqual(api.allFields().find(x => x.id === 'size_sets').options, ['ไซซ์สัตว์เลี้ยง', 'ไซซ์ผ้าพันคอสัตว์เลี้ยง'])
+  v.size_sets = ['ไซซ์สัตว์เลี้ยง']
+  v.item = 'ผ้าพันคอ'
+  api.petItem(v)
+  assert.deepEqual(v.size_sets, ['ไซซ์ผ้าพันคอสัตว์เลี้ยง'])
+  assert.deepEqual(api.sizeCols(v), ['S', 'M', 'L', 'XL'])
+  v.item = 'เสื้อยืดคอกลม'
+  api.petItem(v)
+  assert.deepEqual(v.size_sets, ['ไซซ์สัตว์เลี้ยง'])
+})
+
+test('ฟอร์มใบยืนยัน: ผ้าพันคอสัตว์เลี้ยงมีขนาดสำเร็จมาตรฐาน (ยาว × สูง ซม.) · PDF ทั้งฉบับลูกค้าและฝ่ายผลิต แสดงเฉพาะไซซ์ที่สั่ง', () => {
+  const { api, els, v } = filled('pet')
+  Object.assign(v, { item: 'ผ้าพันคอ', size_sets: ['ไซซ์ผ้าพันคอสัตว์เลี้ยง'], sizes: [{ label: 'ลายหมา', q: { S: '5', XL: '3' } }] })
+  const f = api.allFields().find(x => x.id === 'bandana')
+  assert.equal(api.visible(f, v), true)
+  const html = api.fieldHTML(f, 'p', v)
+  for (const [k, val] of [[0, '17'], [1, '38'], [2, '20'], [3, '45'], [4, '23'], [5, '55'], [6, '26'], [7, '65']]) {
+    assert.match(html, new RegExp(`data-k="bandana_${k}" value="${val}"`))
+  }
+  for (const copy of ['cust', 'fac']) {
+    api.setCopy(copy)
+    api.renderDoc()
+    const doc = els.get('#doc').innerHTML
+    assert.match(doc, /ขนาดสำเร็จ \(ซม\.\)<\/div><table class="dt"><thead><tr><th>ไซซ์<\/th><th>ยาว<\/th><th>สูง<\/th>/, copy)
+    assert.deepEqual(finRow(doc, 'S', 2), ['17', '38'], copy)
+    assert.deepEqual(finRow(doc, 'XL', 2), ['26', '65'], copy)
+    assert.equal(finRow(doc, 'L', 2), undefined, copy)
+  }
+})
+
+test('ฟอร์มใบยืนยัน: ผ้าพันคอสัตว์เลี้ยงแก้ขนาดสำเร็จต่องานได้ ระบบได้รับ · เปลี่ยนเป็นเสื้อหรือใช้ตารางลูกค้า = ไม่มีตารางนี้และไม่ส่ง', () => {
+  const { api, els, store, v } = filled('pet')
+  Object.assign(v, { item: 'ผ้าพันคอ', size_sets: ['ไซซ์ผ้าพันคอสัตว์เลี้ยง'], sizes: [{ label: 'ลายหมา', q: { M: '10' } }], bandana_2: '21' })
+  api.setCopy('fac')
+  api.renderDoc()
+  assert.deepEqual(finRow(els.get('#doc').innerHTML, 'M', 2), ['21', '45'])
+  assert.equal(finRow(els.get('#doc').innerHTML, 'S', 2), undefined)
+  api.saveToSystem()
+  assert.equal(sent(store).p.pet.bandana_2, '21')
+  v.size_chart = 'ตารางไซซ์ของลูกค้า (แนบมา)'
+  assert.equal(api.visible(api.allFields().find(x => x.id === 'bandana'), v), false)
+  api.renderDoc()
+  assert.doesNotMatch(els.get('#doc').innerHTML, /ขนาดสำเร็จ \(ซม\.\)/)
+})
+
+test('ฟอร์มใบยืนยัน: เสื้อสัตว์เลี้ยงไม่มีตารางขนาดสำเร็จผ้าพันคอ', () => {
+  const { api, v } = filled('pet')
+  Object.assign(v, { item: 'เสื้อยืดคอกลม', size_sets: ['ไซซ์สัตว์เลี้ยง'], sizes: [{ label: 'ขาว', q: { 'สัตว์ S': '4' } }] })
+  assert.equal(api.visible(api.allFields().find(x => x.id === 'bandana'), v), false)
+})

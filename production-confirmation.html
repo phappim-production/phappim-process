@@ -458,6 +458,7 @@ const SIZESETS = {
   'FS': ['FS'],
   'PS': ['PS'],
   'ไซซ์สัตว์เลี้ยง': ['สัตว์ XS','สัตว์ S','สัตว์ M','สัตว์ L','สัตว์ XL','สัตว์ 2XL'],
+  'ไซซ์ผ้าพันคอสัตว์เลี้ยง': ['S','M','L','XL'],
 };
 
 /* ขนาดสำเร็จของ FS (Free size) / PS (Plus size) หน่วยนิ้ว · แสดงใต้ตารางไซซ์และพิมพ์ใน PDF */
@@ -471,14 +472,14 @@ const pjNoPants = v => pjTopOnly(v)||/ชุดหมี/.test(pjStyle(v));
 const PJ_WAISTS=['เอวยางยืด','เอวยางยืด + เชือกผูก'];
 const PJ_ADULT_SETS=['ไซซ์ผู้ใหญ่','FS','PS'], PJ_KID_SETS=['ไซซ์เด็ก','ไซซ์เด็กเล็ก'];
 // สลับผู้ใหญ่/เด็กแล้วชุดไซซ์ยังเป็นของอีกกลุ่มทั้งหมด = เปลี่ยนให้ · ถ้าเลือกผสมไว้เองไม่แตะ
-function pajamaWearer(v){
-  const sets=v.size_sets||[], want=pjKid(v)?PJ_KID_SETS:PJ_ADULT_SETS;
-  if(!sets.length||sets.some(x=>want.includes(x))) return;
-  if(!sets.every(x=>(pjKid(v)?PJ_ADULT_SETS:PJ_KID_SETS).includes(x))) return;
+function switchSizeSets(v,want,from){
+  const sets=v.size_sets||[];
+  if(!sets.length||sets.some(x=>want.includes(x))||!sets.every(x=>from.includes(x))) return;
   const before=totalQty();
   keepSizeQty(v,()=>{ v.size_sets=[want[0]]; });
   if(before>0&&totalQty()===0) toast(`เปลี่ยนเป็น${want[0]}แล้ว จำนวนที่กรอกไว้ไม่ได้นับ · กรอกจำนวนในตารางไซซ์ใหม่`);
 }
+function pajamaWearer(v){ switchSizeSets(v, pjKid(v)?PJ_KID_SETS:PJ_ADULT_SETS, pjKid(v)?PJ_ADULT_SETS:PJ_KID_SETS); }
 function pajamaChart(v){
   if(pjKid(v)) return [];
   const m=/^แขน(สั้น|ยาว)-ขา(สั้น|ยาว)$/.exec(v.style||'');
@@ -497,8 +498,17 @@ const ELEPHANT_CHART = v => fspsShown(v).map(z=>{ const [w,stretch,hip,len]=FSPS
 // ลูกค้าใช้ตารางไซซ์ของตัวเอง = ขนาด FS/PS ของโรงงานไม่ใช้กับงานนี้
 const stdFsPs = v => (!v.size_chart || v.size_chart===SIZE_STD) && sizeCols(v).some(c=>c==='FS'||c==='PS');
 const sizeChart = (f,v) => f.chart && stdFsPs(v) ? f.chart(v) : [];
-const FSPS_FIELD = { id:'fsps', type:'fsps', label:'ขนาดสำเร็จ FS / PS', parts:FSPS.flatMap(z=>FSPS_PARTS.map(p=>`${z} ${p}`)), when:stdFsPs,
-  hint:'หน่วยนิ้ว · ใส่ค่ามาตรฐานโรงงานไว้ให้แล้ว · แก้ตามงานได้ · พิมพ์ลงใบใต้ตารางไซซ์' };
+const FSPS_FIN = { id:'fsps', label:'ขนาดสำเร็จ FS / PS', unit:'นิ้ว', sizes:FSPS, parts:FSPS_PARTS, val:fspsVal, on:stdFsPs };
+const PET_SET='ไซซ์สัตว์เลี้ยง', BANDANA_SET='ไซซ์ผ้าพันคอสัตว์เลี้ยง', BANDANA=['S','M','L','XL'], BANDANA_PARTS=['ยาว','สูง'];
+const BANDANA_STD={ S:['17','38'], M:['20','45'], L:['23','55'], XL:['26','65'] };
+const bandanaVal=(v,z,i)=>{ const own=v['bandana_'+(BANDANA.indexOf(z)*BANDANA_PARTS.length+i)]; return own!=null?String(own).trim():BANDANA_STD[z][i]; };
+const petBandana = v => v.item==='ผ้าพันคอ';
+const BANDANA_FIN = { id:'bandana', label:'ขนาดสำเร็จผ้าพันคอ', unit:'ซม.', sizes:BANDANA, parts:BANDANA_PARTS, val:bandanaVal,
+  on:v=>petBandana(v) && (!v.size_chart || v.size_chart===SIZE_STD) && sizeCols(v).some(c=>BANDANA.includes(c)) };
+const finShown = (fin,v) => fin.sizes.filter(z=>sizeCols(v).includes(z));
+const finField = fin => ({ id:fin.id, type:'fsps', fin, label:fin.label, parts:fin.sizes.flatMap(z=>fin.parts.map(p=>`${z} ${p}`)), when:fin.on,
+  hint:`หน่วย${fin.unit} · ใส่ค่ามาตรฐานโรงงานไว้ให้แล้ว · แก้ตามงานได้ · พิมพ์ลงใบใต้ตารางไซซ์` });
+function petItem(v){ const b=petBandana(v); switchSizeSets(v, b?[BANDANA_SET]:[PET_SET], b?[PET_SET]:[BANDANA_SET]); }
 
 const M_GARMENT = ['ซับลิเมชั่น พิมพ์ทั้งตัว (All-over)','ซับลิเมชั่น เฉพาะจุด','DTF (ฟิล์มรีดร้อน)','DTG','ซิลค์สกรีน','งานปัก','ไม่มีลาย'];
 const M_FLAT = ['ซับลิเมชั่น พิมพ์เต็มผืน','ดิจิทัลพริ้นท์','DTF (ฟิล์มรีดร้อน)','DTG','ซิลค์สกรีน','ไม่มีลาย'];
@@ -770,11 +780,12 @@ const measureRows = kindOf => Object.entries(MEASURE_COLS).map(([kind,cols])=>({
   hint:'1 แถวต่อ 1 ไซซ์ · ช่องที่ไม่ใช้เว้นว่าง · คอลัมน์สุดท้ายใช้กับขนาดอื่น เช่น ความยาวซิป ปลายขา',
   cols:[ { c:'size', label:'ไซซ์', t:'text' }, ...cols, { c:'other', label:'อื่นๆ (ระบุ)', t:'text', opt:true } ] }));
 function sizeSec(sets, unit, x={}){
+  const fin=x.fsps?FSPS_FIN:x.fin;
   return { title:'ไซซ์และจำนวน', fields:[
     C('size_sets','ชุดไซซ์',sets,{ req:true, def:[sets[0]], other:true, otherPh:SIZE_OTHER_PH }),
-    { id:'sizes', type:'sizeTable', label:'จำนวนแยกตามไซซ์', req:true, chart:x.chart, chartEdit:!!x.fsps, rowLabel:x.rowLabel||'แบบ / สี', hint:'แยกบรรทัดตามแบบหรือสี ถ้ามีหลายแบบในงานเดียว' },
+    { id:'sizes', type:'sizeTable', label:'จำนวนแยกตามไซซ์', req:true, chart:x.chart, fin, rowLabel:x.rowLabel||'แบบ / สี', hint:'แยกบรรทัดตามแบบหรือสี ถ้ามีหลายแบบในงานเดียว' },
     R('size_chart','ตารางไซซ์',[SIZE_STD,'ตารางไซซ์ของลูกค้า (แนบมา)',SIZE_OWN]),
-    ...(x.fsps?[FSPS_FIELD]:[]),
+    ...(fin?[finField(fin)]:[]),
     ...measureRows(x.measure),
     SPARE(unit),
   ]};
@@ -839,7 +850,7 @@ function garment(o){
       ...(o.fabricExtra||[]),
     ]},
     { title:'แบบและแพทเทิร์น', fields:[...o.style, ...(o.pockets===false?[]:[POCKETS(o.pockets||POCKET_SHIRT)]), ...(o.styleAfter||[])] },
-    sizeSec(o.sizes||['ไซซ์ผู้ใหญ่','ไซซ์เด็ก'], unit, { rowLabel:o.rowLabel, chart:o.sizeChart, measure:o.measure, fsps:o.fsps }),
+    sizeSec(o.sizes||['ไซซ์ผู้ใหญ่','ไซซ์เด็ก'], unit, { rowLabel:o.rowLabel, chart:o.sizeChart, measure:o.measure, fsps:o.fsps, fin:o.fin }),
     printSec(o.methods||M_GARMENT, o.positions===null?null:(o.positions||POS_SHIRT), { extra:[...(o.personal===false?[]:PERSONAL), ...(o.printExtra||[])], hint:o.printHint, def:o.printDef }),
     { title:'การเย็บ', fields:[...(o.sew||[ R('hem','ชายเสื้อ',['ลา 1 เข็ม','ลา 2 เข็ม','โพ้งริม']), THREAD ]), PIPING] },
     ...(o.labels===false?[]:[o.neckLabels?labelSecWithNeck(o.neckLabels):LABEL_SEC]),
@@ -1036,10 +1047,10 @@ const PRODUCTS = {
   }),
   pet: garment({ name:'เสื้อผ้าสัตว์เลี้ยง', unit:'ชิ้น',
     fabrics:['ไมโครเรียบ','คอตตอน','ผ้าไหมอิตาลี'],
-    style:[ R('item','ชนิดสินค้า',['เสื้อยืดคอกลม','เสื้อฮาวาย','ชุดนอน','ผ้าพันคอ','หมวกบักเก็ต','หมวกแก๊ป'],{ other:true }),
+    style:[ R('item','ชนิดสินค้า',['เสื้อยืดคอกลม','เสื้อฮาวาย','ชุดนอน','ผ้าพันคอ','หมวกบักเก็ต','หมวกแก๊ป'],{ other:true, after:petItem }),
       R('animal','สัตว์',['สุนัข','แมว'],{ other:true }),
       R('owner_set','เซ็ตคู่เจ้าของ',['ไม่มี','มี (ออกใบยืนยันชุดเจ้าของแยก)']) ],
-    sizes:['ไซซ์สัตว์เลี้ยง'], positions:['ด้านหลัง','ด้านหน้า','ทั้งตัว'], personal:false, labels:false, pockets:false, foldWhen:v=>!/หมวก/.test(v.item||''),
+    sizes:[PET_SET,BANDANA_SET], fin:BANDANA_FIN, positions:['ด้านหลัง','ด้านหน้า','ทั้งตัว'], personal:false, labels:false, pockets:false, foldWhen:v=>!/หมวก/.test(v.item||''),
   }),
 
   banner: { cat:'flat', name:'ป้ายผ้า / ฉากผ้า', unit:'ผืน', sections:[
@@ -1738,10 +1749,10 @@ function fieldHTML(f,s,v){
       break; }
     case 'dims':
       b=`<div class="dims">`+f.parts.map((p,i)=>`<label><span>${esc(p)}</span><input type="number" min="0" step="any" data-s="${s}" data-k="${f.id}_${i}" value="${esc(v[f.id+'_'+i])}"></label>`).join('<b>×</b>')+`</div>`; break;
-    case 'fsps':
-      b=`<div class="tbl-wrap"><table class="ft fsps"><thead><tr><th>ไซซ์</th>${FSPS_PARTS.map(p=>`<th>${p}</th>`).join('')}</tr></thead><tbody>`+
-        fspsShown(v).map(z=>`<tr><td class="l"><b>${z}</b></td>`+FSPS_PARTS.map((p,i)=>`<td><input type="number" min="0" step="any" data-s="${s}" data-k="${f.id}_${FSPS.indexOf(z)*FSPS_PARTS.length+i}" value="${esc(fspsVal(v,z,i))}" aria-label="${z} ${p} (นิ้ว)"></td>`).join('')+`</tr>`).join('')+
-        `</tbody></table></div>`; break;
+    case 'fsps': { const fin=f.fin;
+      b=`<div class="tbl-wrap"><table class="ft fsps"><thead><tr><th>ไซซ์</th>${fin.parts.map(p=>`<th>${p}</th>`).join('')}</tr></thead><tbody>`+
+        finShown(fin,v).map(z=>`<tr><td class="l"><b>${z}</b></td>`+fin.parts.map((p,i)=>`<td><input type="number" min="0" step="any" data-s="${s}" data-k="${f.id}_${fin.sizes.indexOf(z)*fin.parts.length+i}" value="${esc(fin.val(v,z,i))}" aria-label="${z} ${p} (${fin.unit})"></td>`).join('')+`</tr>`).join('')+
+        `</tbody></table></div>`; break; }
     case 'sizeTable': {
       const cols=sizeCols(v), rs=rows(v,f.id);
       if(!cols.length){ b=`<div class="hint">เลือกชุดไซซ์ก่อน</div>`; break; }
@@ -1755,7 +1766,7 @@ function fieldHTML(f,s,v){
           `<td data-rt="${i}">0</td><td>${rs.length>1?`<button class="btn x" data-act="delrow" data-id="${f.id}" data-r="${i}" title="ลบแถว">✕</button>`:''}</td></tr>`).join('')+
         `</tbody><tfoot><tr><td>รวม</td><td></td>${cols.map(c=>`<td data-ct="${esc(c)}">0</td>`).join('')}<td data-gt>0</td><td></td></tr></tfoot></table></div>`+
         `<div class="tbl-actions"><button class="btn small ghost" data-act="addrow" data-id="${f.id}">+ เพิ่มแบบ/สี</button><button type="button" class="btn small" data-act="pickimg">${state.imgs.length?`รูปในใบนี้ ${state.imgs.length} รูป · + เพิ่มรูป`:'+ แนบรูปม็อคอัพ'}</button></div>`+
-        (f.chartEdit?[]:sizeChart(f,v)).map(l=>`<div class="hint">${esc(l)}</div>`).join('');
+        (f.fin?[]:sizeChart(f,v)).map(l=>`<div class="hint">${esc(l)}</div>`).join('');
       break; }
     case 'itemTable': {
       const rs=rows(v,f.id,!!f.none);
@@ -2777,9 +2788,9 @@ function renderDoc(){
         if(rs.length) body+=`<table class="dt"><thead><tr><th>${esc(f.rowLabel||'แบบ / สี')}</th>${pic?'<th>รูป</th>':''}${cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>รวม</th></tr></thead><tbody>`+
           rs.map(r=>`<tr><td class="l">${esc(r.label)}</td>${pic?`<td>${imgName(+r.img)?'รูป '+(+r.img):''}</td>`:''}${cols.map(c=>`<td>${num(r.q[c])||''}</td>`).join('')}<td><b>${cols.reduce((a,c)=>a+num(r.q[c]),0)}</b></td></tr>`).join('')+
           `</tbody><tfoot><tr><td>รวม</td>${pic?'<td></td>':''}${cols.map(c=>`<td>${rs.reduce((a,r)=>a+num(r.q[c]),0)}</td>`).join('')}<td>${totalQty()}</td></tr></tfoot></table>`;
-        const chart=sizeChart(f,v), fsps=f.chartEdit&&stdFsPs(v)?fspsShown(v).filter(z=>FSPS_PARTS.some((_,i)=>fspsVal(v,z,i))):[];
-        if(rs.length&&fsps.length) body+=`<div class="tlabel">ขนาดสำเร็จ (นิ้ว)</div><table class="dt"><thead><tr><th>ไซซ์</th>${FSPS_PARTS.map(p=>`<th>${p}</th>`).join('')}</tr></thead><tbody>`+
-          fsps.map(z=>`<tr><td><b>${z}</b></td>${FSPS_PARTS.map((_,i)=>`<td>${esc(fspsVal(v,z,i))}</td>`).join('')}</tr>`).join('')+`</tbody></table>`;
+        const chart=sizeChart(f,v), fin=f.fin, fl=fin&&fin.on(v)?finShown(fin,v).filter(z=>cols.includes(z)&&fin.parts.some((_,i)=>fin.val(v,z,i))):[];
+        if(rs.length&&fl.length) body+=`<div class="tlabel">ขนาดสำเร็จ (${fin.unit})</div><table class="dt"><thead><tr><th>ไซซ์</th>${fin.parts.map(p=>`<th>${p}</th>`).join('')}</tr></thead><tbody>`+
+          fl.map(z=>`<tr><td><b>${z}</b></td>${fin.parts.map((_,i)=>`<td>${esc(fin.val(v,z,i))}</td>`).join('')}</tr>`).join('')+`</tbody></table>`;
         else if(rs.length&&chart.length) body+=`<div class="tlabel">ขนาดสำเร็จ</div>`+chart.map(l=>`<p>${esc(l)}</p>`).join('');
       }
       if(f.type==='itemTable'){
