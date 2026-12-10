@@ -103,6 +103,7 @@ table.ft th,table.ft td{border-bottom:1px solid var(--line);padding:4px;text-ali
 table.ft th{background:#f7f8f6;font-weight:600;padding:6px 4px;white-space:nowrap}
 table.ft td input{padding:5px 6px;text-align:center;min-width:52px}
 table.ft td.l input{text-align:left;min-width:150px}
+table.ft th.mcol{white-space:nowrap}table.ft th.mcol .btn.x{margin-left:2px}
 table.ft th input.sizename{width:6.5em;min-width:52px;padding:5px 6px;text-align:center;font-weight:600;background:#fff}
 table.ft.fsps{width:100%;min-width:0;max-width:480px}table.ft.fsps td input{width:100%;min-width:48px}
 table.ft td .std-cell{display:flex;align-items:center;gap:6px}
@@ -783,10 +784,15 @@ function measureKind(v,kindOf){
   const k=(typeof kindOf==='function'?kindOf(v):kindOf)||'top';
   return k==='set' || (k==='top'&&filledIn(v,MEASURE_PANTS)) || (k==='pants'&&filledIn(v,MEASURE_TOP)) ? 'set' : k;
 }
+// หัวข้อที่แอดมินเพิ่มเองเก็บใน measure_cols · id คงที่ (m1, m2, …) ลบหัวข้อกลางแล้วค่าคอลัมน์อื่นไม่เลื่อน
+const MEASURE_LEGACY_OTHER = { c:'other', label:'อื่นๆ (ระบุ)', t:'text', opt:true };
+const measureCustom = v => (Array.isArray(v.measure_cols)?v.measure_cols:[]).filter(x=>x&&typeof x.id==='string').map(x=>({ c:x.id, label:String(x.label??''), t:'text', opt:true, custom:true }));
+const measureExtra = v => [...(filledIn(v,[MEASURE_LEGACY_OTHER])?[MEASURE_LEGACY_OTHER]:[]), ...measureCustom(v)];
 const measureRows = kindOf => Object.entries(MEASURE_COLS).map(([kind,cols])=>({ id:'measure_rows', type:'itemTable', label:'ขนาดสำเร็จแต่ละไซซ์', lenUnit:'นิ้ว', req:true, addLabel:'+ เพิ่มไซซ์', printLabel:true,
   when:v=>v.size_chart===SIZE_OWN && measureKind(v,kindOf)===kind,
-  hint:'1 แถวต่อ 1 ไซซ์ · ช่องที่ไม่ใช้เว้นว่าง · คอลัมน์สุดท้ายใช้กับขนาดอื่น เช่น ความยาวซิป ปลายขา',
-  cols:[ { c:'size', label:'ไซซ์', t:'text' }, ...cols, { c:'other', label:'อื่นๆ (ระบุ)', t:'text', opt:true } ] }));
+  hint:'1 แถวต่อ 1 ไซซ์ · ช่องที่ไม่ใช้เว้นว่าง · มีขนาดอื่น เช่น ไหล่ ต้นแขน ปลายแขน ความยาวซิป กด "+ เพิ่มหัวข้อ" แล้วพิมพ์ชื่อที่หัวคอลัมน์',
+  cols:[ { c:'size', label:'ไซซ์', t:'text' }, ...cols ], extraCols:measureExtra }));
+const tcols = (f,v) => f.extraCols?[...f.cols, ...f.extraCols(v)]:f.cols;
 function sizeSec(sets, unit, x={}){
   const fin=x.fsps?FSPS_FIN:x.fin;
   return { title:'ไซซ์และจำนวน', fields:[
@@ -1778,17 +1784,21 @@ function fieldHTML(f,s,v){
       break; }
     case 'itemTable': {
       const rs=rows(v,f.id,!!f.none);
-      const auto=f.cols.find(c=>c.auto), szs=auto?sizeCols(v):[];
+      const cols=tcols(f,v), auto=cols.find(c=>c.auto), szs=auto?sizeCols(v):[];
       if(auto) rs.forEach(r=>{ const sum=suppliedSum(r,szs); if(sum!==null) r[auto.c]=String(sum); });
-      const hasImg=f.cols.some(c=>c.t==='img');
-      b=`<div class="tbl-wrap"><table class="ft"><thead><tr>${f.cols.map(c=>`<th>${esc(colLabel(c,f,v))}</th>`).join('')}<th></th></tr></thead><tbody>`+
-        rs.map((r,i)=>`<tr>${f.cols.map(c=>`<td class="${c.t!=='number'?'l':''}">`+(c.t==='select'
+      const hasImg=cols.some(c=>c.t==='img');
+      const head=c=>c.custom
+        ?`<th class="mcol"><input type="text" class="sizename" data-mcol="${esc(c.c)}" value="${esc(c.label)}" maxlength="30" placeholder="ชื่อหัวข้อ" aria-label="ชื่อหัวข้อ"><button type="button" class="btn x" data-act="delmcol" data-c="${esc(c.c)}" title="ลบหัวข้อ ${esc(c.label)}">✕</button></th>`
+        :`<th>${esc(colLabel(c,f,v))}</th>`;
+      b=`<div class="tbl-wrap"><table class="ft"><thead><tr>${cols.map(head).join('')}<th></th></tr></thead><tbody>`+
+        rs.map((r,i)=>`<tr>${cols.map(c=>`<td class="${c.t!=='number'?'l':''}">`+(c.t==='select'
             ? `<select data-t="${f.id}" data-r="${i}" data-c="${c.c}"><option value="">— เลือก —</option>${c.options.map(o=>`<option ${r[c.c]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`
             : c.t==='img' ? imgCell(f.id,i,r[c.c])
             : c.std ? stdCell(f.id,i,c,r[c.c])
             : `<input type="${c.t}" ${c.t==='number'?'min="0" step="any"':''} data-t="${f.id}" data-r="${i}" data-c="${c.c}" value="${esc(r[c.c])}"${c.auto&&suppliedSum(r,szs)!==null?' readonly title="รวมจากช่องไซซ์"':''}>`)+`</td>`).join('')}<td>${rs.length>1||!f.req?`<button class="btn x" data-act="delrow" data-id="${f.id}" data-r="${i}" title="ลบแถว">✕</button>`:''}</td></tr>`).join('')+
-        `</tbody>${f.cols.some(c=>c.sum)?`<tfoot><tr>${f.cols.map((c,j)=>`<td>${j===0?'รวม':c.sum?'<span data-gt>0</span>':''}</td>`).join('')}<td></td></tr></tfoot>`:''}</table></div>`+
+        `</tbody>${cols.some(c=>c.sum)?`<tfoot><tr>${cols.map((c,j)=>`<td>${j===0?'รวม':c.sum?'<span data-gt>0</span>':''}</td>`).join('')}<td></td></tr></tfoot>`:''}</table></div>`+
         `<div class="tbl-actions"><button class="btn small ghost" data-act="addrow" data-id="${f.id}">${f.addLabel||'+ เพิ่มรายการ'}</button>`+
+        (f.extraCols?`<button type="button" class="btn small ghost" data-act="addmcol">+ เพิ่มหัวข้อ</button>`:'')+
         (f.id==='measure_rows'?`<button type="button" class="btn small" data-act="fillsizes">+ ดึงไซซ์ที่มีจำนวนจากตารางด้านบน</button>`:'')+
         (hasImg?`<button type="button" class="btn small" data-act="pickimg">${state.imgs.length?`รูปในใบนี้ ${state.imgs.length} รูป · + เพิ่มรูป`:'+ แนบรูปม็อคอัพ'}</button>`:'')+
         `</div>`;
@@ -2144,6 +2154,7 @@ form.addEventListener('input',e=>{
   else if(d.t){ const r=scope('p')[d.t][+d.r]; if(d.c.startsWith('q:')) r.q[d.c.slice(2)]=t.value; else r[d.c]=t.value;
     if(d.c.startsWith(SIZE_KEY)) syncSuppliedTotal(d.t,+d.r); }
   else if(d.pl){ const v=scope('p'); v[d.pl]=v[d.pl]||{}; (v[d.pl][d.pos]=v[d.pl][d.pos]||{})[d.pf]=t.value; }
+  else if(d.mcol){ const x=(scope('p').measure_cols||[]).find(x=>x?.id===d.mcol); if(x) x.label=t.value.slice(0,30); }
   t.closest('.field')?.classList.remove('missing');
   updateTotals(); saveSoon();
 });
@@ -2213,6 +2224,13 @@ document.addEventListener('click',e=>{
     v.measure_rows=[...want.map(s=>bySize.get(s)||{size:s}),...extras];
     rerender();
   }
+  if(act==='addmcol'){ const cs=Array.isArray(v.measure_cols)?v.measure_cols:[];
+    const n=cs.reduce((m,x)=>Math.max(m,+(/^m(\d+)$/.exec(x?.id||'')?.[1]||0)),0)+1;
+    v.measure_cols=[...cs,{ id:'m'+n, label:'' }]; rerender();
+    setTimeout(()=>form.querySelector(`[data-mcol="m${n}"]`)?.focus(),0); }
+  if(act==='delmcol'){ const id=b.dataset.c, rs=Array.isArray(v.measure_rows)?v.measure_rows:[];
+    if(id==='other'||rs.some(r=>String(r[id]??'').trim())){ if(!confirm('ลบหัวข้อนี้ ค่าที่กรอกในคอลัมน์นี้จะหายด้วย ลบต่อ?')) return; }
+    rs.forEach(r=>delete r[id]); v.measure_cols=(Array.isArray(v.measure_cols)?v.measure_cols:[]).filter(x=>x?.id!==id); rerender(); }
   if(act==='addrow'){ v[b.dataset.id].push(b.dataset.id==='sizes'?{q:{}}:{}); rerender(); }
   if(act==='delrow'){ v[b.dataset.id].splice(+b.dataset.r,1); rerender(); }
   if(act==='delimg'){ const r=+b.dataset.r, onImg=coList().filter(c=>coImgAt(c)===r).length;
@@ -2386,7 +2404,7 @@ function changedLabels(){
 // ช่องที่ถูกซ่อนเพราะเปลี่ยนตัวเลือก (เช่น ผ้าเช็ดหน้า ↔ ผ้าพันคอ) ไม่ส่งเข้าระบบ ไม่อย่างนั้นหน้างานเห็นสเปกที่ลูกค้าไม่ได้เลือก
 function systemCopy(){
   const shown=scope('p'), part={...shown};
-  const drop=(obj,f)=>{ delete obj[f.id]; delete obj[f.id+'__other']; delete obj[f.id+'__unit']; delete obj[f.id+'__na']; (f.parts||[]).forEach((_,i)=>delete obj[f.id+'_'+i]); if(f.id==='size_sets') delete obj.size_names; };
+  const drop=(obj,f)=>{ delete obj[f.id]; delete obj[f.id+'__other']; delete obj[f.id+'__unit']; delete obj[f.id+'__na']; (f.parts||[]).forEach((_,i)=>delete obj[f.id+'_'+i]); if(f.id==='size_sets') delete obj.size_names; if(f.extraCols) delete obj.measure_cols; };
   // ช่อง id เดียวกันมีหลายแบบ (ขนาดสำเร็จ เสื้อ / กางเกง / ชุด) · ลบเฉพาะ id ที่ไม่มีแบบไหนแสดงอยู่เลย
   const keep=new Set(allFields().filter(f=>visible(f,shown)&&!(naAllowed(f)&&isNA(f,shown))).map(f=>f.id));
   allFields().forEach(f=>{ if(!keep.has(f.id)) drop(part,f); });
@@ -2576,7 +2594,7 @@ function negativeIn(f,v){
     case 'number': return negative(val);
     case 'dims': return f.parts.some((p,i)=>negative(v[f.id+'_'+i]));
     case 'sizeTable': return rows(v,f.id).some(r=>Object.values(r.q||{}).some(negative));
-    case 'itemTable': return rows(v,f.id,!!f.none).some(r=>f.cols.some(c=>(c.t==='number'||SIZE_KEYS.has(c.c))&&negative(r[c.c])));
+    case 'itemTable': return rows(v,f.id,!!f.none).some(r=>tcols(f,v).some(c=>(c.t==='number'||SIZE_KEYS.has(c.c))&&negative(r[c.c])));
     case 'placements': return Object.values(val||{}).some(x=>x.on&&negative(x.size));
   }
   return false;
@@ -2606,12 +2624,13 @@ function fieldIssue(f,v){
         const diam=f.cols.find(c=>c.diam), has=(r,c)=>num(r[c])>0;
         const rectSet=r=>has(r,'w')||has(r,'h'), sizeOk=r=>has(r,diam.c)?num(r[diam.c])>0&&!rectSet(r):num(r.w)>0&&num(r.h)>0;
         const full=f.id==='measure_rows'
-          ? r=>String(r.size??'').trim()&&f.cols.some(c=>c.c!=='size'&&String(r[c.c]??'').trim())
+          ? r=>String(r.size??'').trim()&&tcols(f,v).some(c=>c.c!=='size'&&String(r[c.c]??'').trim())
           : diam ? r=>f.cols.filter(c=>!c.opt&&!c.len&&!(c.sum&&cutAll(v))).every(c=>c.t==='number'?num(r[c.c])>0:String(r[c.c]??'').trim())&&sizeOk(r)
           : r=>f.cols.filter(c=>!c.opt&&!(c.sum&&cutAll(v))).every(c=>c.t==='number'?num(r[c.c])>0:String(r[c.c]??'').trim());
-        const empty=r=>f.cols.every(c=>!String(r[c.c]??'').trim());
+        const empty=r=>tcols(f,v).every(c=>!String(r[c.c]??'').trim());
         const both=diam?rs.findIndex(r=>has(r,diam.c)&&rectSet(r)):-1;
         if(both>=0){ bad=true; conflict=true; why='แถวที่ '+(both+1)+' ใส่ทั้ง กว้าง × สูง และ Ø · ชิ้นทรงกลมใส่ Ø อย่างเดียว ชิ้นสี่เหลี่ยมใส่ กว้าง × สูง (ลบช่องที่ไม่ใช้ออก)'; }
+        else if(f.extraCols&&f.extraCols(v).some(c=>c.custom&&!c.label.trim()&&rs.some(r=>String(r[c.c]??'').trim()))){ bad=true; why='ตั้งชื่อหัวข้อที่เพิ่มก่อน (พิมพ์ที่หัวคอลัมน์)'; }
         else if(f.req&&!rs.some(full)){ bad=true; why=f.id==='measure_rows'?'ใส่ไซซ์และขนาดอย่างน้อย 1 แถว':'ต้องมีอย่างน้อย 1 รายการที่กรอกครบ'; }
         else if(rs.some(r=>!full(r)&&!empty(r))){ bad=true; why='มีแถวที่กรอกไม่ครบ'; }
         break; }
@@ -2714,7 +2733,7 @@ function lineSummary(){
       const bare=l=>l.replace(/ \(.*\)$/,''), unitIn=l=>/\(([^)]+)\)$/.exec(l)?.[1]||P.unit;
       rows(v,f.id,!!f.none).forEach(r=>{
         const has=c=>c.t!=='img'&&!isNone(r[c.c])&&!sizeNone(c,r[c.c]), lens=f.cols.filter(c=>c.len&&!c.diam&&has(c)), cells=[];
-        f.cols.forEach((c,i)=>{
+        tcols(f,v).forEach((c,i)=>{
           if(!has(c)) return;
           const x=oneLine(r[c.c]);
           if(c.diam){ cells.push(`ขนาด Ø ${x} ${unitOf(f,v)}`); return; }
@@ -2802,12 +2821,12 @@ function renderDoc(){
         else if(rs.length&&chart.length) body+=`<div class="tlabel">ขนาดสำเร็จ</div>`+chart.map(l=>`<p>${esc(l)}</p>`).join('');
       }
       if(f.type==='itemTable'){
-        const own=forCustomer?f.cols.filter(c=>!c.factory&&!c.lead):f.cols;
+        const all=tcols(f,v), own=forCustomer?all.filter(c=>!c.factory&&!c.lead):all;
         const rs=rows(v,f.id,!!f.none).filter(r=>own.some(c=>!isNone(r[c.c])));
         const lab=f.none||f.printLabel?`<div class="tlabel">${esc(fieldLabel(f,v))}</div>`:'';
         // ไม่มีรายการ = ไม่พิมพ์หัวข้อนี้ · คอลัมน์ที่ว่างทุกแถวไม่แสดง ยกเว้นยอดรวม
         const cell=(c,r)=>c.t==='img'?(imgName(+r[c.c])?'รูป '+(+r[c.c]):''):isNone(r[c.c])||sizeNone(c,r[c.c])?'':r[c.c];
-        const cols=f.cols.filter(c=>!(forCustomer&&c.factory)&&(c.sum||rs.some(r=>cell(c,r))));
+        const cols=all.filter(c=>!(forCustomer&&c.factory)&&(c.sum||rs.some(r=>cell(c,r))));
         if(rs.length) body+=lab+`<table class="dt"><thead><tr><th>#</th>${cols.map(c=>`<th>${esc(colLabel(c,f,v))}</th>`).join('')}</tr></thead><tbody>`+
           rs.map((r,i)=>`<tr><td>${i+1}</td>${cols.map(c=>`<td class="${c.t!=='number'&&c.t!=='img'?'l':''}">${esc(cell(c,r))}</td>`).join('')}</tr>`).join('')+
           `</tbody>${cols.some(c=>c.sum)?`<tfoot><tr><td colspan="${cols.length}">รวม</td><td>${cutAll(v)&&!totalQty()?CUT_ALL_QTY:totalQty()}</td></tr></tfoot>`:''}</table>`;
