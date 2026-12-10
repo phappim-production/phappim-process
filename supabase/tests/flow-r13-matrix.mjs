@@ -138,6 +138,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       finish_station: [plant, [doing, 'cut']],
       open_issue: [[...plant, 'admin', 'qc'], [queued, reason]],
       add_station_note: [[...plant, 'admin', 'manager'], [doing, 'cut', reason]],
+      set_station_eta: [plant, [doing, 'cut', '2099-01-07T10:00:00+07:00', null]],
       close_issue: [[...production, 'phase1', 'manager'], [hold]],
       job_sla_flags: [all, []],
       submit_delay_report: [[...plant, 'admin', 'qc'], [doing, [code.code], reason, '2099-01-03T03:00:00Z']],
@@ -222,7 +223,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 88)
+    assert.equal(result.length, 89)
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())
     return result.length + ' RPC × ' + probes.length + ' บัญชี'

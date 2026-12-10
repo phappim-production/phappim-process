@@ -37,6 +37,7 @@ import { loadFormData, loadReorderData } from '../data/jobForm'
 import { needsRevisionAck } from '../data/revisions'
 import { LineSummaryButton, RevisionBanner, ViewConfirmation } from './Revision'
 import { MaterialsCheck } from './MaterialsCheck'
+import { StationEtaForm, StationEtaLine } from './StationEta'
 import { CustomerSignaturePanel } from './CustomerSignature'
 import { fromBangkokInput, toMaterialItem, type MaterialItem, type MaterialPhoto } from '../data/materialsCheck'
 import { DateInput, TimeInput } from '../components/DateTimeInput'
@@ -704,6 +705,7 @@ function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy
   const [finishNote, setFinishNote] = useState('')
   const [holdText, setHoldText] = useState<string | null>(null)
   const [skipping, setSkipping] = useState(false)
+  const [starting, setStarting] = useState<{ reason: string | null } | null>(null)
   const ctx = {
     station: st, phase: j.phase, rework: !!j.rework, done: new Set(d.done.keys()),
     filmReceived: !!j.film?.received, qcPassed: d.qcPassed, qty: j.qty,
@@ -741,21 +743,42 @@ function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy
           <button type="button" disabled className={`${primaryBtn} w-full`} title={t('ยังไม่ได้รับ{film}', { film })}>
             <Tr th="เริ่มไม่ได้ · ยังไม่ได้รับ{film} (แอดมินบันทึกเมื่อได้รับ)" vars={{ film }} />
           </button>
+        ) : starting ? (
+          <StationEtaForm job={j} now={now} busy={busy} starting
+            head={{ th: 'เริ่ม{station} · คาดว่าจะเสร็จเมื่อไร', vars: { station: before } }}
+            confirm={{ th: 'เริ่ม{station}', vars: { station: before } }}
+            onCancel={() => setStarting(null)}
+            onSave={async (finish, reason, unchanged) => {
+              const started = await act('start_in_queue', { p_reason: starting.reason },
+                starting.reason ? { th: 'เริ่ม {no} ก่อนคิวแล้ว · บันทึกเหตุผลในประวัติงาน', vars: { no: j.no } } : { th: 'เริ่ม{station}แล้ว', vars: { station: before } })
+              if (!started) return false
+              setStarting(null)
+              if (unchanged) return true
+              return act('set_station_eta', { p_station: st, p_finish: finish, p_reason: reason }, { th: 'เริ่ม{station}แล้ว · บันทึกเวลาคาดว่าเสร็จแล้ว', vars: { station: before } })
+            }} />
         ) : queueHead && skipping ? (
-          <QueueReasonPrompt busy={busy} danger head={skipQueueHead(queueHead.no)} placeholder={SKIP_QUEUE_PLACEHOLDER} confirm="บันทึกและเริ่ม"
+          <QueueReasonPrompt busy={busy} danger head={skipQueueHead(queueHead.no)} placeholder={SKIP_QUEUE_PLACEHOLDER} confirm="ถัดไป: ใส่เวลาคาดว่าเสร็จ"
             onCancel={() => setSkipping(false)}
-            onConfirm={async reason => { if (await act('start_in_queue', { p_reason: reason }, { th: 'เริ่ม {no} ก่อนคิวแล้ว · บันทึกเหตุผลในประวัติงาน', vars: { no: j.no } })) setSkipping(false) }} />
+            onConfirm={reason => { setSkipping(false); setStarting({ reason }) }} />
         ) : queueHead ? (
           <button type="button" disabled={busy} className={`${secondaryBtn} w-full`} onClick={() => setSkipping(true)}>
             <IconPlay className="size-5 shrink-0" /><Tr th="เริ่มก่อนคิว" />
           </button>
         ) : (
           <button type="button" disabled={busy} className={`${primaryBtn} w-full`}
-            onClick={() => void act('start_in_queue', { p_reason: null }, { th: 'เริ่ม{station}แล้ว', vars: { station: before } })}>
+            onClick={() => setStarting({ reason: null })}>
             <IconPlay className="size-5 shrink-0" />
             <Tr th={no ? '{no}. เริ่ม{station}' : 'เริ่ม{station}'} vars={{ no: no ?? '', station: before }} />
           </button>
         ))}
+
+        {(j.status === 'doing' || j.status === 'hold') && st !== 'outside' && (
+          <div className="mb-3">
+            <StationEtaLine job={j} now={now} canEdit={canPress} busy={busy}
+              onSave={(finish, reason) => act('set_station_eta', { p_station: st, p_finish: finish, p_reason: reason },
+                reason ? 'เลื่อนเวลาคาดว่าเสร็จแล้ว · แจ้งแอดมินแล้ว' : 'บันทึกเวลาคาดว่าเสร็จแล้ว')} />
+          </div>
+        )}
 
         {j.status === 'hold' && (
           <div className="grid gap-2">

@@ -183,6 +183,16 @@ describe('ไทม์ไลน์: เปลี่ยนเส้นทาง�
   })
 })
 
+describe('ไทม์ไลน์: เวลาคาดว่าเสร็จของสถานี', () => {
+  const eta = (phase: string, payload: Record<string, unknown>): EventRow => ({ id: 12, type: 'station_eta', phase, station_code: 'print', payload, by: null, at: '2026-12-10T03:00:00Z' })
+  it('ใส่ครั้งแรก = บอกสถานีและเวลา · เลื่อน = เวลาเดิมและเหตุผล สีส้ม', () => {
+    expect(eventLine(eta('production', { visit: 2, finish: '2026-12-10T08:00:00Z', from: null, reason: null }), names))
+      .toEqual({ title: 'print คาดว่าเสร็จ 10 ธ.ค. 15:00 น.', detail: undefined, tone: 'info' })
+    expect(eventLine(eta('sample', { visit: 2, finish: '2026-12-10T10:00:00Z', from: '2026-12-10T08:00:00Z', reason: 'หมึกหมด' }), names))
+      .toEqual({ title: 'เลื่อนเวลา print คาดว่าเสร็จ 10 ธ.ค. 17:00 น. (ตัวอย่าง)', detail: 'เดิม 10 ธ.ค. 15:00 น. · หมึกหมด', tone: 'warn' })
+  })
+})
+
 describe('ไทม์ไลน์: คอมเมนต์ที่สถานี', () => {
   const note = (phase: string, payload: Record<string, unknown>): EventRow => ({ id: 11, type: 'station_note', phase, station_code: 'print', payload, by: null, at: '2026-12-03T04:00:00Z' })
   it('บอกสถานีและข้อความ · สีปกติ (ไม่ใช่พักงาน)', () => {

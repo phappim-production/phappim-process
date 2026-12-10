@@ -19,6 +19,7 @@ import { StationMaterials } from './StationMaterials'
 import { Perforation, RouteTrack } from '../components/RouteTrack'
 import { requestSlot } from '../data/requestId'
 import { CUT_COUNT_BLOCK, cutCountBlocks, qtyWord } from '../data/cutCount'
+import { StationEtaForm, StationEtaLine } from './StationEta'
 
 export type QueueCall = (name: string, args: Record<string, unknown>, reload?: boolean) => Promise<{ ok: true } | { ok: false; reason: string }>
 
@@ -96,6 +97,11 @@ export function StationQueue({ station, jobs, role, myStations = [], machines, o
                   send={async (fn, args) => (await run(j, [[fn, args]], w(fn === 'submit_first_piece' ? '{no} ส่งรูปชิ้นแรกแล้ว · รอแอดมินอนุมัติ' : '{no} ส่งรูปงานเสร็จแล้ว', { no: j.no })))
                     ? { ok: true } : { ok: false, reason: '' }} />
               )}
+              {station !== 'outside' && (
+                <StationEtaLine job={j} now={now} canEdit={canPress} busy={busy === j.id}
+                  onSave={(finish, reason) => run(j, [['set_station_eta', { p_station: station, p_finish: finish, p_reason: reason }]],
+                    reason ? w('{no} เลื่อนเวลาคาดว่าเสร็จแล้ว · แจ้งแอดมินแล้ว', { no: j.no }) : w('{no} บันทึกเวลาคาดว่าเสร็จแล้ว', { no: j.no }))} />
+              )}
               {j.status === 'hold'
                 ? <HoldActions job={j} station={station} canResume={canCloseIssue(role, station)} busy={busy === j.id} run={run} />
                 : canPress && <WorkingActions job={j} station={station} busy={busy === j.id} run={run} onOpen={() => onOpen(j.id)} />}
@@ -110,7 +116,7 @@ export function StationQueue({ station, jobs, role, myStations = [], machines, o
           {queue.map((j, i) => (
             <QueueCard key={j.id} job={j} now={now} station={station} onOpen={() => onOpen(j.id)} first={i === 0}
               badge={<span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-bold ${i === 0 ? 'bg-brand text-white' : 'bg-paper text-ink'}`}><IconClock className="size-4" />{t('คิว {n}', { n: i + 1 })}</span>}>
-              <WaitingActions job={j} first={queue[0]} station={station} canPress={canPress}
+              <WaitingActions job={j} first={queue[0]} station={station} canPress={canPress} now={now}
               onSewStart={onSewStart}
               full={machines?.full ? { th: 'เครื่องเต็ม {used}/{total} ({jobs}) · รอให้งานเสร็จ หรือพักงานที่ติดปัญหาก่อน', vars: { used: machines.used.length, total: machines.total, jobs: machines.used.map(u => u.no).join(', ') } } : undefined} canInsert={canInsert && i > 0}
                 busy={busy === j.id} run={run} />
@@ -327,11 +333,12 @@ function WorkingActions({ job: j, station, busy, run, onOpen }: { job: Job; stat
   )
 }
 
-function WaitingActions({ job: j, first, station, canPress, canInsert, busy, run, full, onSewStart }: {
+function WaitingActions({ job: j, first, station, canPress, canInsert, busy, run, full, onSewStart, now }: {
   job: Job; first: Job; station: StationCode; canPress: boolean; canInsert: boolean; busy: boolean; run: Run; full?: Word
-  onSewStart?: (jobId: string, noted?: boolean) => void
+  onSewStart?: (jobId: string, noted?: boolean) => void; now: Date
 }) {
-  const [mode, setMode] = useState<'skip' | 'insert' | null>(null)
+  const [mode, setMode] = useState<'skip' | 'insert' | 'start' | null>(null)
+  const [skipReason, setSkipReason] = useState<string | null>(null)
   const isFirst = first.id === j.id
   const st: Word = { th: spaced(STATION_NAME[station]).trimEnd() }
   const noFilm = station === 'dtf_press' && !j.film?.received
@@ -339,19 +346,33 @@ function WaitingActions({ job: j, first, station, canPress, canInsert, busy, run
   const sew = station === 'sew'
   const canStart = canPress && (!sew || !!onSewStart)
 
+  if (mode === 'start') {
+    return (
+      <StationEtaForm job={j} now={now} busy={busy} starting
+        head={w('เริ่ม {no} · {station}นี้คาดว่าจะเสร็จเมื่อไร', { no: j.no, station: st })} confirm={startLabel}
+        onCancel={() => { setMode(null); setSkipReason(null) }}
+        onSave={async (finish, reason, unchanged) => {
+          const ok = await run(j, [['start_in_queue', { p_reason: skipReason }],
+            ...(unchanged ? [] : [['set_station_eta', { p_station: station, p_finish: finish, p_reason: reason }] as [string, Record<string, unknown>]])],
+            skipReason ? w('เริ่ม {no} ก่อนคิวแล้ว · บันทึกเหตุผลในประวัติงาน', { no: j.no }) : w('เริ่ม {no} แล้ว', { no: j.no }))
+          if (ok) { setMode(null); setSkipReason(null) }
+          return ok
+        }} />
+    )
+  }
+
   if (mode) {
     const skip = mode === 'skip'
     return (
       <QueueReasonPrompt busy={busy} danger={skip}
         head={skip ? skipQueueHead(first.no) : w('แทรก {no} เป็นคิวแรก ก่อน {first} · ใส่เหตุผล', { no: j.no, first: first.no })}
         placeholder={skip ? SKIP_QUEUE_PLACEHOLDER : 'เช่น ลูกค้าเลื่อนวันส่งเร็วขึ้น'}
-        confirm={skip ? (sew ? 'บันทึกแล้วเลือกจักร' : 'บันทึกและเริ่ม') : 'แทรกเป็นคิวแรก'}
+        confirm={skip ? (sew ? 'บันทึกแล้วเลือกจักร' : 'ถัดไป: ใส่เวลาคาดว่าเสร็จ') : 'แทรกเป็นคิวแรก'}
         onCancel={() => setMode(null)}
         onConfirm={async reason => {
+          if (skip && !sew) { setSkipReason(reason); setMode('start'); return }
           const ok = skip && sew
             ? await run(j, [['note_queue_skip', { p_reason: reason }]], w('บันทึกเหตุผลเริ่ม {no} ก่อนคิวแล้ว · เลือกจักรต่อ', { no: j.no }))
-            : skip
-            ? await run(j, [['start_in_queue', { p_reason: reason }]], w('เริ่ม {no} ก่อนคิวแล้ว · บันทึกเหตุผลในประวัติงาน', { no: j.no }))
             : await run(j, [['move_job_ahead', { p_before: first.id, p_reason: reason }]], w('แทรก {no} เป็นคิวแรกแล้ว', { no: j.no }))
           if (ok) { setMode(null); if (skip && sew) onSewStart?.(j.id, true) }
         }} />
@@ -372,7 +393,7 @@ function WaitingActions({ job: j, first, station, canPress, canInsert, busy, run
           ? sew
             ? <button type="button" disabled={busy} className={`${primaryBtn} min-h-14 text-lg sm:col-span-2`} onClick={() => onSewStart?.(j.id)}><IconPlay className="size-6 shrink-0" /><Tr th="เลือกจักรแล้วเริ่มเย็บ" /></button>
             : <button type="button" disabled={busy} className={`${primaryBtn} min-h-14 text-lg sm:col-span-2`}
-              onClick={() => void run(j, [['start_in_queue', { p_reason: null }]], w('เริ่ม {no} แล้ว', { no: j.no }))}><IconPlay className="size-6 shrink-0" />{busy ? <Tr th="กำลังเริ่ม…" /> : <Tr th={startLabel.th} vars={startLabel.vars} />}</button>
+              onClick={() => setMode('start')}><IconPlay className="size-6 shrink-0" />{busy ? <Tr th="กำลังเริ่ม…" /> : <Tr th={startLabel.th} vars={startLabel.vars} />}</button>
           : <button type="button" disabled={busy} className={secondaryBtn} onClick={() => setMode('skip')}><IconPlay className="size-5 shrink-0" /><Tr th="เริ่มก่อนคิว" /></button>
       )}
       {canInsert && <button type="button" disabled={busy} className={secondaryBtn} onClick={() => setMode('insert')}><Tr th="แทรกเป็นคิวแรก (งานด่วน)" /></button>}
