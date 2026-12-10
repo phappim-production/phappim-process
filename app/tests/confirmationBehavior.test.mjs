@@ -1553,10 +1553,10 @@ test('ฟอร์มใบยืนยัน: เสื้อวอร์มแ
   const { api, v } = filled('jacket')
   v.size_chart = 'กำหนดขนาดเอง (ตามตารางด้านล่าง)'
   v.set = 'เสื้อ + กางเกงวอร์ม'
-  assert.deepEqual(measureColIds(api, v), ['size', 'chest', 'length', 'sleeve', 'waist', 'hip', 'leg', 'other'])
+  assert.deepEqual(measureColIds(api, v), ['size', 'chest', 'length', 'sleeve', 'waist', 'hip', 'leg'])
   assert.equal(shownIds(api, v).has('pant_pocket_rows'), true)
   v.set = 'เสื้ออย่างเดียว'
-  assert.deepEqual(measureColIds(api, v), ['size', 'chest', 'length', 'sleeve', 'other'])
+  assert.deepEqual(measureColIds(api, v), ['size', 'chest', 'length', 'sleeve'])
   assert.equal(shownIds(api, v).has('pant_pocket_rows'), false)
 })
 
@@ -1985,4 +1985,65 @@ test('ฟอร์มใบยืนยัน: ชุดไซซ์ผ้าพ
   assert.doesNotMatch(api.fieldHTML(f, 'p', v), /value="ไซซ์ผ้าพันคอสัตว์เลี้ยง"/)
   v.item = 'ผ้าพันคอ'
   assert.match(api.fieldHTML(f, 'p', v), /value="ไซซ์ผ้าพันคอสัตว์เลี้ยง"/)
+})
+
+function ownMeasure() {
+  const b = filled()
+  Object.assign(b.v, { size_sets: ['ไซซ์ผู้ใหญ่'], sizes: [{ label: 'ขาว', q: { S: '5', M: '5' } }], size_chart: 'กำหนดขนาดเอง (ตามตารางด้านล่าง)' })
+  return { ...b, f: () => b.api.allFields().find(x => x.id === 'measure_rows' && b.api.visible(x, b.v)) }
+}
+
+test('ฟอร์มใบยืนยัน: ขนาดสำเร็จแต่ละไซซ์ไม่มีคอลัมน์ "อื่นๆ (ระบุ)" · มีปุ่มเพิ่มหัวข้อ', () => {
+  const { api, v, f } = ownMeasure()
+  const html = api.fieldHTML(f(), 'p', v)
+  assert.doesNotMatch(html, /อื่นๆ \(ระบุ\)/)
+  assert.match(html, /data-act="addmcol"[^>]*>\+ เพิ่มหัวข้อ</)
+})
+
+test('ฟอร์มใบยืนยัน: หัวข้อที่เพิ่มเอง (ไหล่ ต้นแขน) แก้ชื่อได้ · พิมพ์ลง PDF ตามลำดับ · ระบบได้รับ · LINE มีค่า', () => {
+  const { api, els, store, v, f } = ownMeasure()
+  v.measure_cols = [{ id: 'm1', label: 'ต้นแขน' }, { id: 'm2', label: 'ไหล่' }]
+  v.measure_rows = [{ size: 'S', chest: '38', m1: '14', m2: '17' }, { size: 'M', chest: '42', m1: '16', m2: '18.5' }]
+  const html = api.fieldHTML(f(), 'p', v)
+  assert.match(html, /data-mcol="m1" value="ต้นแขน"/)
+  assert.match(html, /data-t="measure_rows" data-r="1" data-c="m2" value="18.5"/)
+  for (const copy of ['cust', 'fac']) {
+    api.setCopy(copy)
+    api.renderDoc()
+    const doc = els.get('#doc').innerHTML
+    assert.match(doc, /<th>#<\/th><th>ไซซ์<\/th><th>รอบอก<\/th><th>ต้นแขน<\/th><th>ไหล่<\/th><\/tr>/, copy)
+    assert.match(doc, /<td class="l">M<\/td><td class="l">42<\/td><td class="l">16<\/td><td class="l">18\.5<\/td>/, copy)
+  }
+  assert.equal(api.fieldIssue(f(), v).bad, false)
+  api.saveToSystem()
+  const p = sent(store).p.tshirt
+  assert.deepEqual(p.measure_cols, [{ id: 'm1', label: 'ต้นแขน' }, { id: 'm2', label: 'ไหล่' }])
+  assert.equal(p.measure_rows[1].m2, '18.5')
+  assert.match(api.lineSummary(), /ไหล่ 18\.5/)
+})
+
+test('ฟอร์มใบยืนยัน: หัวข้อที่เพิ่มมีค่าแต่ไม่มีชื่อ ต้องตั้งชื่อก่อน · หัวข้อว่างไม่พิมพ์ลง PDF', () => {
+  const { api, els, v, f } = ownMeasure()
+  v.measure_cols = [{ id: 'm1', label: '' }, { id: 'm2', label: 'ปลายแขน' }]
+  v.measure_rows = [{ size: 'S', chest: '38', m1: '14' }]
+  assert.match(api.fieldIssue(f(), v).why, /ตั้งชื่อหัวข้อที่เพิ่ม/)
+  v.measure_rows = [{ size: 'S', chest: '38' }]
+  api.renderDoc()
+  assert.doesNotMatch(els.get('#doc').innerHTML, /ปลายแขน/)
+})
+
+test('ฟอร์มใบยืนยัน: ใบเก่าที่กรอกช่อง "อื่นๆ (ระบุ)" ไว้ยังเห็นและพิมพ์ลง PDF', () => {
+  const { api, els, v, f } = ownMeasure()
+  v.measure_rows = [{ size: 'S', chest: '38', other: 'ซิป 20' }]
+  assert.match(api.fieldHTML(f(), 'p', v), /data-c="other" value="ซิป 20"/)
+  api.renderDoc()
+  assert.match(els.get('#doc').innerHTML, /<th>อื่นๆ \(ระบุ\)<\/th>/)
+})
+
+test('ฟอร์มใบยืนยัน: ใช้ตารางไซซ์มาตรฐาน หัวข้อที่เพิ่มไม่ถูกส่งเข้าระบบ', () => {
+  const { api, store, v } = ownMeasure()
+  v.measure_cols = [{ id: 'm1', label: 'ไหล่' }]
+  v.size_chart = 'ตารางไซซ์มาตรฐานโรงงาน'
+  api.saveToSystem()
+  assert.equal('measure_cols' in sent(store).p.tshirt, false)
 })
