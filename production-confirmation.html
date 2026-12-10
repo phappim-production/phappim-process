@@ -863,7 +863,7 @@ function garment(o){
       N('fabric_width','หน้าผ้า','นิ้ว',{ hint:'ความกว้างของม้วนผ้า · ใส่เมื่อมีผลกับการตัด' }),
       ...(o.fabricExtra||[]),
     ]},
-    { title:'แบบและแพทเทิร์น', fields:[...o.style, ...(o.pockets===false?[]:[POCKETS(o.pockets||POCKET_SHIRT)]), ...(o.styleAfter||[])] },
+    ...(o.styleSecs||[{ title:'แบบและแพทเทิร์น', fields:[...o.style, ...(o.pockets===false?[]:[POCKETS(o.pockets||POCKET_SHIRT)]), ...(o.styleAfter||[])] }]),
     sizeSec(o.sizes||['ไซซ์ผู้ใหญ่','ไซซ์เด็ก'], unit, { rowLabel:o.rowLabel, chart:o.sizeChart, measure:o.measure, fsps:o.fsps, fin:o.fin, hideSet:o.hideSet, noDefSet:o.noDefSet }),
     printSec(o.methods||M_GARMENT, o.positions===null?null:(o.positions||POS_SHIRT), { extra:[...(o.personal===false?[]:PERSONAL), ...(o.printExtra||[])], hint:o.printHint, def:o.printDef }),
     { title:'การเย็บ', fields:[...(o.sew||[ R('hem','ชายเสื้อ',['ลา 1 เข็ม','ลา 2 เข็ม','โพ้งริม']), THREAD ]), PIPING] },
@@ -1022,17 +1022,19 @@ const PRODUCTS = {
   }),
   pajama: garment({ name:'ชุดนอน', unit:'ชุด',
     fabrics:['ผ้าคอตตอน','ผ้าซาติน (เงาคล้ายไหม)','ผ้าไหมอิตาลี'],
-    style:[ R('wearer','สำหรับ',['ผู้ใหญ่',PJ_KID],{ def:'ผู้ใหญ่', after:pajamaWearer }),
-      R('style','แบบ',['แขนสั้น-ขาสั้น','แขนยาว-ขายาว','แขนสั้น-ขายาว','ชุดนอนกระโปรง (เดรส)','สายเดี่ยว','Braless'],{ other:true, when:v=>!pjKid(v) }),
-      R('kid_style','แบบ',['แขนสั้น-ขาสั้น','แขนยาว-ขายาว','แขนสั้น-ขายาว','ชุดนอนกระโปรง (เดรส)','ชุดหมี (จั๊มสูท)'],{ other:true, when:pjKid }),
-      R('collar','คอ',['คอปกเชิ้ต (ปกฮาวาย)','คอกลม','คอวี']),
-      ...BUTTON_DETAIL(v=>v.collar==='คอปกเชิ้ต (ปกฮาวาย)',{ def:['สาบหน้า'] }),
-      C('details','รายละเอียด',['ขลิบขอบสีตัดกัน'],{ other:true }),
-      T('piping_color','สีขลิบ',{ req:true, when:v=>(v.details||[]).includes('ขลิบขอบสีตัดกัน') }),
-      R('waist','เอวกางเกง',PJ_WAISTS,{ def:PJ_WAISTS[0], when:v=>!pjNoPants(v) }),
-      WAIST_BAND(v=>!pjNoPants(v)) ],
+    styleSecs:[
+      { title:'แบบชุด', fields:[ R('wearer','สำหรับ',['ผู้ใหญ่',PJ_KID],{ def:'ผู้ใหญ่', after:pajamaWearer }),
+        R('style','แบบ',['แขนสั้น-ขาสั้น','แขนยาว-ขายาว','แขนสั้น-ขายาว','ชุดนอนกระโปรง (เดรส)','สายเดี่ยว','Braless'],{ other:true, when:v=>!pjKid(v) }),
+        R('kid_style','แบบ',['แขนสั้น-ขาสั้น','แขนยาว-ขายาว','แขนสั้น-ขายาว','ชุดนอนกระโปรง (เดรส)','ชุดหมี (จั๊มสูท)'],{ other:true, when:pjKid }),
+        C('details','รายละเอียดทั้งชุด',['ขลิบขอบสีตัดกัน'],{ other:true }),
+        T('piping_color','สีขลิบ',{ req:true, when:v=>(v.details||[]).includes('ขลิบขอบสีตัดกัน') }) ] },
+      { title:'เสื้อ', fields:[ R('collar','คอเสื้อ',['คอปกเชิ้ต (ปกฮาวาย)','คอกลม','คอวี']),
+        ...BUTTON_DETAIL(v=>v.collar==='คอปกเชิ้ต (ปกฮาวาย)',{ def:['สาบหน้า'] }),
+        POCKETS(POCKET_SHIRT,{ label:'กระเป๋าเสื้อ' }) ] },
+      { title:'กางเกง', when:v=>!pjNoPants(v), fields:[ R('waist','เอวกางเกง',PJ_WAISTS,{ def:PJ_WAISTS[0], when:v=>!pjNoPants(v) }),
+        WAIST_BAND(v=>!pjNoPants(v)),
+        POCKETS(POCKET_PANTS,{ id:'pant_pocket_rows', label:'กระเป๋ากางเกง', when:v=>!pjNoPants(v) }) ] } ],
     positions:[...POS_SHIRT,...POS_PANTS], sizes:[...PJ_ADULT_SETS,...PJ_KID_SETS], sizeChart:pajamaChart, measure:v=>pjTopOnly(v)?'top':'set',
-    styleAfter:[ POCKETS(POCKET_PANTS,{ id:'pant_pocket_rows', label:'กระเป๋ากางเกง', when:v=>!pjNoPants(v) }) ],
   }),
   elephant: garment({ name:'กางเกงช้าง',
     fabrics:['ผ้าไหมอิตาลี','ผ้าเรยอน'], fabricHint:'ขั้นต่ำ 100 ตัว',
@@ -1653,7 +1655,8 @@ function pieceFields(){
 function layout(){
   let n=0; const L=[{ key:'product', title:'ประเภทสินค้า', no:++n }];
   HEADER.forEach(sec=>L.push({ ...sec, s:'h', no:++n }));
-  allSecs().forEach(sec=>L.push({ ...sec, s:'p', no:++n }));
+  const v=scope('p');
+  allSecs().filter(sec=>!sec.when||sec.when(v)).forEach(sec=>L.push({ ...sec, s:'p', no:++n }));
   return L;
 }
 function renderForm(){
