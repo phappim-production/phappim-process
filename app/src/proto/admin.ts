@@ -14,7 +14,7 @@ export const TABLE_LABEL: Record<string, string> = {
 const SINGLE_ROW_TABLES = new Set(['station_photo_settings', 'placement_standard'])
 const FIELD_LABEL: Record<string, string> = {
   name: 'ชื่อ', role: 'บทบาท', active: 'ใช้งาน', section: 'เฟส', code: 'รหัส', sort: 'ลำดับ',
-  enabled: 'เปิดแจ้งเตือน', enabled_at: 'เปิดใช้เมื่อ', remind_minutes: 'เตือนเมื่อรอเกิน (นาที)',
+  enabled: 'เปิดแจ้งเตือน', enabled_at: 'เปิดใช้เมื่อ', required_since: 'ต้องส่งรูปตั้งแต่', remind_minutes: 'เตือนเมื่อรอเกิน (นาที)',
   first_piece_check: 'รออนุมัติชิ้นแรก', sla_days: 'เวลามาตรฐาน (วัน)', big_qty: 'จำนวนที่นับเป็นงานใหญ่',
   big_sla_days: 'เวลามาตรฐานงานใหญ่ (วัน)', warn_pct: 'เตือนที่ (%)', machines: 'จำนวนเครื่อง', machine_pool: 'ใช้เครื่องร่วมกับ',
   substeps: 'ขั้นย่อย', status: 'สถานะ', type_code: 'ชนิดจักร', shared: 'ใช้ร่วมกัน', station_code: 'สถานี', user_id: 'ผู้ใช้',

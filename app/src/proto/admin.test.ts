@@ -36,6 +36,9 @@ it('Audit Log: ตั้งค่ารูปยืนยันงานเป�
   expect(changes.join(' ')).not.toMatch(/enabled_at|remind_minutes|T03:56/)
   expect(auditChanges(row({ table_name: 'stations', old_row: { code: 'print', first_piece_check: false }, new_row: { code: 'print', first_piece_check: true } })))
     .toEqual(['รออนุมัติชิ้นแรก: ไม่ → ใช่'])
+  expect(auditChanges(row({ table_name: 'station_photo_settings', row_key: 'true',
+    old_row: { id: true, required_since: null }, new_row: { id: true, required_since: '2026-11-26T02:08:43+00:00' } })))
+    .toEqual(['ต้องส่งรูปตั้งแต่: — → 26 พ.ย. 2569 09:08 น.'])
 })
 
 it('รายการรออนุมัติ: ตัดรายการที่ผู้บริหารรับทราบแล้ว · เก่าสุดขึ้นก่อน', () => {

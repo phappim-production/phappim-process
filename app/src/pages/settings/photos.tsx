@@ -7,25 +7,26 @@ import { okBtn, secondaryBtn } from '../../components/Dialog'
 import { IconCamera } from '../../components/icons'
 import { STATION_ORDER } from '../../proto/model'
 
-type PhotoSettings = { enabledAt: string | null; remindMinutes: number; stations: { code: string; name: string; firstPiece: boolean }[] }
+type PhotoSettings = { enabledAt: string | null; requiredSince: string | null; remindMinutes: number; stations: { code: string; name: string; firstPiece: boolean }[] }
 type State = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: PhotoSettings }
 
 async function loadPhotoSettings(): Promise<PhotoSettings> {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่าระบบ')
   const [settings, stations] = await Promise.all([
-    supabase.from('station_photo_settings').select('enabled_at, remind_minutes').maybeSingle(),
+    supabase.from('station_photo_settings').select('enabled_at, required_since, remind_minutes').maybeSingle(),
     supabase.from('stations').select('code, name, first_piece_check').in('code', STATION_ORDER).order('sort').order('code'),
   ])
   if (settings.error || stations.error) throw new Error('ฐานข้อมูลยังไม่มีระบบรูปยืนยันงาน แจ้งผู้พัฒนาให้ลง migration')
-  const s = settings.data as { enabled_at: string | null; remind_minutes: number } | null
+  const s = settings.data as { enabled_at: string | null; required_since: string | null; remind_minutes: number } | null
   return {
     enabledAt: s?.enabled_at ?? null,
+    requiredSince: s?.required_since ?? s?.enabled_at ?? null,
     remindMinutes: s?.remind_minutes ?? 15,
     stations: (stations.data as { code: string; name: string; first_piece_check: boolean }[]).map(r => ({ code: r.code, name: r.name, firstPiece: r.first_piece_check })),
   }
 }
 
-// เจ้าของระบบเปิด/ปิดเอง · เปิดแล้วกฎใช้กับรอบสถานีที่กดเริ่มหลังจากนี้เท่านั้น
+// ปิดแล้วเปิดใหม่ งานที่เริ่มหลังวันเปิดครั้งแรกยังต้องส่งรูป (ปิดชั่วคราวไม่ยกเว้นงานค้าง)
 export function StationPhotoSettings({ canEdit }: { canEdit: boolean }) {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [busy, setBusy] = useState(false)
@@ -64,7 +65,7 @@ export function StationPhotoSettings({ canEdit }: { canEdit: boolean }) {
             <>
               <div className="flex flex-wrap items-center gap-3">
                 <Pill tone={on ? 'ok' : 'neutral'}>{on ? 'เปิดใช้อยู่' : 'ปิดอยู่'}</Pill>
-                {on && <span className="text-muted">ตั้งแต่ {new Date(d.enabledAt!).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' })} · รอนานเกิน {d.remindMinutes} นาที เตือนผู้บริหาร + ฝ่ายผลิต</span>}
+                {on && <span className="text-muted">บังคับกับงานที่เริ่มสถานีตั้งแต่ {new Date(d.requiredSince ?? d.enabledAt!).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' })} · รอนานเกิน {d.remindMinutes} นาที เตือนผู้บริหาร + ฝ่ายผลิต</span>}
                 {canEdit && (on
                   ? <button type="button" disabled={busy} className={secondaryBtn} onClick={() => void toggle(false)}>ปิดใช้</button>
                   : <button type="button" disabled={busy} className={okBtn} onClick={() => void toggle(true)}>เปิดใช้</button>)}
@@ -77,7 +78,9 @@ export function StationPhotoSettings({ canEdit }: { canEdit: boolean }) {
                   </select>
                 </label>
               )}
-              {!on && <p className="text-muted">เปิดแล้ว งานที่กำลังทำอยู่ไม่ต้องส่งรูป · เริ่มบังคับกับงานที่กดเริ่มสถานีหลังเปิด</p>}
+              {!on && <p className="text-muted">{d.requiredSince
+                ? 'เปิดใหม่แล้ว งานที่กำลังทำอยู่ต้องส่งรูปก่อนกดเสร็จด้วย (ยกเว้นงานที่เริ่มก่อนเปิดใช้ครั้งแรก)'
+                : 'เปิดแล้ว งานที่กำลังทำอยู่ไม่ต้องส่งรูป · เริ่มบังคับกับงานที่กดเริ่มสถานีหลังเปิด'}</p>}
               <fieldset className="grid gap-2">
                 <legend className="mb-1 font-semibold">สถานีที่ต้องรออนุมัติชิ้นแรก</legend>
                 <div className="grid gap-2 sm:grid-cols-2">
