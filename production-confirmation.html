@@ -508,7 +508,15 @@ const BANDANA_FIN = { id:'bandana', label:'ขนาดสำเร็จผ้�
 const finShown = (fin,v) => fin.sizes.filter(z=>sizeCols(v).includes(z));
 const finField = fin => ({ id:fin.id, type:'fsps', fin, label:fin.label, parts:fin.sizes.flatMap(z=>fin.parts.map(p=>`${z} ${p}`)), when:fin.on,
   hint:`หน่วย${fin.unit} · ใส่ค่ามาตรฐานโรงงานไว้ให้แล้ว · แก้ตามงานได้ · พิมพ์ลงใบใต้ตารางไซซ์` });
-function petItem(v){ const b=petBandana(v); switchSizeSets(v, b?[BANDANA_SET]:[PET_SET], b?[PET_SET]:[BANDANA_SET]); }
+// สัตว์เลี้ยงใช้ไซซ์ตามงาน (พิมพ์ใน "อื่นๆ") · ชุดมาตรฐานมีเฉพาะผ้าพันคอ · ไซซ์สัตว์เลี้ยงเดิมเหลือไว้ให้ใบเก่าเปิดได้
+const petHiddenSet = (v,o) => o===BANDANA_SET && !petBandana(v);
+function petItem(v){
+  const sets=v.size_sets||[], b=petBandana(v);
+  if(b?sets.includes(BANDANA_SET):!sets.includes(BANDANA_SET)) return;
+  const before=totalQty();
+  keepSizeQty(v,()=>{ v.size_sets=b?[BANDANA_SET, ...sets.filter(x=>x!==PET_SET)]:sets.filter(x=>x!==BANDANA_SET); });
+  if(before>0&&totalQty()===0) toast('เปลี่ยนชุดไซซ์แล้ว จำนวนที่กรอกไว้ไม่ได้นับ · กรอกจำนวนในตารางไซซ์ใหม่');
+}
 
 const M_GARMENT = ['ซับลิเมชั่น พิมพ์ทั้งตัว (All-over)','ซับลิเมชั่น เฉพาะจุด','DTF (ฟิล์มรีดร้อน)','DTG','ซิลค์สกรีน','งานปัก','ไม่มีลาย'];
 const M_FLAT = ['ซับลิเมชั่น พิมพ์เต็มผืน','ดิจิทัลพริ้นท์','DTF (ฟิล์มรีดร้อน)','DTG','ซิลค์สกรีน','ไม่มีลาย'];
@@ -782,7 +790,7 @@ const measureRows = kindOf => Object.entries(MEASURE_COLS).map(([kind,cols])=>({
 function sizeSec(sets, unit, x={}){
   const fin=x.fsps?FSPS_FIN:x.fin;
   return { title:'ไซซ์และจำนวน', fields:[
-    C('size_sets','ชุดไซซ์',sets,{ req:true, def:[sets[0]], other:true, otherPh:SIZE_OTHER_PH }),
+    C('size_sets','ชุดไซซ์',sets,{ req:true, def:x.noDefSet?undefined:[sets[0]], other:true, otherPh:SIZE_OTHER_PH, hide:x.hideSet }),
     { id:'sizes', type:'sizeTable', label:'จำนวนแยกตามไซซ์', req:true, chart:x.chart, fin, rowLabel:x.rowLabel||'แบบ / สี', hint:'แยกบรรทัดตามแบบหรือสี ถ้ามีหลายแบบในงานเดียว' },
     R('size_chart','ตารางไซซ์',[SIZE_STD,'ตารางไซซ์ของลูกค้า (แนบมา)',SIZE_OWN]),
     ...(fin?[finField(fin)]:[]),
@@ -850,7 +858,7 @@ function garment(o){
       ...(o.fabricExtra||[]),
     ]},
     { title:'แบบและแพทเทิร์น', fields:[...o.style, ...(o.pockets===false?[]:[POCKETS(o.pockets||POCKET_SHIRT)]), ...(o.styleAfter||[])] },
-    sizeSec(o.sizes||['ไซซ์ผู้ใหญ่','ไซซ์เด็ก'], unit, { rowLabel:o.rowLabel, chart:o.sizeChart, measure:o.measure, fsps:o.fsps, fin:o.fin }),
+    sizeSec(o.sizes||['ไซซ์ผู้ใหญ่','ไซซ์เด็ก'], unit, { rowLabel:o.rowLabel, chart:o.sizeChart, measure:o.measure, fsps:o.fsps, fin:o.fin, hideSet:o.hideSet, noDefSet:o.noDefSet }),
     printSec(o.methods||M_GARMENT, o.positions===null?null:(o.positions||POS_SHIRT), { extra:[...(o.personal===false?[]:PERSONAL), ...(o.printExtra||[])], hint:o.printHint, def:o.printDef }),
     { title:'การเย็บ', fields:[...(o.sew||[ R('hem','ชายเสื้อ',['ลา 1 เข็ม','ลา 2 เข็ม','โพ้งริม']), THREAD ]), PIPING] },
     ...(o.labels===false?[]:[o.neckLabels?labelSecWithNeck(o.neckLabels):LABEL_SEC]),
@@ -1050,7 +1058,7 @@ const PRODUCTS = {
     style:[ R('item','ชนิดสินค้า',['เสื้อยืดคอกลม','เสื้อฮาวาย','ชุดนอน','ผ้าพันคอ','หมวกบักเก็ต','หมวกแก๊ป'],{ other:true, after:petItem }),
       R('animal','สัตว์',['สุนัข','แมว'],{ other:true }),
       R('owner_set','เซ็ตคู่เจ้าของ',['ไม่มี','มี (ออกใบยืนยันชุดเจ้าของแยก)']) ],
-    sizes:[PET_SET,BANDANA_SET], fin:BANDANA_FIN, positions:['ด้านหลัง','ด้านหน้า','ทั้งตัว'], personal:false, labels:false, pockets:false, foldWhen:v=>!/หมวก/.test(v.item||''),
+    sizes:[BANDANA_SET], fin:BANDANA_FIN, hideSet:petHiddenSet, noDefSet:true, positions:['ด้านหลัง','ด้านหน้า','ทั้งตัว'], personal:false, labels:false, pockets:false, foldWhen:v=>!/หมวก/.test(v.item||''),
   }),
 
   banner: { cat:'flat', name:'ป้ายผ้า / ฉากผ้า', unit:'ผืน', sections:[
@@ -1739,9 +1747,9 @@ function fieldHTML(f,s,v){
       // ใบเก่าที่เลือกตัวเลือกซึ่งเลิกใช้แล้ว ต้องเห็นว่าเลือกอะไรไว้ ไม่อย่างนั้นดูเหมือนยังไม่ได้กรอก
       const legacy=f.type==='radio'?(typeof val==='string'&&val&&val!==OTHER&&!f.options.includes(val)?[val]:[])
         :[].concat(val||[]).filter(x=>typeof x==='string'&&x!==OTHER&&!f.options.includes(x));
-      const opts=legacy.concat(f.options, f.other?[OTHER]:[]);
-      const descOf=o=>OPT_DESC[o]||(legacy.includes(o)?'ค่าจากใบเดิม · ตัวเลือกนี้ไม่มีในฟอร์มแล้ว เลือกใหม่ได้':'');
       const on=o=>f.type==='radio'?val===o:(val||[]).includes(o);
+      const opts=legacy.concat(f.options.filter(o=>on(o)||!f.hide?.(v,o)), f.other?[OTHER]:[]);
+      const descOf=o=>OPT_DESC[o]||(legacy.includes(o)?'ค่าจากใบเดิม · ตัวเลือกนี้ไม่มีในฟอร์มแล้ว เลือกใหม่ได้':'');
       const lock=sampleLocked(f,s)||serviceLocked(f,s);
       b=`<div class="opts${opts.some(o=>descOf(o))?' has-desc':''}">`+opts.map(o=>`<label class="opt"><input type="${f.type==='radio'?'radio':'checkbox'}" name="${s}_${f.id}" ${a} value="${esc(o)}" ${on(o)?'checked':''} ${lock?'disabled':''}><span>${esc(o)}${descOf(o)?`<small class="desc">${esc(descOf(o))}</small>`:''}${optImg(o)?`<img class="optimg" src="${optImg(o)}" alt="ตัวอย่าง ${esc(o)}">`:''}</span></label>`).join('')+`</div>`;
       if(lock) b+=`<div class="hint">รับงานแบบนี้แล้ว เปลี่ยนในใบแก้ไม่ได้ · ถ้าต้องเปลี่ยน ให้ผู้บริหารยกเลิกงานแล้วรับใบใหม่</div>`;

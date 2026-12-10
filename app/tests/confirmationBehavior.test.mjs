@@ -1915,17 +1915,26 @@ test('ฟอร์มใบยืนยัน: จำนวนตัวอย่
 
 const finRow = (doc, z, n) => new RegExp(`<tr><td><b>${z}</b></td>((?:<td>[^<]*</td>){${n}})</tr>`).exec(doc)?.[1].match(/<td>([^<]*)<\/td>/g).map(c => c.slice(4, -5))
 
-test('ฟอร์มใบยืนยัน: สัตว์เลี้ยงเลือกผ้าพันคอ ชุดไซซ์เปลี่ยนเป็น S M L XL เอง · เปลี่ยนกลับเป็นเสื้อ ชุดไซซ์กลับเป็นไซซ์สัตว์เลี้ยง', () => {
+test('ฟอร์มใบยืนยัน: สัตว์เลี้ยงไม่มีชุดไซซ์สัตว์เลี้ยงแล้ว · เลือกผ้าพันคอ ได้ชุด S M L XL เอง · เปลี่ยนเป็นเสื้อ ชุดผ้าพันคอออก เหลือไซซ์ที่พิมพ์เอง', () => {
   const { api, v } = filled('pet')
-  assert.deepEqual(api.allFields().find(x => x.id === 'size_sets').options, ['ไซซ์สัตว์เลี้ยง', 'ไซซ์ผ้าพันคอสัตว์เลี้ยง'])
-  v.size_sets = ['ไซซ์สัตว์เลี้ยง']
+  const f = api.allFields().find(x => x.id === 'size_sets')
+  assert.deepEqual(f.options, ['ไซซ์ผ้าพันคอสัตว์เลี้ยง'])
+  assert.equal(f.def, undefined)
   v.item = 'ผ้าพันคอ'
   api.petItem(v)
   assert.deepEqual(v.size_sets, ['ไซซ์ผ้าพันคอสัตว์เลี้ยง'])
   assert.deepEqual(api.sizeCols(v), ['S', 'M', 'L', 'XL'])
+  v.size_sets = ['ไซซ์ผ้าพันคอสัตว์เลี้ยง', 'อื่นๆ']
   v.item = 'เสื้อยืดคอกลม'
   api.petItem(v)
-  assert.deepEqual(v.size_sets, ['ไซซ์สัตว์เลี้ยง'])
+  assert.deepEqual(v.size_sets, ['อื่นๆ'])
+})
+
+test('ฟอร์มใบยืนยัน: ใบเก่าที่เลือกไซซ์สัตว์เลี้ยงไว้ยังเห็นและนับไซซ์เดิม', () => {
+  const { api, v } = filled('pet')
+  Object.assign(v, { item: 'เสื้อยืดคอกลม', size_sets: ['ไซซ์สัตว์เลี้ยง'] })
+  assert.deepEqual(api.sizeCols(v), ['สัตว์ XS', 'สัตว์ S', 'สัตว์ M', 'สัตว์ L', 'สัตว์ XL', 'สัตว์ 2XL'])
+  assert.match(api.fieldHTML(api.allFields().find(x => x.id === 'size_sets'), 'p', v), /value="ไซซ์สัตว์เลี้ยง" [^>]*checked/)
 })
 
 test('ฟอร์มใบยืนยัน: ผ้าพันคอสัตว์เลี้ยงมีขนาดสำเร็จมาตรฐาน (ยาว × สูง ซม.) · PDF ทั้งฉบับลูกค้าและฝ่ายผลิต แสดงเฉพาะไซซ์ที่สั่ง', () => {
@@ -1967,4 +1976,13 @@ test('ฟอร์มใบยืนยัน: เสื้อสัตว์เ
   const { api, v } = filled('pet')
   Object.assign(v, { item: 'เสื้อยืดคอกลม', size_sets: ['ไซซ์สัตว์เลี้ยง'], sizes: [{ label: 'ขาว', q: { 'สัตว์ S': '4' } }] })
   assert.equal(api.visible(api.allFields().find(x => x.id === 'bandana'), v), false)
+})
+
+test('ฟอร์มใบยืนยัน: ชุดไซซ์ผ้าพันคอขึ้นเฉพาะตอนเลือกผ้าพันคอ', () => {
+  const { api, v } = filled('pet')
+  const f = api.allFields().find(x => x.id === 'size_sets')
+  v.item = 'เสื้อยืดคอกลม'
+  assert.doesNotMatch(api.fieldHTML(f, 'p', v), /value="ไซซ์ผ้าพันคอสัตว์เลี้ยง"/)
+  v.item = 'ผ้าพันคอ'
+  assert.match(api.fieldHTML(f, 'p', v), /value="ไซซ์ผ้าพันคอสัตว์เลี้ยง"/)
 })
