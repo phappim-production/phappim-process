@@ -387,8 +387,12 @@ const SAMPLE_DEV = 'ขึ้นตัวอย่าง (งาน Develop · �
 // ฐานข้อมูลเทียบคำขึ้นต้น "หักจากออร์เดอร์" (private.sample_credit) ห้ามเปลี่ยนคำนี้
 const SAMPLE_IN_ORDER = 'หักจากออร์เดอร์ (ตัวอย่างที่ผ่านนับเป็นของส่งลูกค้า)';
 const SAMPLE_APART = 'แยกจากออร์เดอร์ (ไม่นับรวม)';
-const sampleQty = h => { const n=Math.floor(num(h.sample_qty)); return n>=1?n:1; };
+// อ่านแบบเดียวกับ private.sample_credit: ตัวเลขล้วน (3.0 / 2e1 ฐานข้อมูลนับเป็น 1)
+const sampleQtyOk = x => /^[0-9]{1,6}$/.test(String(x??'').trim());
+const sampleQty = h => sampleQtyOk(h.sample_qty)?Math.max(1,+String(h.sample_qty).trim()):1;
 const sampleInOrder = h => h.sample===SAMPLE_YES&&h.sample_order===SAMPLE_IN_ORDER;
+// ล็อกหลังรับงานเฉพาะยอดที่นับเป็นผ่าน QC · แยกจากออร์เดอร์เปลี่ยนจำนวนได้ (ใบเก่าไม่มีช่องนี้ = แยก)
+const sampleCredit = h => sampleInOrder(h)?sampleQty(h):0;
 const sampleAfter = h => { const t=totalQty(); return sampleInOrder(h)&&!cutAll(scope('p'))&&t>sampleQty(h)?t-sampleQty(h):null; };
 const sampleSummary = (h,u) => `${sampleQty(h)} ${u}`+(sampleInOrder(h)?` · หักจากออร์เดอร์`+(sampleAfter(h)!==null?` (ตัวอย่างผ่าน = ผลิตจริงอีก ${sampleAfter(h).toLocaleString()} ${u})`:''):'');
 const sampleNote = () => state.h.sample===SAMPLE_YES ? `ขึ้นตัวอย่าง ${sampleSummary(state.h,'ชิ้น')} ให้ลูกค้ายืนยันก่อนผลิตจริง` : state.h.sample===SAMPLE_DEV ? `งาน Develop: ทำตัวอย่าง ${sampleQty(state.h)} ชิ้นให้ลูกค้ายืนยัน จบที่ตัวอย่าง ไม่ผลิตจริง` : state.h.sample ? 'งานนี้ไม่ขึ้นตัวอย่าง ผลิตจริงตามใบนี้' : 'ยังไม่ได้เลือกว่าขึ้นตัวอย่างหรือไม่';
@@ -2392,7 +2396,7 @@ function saveToSystem(){
     const base=jobBase();
     if(base?.product&&base.product!==state.product){ alert('เปลี่ยนชนิดสินค้าหลังรับงานไม่ได้\nถ้าลูกค้าเปลี่ยนสินค้า ให้ผู้บริหารยกเลิกงานนี้แล้วรับใบใหม่'); return; }
     if(base&&String(base.h?.sample||'')!==String(state.h.sample||'')){ alert('เปลี่ยน "ขึ้นตัวอย่าง" หลังรับงานไม่ได้\nเลือกกลับเป็น "'+(base.h?.sample||'—')+'" แล้วกดบันทึกอีกครั้ง'); $('#fld_h_sample')?.scrollIntoView({block:'center'}); return; }
-    if(base&&(sampleQty(base.h||{})!==sampleQty(state.h)||String(base.h?.sample_order||'')!==String(state.h.sample_order||''))){ alert('เปลี่ยนจำนวนตัวอย่าง / หักจากออร์เดอร์ หลังรับงานไม่ได้ (ระบบใช้นับยอด QC)\nแก้กลับเป็น ตัวอย่าง '+sampleQty(base.h||{})+' ชิ้น · '+(base.h?.sample_order||SAMPLE_APART)+' แล้วกดบันทึกอีกครั้ง'); $('#fld_h_sample_qty')?.scrollIntoView({block:'center'}); return; }
+    if(base&&sampleCredit(base.h||{})!==sampleCredit(state.h)){ alert('เปลี่ยน "หักจากออร์เดอร์" หรือจำนวนตัวอย่างที่หักจากออร์เดอร์ หลังรับงานไม่ได้ (ระบบใช้นับยอด QC)\nแก้กลับเป็น '+(sampleCredit(base.h||{})?'ตัวอย่าง '+sampleQty(base.h||{})+' ชิ้น · หักจากออร์เดอร์':'แยกจากออร์เดอร์ (ไม่นับรวม)')+' แล้วกดบันทึกอีกครั้ง'); $('#fld_h_sample_order')?.scrollIntoView({block:'center'}); return; }
     missing=validate(); showAlert();
     const hard=missing.filter(m=>m.hard);
     if(hard.length){ rerender(); scrollTo(0,0); alert('ต้องแก้ '+hard.length+' รายการก่อนบันทึกการแก้เข้างาน (ดูกล่องแดงด้านบน)'); return; }
@@ -2626,7 +2630,7 @@ function validate(){
   if(state.h.issue_date&&state.h.due_date&&state.h.due_date<state.h.issue_date) out.push({id:'fld_h_due_date',sec:2,label:'ข้อมูลใบงาน › กำหนดส่งงาน',why:'อยู่ก่อนวันที่ออกใบ',hard:true});
   { const v=scope('p'), sec=layout().find(x=>x.s==='p'&&x.fields?.some(f=>f.id==='collar'&&f.options.includes('ไม่มีปก')));
     if(sec&&wantsCollar(v)&&(!v.collar||v.collar==='ไม่มีปก')) out.push({ id:'fld_p_collar', sec:sec.no, label:`${sec.title} › ปก`, why:'เลือกคอปก / เสื้อโปโลไว้ ให้เลือกชนิดปก' }); }
-  if(sampleDateShown(state.h)&&String(state.h.sample_qty??'').trim()!==''&&!(Number.isInteger(+state.h.sample_qty)&&+state.h.sample_qty>=1&&+state.h.sample_qty<=MAX_QTY)) out.push({id:'fld_h_sample_qty',sec:2,label:'ข้อมูลใบงาน › จำนวนตัวอย่าง',why:'ใส่เป็นจำนวนเต็ม 1 ขึ้นไป (ว่างไว้ = 1)',hard:true});
+  if(sampleDateShown(state.h)&&String(state.h.sample_qty??'').trim()!==''&&!(sampleQtyOk(state.h.sample_qty)&&+state.h.sample_qty>=1&&+state.h.sample_qty<=MAX_QTY)) out.push({id:'fld_h_sample_qty',sec:2,label:'ข้อมูลใบงาน › จำนวนตัวอย่าง',why:'ใส่เป็นจำนวนเต็ม 1 ขึ้นไป (ว่างไว้ = 1)',hard:true});
   else if(sampleInOrder(state.h)&&!cutAll(scope('p'))&&totalQty()>0&&sampleQty(state.h)>=totalQty()) out.push({id:'fld_h_sample_qty',sec:2,label:'ข้อมูลใบงาน › จำนวนตัวอย่าง',why:`หักจากออร์เดอร์ ตัวอย่างต้องน้อยกว่าจำนวนสั่ง (${totalQty().toLocaleString()})`,hard:true});
   if(sampleDateShown(state.h)&&state.h.sample_date&&state.h.due_date&&state.h.sample_date>state.h.due_date) out.push({id:'fld_h_sample_date',sec:2,label:'ข้อมูลใบงาน › วันนัดส่งตัวอย่าง',why:'อยู่หลังกำหนดส่งงาน',hard:true});
   return out;
