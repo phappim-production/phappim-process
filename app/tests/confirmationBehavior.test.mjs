@@ -1899,3 +1899,16 @@ test('ฟอร์มใบยืนยัน: งานที่หักจา
   api.saveToSystem()
   assert.equal(g.alerts.slice(before).some(m => /หลังรับงานไม่ได้ \(ระบบใช้นับยอด QC\)/.test(m)), false)
 })
+
+test('ฟอร์มใบยืนยัน: จำนวนตัวอย่างต้องเป็นตัวเลขล้วนแบบเดียวกับฐานข้อมูล (3.0 / 2e1 ไม่ผ่าน · ว่าง = 1)', () => {
+  const { api, s, v } = filled()
+  v.size_sets = ['ไซซ์ผู้ใหญ่']
+  v.sizes = [{ label: 'ขาว', q: { M: '100' } }]
+  s.h.sample = SAMPLE_YES
+  s.h.sample_order = 'หักจากออร์เดอร์ (ตัวอย่างที่ผ่านนับเป็นของส่งลูกค้า)'
+  const bad = () => api.validate().some(m => m.id === 'fld_h_sample_qty')
+  for (const x of ['3.0', '2e1', '+2', '0', '-1']) { s.h.sample_qty = x; assert.equal(bad(), true, x) }
+  for (const x of ['', '3', ' 12 ']) { s.h.sample_qty = x; assert.equal(bad(), false, x) }
+  s.h.sample_qty = '3'
+  assert.match(api.lineSummary(), /ขึ้นตัวอย่าง 3 ตัว · หักจากออร์เดอร์/)
+})

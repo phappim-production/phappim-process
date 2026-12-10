@@ -140,6 +140,7 @@ function HistoryView({ data: h, role, now, jobId, onChanged }: { data: History; 
               <li key={i} className="flex flex-wrap items-center gap-2">
                 {q.passed > 0 && <Pill tone="ok">{t('ผ่าน {n}', { n: q.passed.toLocaleString('th-TH') })}</Pill>}
                 {q.failed > 0 && <Pill tone="danger">{t('ส่งแก้ {n}', { n: q.failed.toLocaleString('th-TH') })}</Pill>}
+                {q.failed === 0 && Array.isArray(q.reasons) && q.reasons.length > 0 && <span className="min-w-0 break-words">{q.reasons.map(r => t(String(r))).join(', ')}</span>}
                 {q.failed > 0 && <span className="min-w-0 break-words">
                   {q.source_station ? t('ที่{station}', { station: { th: stationName(q.source_station) } }) : ''}{Array.isArray(q.reasons) && q.reasons.length ? ` · ${q.reasons.join(', ')}` : ''}
                 </span>}
