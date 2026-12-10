@@ -1819,3 +1819,40 @@ test('ฟอร์มใบยืนยัน: งานที่มีกระ
   assert.ok(shownIds(api, v).has('button_pos'))
   assert.equal(filled('tshirt').api.allFields().some(f => f.id === 'button_count'), false)
 })
+
+test('ฟอร์มใบยืนยัน: ตัวอย่าง 2 ชิ้น หักจากออร์เดอร์ = สรุปไลน์ / PDF / ข้อตกลงบอกผลิตจริงอีก 98 · ส่งเข้าระบบครบ', () => {
+  const { api, store, els, s, v } = filled()
+  v.size_sets = ['ไซซ์ผู้ใหญ่']
+  v.sizes = [{ label: 'ขาว', q: { M: '100' } }]
+  Object.assign(s.h, { sample: SAMPLE_YES, sample_qty: '2', sample_order: 'หักจากออร์เดอร์ (ตัวอย่างที่ผ่านนับเป็นของส่งลูกค้า)', sample_note: 'ไซซ์ M กับ XL' })
+  assert.match(api.lineSummary(), /มีขึ้นตัวอย่าง 2 ตัว · หักจากออร์เดอร์ \(ตัวอย่างผ่าน = ผลิตจริงอีก 98 ตัว\)/)
+  assert.match(api.lineSummary(), /- หมายเหตุตัวอย่าง ไซซ์ M กับ XL/)
+  api.renderDoc()
+  const doc = els.get('#doc').innerHTML
+  assert.match(doc, /ฝ่ายผลิตจะผลิตตัวอย่าง 2 ตัว · หักจากออร์เดอร์/)
+  api.saveToSystem()
+  const h = sent(store).h
+  assert.equal(h.sample_qty, '2')
+  assert.match(h.sample_order, /^หักจากออร์เดอร์/)
+})
+
+test('ฟอร์มใบยืนยัน: ไม่ใส่จำนวนตัวอย่าง = 1 ชิ้น แยกจากออร์เดอร์ (ใบเดิมไม่ต้องกรอกเพิ่ม)', () => {
+  const { api, s, v } = filled()
+  v.size_sets = ['ไซซ์ผู้ใหญ่']
+  v.sizes = [{ label: 'ขาว', q: { M: '10' } }]
+  s.h.sample = SAMPLE_YES
+  assert.match(api.lineSummary(), /มีขึ้นตัวอย่าง 1 ตัว ให้ลูกค้ายืนยัน/)
+  assert.equal(api.validate().some(m => m.id === 'fld_h_sample_qty'), false)
+})
+
+test('ฟอร์มใบยืนยัน: จำนวนตัวอย่างผิด / หักจากออร์เดอร์แต่ตัวอย่างไม่น้อยกว่าจำนวนสั่ง = ต้องแก้', () => {
+  const { api, s, v } = filled()
+  v.size_sets = ['ไซซ์ผู้ใหญ่']
+  v.sizes = [{ label: 'ขาว', q: { M: '2' } }]
+  Object.assign(s.h, { sample: SAMPLE_YES, sample_qty: '1.5' })
+  assert.ok(api.validate().some(m => m.id === 'fld_h_sample_qty' && m.hard && /จำนวนเต็ม/.test(m.why)))
+  Object.assign(s.h, { sample_qty: '2', sample_order: 'หักจากออร์เดอร์ (ตัวอย่างที่ผ่านนับเป็นของส่งลูกค้า)' })
+  assert.ok(api.validate().some(m => m.id === 'fld_h_sample_qty' && m.hard && /น้อยกว่าจำนวนสั่ง \(2\)/.test(m.why)))
+  s.h.sample_order = 'แยกจากออร์เดอร์ (ไม่นับรวม)'
+  assert.equal(api.validate().some(m => m.id === 'fld_h_sample_qty'), false)
+})
