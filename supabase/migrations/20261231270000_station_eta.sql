@@ -26,7 +26,7 @@ begin
   if r = 'qc' and cur <> 'qc_pack' then
     raise exception 'ฝ่าย QC ใส่เวลาคาดว่าเสร็จได้เฉพาะสถานี QC + Packing' using errcode = '42501';
   end if;
-  if j.station_status not in ('doing', 'hold') then
+  if coalesce(j.station_status, '') not in ('doing', 'hold') then
     raise exception 'ใส่เวลาคาดว่าเสร็จได้หลังกดเริ่มที่สถานีนี้' using errcode = 'P0001';
   end if;
   if v_finish is null then raise exception 'เลือกวันเวลาคาดว่าสถานีนี้จะเสร็จ' using errcode = '23514'; end if;

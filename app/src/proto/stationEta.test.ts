@@ -38,10 +38,10 @@ it('เวลาตั้งต้น: เลิกงานวันนี้ �
 it('ตรวจฟอร์ม: ต้องเลือกเวลา · ไม่ก่อนตอนนี้ · เลื่อนต้องมีเหตุผล · เวลาเดิมไม่บันทึก', () => {
   expect(checkEtaForm(job({}), '', '', now).error).toBe('เลือกวันและเวลาคาดว่าเสร็จ')
   expect(checkEtaForm(job({}), '2026-12-10T09:00', '', now).error).toBe('เวลาคาดว่าเสร็จต้องไม่ก่อนตอนนี้')
-  expect(checkEtaForm(job({}), '2026-12-10T15:00', '', now)).toEqual({ error: undefined, needsReason: false })
+  expect(checkEtaForm(job({}), '2026-12-10T15:00', '', now)).toEqual({ error: undefined, needsReason: false, same: false })
   const has = job({ stationEta: eta('2026-12-10T15:00') })
   expect(checkEtaForm(has, '2026-12-10T15:00', 'x', now).error).toBe('เวลายังเหมือนเดิม · เปลี่ยนก่อนกดบันทึก')
-  expect(checkEtaForm(has, '2026-12-10T17:00', '  ', now)).toEqual({ error: 'เลื่อนเวลาต้องบอกเหตุผล (แอดมินเห็นเหตุผลนี้เพื่อแจ้งลูกค้า)', needsReason: true })
+  expect(checkEtaForm(has, '2026-12-10T17:00', '  ', now)).toEqual({ error: 'เลื่อนเวลาต้องบอกเหตุผล (แอดมินเห็นเหตุผลนี้เพื่อแจ้งลูกค้า)', needsReason: true, same: false })
   expect(checkEtaForm(has, '2026-12-10T17:00', 'หมึกหมด', now).error).toBeUndefined()
 })
 
@@ -61,4 +61,15 @@ it('ผูกเวลาสถานีจาก events เฉพาะรอ�
   expect(j?.stationEta?.reason).toBe('หมึกหมด')
   expect(attachStationEtas([job({ visit: 3 })], rows)[0]?.stationEta).toBeUndefined()
   expect(attachStationEtas([job({ visit: undefined })], rows)[0]?.stationEta).toBeUndefined()
+})
+
+it('งานกลับเข้าคิวในรอบสถานีเดิม (เครื่องเต็มหลังแก้ปัญหา): กดเริ่มใช้เวลาเดิมได้ไม่ต้องมีเหตุผล · เปลี่ยนเวลาต้องมีเหตุผล', () => {
+  const j = job({ status: 'queued', stationEta: eta('2026-12-10T15:00') })
+  expect(checkEtaForm(j, '2026-12-10T15:00', '', now, true)).toEqual({ error: undefined, needsReason: false, same: true })
+  expect(checkEtaForm(j, '2026-12-10T17:00', '', now, true)).toMatchObject({ needsReason: true, same: false, error: 'เลื่อนเวลาต้องบอกเหตุผล (แอดมินเห็นเหตุผลนี้เพื่อแจ้งลูกค้า)' })
+  expect(checkEtaForm(j, '2026-12-10T17:00', 'เครื่องเต็ม', now, true).error).toBeUndefined()
+})
+
+it('เวลาเดิมเลยไปแล้ว: ตั้งต้นเป็นเวลาใหม่ ไม่ใช่เวลาที่เลยไป', () => {
+  expect(firstEtaInput(job({ stationEta: eta('2026-12-10T09:00') }), now)).toBe('2026-12-10T18:00')
 })

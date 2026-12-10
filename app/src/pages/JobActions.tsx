@@ -744,16 +744,17 @@ function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy
             <Tr th="เริ่มไม่ได้ · ยังไม่ได้รับ{film} (แอดมินบันทึกเมื่อได้รับ)" vars={{ film }} />
           </button>
         ) : starting ? (
-          <StationEtaForm job={j} now={now} busy={busy}
+          <StationEtaForm job={j} now={now} busy={busy} starting
             head={{ th: 'เริ่ม{station} · คาดว่าจะเสร็จเมื่อไร', vars: { station: before } }}
             confirm={{ th: 'เริ่ม{station}', vars: { station: before } }}
             onCancel={() => setStarting(null)}
-            onSave={async finish => {
+            onSave={async (finish, reason, unchanged) => {
               const started = await act('start_in_queue', { p_reason: starting.reason },
                 starting.reason ? { th: 'เริ่ม {no} ก่อนคิวแล้ว · บันทึกเหตุผลในประวัติงาน', vars: { no: j.no } } : { th: 'เริ่ม{station}แล้ว', vars: { station: before } })
               if (!started) return false
               setStarting(null)
-              return act('set_station_eta', { p_station: st, p_finish: finish }, { th: 'เริ่ม{station}แล้ว · บันทึกเวลาคาดว่าเสร็จแล้ว', vars: { station: before } })
+              if (unchanged) return true
+              return act('set_station_eta', { p_station: st, p_finish: finish, p_reason: reason }, { th: 'เริ่ม{station}แล้ว · บันทึกเวลาคาดว่าเสร็จแล้ว', vars: { station: before } })
             }} />
         ) : queueHead && skipping ? (
           <QueueReasonPrompt busy={busy} danger head={skipQueueHead(queueHead.no)} placeholder={SKIP_QUEUE_PLACEHOLDER} confirm="ถัดไป: ใส่เวลาคาดว่าเสร็จ"

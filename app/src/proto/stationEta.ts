@@ -29,24 +29,25 @@ function nextWorkDay(day: string): string {
   return thaiDay(d)
 }
 
-// ตั้งต้นเลิกงานวันนี้ · เลยเวลาเลิกงานแล้ว = เลิกงานวันทำงานถัดไป (ไม่นับวันอาทิตย์)
+// ตั้งต้นเลิกงานวันนี้ · เลยเวลาเลิกงานแล้ว = เลิกงานวันทำงานถัดไป (ไม่นับวันอาทิตย์) · เวลาเดิมที่ยังไม่ถึงใช้ต่อ
 export function firstEtaInput(j: Job, now: Date): string {
-  if (j.stationEta) return toBangkokInput(j.stationEta.finish)
+  if (j.stationEta && j.stationEta.finish.getTime() >= now.getTime() - 60_000) return toBangkokInput(j.stationEta.finish)
   const today = thaiDay(now)
   const end = fromBangkokInput(`${today}T${WORK_END}`)
   return end && end.getTime() > now.getTime() ? `${today}T${WORK_END}` : `${nextWorkDay(today)}T${WORK_END}`
 }
 
-export type EtaCheck = { error?: string; needsReason: boolean }
+export type EtaCheck = { error?: string; needsReason: boolean; same: boolean }
 
-export function checkEtaForm(j: Job, value: string, reason: string, now: Date): EtaCheck {
+// starting = กดเริ่มงานที่กลับเข้าคิวในรอบสถานีเดิม (เครื่องเต็มหลังแก้ปัญหา) · เวลาเดิมใช้ต่อได้ ไม่ต้องบันทึกซ้ำ
+export function checkEtaForm(j: Job, value: string, reason: string, now: Date, starting = false): EtaCheck {
   const at = fromBangkokInput(value)
-  const needsReason = !!j.stationEta
   const same = !!j.stationEta && !!at && at.getTime() === j.stationEta.finish.getTime()
+  const needsReason = !!j.stationEta && !(starting && same)
   const error = !at ? 'เลือกวันและเวลาคาดว่าเสร็จ'
     : at.getTime() < now.getTime() - 60_000 ? 'เวลาคาดว่าเสร็จต้องไม่ก่อนตอนนี้'
-    : same ? 'เวลายังเหมือนเดิม · เปลี่ยนก่อนกดบันทึก'
+    : same && !starting ? 'เวลายังเหมือนเดิม · เปลี่ยนก่อนกดบันทึก'
     : needsReason && !reason.trim() ? 'เลื่อนเวลาต้องบอกเหตุผล (แอดมินเห็นเหตุผลนี้เพื่อแจ้งลูกค้า)'
     : undefined
-  return { error, needsReason }
+  return { error, needsReason, same }
 }

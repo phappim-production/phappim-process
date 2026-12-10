@@ -9,23 +9,23 @@ import { IconAlertCircle, IconCheck, IconClock } from '../components/icons'
 import { Tr } from '../i18n/Tr'
 import { useT, type Word } from '../i18n/lang'
 
-export type SaveEta = (finishIso: string, reason: string | null) => Promise<boolean>
+export type SaveEta = (finishIso: string, reason: string | null, unchanged: boolean) => Promise<boolean>
 
 const QUICK_TIMES = ['12:00', '15:00', WORK_END] as const
 
-export function StationEtaForm({ job: j, now, busy, head, confirm, onSave, onCancel }: {
-  job: Job; now: Date; busy: boolean; head: Word; confirm: Word; onSave: SaveEta; onCancel: () => void
+export function StationEtaForm({ job: j, now, busy, head, confirm, onSave, onCancel, starting = false }: {
+  job: Job; now: Date; busy: boolean; head: Word; confirm: Word; onSave: SaveEta; onCancel: () => void; starting?: boolean
 }) {
   const t = useT()
   const [value, setValue] = useState(() => firstEtaInput(j, now))
   const [reason, setReason] = useState('')
   const hintId = useId()
-  const check = checkEtaForm(j, value, reason, now)
+  const check = checkEtaForm(j, value, reason, now, starting)
   const day = value.split('T')[0] ?? ''
   const save = async () => {
     const at = fromBangkokInput(value)
     if (check.error || !at) return
-    if (await onSave(at.toISOString(), reason.trim() || null)) setReason('')
+    if (await onSave(at.toISOString(), check.needsReason ? reason.trim() || null : null, check.same)) setReason('')
   }
   return (
     <div data-station-eta="form" className="grid gap-3 rounded-xl border border-line bg-paper p-3">
@@ -73,7 +73,7 @@ export function StationEtaLine({ job: j, now, canEdit, busy, onSave }: { job: Jo
         head={{ th: j.stationEta ? 'เลื่อนเวลาคาดว่าสถานีนี้จะเสร็จ' : 'สถานีนี้คาดว่าจะเสร็จเมื่อไร' }}
         confirm={{ th: j.stationEta ? 'บันทึกเวลาใหม่' : 'บันทึกเวลา' }}
         onCancel={() => setEditing(false)}
-        onSave={async (finish, reason) => { const ok = await onSave(finish, reason); if (ok) setEditing(false); return ok }} />
+        onSave={async (finish, reason, unchanged) => { const ok = await onSave(finish, reason, unchanged); if (ok) setEditing(false); return ok }} />
     )
   }
   const missing = !j.stationEta

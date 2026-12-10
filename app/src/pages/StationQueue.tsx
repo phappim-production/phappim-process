@@ -348,11 +348,12 @@ function WaitingActions({ job: j, first, station, canPress, canInsert, busy, run
 
   if (mode === 'start') {
     return (
-      <StationEtaForm job={j} now={now} busy={busy}
+      <StationEtaForm job={j} now={now} busy={busy} starting
         head={w('เริ่ม {no} · {station}นี้คาดว่าจะเสร็จเมื่อไร', { no: j.no, station: st })} confirm={startLabel}
         onCancel={() => { setMode(null); setSkipReason(null) }}
-        onSave={async finish => {
-          const ok = await run(j, [['start_in_queue', { p_reason: skipReason }], ['set_station_eta', { p_station: station, p_finish: finish }]],
+        onSave={async (finish, reason, unchanged) => {
+          const ok = await run(j, [['start_in_queue', { p_reason: skipReason }],
+            ...(unchanged ? [] : [['set_station_eta', { p_station: station, p_finish: finish, p_reason: reason }] as [string, Record<string, unknown>]])],
             skipReason ? w('เริ่ม {no} ก่อนคิวแล้ว · บันทึกเหตุผลในประวัติงาน', { no: j.no }) : w('เริ่ม {no} แล้ว', { no: j.no }))
           if (ok) { setMode(null); setSkipReason(null) }
           return ok
