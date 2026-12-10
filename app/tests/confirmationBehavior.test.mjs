@@ -2047,3 +2047,35 @@ test('ฟอร์มใบยืนยัน: ใช้ตารางไซซ
   api.saveToSystem()
   assert.equal('measure_cols' in sent(store).p.tshirt, false)
 })
+
+const pajamaDoc = (api, els) => { api.setCopy('fac'); api.renderDoc(); return els.get('#doc').innerHTML }
+
+test('ฟอร์มใบยืนยัน: ชุดนอนแยกหัวข้อ แบบชุด / เสื้อ / กางเกง · ช่องของเสื้อกับกางเกงอยู่ในหัวข้อของตัวเอง', () => {
+  const { api, v } = filled('pajama')
+  const secs = api.PRODUCTS.pajama.sections.map(s => [s.title, s.fields.map(f => f.id)])
+  const of = t => secs.find(([x]) => x === t)?.[1]
+  assert.deepEqual(secs.map(([t]) => t).slice(1, 4), ['แบบชุด', 'เสื้อ', 'กางเกง'])
+  for (const id of ['collar', 'button_pos', 'pocket_rows']) assert.ok(of('เสื้อ').includes(id), id)
+  for (const id of ['waist', 'waist_band', 'pant_pocket_rows']) assert.ok(of('กางเกง').includes(id), id)
+  assert.ok(of('แบบชุด').includes('style'))
+  v.style = 'แขนยาว-ขายาว'
+  assert.equal(api.allFields().find(f => f.id === 'pocket_rows').label, 'กระเป๋าเสื้อ')
+})
+
+test('ฟอร์มใบยืนยัน: ชุดนอน PDF ฝ่ายผลิตขึ้นหัวข้อ เสื้อ และ กางเกง แยกกัน · ชุดเดรสไม่มีหัวข้อกางเกงทั้งในฟอร์มและ PDF', () => {
+  const { api, els, v } = filled('pajama')
+  Object.assign(v, { style: 'แขนยาว-ขายาว', collar: 'คอกลม', waist: 'เอวยางยืด', waist_band: '1 นิ้ว', pocket_rows: [{ pos: 'อกซ้าย' }], pant_pocket_rows: [{ pos: 'ข้างลำตัว (ซ่อนในตะเข็บ)' }] })
+  let doc = pajamaDoc(api, els)
+  const top = doc.indexOf('. เสื้อ</h3>'), pants = doc.indexOf('. กางเกง</h3>')
+  assert.ok(top > 0 && pants > top, 'มีหัวข้อเสื้อก่อนกางเกง')
+  assert.ok(doc.indexOf('คอกลม') > top && doc.indexOf('คอกลม') < pants)
+  assert.ok(doc.indexOf('เอวยางยืด') > pants)
+  api.rerender()
+  assert.match(els.get('#nav').innerHTML, /<span class="t">กางเกง<\/span>/)
+  v.style = 'ชุดนอนกระโปรง (เดรส)'
+  doc = pajamaDoc(api, els)
+  assert.doesNotMatch(doc, /\. กางเกง<\/h3>/)
+  api.rerender()
+  assert.doesNotMatch(els.get('#nav').innerHTML, /<span class="t">กางเกง<\/span>/)
+  assert.match(els.get('#nav').innerHTML, /<span class="t">เสื้อ<\/span>/)
+})
