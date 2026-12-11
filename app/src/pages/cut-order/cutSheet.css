@@ -6,15 +6,15 @@
 .cs-two { display: inline-flex; flex-direction: column; line-height: 1.6; }
 .cs-two b { font-weight: 700; }
 .cs-two small { font-family: "Sarabun", sans-serif; font-size: .72em; color: var(--color-muted); font-weight: 600; line-height: 1.2; margin-top: .3em; }
-.cs-two.cs-inline { display: inline; }
-.cs-two.cs-inline small { margin-left: 1mm; }
 .cs-head { display: flex; justify-content: space-between; align-items: stretch; gap: 6mm; border: 2px solid var(--color-ink); border-radius: 4mm; padding: 3mm 5mm; }
 .cs-title { display: flex; align-items: center; gap: 5mm; min-width: 0; }
 .cs-big b { font-size: 26px; }
 .cs-big small { font-size: 17px; }
 .cs-jobno { font-family: "Sarabun", sans-serif; font-size: 34px; font-weight: 700; letter-spacing: .5px; line-height: 1.1; }
 .cs-jobno.sm { font-size: 22px; }
-.cs-sub { font-family: "Sarabun", sans-serif; font-size: 14px; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120mm; }
+.cs-sub { font-family: "Sarabun", sans-serif; font-size: 14px; line-height: 1.3; color: var(--color-muted); max-width: 120mm; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.cs-pageno { margin-left: 4mm; font-size: 15px; vertical-align: middle; }
+.cs-pageno .cs-two { display: inline-flex; }
 .cs-meta { display: flex; gap: 8mm; align-items: center; }
 .cs-meta > div { display: flex; flex-direction: column; font-family: "Sarabun", sans-serif; }
 .cs-meta > div > .cs-two:first-child { font-size: 12px; color: var(--color-muted); }
@@ -22,23 +22,28 @@
 .cs-meta .cs-xl small { font-size: 13px; }
 .cs-meta .cs-two b { font-size: 17px; }
 .cs-meta > div > .cs-two:first-child b { font-size: 12px; }
-.cs-body { flex: 1; display: grid; grid-template-columns: 74mm 1fr; gap: 5mm; min-height: 0; }
+.cs-body { flex: 1; display: grid; grid-template-columns: var(--cs-left, 74mm) 1fr; gap: 5mm; min-height: 0; align-items: start; }
 .cs-left { display: flex; flex-direction: column; gap: 2mm; min-height: 0; }
 .cs-cap { margin: 0; font-size: 17px; }
 .cs-marker { width: 100%; height: auto; color: var(--color-muted); }
 .cs-left .cs-marker { max-height: 92mm; }
-.cs-dim { margin: 0; display: flex; align-items: center; gap: 2mm; font-size: 12px; }
+.cs-dim { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5mm 3mm; font-size: 12px; }
+.cs-dim > span:last-child { display: flex; flex-direction: column; gap: .5mm; }
+.cs-dim .cs-two { white-space: nowrap; }
 .cs-fabs { display: flex; flex-direction: column; gap: 2mm; font-size: 14px; }
 .cs-fabs > div { display: flex; align-items: center; gap: 2mm; flex-wrap: wrap; }
 .cs-fab-pieces { display: inline-flex; flex-wrap: wrap; gap: 1mm; max-width: 100%; }
 .cs-fab-name { font-family: "Sarabun", sans-serif; font-weight: 700; flex-basis: 100%; padding-left: 1mm; }
-.cs-table { border-collapse: collapse; width: 100%; height: 100%; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.cs-table { border-collapse: collapse; width: 100%; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.cs-table thead tr { height: 13mm; }
+.cs-table tbody tr { height: var(--cs-row, 20mm); }
 .cs-table th, .cs-table td { border: 1.5px solid var(--color-ink); text-align: center; vertical-align: middle; padding: 1mm; }
 .cs-table th { background: var(--color-ink); color: white; }
 .cs-table th .cs-two small { color: color-mix(in srgb, white 78%, var(--color-ink)); }
-.cs-table .cs-pc { width: 66mm; text-align: left; }
+.cs-table .cs-pc { text-align: left; }
 .cs-sz { font-family: "Sarabun", sans-serif; font-weight: 700; }
-.cs-table .cs-tot { width: 22mm; font-size: 13px; }
+.cs-table .cs-tot { font-size: 13px; }
+.cs-table td.cs-tot .cs-n { font-size: var(--cs-totn, 30px); }
 .cs-table td.cs-tot { background: var(--color-paper); }
 .cs-shirts td { background: var(--color-gold-soft); }
 .cs-unit { font-family: "Sarabun", sans-serif; font-size: 12px; color: var(--color-muted); }
@@ -46,7 +51,9 @@
 .cs-pcw .cs-two { font-size: 16px; }
 .cs-pcw .cs-two b { white-space: nowrap; }
 .cs-thumb { width: 18mm; height: 14mm; flex: none; }
-.cs-fab { display: block; font-family: "Sarabun", sans-serif; font-size: 11px; color: var(--color-muted); }
+.cs-fab { display: block; font-family: "Sarabun", sans-serif; font-size: 11px; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-bcol { flex: none; display: flex; flex-direction: column; align-items: center; gap: .8mm; }
+.cs-per { font-family: "Sarabun", sans-serif; font-size: 17px; font-weight: 800; line-height: 1; }
 .cs-badge { flex: none; display: inline-block; width: 9mm; height: 9mm; border-radius: 50%; color: white; font: 700 20px/9mm "Sarabun", sans-serif; text-align: center; }
 .cs-badge.sm { width: 7mm; height: 7mm; font-size: 15px; line-height: 7mm; }
 .cs-n { display: block; font-family: "Sarabun", sans-serif; font-size: var(--cs-num, 30px); font-weight: 700; line-height: 1.1; }
@@ -56,30 +63,21 @@
 .cs-sign { display: flex; align-items: flex-end; gap: 2mm; font-size: 13px; }
 .cs-line { width: 38mm; border-bottom: 1.5px solid var(--color-ink); height: 8mm; }
 .cs-line.short { width: 22mm; }
-.cs-h2 { display: flex; align-items: center; gap: 5mm; flex-wrap: wrap; }
-.cs-legend { display: flex; gap: 4mm; flex-wrap: wrap; align-items: center; font-size: 13px; margin-left: auto; }
-.cs-lg { display: inline-flex; align-items: center; gap: 1.5mm; }
-.cs-mks { flex: 1; display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 4mm; min-height: 0; }
-.cs-mkc { margin: 0; border: 1.5px solid var(--color-ink); border-radius: 3mm; padding: 2mm; display: flex; flex-direction: column; gap: 2mm; min-height: 0; }
-.cs-mkc .cs-marker { flex: 1; min-height: 0; max-height: 64mm; width: 100%; }
-.cs-mkh { display: flex; align-items: center; gap: 3mm; font-size: 14px; }
 .cs-szb { background: var(--color-ink); color: white; border-radius: 2mm; padding: 0 3mm; font-family: "Sarabun", sans-serif; font-size: 22px; font-weight: 700; }
-.cs-muted { margin-left: auto; color: var(--color-muted); font-size: 12px; }
 
 /* หลายชิ้น/หลายไซซ์: ย่อแถวและคอลัมน์ให้อยู่ในหน้า A4 */
-.cs-sz { font-size: var(--cs-sz, 26px); }
+.cs-sz { font-size: var(--cs-head, 26px); }
 .cs-pcw .cs-two b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.cs-fab { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .cs-pcw > span:last-child { min-width: 0; }
 .cs-dense .cs-thumb { width: 14mm; height: 10mm; }
 .cs-dense .cs-badge { width: 7mm; height: 7mm; font-size: 15px; line-height: 7mm; }
 .cs-dense .cs-pcw .cs-two { font-size: 14px; }
 .cs-dense .cs-table td { padding: .5mm 1mm; }
-.cs-wide { --cs-sz: 18px; }
-.cs-wide .cs-body { grid-template-columns: 58mm 1fr; }
-.cs-wide .cs-table .cs-pc { width: 54mm; }
-.cs-wide .cs-table .cs-tot { width: 17mm; }
+.cs-wide .cs-thumb { width: 11mm; height: 9mm; }
+.cs-wide .cs-pcw { gap: 1.5mm; }
+.cs-wide .cs-pcw .cs-two { font-size: 13px; }
 .cs-wide .cs-pcw .cs-two b { white-space: normal; }
+.cs-wide .cs-cap { font-size: 15px; }
 
 .cut-print { display: none; }
 @media print {

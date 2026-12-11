@@ -128,6 +128,7 @@ try {
 
   await step('import-large-canvas-and-size-labels', async () => {
     await h.goto('prod1', '#/patterns', 1440)
+    await h.waitText('เสื้อคอกลม ทดสอบ')
     await h.uploadFiles('input[type="file"]', [largeCanvas])
     await h.waitText('ระบบเดาชิ้นเสื้อยืดให้แล้ว', 20000)
     const sizes = await h.ev(() => [...document.querySelectorAll('select[aria-label^="ไซซ์ของหน้า"]')].map(s => s.value))
@@ -196,9 +197,22 @@ try {
     const raw = (await import('node:fs')).readFileSync(pdf.path, 'latin1')
     const pages = (raw.match(/\/Type\s*\/Page[^s]/g) ?? []).length
     const box = raw.match(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)/)
-    if (pdf.header !== '%PDF-' || pages !== 2) throw new Error(`PDF ${pages} หน้า`)
+    if (pdf.header !== '%PDF-' || pages !== 1) throw new Error(`PDF ${pages} หน้า`)
     if (!box || Number(box[1]) < Number(box[2])) throw new Error('ไม่ใช่แนวนอน ' + box?.slice(1).join('×'))
     return `PDF ${pages} หน้า แนวนอน ${box[1]}×${box[2]} pt`
+  })
+
+  await step('cut-order-page-widths', async () => {
+    const hash = await h.ev(() => location.hash)
+    for (const w of [375, 768]) {
+      await h.goto('prod1', hash, w)
+      await h.waitText('พิมพ์ใบสั่งตัด')
+      await noSideScroll()
+      await h.screenshot(`cut-order-${w}`)
+    }
+    await h.goto('prod1', hash, 1440)
+    await h.waitText('พิมพ์ใบสั่งตัด')
+    return 'หน้าใบสั่งตัด 375/768 ไม่ล้นด้านข้าง'
   })
 
   await step('drawer-shows-issued', async () => {
@@ -252,15 +266,20 @@ try {
         if (pg.scrollHeight > pg.clientHeight + 1 || pg.scrollWidth > pg.clientWidth + 1) out.push(`หน้า ${i + 1} ล้น ${pg.scrollWidth}×${pg.scrollHeight} > ${pg.clientWidth}×${pg.clientHeight} (${parts} · แถว ${rowsH})`)
         pg.querySelectorAll('.cs-table th, .cs-table td').forEach(c => { if (c.scrollWidth > c.clientWidth + 1) out.push(`หน้า ${i + 1} ช่อง "${c.textContent.trim().slice(0, 20)}" ล้น`) })
         pg.querySelectorAll('.cs-left').forEach(c => { if (c.scrollWidth > c.clientWidth + 1) out.push(`หน้า ${i + 1} ช่องผังซ้ายล้น ${c.scrollWidth} > ${c.clientWidth}`) })
+        const table = pg.querySelector('.cs-table').getBoundingClientRect()
+        pg.querySelectorAll('.cs-left *').forEach(e => { const r = e.getBoundingClientRect(); if (r.width && r.right > table.left - 1) out.push(`หน้า ${i + 1} "${e.textContent.trim().slice(0, 15)}" ชนตาราง`) })
+        const heights = [...pg.querySelectorAll('.cs-table tbody tr')].map(r => Math.round(r.getBoundingClientRect().height))
+        if (Math.max(...heights) - Math.min(...heights) > 2) out.push(`หน้า ${i + 1} แถวสูงไม่เท่ากัน ${heights.join('/')}`)
       })
       return { out, pages: document.querySelector('.cs-sheet')?.querySelectorAll('.cs-page').length ?? 0 }
     })
     if (over.out.length) throw new Error(over.out.slice(0, 5).join(' · '))
-    if (over.pages !== 2 + 3) throw new Error(`ควรมี 2 หน้าตาราง + 3 หน้าผัง ได้ ${over.pages}`)
+    if (over.pages !== 2) throw new Error(`ควรมีตาราง 2 หน้า ได้ ${over.pages}`)
+    if (!(await bodyText()).includes('แผ่น 1/2')) throw new Error('ไม่บอกเลขแผ่น')
     const pdf = await h.printPdf('cut-many')
     const raw = (await import('node:fs')).readFileSync(pdf.path, 'latin1')
     const pages = (raw.match(/\/Type\s*\/Page[^s]/g) ?? []).length
-    if (pages !== 5) throw new Error(`PDF ${pages} หน้า`)
+    if (pages !== 2) throw new Error(`PDF ${pages} หน้า`)
     await h.ev(() => {
       for (const el of document.body.children) if (!el.classList.contains('cut-print')) el.style.display = 'none'
       document.querySelector('.cut-print').style.display = 'block'
@@ -269,7 +288,7 @@ try {
     await h.ev(() => {
       for (const el of document.body.children) el.style.display = ''
     })
-    return '10 ชิ้น × 12 ไซซ์ × 1,250 ตัว: ตาราง 2 หน้า + ผัง 3 หน้า ไม่มีช่องล้น · PDF 5 หน้า'
+    return '10 ชิ้น × 12 ไซซ์ × 1,250 ตัว: 2 แผ่น (5+5) ไม่มีช่องล้น · แถวสูงเท่ากัน · PDF 2 หน้า'
   })
 
   await step('double-click-issues-once', async () => {

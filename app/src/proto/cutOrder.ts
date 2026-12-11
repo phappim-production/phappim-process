@@ -111,10 +111,46 @@ export function cleanQty(input: Partial<Record<string, string | number>>, data: 
   return out
 }
 
-// A4 แนวนอนหน้าหนึ่งใส่แถวชิ้นได้ 5 แถวพร้อมช่องเซ็นชื่อ แม้ชื่อชิ้นยาว 2 บรรทัด · เกิน 8 ไซซ์ย่อคอลัมน์
-export const SHEET_ROWS_PER_PAGE = 5
-export function sheetLayout(pieceCount: number, sizeCount: number): { rowPages: [number, number][]; dense: boolean; wide: boolean } {
+export type SheetLayout = {
+  rowPages: [number, number][]; dense: boolean; wide: boolean; hideFabric: boolean
+  rowMm: number; leftMm: number; pcMm: number; sizeMm: number; totMm: number; numPx: number; headPx: number; totPx: number
+}
+
+// A4 แนวนอน: กว้างใช้ได้ 279 มม. · ความสูงของแถวทั้งตาราง (ไม่รวมหัวตาราง) ราว 125 มม. เมื่อมีช่องเซ็นชื่อ
+export const SHEET_ROWS_PER_PAGE = 7
+const SHEET_WIDTH_MM = 279
+const SHEET_ROWS_MM = 125
+const PX_PER_MM = 3.78
+const fitPx = (widthMm: number, chars: number, max: number) =>
+  Math.max(11, Math.min(max, Math.floor(((widthMm - 2.5) * PX_PER_MM) / (Math.max(chars, 1) * 0.62))))
+
+export function sheetLayout(data: PatternData, qty: CutQty): SheetLayout {
+  const sizes = orderedSizes(data, qty)
+  const rows = cutRows(data, qty)
+  const pieceCount = data.pieces.length
+  const pages = Math.max(1, Math.ceil(pieceCount / SHEET_ROWS_PER_PAGE))
+  const per = Math.max(1, Math.ceil(pieceCount / pages))
   const rowPages: [number, number][] = []
-  for (let i = 0; i < Math.max(pieceCount, 1); i += SHEET_ROWS_PER_PAGE) rowPages.push([i, Math.min(i + SHEET_ROWS_PER_PAGE, pieceCount)])
-  return { rowPages, dense: pieceCount > 5, wide: sizeCount > 8 }
+  for (let i = 0; i < Math.max(pieceCount, 1); i += per) rowPages.push([i, Math.min(i + per, pieceCount)])
+  const dense = per > 5
+  const wide = sizes.length > 8
+  const leftMm = wide ? 50 : 74
+  const tableMm = SHEET_WIDTH_MM - leftMm - 5
+  const totMm = wide ? 18 : 22
+  const pcMin = wide ? 54 : 66
+  const n = Math.max(sizes.length, 1)
+  const sizeMm = Math.min(32, (tableMm - pcMin - totMm) / n)
+  const cells = [...Object.values(qty), ...rows.flatMap(r => r.bySize.map(c => c.count))]
+  const numChars = Math.max(1, ...cells.map(c => String(c ?? 0).length))
+  const totChars = Math.max(1, ...rows.map(r => String(r.total).length), String(qtyTotal(qty)).length)
+  return {
+    rowPages, dense, wide,
+    hideFabric: usedFabrics(data).length <= 1,
+    rowMm: Math.min(22, Math.floor((SHEET_ROWS_MM / (per + 1)) * 10) / 10),
+    leftMm, sizeMm, totMm,
+    pcMm: tableMm - totMm - sizeMm * n,
+    numPx: fitPx(sizeMm, numChars, 30),
+    headPx: fitPx(sizeMm, Math.max(1, ...sizes.map(s => s.id.length)), 26),
+    totPx: fitPx(totMm, totChars, 30),
+  }
 }
