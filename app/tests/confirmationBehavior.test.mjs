@@ -2144,3 +2144,19 @@ test('ฟอร์มใบยืนยัน: ใส่ถุงรายตั
   api.renderDoc()
   assert.match(els.get('#doc').innerHTML, /<span>ใส่ถุงรายตัว<\/span><b>แพ็ค 1\/1 \(รวมเสื้อกางเกง\)<\/b>/)
 })
+
+test('ฟอร์มใบยืนยัน: เย็บตามมาตรฐานโรงงานใส่หมายเหตุการเย็บได้ · ขึ้นเฉพาะใบโรงงาน', () => {
+  const { api, els, v } = filled()
+  assert.equal(v.sew_mode, 'เย็บตามมาตรฐานโรงงาน')
+  assert.equal(shownIds(api, v).has('sew_std_note'), true)
+  assert.equal(api.validate().some(m => m.id === 'fld_p_sew_std_note'), false)
+  v.sew_std_note = 'ติดเทปก้างปลาที่คอหลัง'
+  api.setCopy('fac')
+  api.renderDoc()
+  assert.match(els.get('#doc').innerHTML, /<span>หมายเหตุการเย็บถึงฝ่ายผลิต<\/span><b>ติดเทปก้างปลาที่คอหลัง<\/b>/)
+  api.setCopy('cust')
+  api.renderDoc()
+  assert.equal(els.get('#doc').innerHTML.includes('ติดเทปก้างปลา'), false)
+  v.sew_mode = 'ลูกค้ากำหนดวิธีเย็บเอง'
+  assert.equal(shownIds(api, v).has('sew_std_note'), false)
+})
