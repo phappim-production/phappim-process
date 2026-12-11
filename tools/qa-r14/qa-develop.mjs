@@ -54,7 +54,7 @@ try {
     await t.clickButton('แกะแพทเทิร์นจากของจริง')
     await t.fillInput('input[placeholder="เช่น L"]', 'L')
     await t.clickButton('XL', { exact: true })
-    await t.fillInput('input[type=number]', '3')
+    await t.fillInput('input[placeholder="ไม่ต้องทำตัวอย่าง เว้นว่าง"]', '3')
     await t.clickButton('เพิ่มงาน')
     await t.clickButton('หมวก (แก๊ป')
     await t.clickButton('ขึ้นตัวอย่าง', { index: 1 })

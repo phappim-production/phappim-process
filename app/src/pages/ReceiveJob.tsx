@@ -16,6 +16,7 @@ import { dueDateWarning, shortDate, thaiFullDate, yearOutOfRange } from '../prot
 import { leadDueDate, leadTimeFor } from '../proto/leadTime'
 import { COUNT_PENDING } from '../data/cutCount'
 import { Dialog, fieldClass, primaryBtn, secondaryBtn } from '../components/Dialog'
+import { digitsOnly, numericText } from '../components/numericInput'
 import { IconCheck, IconInbox, IconLock } from '../components/icons'
 import { StationIcon } from '../components/StationNav'
 import { STATION_THEME } from '../components/stationTheme'
@@ -226,7 +227,7 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
               <input value={draft.no} onChange={e => set('no', e.target.value)} placeholder="เช่น SC691451" className={fieldClass} disabled={noLocked} aria-describedby={noLocked ? 'form-locked' : undefined} />
             </label>
             <label className={label}>แก้ไขครั้งที่
-              <input type="number" min={0} inputMode="numeric" value={draft.rev || ''} placeholder="ใบแรกเว้นว่าง" onChange={e => set('rev', Math.max(0, Number(e.target.value) || 0))} className={fieldClass} />
+              <input {...numericText} value={draft.rev || ''} placeholder="ใบแรกเว้นว่าง" onChange={e => set('rev', Number(digitsOnly(e.target.value)) || 0)} className={fieldClass} />
             </label>
             <label className={`${label} sm:col-span-3`}>ชื่อลูกค้า / บริษัท
               <input value={draft.customer} onChange={e => set('customer', e.target.value)} className={fieldClass} />
@@ -243,7 +244,7 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <label className={label}><LockLabel locked={fromForm}>จำนวน{unit ? ` (${unit})` : ''}</LockLabel>
-              <input type="number" min={1} inputMode="numeric" value={draft.qty || ''} placeholder={cutAll ? COUNT_PENDING : undefined} onChange={e => set('qty', Math.max(0, Math.floor(Number(e.target.value) || 0)))} className={fieldClass} disabled={fromForm} aria-describedby={fromForm ? 'form-locked' : undefined} />
+              <input {...numericText} value={draft.qty || ''} placeholder={cutAll ? COUNT_PENDING : undefined} onChange={e => set('qty', Number(digitsOnly(e.target.value)) || 0)} className={fieldClass} disabled={fromForm} aria-describedby={fromForm ? 'form-locked' : undefined} />
             </label>
             <label className={label}>ผลิตเผื่อเสีย
               <input type="number" min={0} inputMode="numeric" value={draft.spare || ''} placeholder="0" onChange={e => set('spare', Math.max(0, Math.floor(Number(e.target.value) || 0)))} className={fieldClass} />
