@@ -29,6 +29,12 @@ describe('แปลภาษาพม่า', () => {
     for (const [th, my] of Object.entries(MY)) expect(formal.test(my), `${th} → ${my}`).toBe(false)
   })
 
+  it('ซ้าย/ขวา อยู่หน้าส่วนของเสื้อแบบที่พม่าพูด ไม่เรียงตามไทย', () => {
+    for (const [th, my] of Object.entries(MY)) expect(/\S (ဘယ်|ညာ)$/.test(my), `${th} → ${my}`).toBe(false)
+    expect(MY['แขนซ้าย']).toBe('ဘယ်ဘက် လက်')
+    expect(MY['หน้าอกขวา']).toBe('ညာဘက် ရင်ဘတ်')
+  })
+
   it('ไม่มีคำแปล = แสดงไทยเดิม', () => {
     expect(translate('my', 'ข้อความที่ยังไม่มีคำแปล')).toBe('ข้อความที่ยังไม่มีคำแปล')
   })
