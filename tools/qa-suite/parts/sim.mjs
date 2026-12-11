@@ -10,9 +10,9 @@ const SERVICE = {
   press_only: { product: 'svc_press', spec: no => ({ product: 'svc_press', h: { doc_no: no }, p: {} }) },
   dtf_only: { product: 'svc_dtf', spec: no => ({ product: 'svc_dtf', h: { doc_no: no }, p: { svc_dtf: { film_source: 'โรงงานทำฟิล์ม' } } }) },
 }
-const ROUTES = ['normal', 'normal', 'dtf', 'print_emb', 'print_dtf', 'dtf_flat', 'print_dtf_flat', 'cut_only', 'outside', 'sew_only', 'print_only', 'print_press_only', 'press_only', 'dtf_only']
+const ROUTES = ['normal', 'normal', 'dtf', 'print_emb', 'print_dtf', 'dtf_flat', 'print_dtf_flat', 'emb_dtf', 'emb_dtf_flat', 'cut_only', 'outside', 'sew_only', 'print_only', 'print_press_only', 'press_only', 'dtf_only']
 // เส้นทางที่ใช้ได้กับสินค้าบางหมวดเท่านั้น (ฐานข้อมูลปฏิเสธเสื้อผ้า)
-const PRODUCT_OF = { dtf_flat: 'banner', print_dtf_flat: 'banner' }
+const PRODUCT_OF = { dtf_flat: 'banner', print_dtf_flat: 'banner', emb_dtf_flat: 'banner' }
 // คำตอบที่ถูกต้องตามกฎ (ไม่ใช่บั๊ก): เครื่อง/จักรเต็ม ต้องรอคิว
 const BUSY = /เต็ม|ไม่ว่าง|ไม่พอ|กำลังทำครบ|รอคิว/
 

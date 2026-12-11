@@ -34,6 +34,7 @@ export function specProduct(spec: Spec): string | null {
   return text(part(spec, 'svc_sew').garment_code) || null
 }
 
+export const SERVICE_ROUTE_HINT = 'งานที่ลูกค้าส่งของมา เย็บ / พิมพ์ / รีด / DTF อย่างเดียว: เลือกสินค้า "งานบริการ" ก่อน แล้วเส้นทางเหล่านี้จะขึ้นให้เลือก (หรือทำใบงานบริการในฟอร์มใบยืนยัน ระบบเลือกเส้นทางให้เอง) · ตัดอย่างเดียวใช้ "ตัดงานลูกค้า"'
 export const CUSTOMER_FABRIC_HINT = 'ลูกค้าส่งผ้ามาเอง: ผ้าผืนที่ต้องตัดใช้เส้นทาง "ไม่มีงานพิมพ์" (ตัด → เย็บ) · ผ้าที่ตัดมาแล้วเย็บอย่างเดียว ให้ทำใบ "เย็บอย่างเดียว" ในหมวดงานบริการของฟอร์มใบยืนยันแทนใบนี้'
 
 export function customerFabric(spec: Spec): boolean {
