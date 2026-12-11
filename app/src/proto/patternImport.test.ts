@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boardFromOps, buildPatternData, defaultSizes, guessPieces, MAX_SHAPE_PATH, patternIssues, teeAssign, type Board, type PdfOpCodes, type Shape } from './patternImport'
+import { boardFromOps, buildPatternData, defaultSizes, guessPieces, guessSizes, MAX_SHAPE_PATH, pageLabel, patternIssues, teeAssign, type Board, type PdfOpCodes, type Shape } from './patternImport'
 
 const OPS: PdfOpCodes = {
   save: 10, restore: 11, transform: 12, constructPath: 91, paintFormXObjectBegin: 74, paintFormXObjectEnd: 75,
@@ -26,6 +26,15 @@ describe('อ่านเส้นชิ้นจากไฟล์ .ai (PDF)', 
     expect(s.box.h).toBeCloseTo(40)
     expect(s.area).toBeCloseTo(1200, 0)
     expect(s.d.startsWith('M10 80L40 80')).toBe(true)
+  })
+
+  it('ไฟล์ Large Canvas (UserUnit 10) ได้ขนาดจริง ไม่เล็กลง 10 เท่า', () => {
+    const view: [number, number, number, number] = [0, 0, 15 * CM, 7 * CM]
+    const b = boardFromOps([OPS.constructPath], [[OPS.stroke, [rect(0, 0, 4.6 * CM, 6.7 * CM)], null]], OPS, view, 10)
+    expect(b.w).toBeCloseTo(150)
+    expect(b.h).toBeCloseTo(70)
+    expect(b.shapes[0].box.w).toBeCloseTo(46)
+    expect(b.shapes[0].box.h).toBeCloseTo(67)
   })
 
   it('form XObject ที่ pdf.js ส่ง matrix เป็น Float32Array ยังเลื่อน/ย่อชิ้นถูกที่', () => {
@@ -76,8 +85,8 @@ describe('อ่านเส้นชิ้นจากไฟล์ .ai (PDF)', 
   })
 })
 
-const shape = (x: number, y: number, w: number, h: number, area = w * h, cy = y + h / 2): Shape =>
-  ({ d: `M${x} ${y}h${w}v${h}h${-w}Z`, box: { x, y, w, h }, area, cy })
+const shape = (x: number, y: number, w: number, h: number, area = w * h, cy = y + h / 2, cx = x + w / 2): Shape =>
+  ({ d: `M${x} ${y}h${w}v${h}h${-w}Z`, box: { x, y, w, h }, area, cx, cy })
 const teeBoard = (flipSleeves = false): Board => ({
   w: 150, h: 80,
   shapes: [
@@ -124,5 +133,50 @@ describe('ข้อมูลแพทเทิร์นที่ส่งบั�
     expect(data.sizes.map(s => s.id)).toEqual(['XL'])
     expect(data.sizes[0].shapes.filter(s => s.turn).map(s => s.piece).sort()).toEqual(['sleeve_l', 'sleeve_r'])
     expect(data.pieces.find(p => p.key === 'sleeve_l')?.mirror).toBe(true)
+  })
+})
+
+describe('ไซซ์ของแต่ละหน้า', () => {
+  const page = (label?: string, empty = false): Board => ({ w: 150, h: 80, shapes: empty ? [] : [shape(0, 0, 40, 60)], ...(label ? { label } : {}) })
+
+  it('อ่านไซซ์ที่เขียนในหน้า · ตัวพิมพ์เล็กได้ · คำที่ไม่ใช่ไซซ์แต่ซ้ำมากกว่าแพ้คำที่เป็นไซซ์', () => {
+    expect(pageLabel(['SS', 'SS', ' ', 'SS'])).toBe('SS')
+    expect(pageLabel(['ผ้า', 'ผ้า', 'ผ้า', 'xl'])).toBe('xl')
+    expect(pageLabel(['68', '68'])).toBe('68')
+    expect(pageLabel([])).toBeUndefined()
+    expect(guessSizes([page('7XL'), page('8XL'), page('68')], 'เสื้อฮาวาย แขนสั้น 7XL-อก68.ai')).toEqual(['7XL', '8XL', ''])
+    expect(guessSizes([page('s'), page('S'), page('m', true)])).toEqual(['S', '', ''])
+  })
+
+  it('ไม่มีไซซ์ในหน้า ใช้ไซซ์แรกในชื่อไฟล์แล้วเรียงต่อ · ไม่มีในชื่อเริ่ม SS', () => {
+    expect(guessSizes([page(), page(), page()], 'เสื้อฮาวาย แขนสั้น S-6XL.ai')).toEqual(['S', 'M', 'L'])
+    expect(guessSizes([page(), page(), page()], 'เสื้อคอคางหมู แขนสั้น SS-10XL.ai')).toEqual(['SS', 'S', 'M'])
+    expect(guessSizes([page(), page(undefined, true), page()], 'โปโล 7XL-8XL.ai')).toEqual(['7XL', '', '8XL'])
+    expect(guessSizes([page(), page()], 'แบบใหม่.ai')).toEqual(['SS', 'S'])
+  })
+
+  it('ชิ้นคู่ซ้าย-ขวาพื้นที่เท่ากัน ได้ชื่อเดียวกันทุกไซซ์ แม้สลับลำดับหรือวางกลับหัวในไฟล์', () => {
+    const left = (x: number, flip = false) => shape(x, 0, 40, 70, 2400, flip ? 32 : 38, flip ? x + 17 : x + 23)
+    const right = (x: number) => shape(x, 0, 40, 70, 2400, 38, x + 17)
+    const back = shape(100, 0, 50, 70, 3300)
+    const a = guessPieces([
+      { w: 150, h: 80, shapes: [left(0), right(45), back] },
+      { w: 150, h: 80, shapes: [right(0), back, left(50, true)] },
+    ])
+    expect(a.assign[0][0]).toBe(a.assign[1][2])
+    expect(a.assign[0][1]).toBe(a.assign[1][0])
+    expect(a.assign[0][2]).toBe(a.assign[1][1])
+    const data = buildPatternData([{ w: 150, h: 80, shapes: [left(0), right(45), back] }, { w: 150, h: 80, shapes: [right(0), back, left(50, true)] }], ['M', 'L'], a.pieces, a.assign)
+    expect(data.sizes.map(s => s.shapes.filter(x => x.turn).length)).toEqual([0, 1])
+    expect(data.sizes[1].shapes.find(x => x.turn)?.piece).toBe(a.assign[0][0])
+  })
+
+  it('ชิ้นเล็กกลับหัว ดูจากไซซ์ส่วนใหญ่ · ตัวเสื้อดูจากด้านแคบอยู่บน', () => {
+    const body = (flip: boolean) => shape(0, 0, 50, 70, 3300, flip ? 33 : 37)
+    const pocket = (flip: boolean) => shape(60, 0, 12, 15, 160, flip ? 8 : 7)
+    const boards = [false, false, true].map(flip => ({ w: 150, h: 80, shapes: [body(true), pocket(flip)] }))
+    const a = guessPieces(boards)
+    const data = buildPatternData(boards, ['M', 'L', 'XL'], a.pieces, a.assign)
+    expect(data.sizes.map(s => s.shapes.filter(x => x.turn).map(x => x.piece))).toEqual([['p1'], ['p1'], ['p1', 'p2']])
   })
 })

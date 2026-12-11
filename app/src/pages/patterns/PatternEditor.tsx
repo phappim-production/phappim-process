@@ -6,7 +6,7 @@ import type { ProductRow } from '../../data/live'
 import { savePattern, type PatternFile } from '../../data/patterns'
 import type { PatternRow } from '../../proto/cutOrder'
 import {
-  buildPatternData, defaultSizes, FABRIC_LABEL, guessPieces, PATTERN_SIZES, patternIssues, pieceColor,
+  buildPatternData, FABRIC_LABEL, guessPieces, guessSizes, PATTERN_SIZES, patternIssues, pieceColor,
   type Board, type Fabric, type PatternSize, type PieceDef,
 } from '../../proto/patternImport'
 
@@ -45,8 +45,7 @@ export function PatternEditor({ source, pattern, products, takenNames, onCancel,
   const [product, setProduct] = useState(pattern?.product ?? (guess.pieces[0]?.key === 'front' ? products.find(p => p.code === 'tshirt')?.code ?? '' : ''))
   const [pieces, setPieces] = useState<PieceDef[]>(() => pattern?.data.pieces.map(p => ({ ...p })) ?? guess.pieces)
   const [sizes, setSizes] = useState<(PatternSize | '')[]>(() => {
-    const ids = defaultSizes(boards.length)
-    return boards.map((b, i) => (b.shapes.length ? ids[i] ?? '' : ''))
+    return guessSizes(boards, source?.fileName)
   })
   const [assign, setAssign] = useState<(string | null)[][]>(() => guess.assign)
   const [busy, setBusy] = useState(false)
@@ -150,6 +149,7 @@ export function PatternEditor({ source, pattern, products, takenNames, onCancel,
                   {PATTERN_SIZES.map(s => <option key={s} value={s}>ไซซ์ {s}</option>)}
                 </select>
               </div>
+              {b.label && <p className="m-0 text-sm text-muted">ในไฟล์เขียนว่า “{b.label}”</p>}
               <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-2">
                 <figure className="m-0 grid gap-0.5 text-center text-xs text-muted">
                   <img src={source.file.thumbs[i]} alt={`ไฟล์จริงหน้า ${i + 1}`} className="w-full rounded border border-line bg-white" />
