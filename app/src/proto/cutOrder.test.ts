@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanQty, cutRows, middleSize, normalizePatternData, qtyFromJob, qtyTotal, sizeRange, sortForJob, usedFabrics, type PatternRow } from './cutOrder'
+import { cleanQty, cutRows, jobSizeQty, middleSize, normalizePatternData, qtyFromJob, qtyTotal, sizeRange, sheetLayout, sortForJob, usedFabrics, type PatternRow } from './cutOrder'
 import type { PatternData } from './patternImport'
 
 const shape = (piece: string) => ({ piece, d: 'M0 0L1 0L1 1Z', box: [0, 0, 1, 1] as [number, number, number, number] })
@@ -50,5 +50,20 @@ describe('ใบสั่งตัด', () => {
   it('ช่วงไซซ์และผ้าที่ใช้', () => {
     expect(sizeRange(data)).toBe('S – XL')
     expect(usedFabrics(data)).toEqual(['main', 'rib'])
+  })
+
+  it('ใบพิมพ์: เกิน 5 ชิ้นขึ้นหน้าใหม่และย่อแถว · เกิน 8 ไซซ์ย่อคอลัมน์', () => {
+    expect(sheetLayout(5, 6)).toEqual({ rowPages: [[0, 5]], dense: false, wide: false })
+    expect(sheetLayout(10, 12)).toEqual({ rowPages: [[0, 5], [5, 10]], dense: true, wide: true })
+    expect(sheetLayout(11, 3).rowPages).toEqual([[0, 5], [5, 10], [10, 11]])
+  })
+
+  it('จำนวนจากใบยืนยันรวม 9XL / 10XL และไซซ์แปลกที่ตัวอ่านใบยืนยันไม่รู้จัก', () => {
+    const job = jobSizeQty({ M: 10, L: 0 }, [{ name: '9xl', qty: 20 }, { name: '10XL ', qty: 5 }, { name: 'รอบอก 60', qty: 3 }])
+    expect(job).toEqual({ M: 10, '9XL': 20, '10XL': 5, 'รอบอก 60': 3 })
+    const nine: PatternData = { pieces: data.pieces, sizes: [{ ...data.sizes[0], id: '9XL' }, data.sizes[2]] }
+    const r = qtyFromJob(job, nine)
+    expect(r.qty).toEqual({ '9XL': 20, M: 10 })
+    expect(r.missing).toEqual([{ size: '10XL', qty: 5 }, { size: 'รอบอก 60', qty: 3 }])
   })
 })

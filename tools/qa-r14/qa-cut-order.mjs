@@ -207,6 +207,60 @@ try {
     return 'ฉบับ 2 เป็นฉบับใช้ · ฉบับ 1 ยังเปิดดูได้'
   })
 
+  await step('many-pieces-and-sizes-fit-a4', async () => {
+    const SIZES = ['SS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '6XL', '7XL', '8XL']
+    const pieces = Array.from({ length: 10 }, (_, i) => ({ key: `p${i + 1}`, th: `ชิ้นทดสอบยาวมาก ${i + 1}`, per: i === 2 ? 2 : 1, fabric: i === 9 ? 'rib' : 'main' }))
+    const data = { pieces, sizes: SIZES.map(id => ({ id, w: 150, h: 120, shapes: pieces.map((p, i) => ({ piece: p.key, d: `M${(i % 5) * 30} ${Math.floor(i / 5) * 50}h25v40h-25Z`, box: [(i % 5) * 30, Math.floor(i / 5) * 50, 25, 40] })) })) }
+    const [{ r: pattern }] = await as(id('prod1'), `public.save_pattern(null, 0, 'โปโลทดสอบ 10 ชิ้น', null, null, $2::jsonb) as r`, [JSON.stringify(data)])
+    const [{ id: big }] = await as(id('admin1'), `public.receive_job(p_confirmation_no => 'SC889002', p_customer_name => 'ร้านทดสอบไซซ์ครบ', p_job_name => 'เสื้อโปโลบริษัท', p_product_type_code => 'tshirt',
+      p_qty => 15000, p_unit => 'ตัว', p_due_date => (current_date + 30), p_route_code => 'cut_only', p_confirmation_pdf_path => null,
+      p_spare_qty => 0, p_confirmation_rev => 0, p_spec => '{}'::jsonb, p_needs_sample => false) as id`, [])
+    await as(id('prod1'), `public.issue_cut_order($2::uuid, $3::uuid, 1, $4::jsonb, '{}'::jsonb, null) as r`, [big, pattern.id, JSON.stringify(Object.fromEntries(SIZES.map(s => [s, 1250])))])
+    await h.goto('prod1', `#/cut-order?id=${big}`, 1440)
+    await h.waitText('พิมพ์ใบสั่งตัด')
+    const over = await h.ev(() => {
+      const out = []
+      document.querySelectorAll('.cs-page').forEach((pg, i) => {
+        const parts = [...pg.children].map(c => `${c.className.split(' ')[0]}=${Math.round(c.getBoundingClientRect().height)}`).join(' ')
+        const rowsH = [...pg.querySelectorAll('.cs-table tr')].map(r => Math.round(r.getBoundingClientRect().height)).join('/')
+        if (pg.scrollHeight > pg.clientHeight + 1 || pg.scrollWidth > pg.clientWidth + 1) out.push(`หน้า ${i + 1} ล้น ${pg.scrollWidth}×${pg.scrollHeight} > ${pg.clientWidth}×${pg.clientHeight} (${parts} · แถว ${rowsH})`)
+        pg.querySelectorAll('.cs-table th, .cs-table td').forEach(c => { if (c.scrollWidth > c.clientWidth + 1) out.push(`หน้า ${i + 1} ช่อง "${c.textContent.trim().slice(0, 20)}" ล้น`) })
+        pg.querySelectorAll('.cs-left').forEach(c => { if (c.scrollWidth > c.clientWidth + 1) out.push(`หน้า ${i + 1} ช่องผังซ้ายล้น ${c.scrollWidth} > ${c.clientWidth}`) })
+      })
+      return { out, pages: document.querySelector('.cs-sheet')?.querySelectorAll('.cs-page').length ?? 0 }
+    })
+    if (over.out.length) throw new Error(over.out.slice(0, 5).join(' · '))
+    if (over.pages !== 2 + 3) throw new Error(`ควรมี 2 หน้าตาราง + 3 หน้าผัง ได้ ${over.pages}`)
+    const pdf = await h.printPdf('cut-many')
+    const raw = (await import('node:fs')).readFileSync(pdf.path, 'latin1')
+    const pages = (raw.match(/\/Type\s*\/Page[^s]/g) ?? []).length
+    if (pages !== 5) throw new Error(`PDF ${pages} หน้า`)
+    await h.ev(() => {
+      for (const el of document.body.children) if (!el.classList.contains('cut-print')) el.style.display = 'none'
+      document.querySelector('.cut-print').style.display = 'block'
+    })
+    await h.screenshot('cut-many-print', { fullPage: true })
+    await h.ev(() => {
+      for (const el of document.body.children) el.style.display = ''
+    })
+    return '10 ชิ้น × 12 ไซซ์ × 1,250 ตัว: ตาราง 2 หน้า + ผัง 3 หน้า ไม่มีช่องล้น · PDF 5 หน้า'
+  })
+
+  await step('double-click-issues-once', async () => {
+    await h.goto('prod1', `#/cut-order?id=${job}`, 1440)
+    await h.clickButton('ออกใบสั่งตัดใหม่')
+    await h.waitText('ออกใบสั่งตัด ฉบับที่ 3')
+    await h.ev(() => {
+      const b = [...document.querySelectorAll('button')].find(x => /^ออกใบสั่งตัด · /.test(x.textContent.trim()))
+      b.click(); b.click(); b.click()
+    })
+    await h.waitText('ออกใบสั่งตัดฉบับที่ 3 แล้ว')
+    await new Promise(r => setTimeout(r, 800))
+    const [{ n }] = await sql('select count(*)::int n from public.job_cut_orders where job_id = $1', [job])
+    if (n !== 3) throw new Error(`มีใบ ${n} ฉบับ (ควรเป็น 3)`)
+    return 'กดรัว 3 ครั้งได้ใบเดียว'
+  })
+
   if (process.env.QA_PATTERN_FILE) {
     await step('real-file-local-only', async () => {
       await h.goto('prod1', '#/patterns', 1440)

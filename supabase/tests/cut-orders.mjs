@@ -76,6 +76,7 @@ export async function cutOrderTests({ db, ok }) {
     const edited = await pass('แอดมินแก้แพทเทิร์นได้', U.admin, save(pid, 1, 'เสื้อคอกลม แขนสั้น'))
     ok('แก้แล้วเป็นฉบับ 2', edited?.version === 2)
     await reject('ฉบับเก่าแก้ทับไม่ได้', U.prod, save(pid, 1, 'เสื้อคอกลม แขนสั้น'), /มีคนแก้แพทเทิร์นนี้ก่อนหน้านี้แล้ว/)
+    await reject('ไม่ส่งเลขฉบับ แก้ทับไม่ได้', U.prod, save(pid, 'null', 'เสื้อคอกลม แขนสั้น'), /มีคนแก้แพทเทิร์นนี้ก่อนหน้านี้แล้ว/)
     ok('บันทึกการนำเข้าและแก้ลง audit_log', (await one(`select count(*)::int n from public.audit_log where table_name = 'patterns' and row_key = $1`, [pid])).n === 2)
 
     const job = await receive('SC-CUT-A')
@@ -87,6 +88,8 @@ export async function cutOrderTests({ db, ok }) {
     await reject('จำนวน 0 ออกไม่ได้', U.prod, issue(job, pid, 2, { S: 0 }), /จำนวนไซซ์ S ต้องเป็นจำนวนเต็ม/)
     await reject('จำนวนทศนิยม ออกไม่ได้', U.prod, issue(job, pid, 2, { S: 1.5 }), /จำนวนไซซ์ S ต้องเป็นจำนวนเต็ม/)
     await reject('จำนวนเป็นข้อความ ออกไม่ได้', U.prod, issue(job, pid, 2, { S: '20' }), /จำนวนไซซ์ S ต้องเป็นจำนวนเต็ม/)
+    await reject('จำนวนเกินหลัก บอกเป็นภาษาไทย', U.prod, issue(job, pid, 2, { S: 3000000000 }), /จำนวนไซซ์ S ต้องเป็นจำนวนเต็ม 1–100000/)
+    await reject('ไม่ส่งเลขฉบับแพทเทิร์น ออกไม่ได้', U.prod, issue(job, pid, 'null', { S: 20 }), /แพทเทิร์นนี้เพิ่งถูกแก้/)
 
     const seq1 = await pass('ฝ่ายผลิตออกใบสั่งตัด', U.prod, issue(job, pid, 2, { S: 20, L: 30 }, { main: ' คอตตอน · ดำ ', rib: 'ผ้าริบ', bad: 'x' }, 'ตัดผ้าดำก่อน'))
     ok('ใบแรกเป็นฉบับ 1', seq1 === 1)

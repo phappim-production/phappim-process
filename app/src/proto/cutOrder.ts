@@ -47,6 +47,19 @@ export function sortForJob(patterns: PatternRow[], productCode: string | null | 
 }
 
 // จำนวนต่อไซซ์จากใบยืนยัน · ไซซ์ที่แพทเทิร์นไม่มีแยกไว้เตือน ไม่ใส่ในใบสั่งตัด
+// ใบยืนยันมีไซซ์ถึง 10XL แต่ตัวอ่านใบยืนยันรู้จักถึง 8XL · 9XL/10XL และไซซ์แปลกอยู่ใน otherSizes
+export function jobSizeQty(qty: Partial<Record<string, number>>, otherSizes: { name: string; qty: number }[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [size, n] of Object.entries(qty)) if (n && n > 0) out[size] = n
+  for (const o of otherSizes) {
+    if (!(o.qty > 0)) continue
+    const name = o.name.trim()
+    const key = PATTERN_SIZES.find(s => s === name.toUpperCase()) ?? name
+    out[key] = (out[key] ?? 0) + o.qty
+  }
+  return out
+}
+
 export function qtyFromJob(jobQty: Partial<Record<string, number>>, data: PatternData): { qty: CutQty; missing: { size: string; qty: number }[] } {
   const have = new Set<string>(patternSizes(data))
   const qty: CutQty = {}
@@ -96,4 +109,12 @@ export function cleanQty(input: Partial<Record<string, string | number>>, data: 
     if (Number.isInteger(n) && n > 0) out[id] = Math.min(n, 100000)
   }
   return out
+}
+
+// A4 แนวนอนหน้าหนึ่งใส่แถวชิ้นได้ 5 แถวพร้อมช่องเซ็นชื่อ แม้ชื่อชิ้นยาว 2 บรรทัด · เกิน 8 ไซซ์ย่อคอลัมน์
+export const SHEET_ROWS_PER_PAGE = 5
+export function sheetLayout(pieceCount: number, sizeCount: number): { rowPages: [number, number][]; dense: boolean; wide: boolean } {
+  const rowPages: [number, number][] = []
+  for (let i = 0; i < Math.max(pieceCount, 1); i += SHEET_ROWS_PER_PAGE) rowPages.push([i, Math.min(i + SHEET_ROWS_PER_PAGE, pieceCount)])
+  return { rowPages, dense: pieceCount > 5, wide: sizeCount > 8 }
 }

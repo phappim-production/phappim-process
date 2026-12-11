@@ -38,9 +38,15 @@ const mul = (m: Matrix, n: Matrix): Matrix => [
   m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5],
 ]
 const num = (n: number) => String(Math.round(n * 100) / 100)
+const MIN_STEP_CM = 0.05
+export const MAX_SHAPE_PATH = 40000
+export const MAX_PATTERN_BYTES = 600 * 1024
 
-function isMatrix(v: unknown): v is Matrix {
-  return Array.isArray(v) && v.length === 6 && v.every(x => typeof x === 'number')
+// pdf.js 6 ส่ง matrix ของ form XObject เป็น Float32Array ไม่ใช่ array ธรรมดา
+function toMatrix(v: unknown): Matrix | null {
+  if (!Array.isArray(v) && !ArrayBuffer.isView(v)) return null
+  const m = Array.from(v as ArrayLike<unknown>)
+  return m.length === 6 && m.every(x => typeof x === 'number' && Number.isFinite(x)) ? (m as Matrix) : null
 }
 function pathData(arg: unknown): ArrayLike<number> | null {
   if (!Array.isArray(arg) || !arg.length) return null
@@ -76,7 +82,10 @@ function shapeFromPath(data: ArrayLike<number>, ctm: Matrix, view: [number, numb
   while (i < data.length) {
     const op = data[i++]
     if (op === DRAW.moveTo || op === DRAW.lineTo) {
-      cur = map(data[i], data[i + 1]); i += 2
+      const next = map(data[i], data[i + 1]); i += 2
+      // เส้นจากโปรแกรม CAD เป็นจุดถี่หลายพันจุด · จุดที่ห่างจุดก่อนไม่ถึง 0.5 มม. ตัดทิ้ง ไม่ให้เกินขนาดที่ฐานข้อมูลรับ
+      if (op === DRAW.lineTo && Math.hypot(next[0] - cur[0], next[1] - cur[1]) < MIN_STEP_CM) continue
+      cur = next
       d.push((op === DRAW.moveTo ? 'M' : 'L') + num(cur[0]) + ' ' + num(cur[1]))
       flat.push(cur)
     } else if (op === DRAW.curveTo || op === DRAW.quadraticCurveTo) {
@@ -123,11 +132,11 @@ export function boardFromOps(fnArray: number[], argsArray: unknown[], ops: PdfOp
     const args = argsArray[i]
     if (fn === ops.save) stack.push(ctm)
     else if (fn === ops.restore) ctm = stack.pop() ?? [1, 0, 0, 1, 0, 0]
-    else if (fn === ops.transform && isMatrix(args)) ctm = mul(args, ctm)
+    else if (fn === ops.transform && toMatrix(args)) ctm = mul(toMatrix(args) as Matrix, ctm)
     else if (fn === ops.paintFormXObjectBegin) {
       stack.push(ctm)
-      const m = Array.isArray(args) ? args[0] : null
-      if (isMatrix(m)) ctm = mul(m, ctm)
+      const m = toMatrix(Array.isArray(args) ? args[0] : null)
+      if (m) ctm = mul(m, ctm)
     } else if (fn === ops.paintFormXObjectEnd) ctm = stack.pop() ?? [1, 0, 0, 1, 0, 0]
     else if (fn === ops.constructPath && Array.isArray(args) && strokes.has(args[0] as number)) {
       const data = pathData(args[1])
@@ -194,6 +203,12 @@ export function patternIssues(boards: Board[], sizes: (PatternSize | '')[], piec
     if (!b.shapes.length) out.push(`ไซซ์ ${id} ไม่มีเส้นชิ้น`)
   })
   if (!seen.size) out.push('เลือกไซซ์อย่างน้อย 1 หน้า')
+  if (out.length) return out
+  const data = buildPatternData(boards, sizes, pieces, assign)
+  for (const size of data.sizes) for (const sh of size.shapes) {
+    if (sh.d.length > MAX_SHAPE_PATH) out.push(`ไซซ์ ${size.id} ${pieces.find(p => p.key === sh.piece)?.th ?? sh.piece}: เส้นมีจุดถี่เกินไป · ใน Illustrator เลือกชิ้นนี้ แล้วกด Object → Path → Simplify แล้วนำเข้าใหม่`)
+  }
+  if (!out.length && new Blob([JSON.stringify(data)]).size > MAX_PATTERN_BYTES) out.push('แพทเทิร์นนี้ใหญ่เกิน 600 KB · ลดไซซ์ที่ใช้ หรือ Simplify เส้นใน Illustrator แล้วนำเข้าใหม่')
   return out
 }
 

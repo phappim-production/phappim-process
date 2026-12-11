@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boardFromOps, buildPatternData, defaultSizes, guessPieces, patternIssues, teeAssign, type Board, type PdfOpCodes, type Shape } from './patternImport'
+import { boardFromOps, buildPatternData, defaultSizes, guessPieces, MAX_SHAPE_PATH, patternIssues, teeAssign, type Board, type PdfOpCodes, type Shape } from './patternImport'
 
 const OPS: PdfOpCodes = {
   save: 10, restore: 11, transform: 12, constructPath: 91, paintFormXObjectBegin: 74, paintFormXObjectEnd: 75,
@@ -26,6 +26,34 @@ describe('อ่านเส้นชิ้นจากไฟล์ .ai (PDF)', 
     expect(s.box.h).toBeCloseTo(40)
     expect(s.area).toBeCloseTo(1200, 0)
     expect(s.d.startsWith('M10 80L40 80')).toBe(true)
+  })
+
+  it('form XObject ที่ pdf.js ส่ง matrix เป็น Float32Array ยังเลื่อน/ย่อชิ้นถูกที่', () => {
+    const view: [number, number, number, number] = [0, 0, 100 * CM, 100 * CM]
+    const b = boardFromOps(
+      [OPS.paintFormXObjectBegin, OPS.constructPath, OPS.paintFormXObjectEnd, OPS.constructPath],
+      [[new Float32Array([2, 0, 0, 2, 5 * CM, 0]), null], [OPS.stroke, [rect(0, 0, 10 * CM, 10 * CM)], null], null,
+        [OPS.stroke, [rect(0, 0, 10 * CM, 10 * CM)], null]],
+      OPS, view,
+    )
+    expect(b.shapes.map(s => [Math.round(s.box.x), Math.round(s.box.w)])).toEqual([[5, 20], [0, 10]])
+  })
+
+  it('เส้นจุดถี่จาก CAD ตัดจุดที่ห่างไม่ถึง 0.5 มม. · ยังเกินขนาดบอกให้ Simplify', () => {
+    const view: [number, number, number, number] = [0, 0, 100 * CM, 100 * CM]
+    const dense = [0, 0, 0]
+    for (let k = 1; k <= 4000; k++) dense.push(1, (k / 4000) * 20 * CM, 0)
+    dense.push(1, 20 * CM, 20 * CM, 1, 0, 20 * CM, 4)
+    const b = boardFromOps([OPS.constructPath], [[OPS.stroke, [new Float32Array(dense)], null]], OPS, view)
+    expect(b.shapes[0].d.split('L').length).toBeLessThan(450)
+    expect(b.shapes[0].box.w).toBeCloseTo(20)
+    const zig = [0, 0, 0]
+    for (let k = 1; k <= 6000; k++) zig.push(1, (k / 6000) * 90 * CM, (k % 2) * CM)
+    zig.push(4)
+    const big = boardFromOps([OPS.constructPath], [[OPS.stroke, [new Float32Array(zig)], null]], OPS, view)
+    expect(big.shapes[0].d.length).toBeGreaterThan(MAX_SHAPE_PATH)
+    const issues = patternIssues([big], ['M'], [{ key: 'a', th: 'ตัวหน้า', per: 1, fabric: 'main' }], [['a']])
+    expect(issues).toEqual([expect.stringContaining('ไซซ์ M ตัวหน้า: เส้นมีจุดถี่เกินไป')])
   })
 
   it('ไม่นับตัวหนังสือแบบระบายทึบ เส้นตัดขอบ (clip) และจุดเล็ก', () => {

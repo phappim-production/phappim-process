@@ -94,17 +94,21 @@ function CutOrderView({ data, job, canIssue, notice, setNotice, onReload }: {
   data: Ready; job: CutJob; canIssue: boolean; notice: string | null; setNotice: (text: string | null) => void; onReload: () => void
 }) {
   const [seq, setSeq] = useState(data.orders[0]?.seq ?? 0)
-  const [issuing, setIssuing] = useState(canIssue && data.orders.length === 0)
-  const order = data.orders.find(o => o.seq === seq) ?? null
   const closed = job.phase === 'cancelled' || job.phase === 'done'
-  const print = () => requestAnimationFrame(() => void printWhenFontsReady())
+  const [issuing, setIssuing] = useState(canIssue && !closed && data.orders.length === 0)
+  const order = data.orders.find(o => o.seq === seq) ?? null
+  const print = async () => {
+    // ใบเป็นตัวพม่า · ฟอนต์พม่าโหลดเมื่อมีตัวอักษรบนจอ ถ้าพิมพ์ก่อนโหลดเสร็จจะออกเป็นสี่เหลี่ยม
+    await Promise.race([document.fonts.load('700 16px "Noto Sans Myanmar"', 'ညှပ်').catch(() => undefined), new Promise(r => setTimeout(r, 4000))])
+    requestAnimationFrame(() => void printWhenFontsReady())
+  }
 
   return (
     <div className="mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1fr)] gap-3 p-3 sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-xl font-bold"><Tr th="ใบสั่งตัด" /> · {job.no}</h1>
         {order && !issuing && (
-          <button type="button" className={primaryBtn} onClick={print}><IconPrinter className="size-5" /><Tr th="พิมพ์ใบสั่งตัด" /></button>
+          <button type="button" className={primaryBtn} onClick={() => void print()}><IconPrinter className="size-5" /><Tr th="พิมพ์ใบสั่งตัด" /></button>
         )}
         {canIssue && !closed && !issuing && (
           <button type="button" className={secondaryBtn} onClick={() => { setIssuing(true); setNotice(null) }}>
@@ -169,6 +173,7 @@ function IssueForm({ job, patterns, nextSeq, onCancel, onDone }: {
   const [fabrics, setFabrics] = useState<Partial<Record<Fabric, string>>>({ main: job.fabric })
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const sending = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [openedAt] = useState(() => new Date().toISOString())
 
@@ -192,13 +197,16 @@ function IssueForm({ job, patterns, nextSeq, onCancel, onDone }: {
   } : null
 
   const submit = async () => {
-    if (!pattern || reason) return
+    if (!pattern || reason || sending.current) return
+    sending.current = true
     setBusy(true)
     setError(null)
     const res = await issueCutOrder(job.id, pattern, qty, Object.fromEntries(Object.entries(fabrics).filter(([, v]) => v?.trim())), note)
+    // ออกสำเร็จแล้วคงปุ่มไว้จนหน้าโหลดใบใหม่ ไม่ให้กดซ้ำได้ใบที่ 2
+    if (res.ok) { onDone(res.data); return }
+    sending.current = false
     setBusy(false)
-    if (res.ok) onDone(res.data)
-    else setError(res.reason)
+    setError(res.reason)
   }
 
   return (

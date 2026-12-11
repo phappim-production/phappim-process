@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { readJobSpec } from '../proto/placement'
 import { boardFromOps, type Board, type PatternData, type PdfOpCodes } from '../proto/patternImport'
-import { normalizePatternData, type CutQty, type PatternRow } from '../proto/cutOrder'
+import { jobSizeQty, normalizePatternData, type CutQty, type PatternRow } from '../proto/cutOrder'
 import type { Fabric } from '../proto/patternImport'
 import { rpc, type RpcResult } from './useFactoryData'
 import { thaiError } from './live'
@@ -62,7 +62,7 @@ export async function loadCutOrderPage(jobId: string): Promise<{ job: CutJob | n
   return {
     job: j && spec && {
       id: j.id, no: j.confirmation_no, customer: j.customer_name, jobName: j.job_name, qty: j.qty, unit: j.unit, due: j.due_date, phase: j.phase,
-      product: j.product_type_code, sizeQty: spec.qty, fabric: spec.fabric,
+      product: j.product_type_code, sizeQty: jobSizeQty(spec.qty, spec.otherSizes), fabric: spec.fabric,
     },
     orders: ((orders.data ?? []) as CutOrderDbRow[]).map(toCutOrder),
   }
@@ -90,10 +90,14 @@ export async function readPatternFile(file: File): Promise<{ ok: true; file: Pat
       stroke: O.stroke, closeStroke: O.closeStroke, fillStroke: O.fillStroke, eoFillStroke: O.eoFillStroke,
       closeFillStroke: O.closeFillStroke, closeEOFillStroke: O.closeEOFillStroke,
     }
+    if (pdf.numPages > 20) {
+      void task.destroy()
+      return { ok: false, reason: `ไฟล์นี้มี ${pdf.numPages} Artboard · นำเข้าได้ไม่เกิน 20 (1 Artboard = 1 ไซซ์) · แยกเป็นหลายไฟล์ก่อน` }
+    }
     const boards: Board[] = []
     const thumbs: string[] = []
     try {
-      for (let n = 1; n <= Math.min(pdf.numPages, 20); n++) {
+      for (let n = 1; n <= pdf.numPages; n++) {
         const page = await pdf.getPage(n)
         const list = await page.getOperatorList()
         const view = page.view as [number, number, number, number]
