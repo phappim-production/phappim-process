@@ -196,7 +196,7 @@ try {
     const raw = (await import('node:fs')).readFileSync(pdf.path, 'latin1')
     const pages = (raw.match(/\/Type\s*\/Page[^s]/g) ?? []).length
     const box = raw.match(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)/)
-    if (pdf.header !== '%PDF-' || pages !== 2) throw new Error(`PDF ${pages} หน้า`)
+    if (pdf.header !== '%PDF-' || pages !== 1) throw new Error(`PDF ${pages} หน้า`)
     if (!box || Number(box[1]) < Number(box[2])) throw new Error('ไม่ใช่แนวนอน ' + box?.slice(1).join('×'))
     return `PDF ${pages} หน้า แนวนอน ${box[1]}×${box[2]} pt`
   })
@@ -256,11 +256,11 @@ try {
       return { out, pages: document.querySelector('.cs-sheet')?.querySelectorAll('.cs-page').length ?? 0 }
     })
     if (over.out.length) throw new Error(over.out.slice(0, 5).join(' · '))
-    if (over.pages !== 2 + 3) throw new Error(`ควรมี 2 หน้าตาราง + 3 หน้าผัง ได้ ${over.pages}`)
+    if (over.pages !== 2) throw new Error(`ควรมีตาราง 2 หน้า ได้ ${over.pages}`)
     const pdf = await h.printPdf('cut-many')
     const raw = (await import('node:fs')).readFileSync(pdf.path, 'latin1')
     const pages = (raw.match(/\/Type\s*\/Page[^s]/g) ?? []).length
-    if (pages !== 5) throw new Error(`PDF ${pages} หน้า`)
+    if (pages !== 2) throw new Error(`PDF ${pages} หน้า`)
     await h.ev(() => {
       for (const el of document.body.children) if (!el.classList.contains('cut-print')) el.style.display = 'none'
       document.querySelector('.cut-print').style.display = 'block'
@@ -269,7 +269,7 @@ try {
     await h.ev(() => {
       for (const el of document.body.children) el.style.display = ''
     })
-    return '10 ชิ้น × 12 ไซซ์ × 1,250 ตัว: ตาราง 2 หน้า + ผัง 3 หน้า ไม่มีช่องล้น · PDF 5 หน้า'
+    return '10 ชิ้น × 12 ไซซ์ × 1,250 ตัว: ตาราง 2 หน้า ไม่มีช่องล้น · PDF 2 หน้า'
   })
 
   await step('double-click-issues-once', async () => {

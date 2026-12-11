@@ -56,15 +56,7 @@
 .cs-sign { display: flex; align-items: flex-end; gap: 2mm; font-size: 13px; }
 .cs-line { width: 38mm; border-bottom: 1.5px solid var(--color-ink); height: 8mm; }
 .cs-line.short { width: 22mm; }
-.cs-h2 { display: flex; align-items: center; gap: 5mm; flex-wrap: wrap; }
-.cs-legend { display: flex; gap: 4mm; flex-wrap: wrap; align-items: center; font-size: 13px; margin-left: auto; }
-.cs-lg { display: inline-flex; align-items: center; gap: 1.5mm; }
-.cs-mks { flex: 1; display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 4mm; min-height: 0; }
-.cs-mkc { margin: 0; border: 1.5px solid var(--color-ink); border-radius: 3mm; padding: 2mm; display: flex; flex-direction: column; gap: 2mm; min-height: 0; }
-.cs-mkc .cs-marker { flex: 1; min-height: 0; max-height: 64mm; width: 100%; }
-.cs-mkh { display: flex; align-items: center; gap: 3mm; font-size: 14px; }
 .cs-szb { background: var(--color-ink); color: white; border-radius: 2mm; padding: 0 3mm; font-family: "Sarabun", sans-serif; font-size: 22px; font-weight: 700; }
-.cs-muted { margin-left: auto; color: var(--color-muted); font-size: 12px; }
 
 /* หลายชิ้น/หลายไซซ์: ย่อแถวและคอลัมน์ให้อยู่ในหน้า A4 */
 .cs-sz { font-size: var(--cs-sz, 26px); }

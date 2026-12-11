@@ -24,7 +24,6 @@ const numDate = (iso: string) => {
 const thaiShort = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00+07:00` : iso)
   .toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit' })
 const DateTwo = ({ iso }: { iso: string }) => <span className="cs-two"><b>{numDate(iso)}</b><small>{thaiShort(iso)}</small></span>
-const chunk = <T,>(list: T[], n: number) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n))
 
 function Page({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <section className={`cs-page ${className}`}>{children}</section>
@@ -116,27 +115,6 @@ export function CutSheet({ job, order }: { job: CutJob; order: CutOrder }) {
               <div className="cs-sign"><Two th="ผู้ตรวจ" /><span className="cs-line" /></div>
             </footer>
           )}
-        </Page>
-      ))}
-      {chunk(sizes, 4).map((group, gi) => (
-        <Page key={gi} className="cs-markers-page">
-          <div className="cs-h2">
-            <Two th="ผังวางตัดแต่ละไซซ์" className="cs-big" />
-            <span className="cs-jobno sm">{job.no}</span>
-            <span className="cs-legend">{data.pieces.map((p, i) => <span key={p.key} className="cs-lg"><Badge i={i} small /><Two th={p.th} /></span>)}</span>
-          </div>
-          <div className="cs-mks">
-            {group.map(s => (
-              <figure key={s.id} className="cs-mkc">
-                <figcaption className="cs-mkh">
-                  <span className="cs-szb">{s.id}</span>
-                  <Two th="ตัด {n} ตัว" vars={{ n: qty[s.id] ?? 0 }} />
-                  <span className="cs-muted"><Two th="หน้าผ้า {n} ซม. · ยาว {m} ซม." vars={{ n: Math.round(s.w), m: Math.round(s.h) }} /></span>
-                </figcaption>
-                <MarkerSvg size={s} pieces={data.pieces} className="cs-marker" />
-              </figure>
-            ))}
-          </div>
         </Page>
       ))}
     </div>
