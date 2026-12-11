@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { seedFromConfirmation } from '../data/mockupSheets'
 import { supabase } from '../lib/supabase'
 import { rpc } from '../data/useFactoryData'
@@ -16,7 +16,9 @@ import { dueDateWarning, shortDate, thaiFullDate, yearOutOfRange } from '../prot
 import { leadDueDate, leadTimeFor } from '../proto/leadTime'
 import { COUNT_PENDING } from '../data/cutCount'
 import { Dialog, fieldClass, primaryBtn, secondaryBtn } from '../components/Dialog'
-import { IconInbox } from '../components/icons'
+import { IconCheck, IconInbox, IconLock } from '../components/icons'
+import { StationIcon } from '../components/StationNav'
+import { STATION_THEME } from '../components/stationTheme'
 import { FilePick } from '../components/FilePick'
 import { DateInput } from '../components/DateTimeInput'
 
@@ -117,12 +119,15 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
   const recipeIssue = product ? sewRecipeProblem(route, floor.needsOf(product.code)) : null
   // ใบที่เลือกจากรายการ ระบบจับคู่ใบกับงานด้วยเลขที่ใบ · เปลี่ยนเลขแล้วใบเดิมค้างในรายการและรับซ้ำได้
   const noLocked = !!picked && fromForm
-  const missing = [
+  const missingJob = [
     !draft.no.trim() && 'เลขที่ใบยืนยัน', !draft.customer.trim() && 'ชื่อลูกค้า', !product && 'ประเภทสินค้า',
-    draft.qty <= 0 && !cutAll && 'จำนวน', !draft.due && 'กำหนดส่ง', yearOutOfRange(draft.due) && 'ปีของกำหนดส่ง (ใช้ ค.ศ.)',
+    draft.qty <= 0 && !cutAll && 'จำนวน',
     specYearProblem(draft) && `ปีของ${specYearProblem(draft)}ในใบยืนยัน (${FORM_LOCK_REASON})`,
     draft.spec.product === 'svc_sew' && !specProduct(draft.spec) && 'สินค้าที่จะเย็บ (เลือกในฟอร์มใบยืนยัน)',
-    !route && 'เส้นทางผลิต', draft.needsSample === null && 'ขึ้นตัวอย่างหรือไม่', pdf && pdfIssue && 'ไฟล์ใบยืนยันที่ลูกค้าเซ็น',
+  ].filter(Boolean) as string[]
+  const missingDue = [!draft.due && 'กำหนดส่ง', yearOutOfRange(draft.due) && 'ปีของกำหนดส่ง (ใช้ ค.ศ.)'].filter(Boolean) as string[]
+  const missing = [
+    ...missingJob, ...missingDue, !route && 'เส้นทางผลิต', draft.needsSample === null && 'ขึ้นตัวอย่างหรือไม่', pdf && pdfIssue && 'ไฟล์ใบยืนยันที่ลูกค้าเซ็น',
   ].filter(Boolean) as string[]
 
   async function readJson(file: File | undefined) {
@@ -178,6 +183,7 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
   }
 
   const label = 'grid gap-1 font-medium'
+  const hint = 'text-sm font-normal text-muted'
   if (seedWarning) return (
     <Dialog title="รับงานเข้าโรงงาน" icon={IconInbox} onClose={() => onDone(seedWarning.no)} wide>
       <div className="mt-3 grid gap-3">
@@ -190,63 +196,81 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
     </Dialog>
   )
   return (
-    <Dialog title="รับงานเข้าโรงงาน" icon={IconInbox} onClose={onClose} wide>
-      <div className="mt-3 grid gap-4">
-        <div className="grid gap-2 rounded-xl border border-line bg-paper p-3">
-          <label className={label}>ใบยืนยันที่บันทึกเข้าระบบแล้ว
+    <Dialog title="รับงานเข้าโรงงาน" icon={IconInbox} onClose={onClose} wider>
+      <div className="mt-4 grid gap-4">
+        <Step n={1} title="เลือกใบยืนยัน" done={fromForm} note={fromForm ? undefined : 'หรือกรอกเองในข้อ 2'}>
+          <label className={label}><span className="sr-only">ใบยืนยันที่บันทึกเข้าระบบแล้ว</span>
             <select value={picked} onChange={e => pickDraft(drafts?.find(r => r.id === e.target.value))} className={fieldClass} disabled={!drafts}>
-              <option value="">{!drafts ? 'กำลังโหลดใบยืนยัน…' : drafts.length ? 'เลือกใบยืนยัน' : 'ยังไม่มีใบที่บันทึกเข้าระบบ'}</option>
+              <option value="">{!drafts ? 'กำลังโหลดใบยืนยัน…' : drafts.length ? `เลือกใบยืนยัน (${drafts.length} ใบรอรับเข้า)` : 'ยังไม่มีใบที่บันทึกเข้าระบบ'}</option>
               {drafts?.map(d => <option key={d.id} value={d.id}>{draftLabel(d)}</option>)}
             </select>
           </label>
+          {jsonNote && <p role={jsonNote.ok ? 'status' : 'alert'} className={`rounded-xl px-3 py-2 text-sm font-medium ${jsonNote.ok ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn'}`}>{jsonNote.text}</p>}
           <div className="grid gap-2 sm:grid-cols-2">
             <a href={NEW_CONFIRMATION_FORM} target={formInSameWindow() ? undefined : "_blank"} rel="noopener" className={`${secondaryBtn} text-center`}>เปิดฟอร์มใบยืนยัน (ใบใหม่)</a>
             <button type="button" className={secondaryBtn} disabled={!picked || openingForm} onClick={() => void openInForm()}
               title={picked ? undefined : 'เลือกใบยืนยันก่อน'}>{openingForm ? 'กำลังเปิดใบยืนยัน…' : picked ? 'แก้ใบนี้ในฟอร์ม' : 'แก้ใบในฟอร์ม (เลือกใบก่อน)'}</button>
           </div>
-          <p className="text-sm text-muted">กรอกฟอร์ม → กด &quot;บันทึกเข้าระบบ&quot; → ใบขึ้นในรายการนี้ · ส่งออก PDF ให้ลูกค้าเซ็นจากฟอร์มได้ตามเดิม</p>
-        </div>
-        <label className={label}>หรือแนบไฟล์ .json ที่บันทึกจากฟอร์ม (ปุ่ม &quot;บันทึกไฟล์&quot;) · ไม่บังคับ
-          <FilePick accept=".json,application/json" chosen={jsonName} onPick={f => { setJsonName(f?.name ?? ''); void readJson(f) }} />
-          {jsonNote && <span role={jsonNote.ok ? 'status' : 'alert'} className={`text-sm ${jsonNote.ok ? 'text-ok' : 'text-warn'}`}>{jsonNote.text}</span>}
-        </label>
+          <details className="text-sm text-muted">
+            <summary className="flex min-h-12 cursor-pointer items-center font-medium text-brand">มีไฟล์ .json ที่บันทึกจากฟอร์ม? แนบแทนได้</summary>
+            <div className="grid gap-1 pb-1">
+              <span>ไฟล์จากปุ่ม &quot;บันทึกไฟล์&quot; ในฟอร์มใบยืนยัน</span>
+              <FilePick accept=".json,application/json" chosen={jsonName} onPick={f => { setJsonName(f?.name ?? ''); void readJson(f) }} />
+            </div>
+          </details>
+        </Step>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className={label}>เลขที่ใบยืนยัน
-            <input value={draft.no} onChange={e => set('no', e.target.value)} placeholder="เช่น SC691451" className={fieldClass} disabled={noLocked} aria-describedby={noLocked ? 'no-locked' : undefined} />
-            {noLocked && <span id="no-locked" className="text-sm font-normal text-muted">เลขที่มาจากใบที่เลือก · {FORM_LOCK_REASON}</span>}
-          </label>
-          <label className={label}>แก้ไขครั้งที่
-            <input type="number" min={0} inputMode="numeric" value={draft.rev || ''} placeholder="ใบแรกเว้นว่าง" onChange={e => set('rev', Math.max(0, Number(e.target.value) || 0))} className={fieldClass} />
-          </label>
-          <label className={`${label} sm:col-span-2`}>ชื่อลูกค้า / บริษัท
-            <input value={draft.customer} onChange={e => set('customer', e.target.value)} className={fieldClass} />
-          </label>
-          <label className={`${label} sm:col-span-2`}>ชื่องาน
-            <input value={draft.jobName} onChange={e => set('jobName', e.target.value)} placeholder="ไม่ใส่ = ใช้ชื่อสินค้า" className={fieldClass} />
-          </label>
-          <label className={`${label} sm:col-span-2`}>ประเภทสินค้า
-            <select value={draft.product} onChange={e => { const v = e.target.value; setDraft(d => ({ ...d, ...pickProduct(d, v) })); setError('') }} className={fieldClass} disabled={!products || productLocked} aria-describedby={productLocked ? 'product-locked' : undefined}>
-              <option value="">{products ? 'เลือกสินค้า' : 'กำลังโหลดรายการสินค้า…'}</option>
-              {products?.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
-            </select>
-            {productLocked && <span id="product-locked" className="text-sm font-normal text-muted">สินค้ามาจากใบยืนยัน · {FORM_LOCK_REASON}</span>}
-          </label>
-          <label className={label}>จำนวน{unit ? ` (${unit})` : ''}
-            <input type="number" min={1} inputMode="numeric" value={draft.qty || ''} placeholder={cutAll ? COUNT_PENDING : undefined} onChange={e => set('qty', Math.max(0, Math.floor(Number(e.target.value) || 0)))} className={fieldClass} disabled={fromForm} aria-describedby={fromForm ? 'qty-locked' : undefined} />
-            {fromForm && <span id="qty-locked" className="text-sm font-normal text-muted">จำนวนมาจากตารางในใบยืนยัน · {FORM_LOCK_REASON}</span>}
-          </label>
-          <label className={label}>ผลิตเผื่อเสีย
-            <input type="number" min={0} inputMode="numeric" value={draft.spare || ''} placeholder="0" onChange={e => set('spare', Math.max(0, Math.floor(Number(e.target.value) || 0)))} className={fieldClass} />
-          </label>
-          <label className={label}>กำหนดส่ง
-            <DateInput label="กำหนดส่ง" value={draft.due} onChange={v => set('due', v)} />
-            {dueTime && <span className="text-sm font-normal text-muted">เวลานัดส่ง {dueTime} น. (จากใบยืนยัน)</span>}
-            {dueWarning && <span id="due-warning" role="alert" className="text-sm font-medium text-warn">{dueWarning}</span>}
-            {lead && <span className="text-sm font-normal text-muted">เวลาผลิต {lead.days} วันทำงาน นับจากวันที่ปล่อยเข้าไลน์การผลิต · ถ้าปล่อยวันนี้ ต้องผลิตเสร็จภายใน {shortDate(leadDueDate(lead.due))} (นับวันที่ปล่อยเป็นวันที่ 1 ไม่นับวันอาทิตย์)</span>}
-            {lead && dueBeforeLead && <span role="alert" className="text-sm font-medium text-warn">กำหนดส่งเร็วกว่าเวลาผลิตมาตรฐาน · ตกลงวันส่งกับลูกค้าหรือวางแผนเร่งงาน (ยังรับงานได้)</span>}
-          </label>
-          <label className={label}>เส้นทางผลิต
+        <Step n={2} title="ข้อมูลงาน" done={missingJob.length === 0} note={fromForm ? 'ช่องที่มีกุญแจมาจากใบยืนยัน แก้ได้ที่ฟอร์ม' : undefined} noteId="form-locked">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className={`${label} sm:col-span-2`}><LockLabel locked={noLocked}>เลขที่ใบยืนยัน</LockLabel>
+              <input value={draft.no} onChange={e => set('no', e.target.value)} placeholder="เช่น SC691451" className={fieldClass} disabled={noLocked} aria-describedby={noLocked ? 'form-locked' : undefined} />
+            </label>
+            <label className={label}>แก้ไขครั้งที่
+              <input type="number" min={0} inputMode="numeric" value={draft.rev || ''} placeholder="ใบแรกเว้นว่าง" onChange={e => set('rev', Math.max(0, Number(e.target.value) || 0))} className={fieldClass} />
+            </label>
+            <label className={`${label} sm:col-span-3`}>ชื่อลูกค้า / บริษัท
+              <input value={draft.customer} onChange={e => set('customer', e.target.value)} className={fieldClass} />
+            </label>
+            <label className={`${label} sm:col-span-3`}>ชื่องาน
+              <input value={draft.jobName} onChange={e => set('jobName', e.target.value)} placeholder="ไม่ใส่ = ใช้ชื่อสินค้า" className={fieldClass} />
+            </label>
+            <label className={`${label} sm:col-span-3`}><LockLabel locked={productLocked}>ประเภทสินค้า</LockLabel>
+              <select value={draft.product} onChange={e => { const v = e.target.value; setDraft(d => ({ ...d, ...pickProduct(d, v) })); setError('') }} className={fieldClass} disabled={!products || productLocked} aria-describedby={productLocked ? 'form-locked' : undefined}>
+                <option value="">{products ? 'เลือกสินค้า' : 'กำลังโหลดรายการสินค้า…'}</option>
+                {products?.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <label className={label}><LockLabel locked={fromForm}>จำนวน{unit ? ` (${unit})` : ''}</LockLabel>
+              <input type="number" min={1} inputMode="numeric" value={draft.qty || ''} placeholder={cutAll ? COUNT_PENDING : undefined} onChange={e => set('qty', Math.max(0, Math.floor(Number(e.target.value) || 0)))} className={fieldClass} disabled={fromForm} aria-describedby={fromForm ? 'form-locked' : undefined} />
+            </label>
+            <label className={label}>ผลิตเผื่อเสีย
+              <input type="number" min={0} inputMode="numeric" value={draft.spare || ''} placeholder="0" onChange={e => set('spare', Math.max(0, Math.floor(Number(e.target.value) || 0)))} className={fieldClass} />
+            </label>
+          </div>
+          {cutAll && <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn">{CUT_ALL_HINT}</p>}
+          {customerFabric(draft.spec) && <p className="rounded-xl bg-info-soft px-3 py-2 font-medium text-info">{CUSTOMER_FABRIC_HINT}</p>}
+        </Step>
+
+        <Step n={3} title="กำหนดส่ง" done={missingDue.length === 0}>
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-start">
+            <div className={label}>
+              <DateInput label="กำหนดส่ง" value={draft.due} onChange={v => set('due', v)} />
+              {dueTime && <span className={hint}>เวลานัดส่ง {dueTime} น. (จากใบยืนยัน)</span>}
+            </div>
+            {lead && <div className="grid gap-0.5 rounded-xl bg-paper px-3 py-2">
+              <span className="text-sm text-muted">เวลาผลิตมาตรฐาน</span>
+              <span className="font-semibold">{lead.days} วันทำงาน · ปล่อยวันนี้ เสร็จภายใน {shortDate(leadDueDate(lead.due))}</span>
+              <span className="text-sm text-muted">นับจากวันที่ปล่อยเข้าไลน์การผลิต (วันที่ปล่อย = วันที่ 1) · ไม่นับวันอาทิตย์</span>
+            </div>}
+          </div>
+          {dueWarning && <p id="due-warning" role="alert" className="rounded-xl bg-warn-soft px-3 py-2 text-sm font-medium text-warn">{dueWarning}</p>}
+          {lead && dueBeforeLead && <p role="alert" className="rounded-xl bg-warn-soft px-3 py-2 text-sm font-medium text-warn">กำหนดส่งเร็วกว่าเวลาผลิตมาตรฐาน · ตกลงวันส่งกับลูกค้าหรือวางแผนเร่งงาน (ยังรับงานได้)</p>}
+        </Step>
+
+        <Step n={4} title="เส้นทางผลิต" done={!!route} note={fixedRoute ? undefined : 'แอดมินเลือกเองทุกงาน'}>
+          <label className={label}><span className="sr-only">เส้นทางผลิต</span>
             <select value={route ?? ''} onChange={e => { const v = (e.target.value || null) as RouteCode | null; setDraft(d => ({ ...d, ...pickRoute(d, v, productLocked) })); setError('') }} className={fieldClass}
               disabled={!!fixedRoute} aria-describedby={fixedRoute ? 'route-fixed' : serviceBlocked ? 'route-service-hint' : undefined}>
               <option value="">เลือกเส้นทางผลิตของงานนี้</option>
@@ -257,46 +281,83 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
                 {SERVICE_GROUP.filter(r => routeChoices.includes(r)).map(r => <option key={r} value={r} disabled={serviceBlocked && SERVICE_ROUTES.includes(r)}>{routeOptionLabel(r)}</option>)}
               </optgroup>
             </select>
-            {fixedRoute && <span id="route-fixed" className="text-sm font-normal text-muted">ใบงานบริการกำหนดเส้นทางเอง · {FORM_LOCK_REASON}</span>}
-            {!fixedRoute && serviceBlocked && <span id="route-service-hint" className="text-sm font-normal text-muted">{SERVICE_ROUTE_HINT}</span>}
+            {fixedRoute && <span id="route-fixed" className={hint}>ใบงานบริการกำหนดเส้นทางเอง · {FORM_LOCK_REASON}</span>}
+            {!fixedRoute && serviceBlocked && <span id="route-service-hint" className={hint}>{SERVICE_ROUTE_HINT}</span>}
           </label>
-        </div>
-        <p className="text-sm text-muted">{route
-          ? `ลำดับสถานี: ${ROUTES[route].stations.map(s => STATION_NAME[s]).join(' → ')}`
-          : 'แอดมินเลือกเส้นทางเองทุกงาน (ระบบไม่เลือกให้ตามเทคนิคพิมพ์) · เลือกแล้วจะเห็นลำดับสถานี'}</p>
-        {customerFabric(draft.spec) && <p className="rounded-xl bg-info-soft px-3 py-2 font-medium text-info">{CUSTOMER_FABRIC_HINT}</p>}
-        {cutAll && <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn">{CUT_ALL_HINT}</p>}
-        {recipeIssue && <p role="alert" className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn">{recipeIssue}</p>}
+          {route ? <RouteChain route={route} /> : <p className={hint}>เลือกแล้วจะเห็นลำดับสถานีที่งานจะเดิน</p>}
+          {recipeIssue && <p role="alert" className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn">{recipeIssue}</p>}
+        </Step>
 
         {/* ขึ้นตัวอย่างเฉพาะงานที่ลูกค้าจ่ายค่าตัวอย่าง · ไม่มีค่าตั้งต้น ต้องเลือกเอง */}
-        <fieldset className="grid gap-2">
-          <legend className="mb-1 font-medium">ขึ้นตัวอย่าง (ตามที่ตกลงกับลูกค้าในใบยืนยัน)</legend>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {([[true, false, 'ขึ้นตัวอย่าง', 'ลูกค้าจ่ายค่าตัวอย่าง · ขึ้นตัวอย่างก่อนผลิตจริง'], [true, true, 'ขึ้นตัวอย่าง (งาน Develop)', 'ทำตัวอย่างอย่างเดียว · ลูกค้ายืนยันผ่าน = งานเสร็จ ไม่ผลิตจริง'], [false, false, 'ไม่ขึ้นตัวอย่าง', 'เข้าสถานีแรกผลิตจริงทันที']] as const).map(([v, dev, title, hint]) => {
+        <Step n={5} title="ขึ้นตัวอย่าง" done={draft.needsSample !== null} note="ตามที่ตกลงกับลูกค้าในใบยืนยัน">
+          <fieldset className="grid gap-2 sm:grid-cols-3">
+            <legend className="sr-only">ขึ้นตัวอย่าง (ตามที่ตกลงกับลูกค้าในใบยืนยัน)</legend>
+            {([[true, false, 'ขึ้นตัวอย่าง', 'ลูกค้าจ่ายค่าตัวอย่าง · ขึ้นตัวอย่างก่อนผลิตจริง'], [true, true, 'ขึ้นตัวอย่าง (งาน Develop)', 'ทำตัวอย่างอย่างเดียว · ลูกค้ายืนยันผ่าน = งานเสร็จ ไม่ผลิตจริง'], [false, false, 'ไม่ขึ้นตัวอย่าง', 'เข้าสถานีแรกผลิตจริงทันที']] as const).map(([v, dev, title, text]) => {
               const on = draft.needsSample === v && draft.develop === dev
               return (
               <label key={title} className={`flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border p-3 ${on ? 'border-brand bg-brand-soft' : 'border-line'}`}>
                 <input type="radio" name="needs-sample" className="mt-1 size-5 shrink-0" checked={on} onChange={() => { setDraft(d => ({ ...d, needsSample: v, develop: dev })); setError('') }} />
-                <span className="grid"><span className="font-medium">{title}</span><span className="text-sm text-muted">{hint}</span></span>
+                <span className="grid"><span className="font-medium">{title}</span><span className="text-sm text-muted">{text}</span></span>
               </label>
               )
             })}
+          </fieldset>
+        </Step>
+
+        <Step n={6} title="ใบยืนยันที่ลูกค้าเซ็นครบ" done={!!pdf && !pdfIssue} note="ไม่บังคับ · ยังไม่เซ็น แนบทีหลังได้ที่รายละเอียดงาน">
+          <label className={label}><span className={hint}>PDF หรือรูปถ่าย/สแกน ไม่เกิน 20 MB</span>
+            <FilePick accept={SIGNED_ACCEPT} chosen={pdf?.name ?? ''} onPick={f => { setPdf(f ?? null); setError('') }} />
+            {pdf && pdfIssue && <span role="alert" className="text-sm text-danger">{pdfIssue}</span>}
+          </label>
+        </Step>
+
+        {/* sticky ยึดขอบในของ padding กล่อง จึงต้องเลื่อนลงเท่า p-5 ไม่อย่างนั้นเนื้อหาลอดใต้แถบปุ่ม */}
+        <div className="sticky -bottom-5 -mx-5 -mb-5 grid gap-2 border-t border-line bg-card px-5 pt-3 pb-5">
+          {error && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 font-medium text-danger">{error}</p>}
+          {missing.length > 0 && !saving && <p id="receive-missing" className="text-sm font-medium text-warn">ยังขาด {missing.length} อย่าง: {missing.join(' · ')}</p>}
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
+            <button type="button" className={secondaryBtn} onClick={onClose}>ยกเลิก</button>
+            <button type="button" className={primaryBtn} disabled={missing.length > 0 || !!saving} onClick={() => void submit()}
+              aria-describedby={missing.length ? 'receive-missing' : undefined}>{saving ?? 'รับงาน'}</button>
           </div>
-        </fieldset>
-
-        <label className={label}>ใบยืนยันที่ลูกค้าเซ็นครบ (PDF หรือรูปถ่าย/สแกน) · ไม่บังคับ (ลูกค้ายังไม่เซ็น แนบทีหลังได้ที่รายละเอียดงาน · ไม่เกิน 20 MB)
-          <FilePick accept={SIGNED_ACCEPT} chosen={pdf?.name ?? ''} onPick={f => { setPdf(f ?? null); setError('') }} />
-          {pdf && pdfIssue && <span role="alert" className="text-sm text-danger">{pdfIssue}</span>}
-        </label>
-
-        {error && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 font-medium text-danger">{error}</p>}
-        <div className="grid gap-2">
-          <button type="button" className={primaryBtn} disabled={missing.length > 0 || !!saving} onClick={() => void submit()}>
-            {saving ?? (missing.length ? `ยังขาด: ${missing.join(' · ')}` : 'รับงาน')}
-          </button>
-          <button type="button" className={secondaryBtn} onClick={onClose}>ยกเลิก</button>
         </div>
       </div>
     </Dialog>
+  )
+}
+
+function Step({ n, title, done, note, noteId, children }: { n: number; title: string; done: boolean; note?: string; noteId?: string; children: ReactNode }) {
+  return (
+    <section className="grid gap-3 rounded-2xl border border-line p-3 sm:p-4" aria-label={title}>
+      <h4 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold">
+        {done
+          ? <span role="img" aria-label="ครบแล้ว" className="shrink-0 text-ok"><IconCheck className="size-7" /></span>
+          : <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-soft text-base text-brand">{n}</span>}
+        {title}
+        {note && <span id={noteId} className="text-sm font-normal text-muted">· {note}</span>}
+      </h4>
+      {children}
+    </section>
+  )
+}
+
+function LockLabel({ locked, children }: { locked: boolean; children: ReactNode }) {
+  return <span className="flex items-center gap-1">{children}{locked && <span role="img" aria-label="มาจากใบยืนยัน" className="text-muted"><IconLock className="size-4" /></span>}</span>
+}
+
+function RouteChain({ route }: { route: RouteCode }) {
+  const stations = ROUTES[route].stations
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" aria-label="ลำดับสถานี">
+      <span className="text-sm text-muted">ลำดับสถานี:</span>
+      {stations.map((s, i) => (
+        <span key={s} className="flex items-center gap-1.5">
+          <span className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-sm font-medium ${STATION_THEME[s].soft} ${STATION_THEME[s].text} ${STATION_THEME[s].border}`}>
+            <StationIcon station={s} className="size-4" />{STATION_NAME[s]}
+          </span>
+          {i < stations.length - 1 && <span className="text-muted" aria-hidden="true">→</span>}
+        </span>
+      ))}
+    </div>
   )
 }
