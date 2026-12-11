@@ -2176,3 +2176,26 @@ test('ฟอร์มใบยืนยัน: ช่องตัวเลือ
   api.renderDoc()
   assert.match(els.get('#doc').innerHTML, /<span>การพับ<\/span><b>อื่นๆ: ม้วนเสื้อใส่ถุง<\/b>/)
 })
+
+test('ฟอร์มใบยืนยัน: ทุกช่องที่มี "อื่นๆ" ในทุกสินค้า · ว่าง = เตือน · กรอกแล้วผ่านและขึ้นในใบโรงงาน', () => {
+  const problems = []
+  for (const [product, P] of Object.entries(boot().api.PRODUCTS)) {
+    for (const f of P.sections.flatMap(s => s.fields).filter(f => (f.type === 'radio' || f.type === 'check') && f.other)) {
+      const { api, els } = boot()
+      Object.assign(api.state, { pickOpen: false, product })
+      Object.assign(api.state.h, { doc_no: 'SC-X', customer: 'ลูกค้า', issue_date: '2026-11-24', due_date: '2026-12-10' })
+      const v = api.scope('p')
+      for (const g of api.allFields()) if (g.id !== f.id && g.type === 'radio' && g.req && !v[g.id]) v[g.id] = g.options[0]
+      v[f.id] = f.type === 'radio' ? 'อื่นๆ' : ['อื่นๆ']
+      if (!api.allFields().some(g => g.id === f.id && api.visible(g, v))) continue
+      const id = `fld_p_${f.id}`, typed = 'ข้อความทดสอบ ' + f.id
+      if (!api.validate().some(m => m.id === id)) problems.push(`${product}.${f.id} ว่างแต่ไม่เตือน`)
+      v[f.id + '__other'] = typed
+      if (api.validate().some(m => m.id === id)) problems.push(`${product}.${f.id} กรอกแล้วยังเตือน`)
+      api.setCopy('fac')
+      api.renderDoc()
+      if (!els.get('#doc').innerHTML.includes(typed)) problems.push(`${product}.${f.id} ไม่ขึ้นในใบโรงงาน`)
+    }
+  }
+  assert.deepEqual(problems, [])
+})

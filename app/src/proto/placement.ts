@@ -436,6 +436,10 @@ const count = (v: unknown) => {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
 }
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+const choice = (part: Record<string, unknown>, key: string) => {
+  const x = text(part[key])
+  return x === 'อื่นๆ' ? text(part[`${key}__other`]) : x
+}
 
 // สินค้าที่ทรงตรงกับภาพเสื้อคอกลม/โปโลของผัง · สินค้าอื่นที่ไม่มีขนาดผืนให้ใช้โหมดผ้าผืนกำหนดพื้นที่รีดเอง
 export const SHIRT_PRODUCTS: ReadonlySet<string> = new Set(['tshirt', 'sport', 'jersey', 'running', 'polo', 'worker', 'pe', 'mourning'])
@@ -446,8 +450,8 @@ export function readJobSpec(spec: unknown, std: Standard = defaultStandard()): J
   const part = isObj(spec.p) && isObj(spec.p[spec.product]) ? spec.p[spec.product] as Record<string, unknown> : null
   out.type = spec.product === 'polo' || (part && text(part.cut) === 'คอปก') ? 'polo' : 'tee'
   if (part) {
-    out.sleeves = text(part.sleeve) === 'แขนยาว' ? 'long' : 'short'
-    out.fabric = [text(part.fabric), text(part.fabric_color)].filter(Boolean).join(' · ')
+    out.sleeves = choice(part, 'sleeve').includes('แขนยาว') ? 'long' : 'short'
+    out.fabric = [choice(part, 'fabric'), text(part.fabric_color)].filter(Boolean).join(' · ')
     out.pieces = piecesFromSpec(part)
   }
   if (out.pieces.length && !(part && Array.isArray(part.sizes) && part.sizes.length) && spec.product !== 'polo') out.type = 'flat'
