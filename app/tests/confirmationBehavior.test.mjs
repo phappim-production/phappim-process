@@ -2134,3 +2134,13 @@ test('ฟอร์มใบยืนยัน: ชุดนอนใบเก่
   const top = pjMeasure(api, v)[0][3]
   assert.match(top, /data-t="measure_rows" data-r="0" data-c="waist" value="28"/)
 })
+
+test('ฟอร์มใบยืนยัน: ใส่ถุงรายตัวเลือกแพ็ค 1/1 รวมเสื้อกางเกงได้ · ขึ้นในใบโรงงาน', () => {
+  const { api, els, v } = filled()
+  const bag = api.PRODUCTS.tshirt.sections.flatMap(s => s.fields).find(f => f.id === 'bag')
+  assert.deepEqual(bag.options, ['แพ็ค 1/1 (ถุงแยกตัว)', 'แพ็ค 1/1 (รวมเสื้อกางเกง)', 'ไม่ใส่ถุง'])
+  v.bag = 'แพ็ค 1/1 (รวมเสื้อกางเกง)'
+  api.setCopy('fac')
+  api.renderDoc()
+  assert.match(els.get('#doc').innerHTML, /<span>ใส่ถุงรายตัว<\/span><b>แพ็ค 1\/1 \(รวมเสื้อกางเกง\)<\/b>/)
+})
