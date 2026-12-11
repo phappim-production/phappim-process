@@ -26,6 +26,7 @@ import { touchJob } from '../data/jobKey'
 import { bookingDay } from '../proto/sewing'
 import { canCancelJob, canCloseIssue, canOpenPage, canReportDelay, canSeeStockPrice, type EmployeeRole } from '../auth/access'
 import { dangerBtn, fieldClass, okBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
+import { digitsOnly, numericText } from '../components/numericInput'
 import { TONE } from '../components/tone'
 import { IconAlert, IconAlertCircle, IconCalendar, IconCheck, IconFilm, IconFlag, IconPackage, IconPause, IconPlay, IconTruck } from '../components/icons'
 import { Tr } from '../i18n/Tr'
@@ -1097,7 +1098,7 @@ function QcPanel({ job: j, passed, busy, act }: { job: Job; passed: number; busy
           <div className="grid gap-2">
             <p className="font-semibold text-danger"><Tr th="ส่งกลับแก้ (ต้องมีจำนวน + สาเหตุ + สถานีต้นเหตุ)" /></p>
             <div className="grid gap-2 sm:grid-cols-2">
-              <input type="number" min={1} inputMode="numeric" value={rework.qty} onChange={e => setRework({ ...rework, qty: e.target.value })} placeholder={t('จำนวนที่ไม่ผ่าน')} aria-label={t('จำนวนที่ไม่ผ่าน')} className={fieldClass} />
+              <input {...numericText} value={rework.qty} onChange={e => setRework({ ...rework, qty: digitsOnly(e.target.value) })} placeholder={t('จำนวนที่ไม่ผ่าน')} aria-label={t('จำนวนที่ไม่ผ่าน')} className={fieldClass} />
               <select value={rework.source} onChange={e => setRework({ ...rework, source: e.target.value })} aria-label={t('สถานีต้นเหตุ')} className={fieldClass}>
                 {sources.map(s => <option key={s} value={s}>{stationNo(s) ? `${stationNo(s)}. ` : ''}{t(STATION_NAME[s])}</option>)}
               </select>

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { fieldClass, primaryBtn, secondaryBtn, dangerBtn } from '../../components/Dialog'
+import { digitsOnly, numericText } from '../../components/numericInput'
 import { IconAlert, IconCheck, IconPlus, IconSearch } from '../../components/icons'
 import { Card } from '../../components/ui'
 import { rpc } from '../../data/useFactoryData'
@@ -233,8 +234,8 @@ function ItemCard({ item, index, count, products, onChange, onRemove, onCopy, di
         )}
         <Field label={multi ? 'จำนวนตัวอย่างที่ต้องทำ (ทั้งชุด)' : 'จำนวนตัวอย่างที่ต้องทำ'} wide>
           <div className="flex gap-2 sm:max-w-md">
-            <input type="number" min={1} max={100000} inputMode="numeric" className={`${fieldClass} flex-1`} value={item.qty ?? ''} disabled={disabled} placeholder="ไม่ต้องทำตัวอย่าง เว้นว่าง"
-              onChange={e => { const n = Number(e.target.value); onChange({ qty: e.target.value && n > 0 ? Math.min(n, 100000) : null }) }} />
+            <input {...numericText} className={`${fieldClass} flex-1`} value={item.qty ?? ''} disabled={disabled} placeholder="ไม่ต้องทำตัวอย่าง เว้นว่าง"
+              onChange={e => { const n = Number(digitsOnly(e.target.value)); onChange({ qty: n > 0 ? Math.min(n, 100000) : null }) }} />
             <div className="w-28 shrink-0">
               <select className={fieldClass} aria-label="หน่วย" value={unitFor(item, products)} disabled={disabled} onChange={e => onChange({ unit: e.target.value })}>
                 {[...new Set([unitFor(item, products), ...UNITS])].map(u => <option key={u}>{u}</option>)}
