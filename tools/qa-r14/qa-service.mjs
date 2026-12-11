@@ -238,20 +238,42 @@ try {
     return 'เย็บ → QC · พิมพ์ → รีด · DTF ลูกค้าส่งฟิล์มเริ่มได้ · DTF โรงงานจัดฟิล์ม: ไม่ติ๊กฟิล์มปล่อยไม่ได้ ติ๊กแล้วรีดฟิล์มเริ่มได้'
   })
 
-  await step('normal-product-hides-service-routes', async () => {
+  await step('normal-product-service-routes-grouped', async () => {
     await t.goto('admin1', '#/', 1440)
     await t.clickButton('รับงานใหม่')
     await t.waitText('รับงานเข้าโรงงาน')
     await waitFor(() => t.ev(() => [...document.querySelectorAll('[role="dialog"] select option')].some(o => o.value === 'tshirt')), 'รายการสินค้าโหลดแล้ว', 10000)
-    const opts = await t.ev(() => {
+    const got = await t.ev(() => {
       const dlg = document.querySelector('[role="dialog"]')
       const prod = [...dlg.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'tshirt'))
       prod.value = 'tshirt'; prod.dispatchEvent(new Event('change', { bubbles: true }))
       const route = [...dlg.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'normal'))
-      return [...route.options].map(o => o.value)
+      return [...route.querySelectorAll('optgroup')].map(g => [...g.children].filter(o => !o.disabled).map(o => o.value))
     })
-    if (opts.includes('sew_only') || !opts.includes('normal')) throw new Error(opts.join(','))
-    return 'เสื้อยืดไม่มีเส้นทางงานบริการให้เลือก'
+    if (got.length !== 2 || !got[0].includes('normal') || got[0].includes('sew_only') || got[1].join() !== 'cut_only,sew_only,print_only,print_press_only,press_only,dtf_only') throw new Error(JSON.stringify(got))
+    return 'เสื้อยืดกรอกเอง: กลุ่มงานบริการเลือกได้ (เลือกแล้วสินค้าเป็นงานบริการ)'
+  })
+
+  await step('form-tshirt-service-routes-locked', async () => {
+    const no = 'SC889301'
+    const data = await fillForm('tshirt', no, {})
+    await as(id('admin1'), 'public.save_confirmation_draft($2::jsonb)', [JSON.stringify(data)])
+    await t.goto('admin1', '#/', 1440)
+    await t.clickButton('รับงานใหม่')
+    await t.waitText('รับงานเข้าโรงงาน')
+    await waitFor(() => t.ev(no => [...document.querySelectorAll('[role="dialog"] select option')].some(o => o.textContent.includes(no)), no), 'ใบร่างในรายการ', 10000)
+    await t.ev(no => {
+      const sel = [...document.querySelectorAll('[role="dialog"] select')].find(s => [...s.options].some(o => o.textContent.includes(no)))
+      sel.value = [...sel.options].find(o => o.textContent.includes(no)).value
+      sel.dispatchEvent(new Event('change', { bubbles: true }))
+    }, no)
+    await t.waitText('ให้ทำใบงานบริการในฟอร์มใบยืนยัน')
+    const off = await t.ev(() => {
+      const route = [...document.querySelectorAll('[role="dialog"] select')].find(s => [...s.options].some(o => o.value === 'normal'))
+      return [...route.options].filter(o => o.disabled).map(o => o.value)
+    })
+    if (off.join() !== 'sew_only,print_only,print_press_only,press_only,dtf_only') throw new Error(off.join())
+    return 'ใบเสื้อยืดจากฟอร์ม: เส้นทางงานบริการกดไม่ได้ + บอกเหตุผล · ตัดอย่างเดียวยังเลือกได้'
   })
 
   await step('form-size-other-columns', async () => {
