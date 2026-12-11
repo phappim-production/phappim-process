@@ -9,7 +9,7 @@ import { confirmationPath, draftFromConfirmation, FORM_LOCK_REASON, isFormDraft,
 import { draftLabel, formDataFromDraft, INBOX_KEY, type DraftRow } from '../data/confirmationDrafts'
 import { formInSameWindow, openFormWindow } from '../lib/install'
 import { specMockups } from '../data/jobMockups'
-import { CUSTOMER_FABRIC_HINT, CUT_ALL_HINT, SERVICE_ROUTES, customerFabric, cutAllFabric, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from '../data/service'
+import { CUSTOMER_FABRIC_HINT, CUT_ALL_HINT, SERVICE_ROUTES, SERVICE_ROUTE_HINT, customerFabric, cutAllFabric, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from '../data/service'
 import { ROUTES, STATION_NAME, flatPair, routeFitsCategory, type RouteCode } from '../proto/model'
 import type { SewFloor } from '../proto/capacity'
 import { dueDateWarning, shortDate, thaiFullDate, yearOutOfRange } from '../proto/format'
@@ -247,11 +247,12 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
           </label>
           <label className={label}>เส้นทางผลิต
             <select value={route ?? ''} onChange={e => set('route', (e.target.value || null) as RouteCode | null)} className={fieldClass}
-              disabled={!!fixedRoute} aria-describedby={fixedRoute ? 'route-fixed' : undefined}>
+              disabled={!!fixedRoute} aria-describedby={fixedRoute ? 'route-fixed' : draft.product !== 'service' ? 'route-service-hint' : undefined}>
               <option value="">เลือกเส้นทางผลิตของงานนี้</option>
               {routeChoices.map(r => <option key={r} value={r}>{ROUTES[r].name}</option>)}
             </select>
             {fixedRoute && <span id="route-fixed" className="text-sm font-normal text-muted">ใบงานบริการกำหนดเส้นทางเอง · {FORM_LOCK_REASON}</span>}
+            {!fixedRoute && draft.product !== 'service' && <span id="route-service-hint" className="text-sm font-normal text-muted">{SERVICE_ROUTE_HINT}</span>}
           </label>
         </div>
         <p className="text-sm text-muted">{route

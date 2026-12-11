@@ -39,8 +39,13 @@ await db.exec('update public.production_settings set materials_check = false')
 
 const count = async t => (await db.query(`select count(*)::int n from public.${t}`)).rows[0].n
 ok('สถานี 9 สถานี', await count('stations') === 9)
-ok('เส้นทาง 17 เส้น (รวมงานบริการ 5)', await count('routes') === 17)
-ok('ลำดับสถานีในเส้นทาง 61 แถว', await count('route_stations') === 61)
+ok('เส้นทาง 19 เส้น (รวมงานบริการ 5)', await count('routes') === 19)
+ok('ลำดับสถานีในเส้นทาง 71 แถว', await count('route_stations') === 71)
+{
+  const ends = (await db.query(`select r.code, (select rs.station_code from public.route_stations rs where rs.route_code = r.code order by rs.seq desc limit 1) last from public.routes r`)).rows
+  const notQc = ends.filter(r => r.last !== 'qc_pack').map(r => r.code)
+  ok('ทุกเส้นทาง (รวมงานบริการ พิมพ์ / รีด / ตัด / เย็บ / DTF อย่างเดียว) จบที่ QC + Packing', notQc.length === 0, notQc.join(', '))
+}
 ok('สินค้า 42 รายการ (รวมงานบริการ 4)', await count('product_types') === 42)
 {
   const recipe = async code => (await db.query(`select type_code || ':' || qty r from public.product_machine_needs where product_type_code = $1 order by 1`, [code])).rows.map(x => x.r).join()
@@ -237,6 +242,8 @@ const { flatDtfRouteTests } = await import('./flat-dtf-route.mjs')
 await flatDtfRouteTests({ db, ok })
 const { flatPrintDtfRouteTests } = await import('./flat-print-dtf-route.mjs')
 await flatPrintDtfRouteTests({ db, ok })
+const { embDtfRouteTests } = await import('./emb-dtf-route.mjs')
+await embDtfRouteTests({ db, ok })
 const { finishNoteTests } = await import('./finish-note.mjs')
 await finishNoteTests({ db, ok })
 const { stationNoteTests } = await import('./station-notes.mjs')

@@ -2,7 +2,7 @@
 import type { SampleSpec } from './sampleSpec.ts'
 
 export type StationCode = 'outside' | 'print' | 'press' | 'cut' | 'dtf_press' | 'emb' | 'sew' | 'qc_pack'
-export type RouteCode = 'outside' | 'normal' | 'dtf' | 'dtg' | 'screen' | 'emb' | 'print_emb' | 'print_dtf' | 'dtf_flat' | 'print_dtf_flat' | 'cut_only' | 'plain'
+export type RouteCode = 'outside' | 'normal' | 'dtf' | 'dtg' | 'screen' | 'emb' | 'print_emb' | 'print_dtf' | 'dtf_flat' | 'print_dtf_flat' | 'emb_dtf' | 'emb_dtf_flat' | 'cut_only' | 'plain'
   | 'sew_only' | 'print_only' | 'print_press_only' | 'press_only' | 'dtf_only'
 export type Dept = 'admin' | 'qc' | 'production'
 export type Phase = 'materials' | 'sample' | 'sample_review' | 'production' | 'done'
@@ -42,6 +42,8 @@ export const ROUTES: Record<RouteCode, { name: string; short: string; stations: 
   print_dtf: { name: 'พิมพ์ + DTF', short: 'พิมพ์+DTF', stations: ['print', 'press', 'cut', 'dtf_press', 'sew', 'qc_pack'] },
   dtf_flat: { name: 'DTF ผ้าผืน', short: 'DTF ผืน', stations: ['cut', 'sew', 'dtf_press', 'qc_pack'] },
   print_dtf_flat: { name: 'พิมพ์ + DTF ผ้าผืน', short: 'พิมพ์+DTF ผืน', stations: ['print', 'press', 'cut', 'sew', 'dtf_press', 'qc_pack'] },
+  emb_dtf: { name: 'ปัก + DTF', short: 'ปัก+DTF', stations: ['cut', 'emb', 'dtf_press', 'sew', 'qc_pack'] },
+  emb_dtf_flat: { name: 'ปัก + DTF ผ้าผืน', short: 'ปัก+DTF ผืน', stations: ['cut', 'emb', 'sew', 'dtf_press', 'qc_pack'] },
   cut_only: { name: 'ตัดงานลูกค้า', short: 'ตัดอย่างเดียว', stations: ['cut', 'qc_pack'] },
   plain: { name: 'ไม่มีงานพิมพ์', short: 'ไม่พิมพ์', stations: ['cut', 'sew', 'qc_pack'] },
   outside: { name: 'ผลิตข้างนอกทั้งหมด', short: 'ผลิตข้างนอก', stations: ['outside', 'qc_pack'] },
@@ -53,12 +55,12 @@ export const ROUTES: Record<RouteCode, { name: string; short: string; stations: 
 }
 
 // เส้นทางที่สั่งฟิล์มมารีด (ตรงกับ private.uses_film)
-export const usesFilm = (r: RouteCode) => r === 'dtf' || r === 'dtg' || r === 'screen' || r === 'dtf_only' || r === 'print_dtf' || r === 'dtf_flat' || r === 'print_dtf_flat'
+export const usesFilm = (r: RouteCode) => r === 'dtf' || r === 'dtg' || r === 'screen' || r === 'dtf_only' || r === 'print_dtf' || r === 'dtf_flat' || r === 'print_dtf_flat' || r === 'emb_dtf' || r === 'emb_dtf_flat'
 // ผ้าผืนเย็บก่อนแล้วค่อยรีดฟิล์ม (DTF ผ้าผืน) · เสื้อผ้ารีดฟิล์มก่อนเย็บ (DTF) · ตรงกับ private.guard_flat_dtf
-const FLAT_PAIR: Partial<Record<RouteCode, RouteCode>> = { dtf: 'dtf_flat', print_dtf: 'print_dtf_flat', dtf_flat: 'dtf', print_dtf_flat: 'print_dtf' }
+const FLAT_PAIR: Partial<Record<RouteCode, RouteCode>> = { dtf: 'dtf_flat', print_dtf: 'print_dtf_flat', emb_dtf: 'emb_dtf_flat', dtf_flat: 'dtf', print_dtf_flat: 'print_dtf', emb_dtf_flat: 'emb_dtf' }
 export function routeFitsCategory(r: RouteCode, category: string | null | undefined): boolean {
   if (!category || !FLAT_PAIR[r]) return true
-  return (r === 'dtf_flat' || r === 'print_dtf_flat') === (category === 'flat')
+  return r.endsWith('_flat') === (category === 'flat')
 }
 // เส้นทางคู่ (เสื้อผ้า ↔ ผ้าผืน) ที่ใช้แทนได้เมื่อเส้นทางที่เลือกไม่ตรงหมวดสินค้า
 export const flatPair = (r: RouteCode): RouteCode | undefined => FLAT_PAIR[r]

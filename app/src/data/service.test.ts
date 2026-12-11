@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { customerFabric, customerFilm, cutAllFabric, serviceLabel, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from './service'
+import { SERVICE_ROUTES, SERVICE_ROUTE_HINT, customerFabric, customerFilm, cutAllFabric, serviceLabel, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from './service'
 import { draftFromConfirmation, syncConfirmationSpec } from './confirmation'
 import { ROUTES } from '../proto/model'
 
@@ -112,5 +112,15 @@ describe('งานบริการตัดจนผ้าลูกค้า�
     expect(cutAllFabric(spec('service', { cut_all: [] }))).toBe(false)
     expect(cutAllFabric(spec('service'))).toBe(false)
     expect(cutAllFabric({})).toBe(false)
+  })
+})
+
+describe('เส้นทางงานบริการ', () => {
+  it('ทุกเส้นทางงานบริการและตัดงานลูกค้าจบที่ QC + Packing', () => {
+    for (const r of [...SERVICE_ROUTES, 'cut_only' as const]) expect(ROUTES[r].stations.at(-1)).toBe('qc_pack')
+  })
+  it('คำอธิบายบอกวิธีเปิดเส้นทางงานบริการ และชื่อที่ใช้ตรงกับรายการเส้นทาง', () => {
+    expect(SERVICE_ROUTE_HINT).toMatch(/เลือกสินค้า "งานบริการ"/)
+    expect(SERVICE_ROUTE_HINT).toContain(`"${ROUTES.cut_only.name}"`)
   })
 })

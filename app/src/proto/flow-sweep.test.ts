@@ -96,6 +96,17 @@ describe('เส้นทางฟิล์มที่ยังไม่ได�
     expect(flatPair('normal')).toBeUndefined()
   })
 
+  it('ปัก + DTF: ปักก่อนรีดฟิล์ม · ผ้าผืนเย็บก่อนรีดฟิล์ม · เลือกตามหมวดสินค้า · ใช้ฟิล์ม', () => {
+    expect(ROUTES.emb_dtf.stations).toEqual(['cut', 'emb', 'dtf_press', 'sew', 'qc_pack'])
+    expect(ROUTES.emb_dtf_flat.stations).toEqual(['cut', 'emb', 'sew', 'dtf_press', 'qc_pack'])
+    expect([routeFitsCategory('emb_dtf', 'garment'), routeFitsCategory('emb_dtf', 'flat'), routeFitsCategory('emb_dtf_flat', 'flat'), routeFitsCategory('emb_dtf_flat', 'hat')]).toEqual([true, false, true, false])
+    expect([flatPair('emb_dtf'), flatPair('emb_dtf_flat'), flatPair('emb')]).toEqual(['emb_dtf_flat', 'emb_dtf', undefined])
+    expect(usesFilm('emb_dtf') && usesFilm('emb_dtf_flat') && !usesFilm('emb')).toBe(true)
+    expect(needsFilm({ ...job, route: 'emb_dtf', station: 'emb' })).toBe(true)
+    expect(isFilmNotOrdered({ ...job, route: 'emb_dtf', station: 'emb' })).toBe(true)
+    expect(needsFilm({ ...job, route: 'emb_dtf', station: 'sew' })).toBe(false)
+  })
+
   it('พิมพ์ + DTF ผ้าผืน: เย็บก่อนรีดฟิล์ม · ใช้ฟิล์ม', () => {
     expect(ROUTES.print_dtf_flat.stations).toEqual(['print', 'press', 'cut', 'sew', 'dtf_press', 'qc_pack'])
     expect(usesFilm('print_dtf_flat')).toBe(true)
