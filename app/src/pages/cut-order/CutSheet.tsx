@@ -37,13 +37,14 @@ export function CutSheet({ job, order }: { job: CutJob; order: CutOrder }) {
   const total = qtyTotal(qty)
   const fabrics = usedFabrics(data)
   const perShirt = data.pieces.reduce((a, p) => a + p.per, 0)
-  const layout = sheetLayout(rows.length, sizes.length)
-  const head = (
+  const layout = sheetLayout(data, qty)
+  const pageCount = layout.rowPages.length
+  const head = (pi: number) => (
     <header className="cs-head">
       <div className="cs-title">
         <Two th="ใบสั่งตัด" className="cs-big" />
         <div>
-          <div className="cs-jobno">{job.no}</div>
+          <div className="cs-jobno">{job.no}{pageCount > 1 && <span className="cs-pageno"><Two th="แผ่น {n}/{m}" vars={{ n: pi + 1, m: pageCount }} /></span>}</div>
           <div className="cs-sub">{job.jobName} · {job.customer}</div>
         </div>
       </div>
@@ -55,16 +56,18 @@ export function CutSheet({ job, order }: { job: CutJob; order: CutOrder }) {
     </header>
   )
   return (
-    <div className={`cs-sheet${layout.dense ? ' cs-dense' : ''}${layout.wide ? ' cs-wide' : ''}`}
-      style={{ ['--cs-num' as string]: layout.wide ? '18px' : sizes.length > 5 ? '24px' : '30px' }}>
+    <div className={`cs-sheet${layout.dense ? ' cs-dense' : ''}${layout.wide ? ' cs-wide' : ''}`} style={{
+      ['--cs-left' as string]: `${layout.leftMm}mm`, ['--cs-row' as string]: `${layout.rowMm}mm`,
+      ['--cs-num' as string]: `${layout.numPx}px`, ['--cs-head' as string]: `${layout.headPx}px`, ['--cs-totn' as string]: `${layout.totPx}px`,
+    }}>
       {layout.rowPages.map(([from, to], pi) => (
         <Page key={`t${pi}`}>
-          {head}
+          {head(pi)}
           <div className="cs-body">
             <div className="cs-left">
               <p className="cs-cap"><Two th="1 ตัว = {n} ชิ้น" vars={{ n: perShirt }} /></p>
               {mid && <MarkerSvg size={mid} pieces={data.pieces} className="cs-marker" />}
-              {mid && <p className="cs-dim"><Two th="หน้าผ้า {n} ซม. · ยาว {m} ซม." vars={{ n: Math.round(mid.w), m: Math.round(mid.h) }} /> <span className="cs-szb">{mid.id}</span></p>}
+              {mid && <div className="cs-dim"><span className="cs-szb">{mid.id}</span><span><Two th="หน้าผ้า {n} ซม." vars={{ n: Math.round(mid.w) }} /><Two th="ยาว {n} ซม." vars={{ n: Math.round(mid.h) }} /></span></div>}
               <div className="cs-fabs">
                 {fabrics.map(f => (
                   <div key={f}>
@@ -76,6 +79,11 @@ export function CutSheet({ job, order }: { job: CutJob; order: CutOrder }) {
               </div>
             </div>
             <table className="cs-table">
+              <colgroup>
+                <col style={{ width: `${layout.pcMm}mm` }} />
+                {sizes.map(s => <col key={s.id} style={{ width: `${layout.sizeMm}mm` }} />)}
+                <col style={{ width: `${layout.totMm}mm` }} />
+              </colgroup>
               <thead>
                 <tr>
                   <th className="cs-pc"><Two th="ไซซ์" /></th>
@@ -93,11 +101,11 @@ export function CutSheet({ job, order }: { job: CutJob; order: CutOrder }) {
                   <tr key={r.piece.key}>
                     <td className="cs-pc" style={{ borderLeft: `3mm solid ${pieceColor(r.index)}` }}>
                       <span className="cs-pcw">
-                        <Badge i={r.index} />
+                        <span className="cs-bcol"><Badge i={r.index} />{r.piece.per > 1 && <span className="cs-per">×{r.piece.per}</span>}</span>
                         {mid && <PieceSvg shape={shapeOf(mid, r.piece.key)} piece={r.piece} index={r.index} className="cs-thumb" />}
                         <span>
                           <Two th={r.piece.th} />
-                          <span className="cs-fab">{r.piece.per > 1 && <><Two th="ตัวละ {n} ชิ้น" vars={{ n: r.piece.per }} className="cs-inline" /> · </>}{MY[FABRIC_LABEL[r.piece.fabric]]} · {FABRIC_LABEL[r.piece.fabric]}</span>
+                          {!layout.hideFabric && <span className="cs-fab">{MY[FABRIC_LABEL[r.piece.fabric]]} · {FABRIC_LABEL[r.piece.fabric]}</span>}
                         </span>
                       </span>
                     </td>
@@ -108,7 +116,7 @@ export function CutSheet({ job, order }: { job: CutJob; order: CutOrder }) {
               </tbody>
             </table>
           </div>
-          {pi === layout.rowPages.length - 1 && (
+          {pi === pageCount - 1 && (
             <footer className="cs-foot">
               <div className="cs-note"><Two th="หมายเหตุ" /> <span>{order.note}</span></div>
               <div className="cs-sign"><Two th="ผู้ตัด" /><span className="cs-line" /><Two th="วันที่" /><span className="cs-line short" /></div>

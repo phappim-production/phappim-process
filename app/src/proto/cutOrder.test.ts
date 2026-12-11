@@ -52,10 +52,38 @@ describe('ใบสั่งตัด', () => {
     expect(usedFabrics(data)).toEqual(['main', 'rib'])
   })
 
-  it('ใบพิมพ์: เกิน 5 ชิ้นขึ้นหน้าใหม่และย่อแถว · เกิน 8 ไซซ์ย่อคอลัมน์', () => {
-    expect(sheetLayout(5, 6)).toEqual({ rowPages: [[0, 5]], dense: false, wide: false })
-    expect(sheetLayout(10, 12)).toEqual({ rowPages: [[0, 5], [5, 10]], dense: true, wide: true })
-    expect(sheetLayout(11, 3).rowPages).toEqual([[0, 5], [5, 10], [10, 11]])
+  it('ใบพิมพ์: ไม่เกิน 7 ชิ้นอยู่หน้าเดียว · เกินนั้นแบ่งหน้าเท่าๆ กัน ไม่มีหน้าที่เหลือแถวเดียว', () => {
+    const many = (n: number, sizes: string[]): PatternData => ({
+      pieces: Array.from({ length: n }, (_, i) => ({ key: `p${i}`, th: `ชิ้น ${i}`, per: 1, fabric: 'main' as const })),
+      sizes: sizes.map(id => ({ id, w: 150, h: 80, shapes: [] })) as PatternData['sizes'],
+    })
+    const pages = (n: number) => sheetLayout(many(n, ['M']), { M: 1 }).rowPages
+    expect(pages(5)).toEqual([[0, 5]])
+    expect(pages(7)).toEqual([[0, 7]])
+    expect(pages(8)).toEqual([[0, 4], [4, 8]])
+    expect(pages(11)).toEqual([[0, 6], [6, 11]])
+    expect(sheetLayout(many(5, ['M']), { M: 1 })).toMatchObject({ dense: false, wide: false })
+    expect(sheetLayout(many(7, ['M']), { M: 1 }).dense).toBe(true)
+  })
+
+  it('ใบพิมพ์: ตัวเลขย่อให้พอดีช่องเสมอ แม้ 14 ไซซ์ × 1,250 ตัว · ไซซ์น้อยไม่ขยายช่องจนกว้างเกิน', () => {
+    const ids = ['SS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '6XL', '7XL', '8XL', '9XL', '10XL']
+    const d: PatternData = { pieces: data.pieces, sizes: ids.map(id => ({ id, w: 150, h: 80, shapes: [] })) as PatternData['sizes'] }
+    const l = sheetLayout(d, Object.fromEntries(ids.map(id => [id, 1250])))
+    const widthMm = (px: number, chars: number) => (px * chars * 0.55) / 3.78 + 2
+    expect(l.wide).toBe(true)
+    expect(widthMm(l.numPx, 4)).toBeLessThanOrEqual(l.sizeMm)
+    expect(widthMm(l.headPx, 4)).toBeLessThanOrEqual(l.sizeMm)
+    expect(widthMm(l.totPx, 5)).toBeLessThanOrEqual(l.totMm)
+    expect(l.leftMm + 5 + l.pcMm + l.sizeMm * ids.length + l.totMm).toBeCloseTo(279)
+    const one = sheetLayout(data, { M: 3 })
+    expect(one.sizeMm).toBe(32)
+    expect(one.numPx).toBe(30)
+  })
+
+  it('ใบพิมพ์: ผ้าชนิดเดียวไม่ต้องเขียนชื่อผ้าซ้ำทุกแถว', () => {
+    expect(sheetLayout(data, { M: 1 }).hideFabric).toBe(false)
+    expect(sheetLayout({ ...data, pieces: data.pieces.map(p => ({ ...p, fabric: 'main' as const })) }, { M: 1 }).hideFabric).toBe(true)
   })
 
   it('จำนวนจากใบยืนยันรวม 9XL / 10XL และไซซ์แปลกที่ตัวอ่านใบยืนยันไม่รู้จัก', () => {
