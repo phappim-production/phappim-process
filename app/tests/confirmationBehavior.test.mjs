@@ -2160,3 +2160,19 @@ test('ฟอร์มใบยืนยัน: เย็บตามมาตร
   v.sew_mode = 'ลูกค้ากำหนดวิธีเย็บเอง'
   assert.equal(shownIds(api, v).has('sew_std_note'), false)
 })
+
+test('ฟอร์มใบยืนยัน: ช่องตัวเลือกทั่วไปกรอก "อื่นๆ" เองได้ · ช่องที่คุมการคำนวณยังเลือกได้เฉพาะในรายการ', () => {
+  const { api, els, v } = filled()
+  const fields = Object.values(api.PRODUCTS).flatMap(P => P.sections.flatMap(s => s.fields))
+  const field = id => fields.find(f => f.id === id)
+  for (const id of ['fold', 'bag', 'hem', 'size_label', 'neck_label', 'sort']) assert.equal(field(id).other, true, id)
+  for (const id of ['sew_mode', 'set', 'size_chart', 'sides', 'uv_unit']) assert.equal(field(id).other, undefined, id)
+  assert.match(api.fieldHTML(field('fold'), 'p', v), /value="อื่นๆ"/)
+  v.fold = 'อื่นๆ'
+  assert.ok(api.validate().some(m => m.id === 'fld_p_fold'))
+  v.fold__other = 'ม้วนเสื้อใส่ถุง'
+  assert.equal(api.validate().some(m => m.id === 'fld_p_fold'), false)
+  api.setCopy('fac')
+  api.renderDoc()
+  assert.match(els.get('#doc').innerHTML, /<span>การพับ<\/span><b>อื่นๆ: ม้วนเสื้อใส่ถุง<\/b>/)
+})
