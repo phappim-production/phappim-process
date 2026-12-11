@@ -1,8 +1,8 @@
 import { useEffect, useId, type ComponentType, type ReactNode } from 'react'
 import { IconX } from './icons'
 
-export function Dialog({ title, icon: Icon, onClose, children, wide }: {
-  title: string; icon?: ComponentType<{ className?: string }>; onClose: () => void; children: ReactNode; wide?: boolean
+export function Dialog({ title, icon: Icon, onClose, children, wide, wider }: {
+  title: string; icon?: ComponentType<{ className?: string }>; onClose: () => void; children: ReactNode; wide?: boolean; wider?: boolean
 }) {
   const id = useId()
   useEffect(() => {
@@ -13,7 +13,7 @@ export function Dialog({ title, icon: Icon, onClose, children, wide }: {
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40 p-4 sm:items-center" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby={id} onClick={e => e.stopPropagation()}
-        className={`max-h-full w-full overflow-y-auto rounded-2xl bg-card p-5 shadow-lift ${wide ? 'max-w-xl' : 'max-w-md'}`}>
+        className={`max-h-full w-full overflow-y-auto rounded-2xl bg-card p-5 shadow-lift ${wider ? 'max-w-3xl' : wide ? 'max-w-xl' : 'max-w-md'}`}>
         <div className="flex items-start gap-2">
           <h3 id={id} className="flex min-w-0 items-center gap-2 text-xl font-bold text-brand">
             {Icon && <Icon className="size-6 shrink-0" />}{title}
