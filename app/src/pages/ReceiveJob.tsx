@@ -9,7 +9,7 @@ import { confirmationPath, draftFromConfirmation, FORM_LOCK_REASON, isFormDraft,
 import { draftLabel, formDataFromDraft, INBOX_KEY, type DraftRow } from '../data/confirmationDrafts'
 import { formInSameWindow, openFormWindow } from '../lib/install'
 import { specMockups } from '../data/jobMockups'
-import { CUSTOMER_FABRIC_HINT, CUT_ALL_HINT, SERVICE_ROUTES, SERVICE_ROUTE_HINT, customerFabric, cutAllFabric, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from '../data/service'
+import { CUSTOMER_FABRIC_HINT, CUT_ALL_HINT, SERVICE_GROUP, SERVICE_ROUTES, SERVICE_ROUTE_HINT, pickProduct, pickRoute, routeOptionLabel, customerFabric, cutAllFabric, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from '../data/service'
 import { ROUTES, STATION_NAME, flatPair, routeFitsCategory, type RouteCode } from '../proto/model'
 import type { SewFloor } from '../proto/capacity'
 import { dueDateWarning, shortDate, thaiFullDate, yearOutOfRange } from '../proto/format'
@@ -103,8 +103,9 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
   // สินค้าในใบที่ไม่อยู่ในรายการ (ปิดใช้แล้ว) ต้องเลือกเองได้ ไม่อย่างนั้นรับงานไม่ได้เลย
   const productLocked = fromForm && (!products || !!product)
   const fixedRoute = serviceRoute(draft.spec)
-  // เส้นทางสถานีเดียวใช้กับใบงานบริการเท่านั้น (ฐานข้อมูลปฏิเสธสินค้าอื่น)
-  const routeChoices = (Object.keys(ROUTES) as RouteCode[]).filter(r => (fixedRoute || draft.product === 'service' || !SERVICE_ROUTES.includes(r)) && routeFitsCategory(r, product?.category))
+  const routeChoices = (Object.keys(ROUTES) as RouteCode[]).filter(r => routeFitsCategory(r, product?.category))
+  // ใบจากฟอร์มที่เป็นสินค้าผลิตทั้งตัว เปลี่ยนเป็นงานบริการที่หน้านี้ไม่ได้
+  const serviceBlocked = productLocked && draft.product !== 'service'
   // เลือก DTF ไว้แล้วเปลี่ยนสินค้า (เสื้อ ↔ ผ้าผืน) หรือสั่งซ้ำจากงานเก่า ใช้ DTF แบบที่สินค้านี้ใช้ได้ ไม่ส่งค่าที่ฐานข้อมูลจะปฏิเสธ
   const route: RouteCode | null = draft.route && !routeChoices.includes(draft.route) ? flatPair(draft.route) ?? draft.route : draft.route
   // เตือนอย่างเดียว ไม่บล็อกการส่งงานเข้า
@@ -225,7 +226,7 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
             <input value={draft.jobName} onChange={e => set('jobName', e.target.value)} placeholder="ไม่ใส่ = ใช้ชื่อสินค้า" className={fieldClass} />
           </label>
           <label className={`${label} sm:col-span-2`}>ประเภทสินค้า
-            <select value={draft.product} onChange={e => set('product', e.target.value)} className={fieldClass} disabled={!products || productLocked} aria-describedby={productLocked ? 'product-locked' : undefined}>
+            <select value={draft.product} onChange={e => { const v = e.target.value; setDraft(d => ({ ...d, ...pickProduct(d, v) })); setError('') }} className={fieldClass} disabled={!products || productLocked} aria-describedby={productLocked ? 'product-locked' : undefined}>
               <option value="">{products ? 'เลือกสินค้า' : 'กำลังโหลดรายการสินค้า…'}</option>
               {products?.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
             </select>
@@ -246,13 +247,18 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
             {lead && dueBeforeLead && <span role="alert" className="text-sm font-medium text-warn">กำหนดส่งเร็วกว่าเวลาผลิตมาตรฐาน · ตกลงวันส่งกับลูกค้าหรือวางแผนเร่งงาน (ยังรับงานได้)</span>}
           </label>
           <label className={label}>เส้นทางผลิต
-            <select value={route ?? ''} onChange={e => set('route', (e.target.value || null) as RouteCode | null)} className={fieldClass}
-              disabled={!!fixedRoute} aria-describedby={fixedRoute ? 'route-fixed' : draft.product !== 'service' ? 'route-service-hint' : undefined}>
+            <select value={route ?? ''} onChange={e => { const v = (e.target.value || null) as RouteCode | null; setDraft(d => ({ ...d, ...pickRoute(d, v, productLocked) })); setError('') }} className={fieldClass}
+              disabled={!!fixedRoute} aria-describedby={fixedRoute ? 'route-fixed' : serviceBlocked ? 'route-service-hint' : undefined}>
               <option value="">เลือกเส้นทางผลิตของงานนี้</option>
-              {routeChoices.map(r => <option key={r} value={r}>{ROUTES[r].name}</option>)}
+              <optgroup label="ผลิตทั้งตัว">
+                {routeChoices.filter(r => !SERVICE_GROUP.includes(r)).map(r => <option key={r} value={r}>{ROUTES[r].name}</option>)}
+              </optgroup>
+              <optgroup label="งานบริการ · ลูกค้าส่งของมา (จบที่ QC + Packing)">
+                {SERVICE_GROUP.filter(r => routeChoices.includes(r)).map(r => <option key={r} value={r} disabled={serviceBlocked && SERVICE_ROUTES.includes(r)}>{routeOptionLabel(r)}</option>)}
+              </optgroup>
             </select>
             {fixedRoute && <span id="route-fixed" className="text-sm font-normal text-muted">ใบงานบริการกำหนดเส้นทางเอง · {FORM_LOCK_REASON}</span>}
-            {!fixedRoute && draft.product !== 'service' && <span id="route-service-hint" className="text-sm font-normal text-muted">{SERVICE_ROUTE_HINT}</span>}
+            {!fixedRoute && serviceBlocked && <span id="route-service-hint" className="text-sm font-normal text-muted">{SERVICE_ROUTE_HINT}</span>}
           </label>
         </div>
         <p className="text-sm text-muted">{route

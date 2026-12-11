@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SERVICE_ROUTES, SERVICE_ROUTE_HINT, customerFabric, customerFilm, cutAllFabric, serviceLabel, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from './service'
+import { SERVICE_GROUP, SERVICE_ROUTES, SERVICE_ROUTE_HINT, pickProduct, pickRoute, routeOptionLabel, customerFabric, customerFilm, cutAllFabric, serviceLabel, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from './service'
 import { draftFromConfirmation, syncConfirmationSpec } from './confirmation'
 import { ROUTES } from '../proto/model'
 
@@ -119,8 +119,24 @@ describe('เส้นทางงานบริการ', () => {
   it('ทุกเส้นทางงานบริการและตัดงานลูกค้าจบที่ QC + Packing', () => {
     for (const r of [...SERVICE_ROUTES, 'cut_only' as const]) expect(ROUTES[r].stations.at(-1)).toBe('qc_pack')
   })
-  it('คำอธิบายบอกวิธีเปิดเส้นทางงานบริการ และชื่อที่ใช้ตรงกับรายการเส้นทาง', () => {
-    expect(SERVICE_ROUTE_HINT).toMatch(/เลือกสินค้า "งานบริการ"/)
-    expect(SERVICE_ROUTE_HINT).toContain(`"${ROUTES.cut_only.name}"`)
+  it('กลุ่มงานบริการมี ตัด / เย็บ / พิมพ์ / พิมพ์ + รีด / รีด / DTF อย่างเดียว · ตัดแสดงชื่อ ตัดอย่างเดียว', () => {
+    expect(SERVICE_GROUP).toEqual(['cut_only', 'sew_only', 'print_only', 'print_press_only', 'press_only', 'dtf_only'])
+    expect(routeOptionLabel('cut_only')).toBe('ตัดอย่างเดียว (ตัดงานลูกค้า)')
+    expect(routeOptionLabel('print_only')).toBe(ROUTES.print_only.name)
+  })
+  it('เลือกเส้นทางงานบริการ = สินค้าเปลี่ยนเป็นงานบริการ · ตัดอย่างเดียวไม่เปลี่ยนสินค้า · ใบจากฟอร์มไม่เปลี่ยน', () => {
+    expect(pickRoute({ product: 'tshirt', route: null }, 'print_only', false)).toEqual({ product: 'service', route: 'print_only' })
+    expect(pickRoute({ product: '', route: null }, 'sew_only', false)).toEqual({ product: 'service', route: 'sew_only' })
+    expect(pickRoute({ product: 'tshirt', route: null }, 'cut_only', false)).toEqual({ product: 'tshirt', route: 'cut_only' })
+    expect(pickRoute({ product: 'tshirt', route: null }, 'print_only', true)).toEqual({ product: 'tshirt', route: 'print_only' })
+    expect(pickRoute({ product: 'polo', route: 'normal' }, 'emb_dtf', false)).toEqual({ product: 'polo', route: 'emb_dtf' })
+  })
+  it('เปลี่ยนสินค้าออกจากงานบริการ = ล้างเส้นทางงานบริการที่ใช้ไม่ได้ · เส้นทางอื่นคงไว้', () => {
+    expect(pickProduct({ product: 'service', route: 'press_only' }, 'tshirt')).toEqual({ product: 'tshirt', route: null })
+    expect(pickProduct({ product: 'service', route: 'cut_only' }, 'tshirt')).toEqual({ product: 'tshirt', route: 'cut_only' })
+    expect(pickProduct({ product: 'tshirt', route: 'normal' }, 'service')).toEqual({ product: 'service', route: 'normal' })
+  })
+  it('คำอธิบายบอกให้ทำใบงานบริการในฟอร์ม', () => {
+    expect(SERVICE_ROUTE_HINT).toMatch(/ใบงานบริการในฟอร์มใบยืนยัน/)
   })
 })
