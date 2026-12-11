@@ -10,7 +10,7 @@ export const ROLE_LABELS = {
 
 export type EmployeeRole = keyof typeof ROLE_LABELS
 export type PageKey = 'overview' | 'board' | 'reports' | 'settings' | 'system' | 'inbox' | 'label'
-  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words' | 'stock' | 'placement' | 'develop'
+  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words' | 'stock' | 'placement' | 'develop' | 'patterns' | 'cutOrder'
 
 export type FactoryView = 'overview' | 'board' | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries'
 export const FACTORY_VIEWS: readonly PageKey[] = ['overview', 'board', 'issues', 'report', 'history', 'queueAll', 'dept', 'reviews', 'deliveries']
@@ -82,6 +82,8 @@ export function canOpenPage(role: EmployeeRole, page: PageKey, stations: readonl
       return stockRole(role, stations) !== 'staff'
     case 'develop':
       return role !== 'staff' && role !== 'qc'
+    case 'patterns':
+      return role === 'owner' || role === 'admin' || role === 'production' || role === 'supervisor'
     default:
       return true
   }
@@ -125,3 +127,9 @@ export const ROLE_CAN: Record<EmployeeRole, string[]> = {
   manager: ['ดูภาพรวมและรายงานทั้งโรงงาน', 'แทรกงานด่วนเข้าคิว (ต้องใส่เหตุผล)'],
   staff: ['เริ่ม / เสร็จ / พักงาน เฉพาะสถานีที่เจ้าของจับคู่ให้', 'รายงานปัญหาของงานที่สถานีตัวเอง'],
 }
+
+// ตรงกับ save_pattern / archive_pattern · ผู้ควบคุมงานดูคลังได้แต่ไม่นำเข้า
+export const canEditPatterns = (role: EmployeeRole) => role === 'owner' || role === 'admin' || role === 'production'
+
+// ตรงกับ issue_cut_order · ฝ่ายผลิตเป็นคนออกใบสั่งตัด
+export const canIssueCutOrder = (role: EmployeeRole) => role === 'owner' || role === 'production'

@@ -113,6 +113,7 @@ export async function flowR8Tests({ db, ok }) {
       " and prorettype<>'trigger'::regtype and has_function_privilege('authenticated',oid,'execute') order by proname")).map(r => r.proname)
     const matrix = []
     const changedAfterCancel = []
+    const pattern = await call('owner', 'save_pattern', [null, 0, 'แพทเทิร์นรอบ 8', 'tshirt', null, { pieces: [{ key: "front", th: "หน้า", per: 1, fabric: "main" }], sizes: [{ id: "M", w: 150, h: 80, shapes: [{ piece: "front", d: "M0 0L10 0L10 10Z" }] }] }])
     for (const job of fixtures) {
       const { id, run_id: run, current_station: station, confirmation_no: no, first_event: first } = job
       const state = no.endsWith('-P-2') ? 'P' : no.at(-1)
@@ -162,6 +163,8 @@ export async function flowR8Tests({ db, ok }) {
         save_placement_standard: [{ sizes: [{ id: 'M' }], rules: {} }, (await one('select version from public.placement_standard')).version],
         save_job_placement: [id, 0, 'tee', '#ffffff', { placements: [], logos: {}, standard: {} }],
         set_job_plan: [id, day, '2099-01-07', reason], set_station_eta: [id, station ?? 'cut', '2099-01-07', reason],
+        save_pattern: [null, 0, 'แพทเทิร์นรอบ 8 ' + state, 'tshirt', null, { pieces: [{ key: "front", th: "หน้า", per: 1, fabric: "main" }], sizes: [{ id: "M", w: 150, h: 80, shapes: [{ piece: "front", d: "M0 0L10 0L10 10Z" }] }] }], archive_pattern: [pattern.id],
+        issue_cut_order: [id, pattern.id, pattern.version, { M: 1 }, {}, null],
       }
       assert.deepEqual(functions.filter(name => !Object.hasOwn(args, name)), [])
       for (const name of functions) {

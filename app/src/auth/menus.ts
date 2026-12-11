@@ -42,13 +42,15 @@ export const ROUTES: Record<string, Route> = {
   '#/stock': { page: 'stock' },
   '#/placement': { page: 'placement' },
   '#/develop': { page: 'develop' },
+  '#/patterns': { page: 'patterns' },
+  '#/cut-order': { page: 'cutOrder' },
 }
 
 export function routeOf(path: string): Route {
   return ROUTES[path] ?? ROUTES['#/']
 }
 
-export type MenuIcon = 'gauge' | 'list' | 'columns' | 'chart' | 'queue' | 'users' | 'sliders' | 'inbox' | 'flag' | 'clock' | 'shield' | 'pin' | 'log' | 'truck' | 'box' | 'spark'
+export type MenuIcon = 'gauge' | 'list' | 'columns' | 'chart' | 'queue' | 'users' | 'sliders' | 'inbox' | 'flag' | 'clock' | 'shield' | 'pin' | 'log' | 'truck' | 'box' | 'spark' | 'scissors'
 
 export type MenuItem = { hash: string; name: string; short: string; icon: MenuIcon }
 export type MenuGroup = { title: string; items: MenuItem[] }
@@ -58,6 +60,7 @@ const INBOX = item('#/inbox', 'กล่องจดหมาย', 'inbox')
 const DELIVERIES = item('#/deliveries', 'กำหนดส่งลูกค้า', 'truck', 'กำหนดส่ง')
 const STOCK = item('#/stock', 'สต็อกวัตถุดิบ', 'box', 'สต็อก')
 const DEVELOP = item('#/develop', 'งาน R&D', 'spark', 'R&D')
+const PATTERNS = item('#/patterns', 'คลังแพทเทิร์น', 'scissors', 'แพทเทิร์น')
 
 export function roleMenu(role: EmployeeRole, stations: readonly string[] = []): MenuGroup[] {
   switch (role) {
@@ -90,6 +93,7 @@ export function roleMenu(role: EmployeeRole, stations: readonly string[] = []): 
           item('#/reports', 'รายงาน', 'chart'),
           STOCK,
           DEVELOP,
+          PATTERNS,
           INBOX,
         ] },
       ]
@@ -103,6 +107,7 @@ export function roleMenu(role: EmployeeRole, stations: readonly string[] = []): 
         item('#/reports', 'รายงาน', 'chart'),
         STOCK,
         DEVELOP,
+        PATTERNS,
         INBOX,
       ] }]
     case 'production':
@@ -116,6 +121,7 @@ export function roleMenu(role: EmployeeRole, stations: readonly string[] = []): 
         DELIVERIES,
         STOCK,
         DEVELOP,
+        PATTERNS,
         INBOX,
       ] }]
     case 'qc':
