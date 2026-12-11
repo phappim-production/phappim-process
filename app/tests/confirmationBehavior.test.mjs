@@ -1627,7 +1627,7 @@ test('ฟอร์มใบยืนยัน: เสื้อกีฬา / เ
     api.setCopy('fac')
     api.renderDoc()
     const doc = els.get('#doc').innerHTML
-    assert.match(doc, /<span>คอเสื้อ<\/span><b>คอวี<\/b>/, product)
+    assert.match(doc, /<span>คอเสื้อ<\/span><b>คอวี<img class="optimg" [^>]*><\/b>/, product)
     assert.match(doc, /<span>แขน<\/span><b>แขนยาว<\/b>/, product)
   }
 })
