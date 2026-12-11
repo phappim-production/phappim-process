@@ -12,7 +12,7 @@ const manager = [
 ]
 const production = [
   ['#/dept', 'ภาพรวมแผนก'], ['#/queue', 'คิวงาน'], ['#/board', 'สถานีที่ดูแล'],
-  ['#/issues', 'ปัญหา / งานแก้'], ['#/reports', 'รายงานแผนก'], ['#/deliveries', 'กำหนดส่งลูกค้า'], ['#/stock', 'สต็อกวัตถุดิบ'], ['#/develop', 'งาน R&D'],
+  ['#/issues', 'ปัญหา / งานแก้'], ['#/reports', 'รายงานแผนก'], ['#/deliveries', 'กำหนดส่งลูกค้า'], ['#/stock', 'สต็อกวัตถุดิบ'], ['#/develop', 'งาน R&D'], ['#/patterns', 'คลังแพทเทิร์น'],
 ]
 const staff = [
   ['#/mine', 'งานของฉัน'], ['#/board', 'คิวงานสถานี'], ['#/history', 'ประวัติการทำงาน'], ['#/report', 'รายงานปัญหา'],
@@ -21,11 +21,11 @@ const menus: Record<EmployeeRole, string[][]> = {
   owner: [
     ['#/admin', 'ภาพรวมระบบ'], ['#/users', 'ผู้ใช้งาน'], ['#/roles', 'บทบาทและสิทธิ์'],
     ['#/assign', 'จับคู่สถานี'], ['#/audit', 'บันทึกการเปลี่ยนแปลง'], ['#/settings', 'ตั้งค่าระบบ'],
-    ['#/production', 'ภาพรวมการผลิต'], ['#/deliveries', 'กำหนดส่งลูกค้า'], ['#/board', 'ทุกสถานี'], ['#/reports', 'รายงาน'], ['#/stock', 'สต็อกวัตถุดิบ'], ['#/develop', 'งาน R&D'],
+    ['#/production', 'ภาพรวมการผลิต'], ['#/deliveries', 'กำหนดส่งลูกค้า'], ['#/board', 'ทุกสถานี'], ['#/reports', 'รายงาน'], ['#/stock', 'สต็อกวัตถุดิบ'], ['#/develop', 'งาน R&D'], ['#/patterns', 'คลังแพทเทิร์น'],
   ],
   admin: [
     ['#/', 'ภาพรวมใบงาน'], ['#/deliveries', 'กำหนดส่งลูกค้า'], ['#/jobs', 'จัดการใบงาน'], ['#/board', 'ติดตามสถานี'],
-    ['#/production-queue', 'คิวการผลิต'], ['#/reports', 'รายงาน'], ['#/stock', 'สต็อกวัตถุดิบ'], ['#/develop', 'งาน R&D'],
+    ['#/production-queue', 'คิวการผลิต'], ['#/reports', 'รายงาน'], ['#/stock', 'สต็อกวัตถุดิบ'], ['#/develop', 'งาน R&D'], ['#/patterns', 'คลังแพทเทิร์น'],
   ],
   manager, production, supervisor: production, staff, qc: [...staff, ['#/stock', 'สต็อกวัตถุดิบ']],
 }

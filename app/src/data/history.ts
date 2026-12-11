@@ -125,6 +125,9 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
     case 'plan_set':
       return { title: word('นัดวันผลิต: เริ่ม {start} · คาดว่าเสร็จ {finish}', { start: date(p.start), finish: date(p.finish) }),
         detail: p.late === true ? word('เลยวันส่งลูกค้า') : undefined, tone: p.late === true ? 'danger' : 'ok' }
+    case 'cut_order_issued':
+      return { title: word('ออกใบสั่งตัด ฉบับที่ {n} · {total} ตัว', { n: Number(p.seq) || 1, total: num(p.total) }),
+        detail: joined(free(str(p.pattern)), free(str(p.note))), tone: 'ok' }
     case 'plan_changed':
       return { title: word('เลื่อนวันผลิต: เริ่ม {start} · คาดว่าเสร็จ {finish}', { start: date(p.start), finish: date(p.finish) }),
         detail: joined(word('เดิม {start} – {finish}', { start: date(p.from_start), finish: date(p.from_finish) }), free(str(p.reason)), p.late === true && word('เลยวันส่งลูกค้า')),

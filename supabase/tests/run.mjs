@@ -294,6 +294,8 @@ const { materialsAfterReleaseTests } = await import('./materials-after-release.m
 await materialsAfterReleaseTests({ db, ok })
 const { jobPlansTests } = await import('./job-plans.mjs')
 await jobPlansTests({ db, ok })
+const { cutOrderTests } = await import('./cut-orders.mjs')
+await cutOrderTests({ db, ok })
 const { stationEtaTests } = await import('./station-eta.mjs')
 await stationEtaTests({ db, ok })
 const { sampleInOrderTests } = await import('./sample-in-order.mjs')

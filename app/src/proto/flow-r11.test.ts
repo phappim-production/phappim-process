@@ -7,10 +7,10 @@ import { reportMetrics, reportWindow, type ReportRows } from '../pages/reports/m
 import { confirmationDraft, forStation, parseSize, refValue, submitProblems, toPayload } from './annotation'
 
 const menus = {
-  owner: ['admin', 'users', 'roles', 'assign', 'audit', 'settings', 'production', 'deliveries', 'board', 'reports', 'stock', 'develop', 'inbox'],
+  owner: ['admin', 'users', 'roles', 'assign', 'audit', 'settings', 'production', 'deliveries', 'board', 'reports', 'stock', 'develop', 'patterns', 'inbox'],
   manager: ['', 'jobs', 'board', 'reviews', 'reports', 'deliveries', 'stock', 'develop', 'inbox'],
-  admin: ['', 'deliveries', 'jobs', 'board', 'production-queue', 'reports', 'stock', 'develop', 'inbox'],
-  production: ['dept', 'queue', 'board', 'issues', 'reports', 'deliveries', 'stock', 'develop', 'inbox'],
+  admin: ['', 'deliveries', 'jobs', 'board', 'production-queue', 'reports', 'stock', 'develop', 'patterns', 'inbox'],
+  production: ['dept', 'queue', 'board', 'issues', 'reports', 'deliveries', 'stock', 'develop', 'patterns', 'inbox'],
   staff: ['mine', 'board', 'history', 'report', 'inbox'],
 } as const
 

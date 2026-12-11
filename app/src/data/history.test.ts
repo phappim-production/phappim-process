@@ -105,6 +105,11 @@ describe('ไทม์ไลน์: เช็ควัตถุดิบก่�
     expect(eventLine(row('material_photos', { added: 3 }), names).title).toBe('ถ่ายรูปวัตถุดิบ 3 รูป')
     expect(eventLine(row('material_photo_removed', { path: 'a/b.jpg' }), names).title).toBe('ลบรูปวัตถุดิบ 1 รูป')
   })
+  it('ออกใบสั่งตัด = บอกฉบับ ยอดตัว แพทเทิร์น และหมายเหตุ', () => {
+    expect(eventLine(row('cut_order_issued', { seq: 2, total: 1250, pattern: 'เสื้อคอกลม แขนสั้น', note: 'ตัดผ้าดำก่อน' }, 'production'), names))
+      .toEqual({ title: 'ออกใบสั่งตัด ฉบับที่ 2 · 1,250 ตัว', detail: 'เสื้อคอกลม แขนสั้น · ตัดผ้าดำก่อน', tone: 'ok' })
+  })
+
   it('ฝ่ายผลิตนัดวัน / เลื่อนวัน = บอกวันใหม่ วันเดิม เหตุผล และแดงเมื่อเลยวันส่ง', () => {
     expect(eventLine(row('plan_set', { start: '2026-12-10', finish: '2026-12-18', late: false }, 'production'), names))
       .toEqual({ title: 'นัดวันผลิต: เริ่ม 10 ธ.ค. · คาดว่าเสร็จ 18 ธ.ค.', detail: undefined, tone: 'ok' })

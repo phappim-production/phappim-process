@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest'
+import { boardFromOps, buildPatternData, defaultSizes, guessPieces, MAX_SHAPE_PATH, patternIssues, teeAssign, type Board, type PdfOpCodes, type Shape } from './patternImport'
+
+const OPS: PdfOpCodes = {
+  save: 10, restore: 11, transform: 12, constructPath: 91, paintFormXObjectBegin: 74, paintFormXObjectEnd: 75,
+  stroke: 20, closeStroke: 21, fillStroke: 24, eoFillStroke: 25, closeFillStroke: 26, closeEOFillStroke: 27,
+}
+const CM = 72 / 2.54
+const rect = (x: number, y: number, w: number, h: number) => new Float32Array([0, x, y, 1, x + w, y, 1, x + w, y + h, 1, x, y + h, 4])
+
+describe('อ่านเส้นชิ้นจากไฟล์ .ai (PDF)', () => {
+  it('แปลงพิกัด PDF (pt แกน y ขึ้น) เป็นซม. แกน y ลง และคิดตามการเลื่อนตำแหน่ง', () => {
+    const view: [number, number, number, number] = [0, 0, 150 * CM, 100 * CM]
+    const b = boardFromOps(
+      [OPS.save, OPS.transform, OPS.constructPath, OPS.restore],
+      [null, [1, 0, 0, 1, 10 * CM, 20 * CM], [OPS.stroke, [rect(0, 0, 30 * CM, 40 * CM)], null], null],
+      OPS, view,
+    )
+    expect(b.w).toBeCloseTo(150)
+    expect(b.h).toBeCloseTo(100)
+    expect(b.shapes).toHaveLength(1)
+    const s = b.shapes[0]
+    expect(s.box.x).toBeCloseTo(10)
+    expect(s.box.y).toBeCloseTo(40)
+    expect(s.box.w).toBeCloseTo(30)
+    expect(s.box.h).toBeCloseTo(40)
+    expect(s.area).toBeCloseTo(1200, 0)
+    expect(s.d.startsWith('M10 80L40 80')).toBe(true)
+  })
+
+  it('form XObject ที่ pdf.js ส่ง matrix เป็น Float32Array ยังเลื่อน/ย่อชิ้นถูกที่', () => {
+    const view: [number, number, number, number] = [0, 0, 100 * CM, 100 * CM]
+    const b = boardFromOps(
+      [OPS.paintFormXObjectBegin, OPS.constructPath, OPS.paintFormXObjectEnd, OPS.constructPath],
+      [[new Float32Array([2, 0, 0, 2, 5 * CM, 0]), null], [OPS.stroke, [rect(0, 0, 10 * CM, 10 * CM)], null], null,
+        [OPS.stroke, [rect(0, 0, 10 * CM, 10 * CM)], null]],
+      OPS, view,
+    )
+    expect(b.shapes.map(s => [Math.round(s.box.x), Math.round(s.box.w)])).toEqual([[5, 20], [0, 10]])
+  })
+
+  it('เส้นจุดถี่จาก CAD ตัดจุดที่ห่างไม่ถึง 0.5 มม. · ยังเกินขนาดบอกให้ Simplify', () => {
+    const view: [number, number, number, number] = [0, 0, 100 * CM, 100 * CM]
+    const dense = [0, 0, 0]
+    for (let k = 1; k <= 4000; k++) dense.push(1, (k / 4000) * 20 * CM, 0)
+    dense.push(1, 20 * CM, 20 * CM, 1, 0, 20 * CM, 4)
+    const b = boardFromOps([OPS.constructPath], [[OPS.stroke, [new Float32Array(dense)], null]], OPS, view)
+    expect(b.shapes[0].d.split('L').length).toBeLessThan(450)
+    expect(b.shapes[0].box.w).toBeCloseTo(20)
+    const zig = [0, 0, 0]
+    for (let k = 1; k <= 6000; k++) zig.push(1, (k / 6000) * 90 * CM, (k % 2) * CM)
+    zig.push(4)
+    const big = boardFromOps([OPS.constructPath], [[OPS.stroke, [new Float32Array(zig)], null]], OPS, view)
+    expect(big.shapes[0].d.length).toBeGreaterThan(MAX_SHAPE_PATH)
+    const issues = patternIssues([big], ['M'], [{ key: 'a', th: 'ตัวหน้า', per: 1, fabric: 'main' }], [['a']])
+    expect(issues).toEqual([expect.stringContaining('ไซซ์ M ตัวหน้า: เส้นมีจุดถี่เกินไป')])
+  })
+
+  it('ไม่นับตัวหนังสือแบบระบายทึบ เส้นตัดขอบ (clip) และจุดเล็ก', () => {
+    const view: [number, number, number, number] = [0, 0, 100 * CM, 100 * CM]
+    const b = boardFromOps(
+      [OPS.constructPath, OPS.constructPath, OPS.constructPath, OPS.constructPath],
+      [[22, [rect(0, 0, 10 * CM, 10 * CM)], null], [28, [rect(0, 0, 100 * CM, 100 * CM)], null],
+        [OPS.stroke, [rect(0, 0, 0.1 * CM, 0.1 * CM)], null], [OPS.closeStroke, [rect(5 * CM, 5 * CM, 20 * CM, 20 * CM)], null]],
+      OPS, view,
+    )
+    expect(b.shapes).toHaveLength(1)
+    expect(b.shapes[0].box.w).toBeCloseTo(20)
+  })
+
+  it('เส้นโค้งเก็บเป็นคำสั่ง C ใน path', () => {
+    const view: [number, number, number, number] = [0, 0, 100 * CM, 100 * CM]
+    const curve = new Float32Array([0, 0, 0, 2, 0, 10 * CM, 10 * CM, 10 * CM, 10 * CM, 0, 1, 0, 0, 4])
+    const b = boardFromOps([OPS.constructPath], [[OPS.stroke, [curve], null]], OPS, view)
+    expect(b.shapes[0].d).toMatch(/^M0 100C0 90 10 90 10 100L0 100Z$/)
+  })
+})
+
+const shape = (x: number, y: number, w: number, h: number, area = w * h, cy = y + h / 2): Shape =>
+  ({ d: `M${x} ${y}h${w}v${h}h${-w}Z`, box: { x, y, w, h }, area, cy })
+const teeBoard = (flipSleeves = false): Board => ({
+  w: 150, h: 80,
+  shapes: [
+    shape(0, 0, 46, 67, 2900),
+    shape(48, 0, 46, 67, 2800),
+    shape(97, 3, 40, 22, 600, flipSleeves ? 10 : 16),
+    shape(97, 29, 40, 22, 600, flipSleeves ? 36 : 42),
+    shape(3, 72, 57, 5),
+  ],
+})
+
+describe('เดาชื่อชิ้นเสื้อยืด', () => {
+  it('ชิ้นยาวบาง = ขอบคอ · ตัวที่พื้นที่น้อยกว่า (คอลึก) = ตัวหน้า · แขนบนก่อน = แขนขวา', () => {
+    expect(teeAssign(teeBoard())).toEqual(['back', 'front', 'sleeve_r', 'sleeve_l', 'neck'])
+  })
+  it('ไม่ใช่ 5 ชิ้น หรือไม่มีชิ้นยาวบาง = ไม่เดาแบบเสื้อยืด', () => {
+    expect(teeAssign({ ...teeBoard(), shapes: teeBoard().shapes.slice(0, 4) })).toBeNull()
+    expect(teeAssign({ ...teeBoard(), shapes: [...teeBoard().shapes.slice(0, 4), shape(0, 70, 20, 20)] })).toBeNull()
+  })
+  it('แพทเทิร์นแบบอื่น ตั้งชื่อ ชิ้น 1, 2, … เรียงจากชิ้นใหญ่สุด ให้คนแก้ชื่อเอง', () => {
+    const g = guessPieces([{ w: 150, h: 80, shapes: [shape(0, 0, 10, 10), shape(20, 0, 30, 30), shape(60, 0, 20, 20)] }])
+    expect(g.pieces.map(p => p.th)).toEqual(['ชิ้น 1', 'ชิ้น 2', 'ชิ้น 3'])
+    expect(g.assign[0]).toEqual(['p3', 'p1', 'p2'])
+  })
+})
+
+describe('ข้อมูลแพทเทิร์นที่ส่งบันทึก', () => {
+  it('ไซซ์เริ่มที่ SS ตามลำดับหน้า', () => {
+    expect(defaultSizes(3)).toEqual(['SS', 'S', 'M'])
+  })
+  it('บอกปัญหาก่อนบันทึก: ไซซ์ซ้ำ · ชิ้นไม่ครบ · ชื่อว่าง', () => {
+    const boards = [teeBoard(), teeBoard()]
+    const g = guessPieces(boards)
+    expect(patternIssues(boards, ['M', 'L'], g.pieces, g.assign)).toEqual([])
+    expect(patternIssues(boards, ['M', 'M'], g.pieces, g.assign)).toContain('ไซซ์ M ซ้ำกัน')
+    expect(patternIssues(boards, ['M', 'L'], g.pieces, [g.assign[0], [null, null, null, null, 'neck']])[0]).toMatch(/^ไซซ์ L ยังไม่มี: ตัวหน้า/)
+    expect(patternIssues(boards, ['M', ''], [{ ...g.pieces[0], th: ' ' }, ...g.pieces.slice(1)], g.assign)).toContain('ตั้งชื่อชิ้นที่ 1')
+    expect(patternIssues(boards, ['', ''], g.pieces, g.assign)).toContain('เลือกไซซ์อย่างน้อย 1 หน้า')
+  })
+  it('ข้ามหน้าที่ไม่เลือกไซซ์ · แขนที่วางกลับหัวติดป้ายหมุน', () => {
+    const boards = [teeBoard(), teeBoard(true)]
+    const g = guessPieces(boards)
+    const data = buildPatternData(boards, ['', 'XL'], g.pieces, g.assign)
+    expect(data.sizes.map(s => s.id)).toEqual(['XL'])
+    expect(data.sizes[0].shapes.filter(s => s.turn).map(s => s.piece).sort()).toEqual(['sleeve_l', 'sleeve_r'])
+    expect(data.pieces.find(p => p.key === 'sleeve_l')?.mirror).toBe(true)
+  })
+})

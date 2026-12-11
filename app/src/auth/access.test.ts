@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { canCancelJob, canCloseIssue, canReportDelay, ROLE_CAN, ROLE_LABELS, type EmployeeRole } from './access'
+import { canCancelJob, canCloseIssue, canEditPatterns, canIssueCutOrder, canReportDelay, ROLE_CAN, ROLE_LABELS, type EmployeeRole } from './access'
 import { MY } from '../i18n/my'
 
 // ต้องตรงกับ close_issue / resume_sewing ในฐานข้อมูล
@@ -35,4 +35,10 @@ it('รายงานล่าช้า: พนักงานและ QC ส�
 
 it('หน้าบัญชีของพนักงานสถานีและ QC บอกหน้าที่เป็นภาษาพม่าได้ครบ', () => {
   expect([...ROLE_CAN.staff, ...ROLE_CAN.qc].filter(th => !(th in MY))).toEqual([])
+})
+
+it('นำเข้าแพทเทิร์น = ฝ่ายผลิต แอดมิน เจ้าของ · ออกใบสั่งตัด = ฝ่ายผลิต เจ้าของ (ตรงกับฐานข้อมูล)', () => {
+  const roles = Object.keys(ROLE_LABELS) as EmployeeRole[]
+  expect(roles.filter(canEditPatterns).sort()).toEqual(['admin', 'owner', 'production'])
+  expect(roles.filter(canIssueCutOrder).sort()).toEqual(['owner', 'production'])
 })

@@ -106,6 +106,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
     const cutAll = await rpc('admin', 'receive_job', cutAllIntake)
     await begin('production', 'start_station', cutAll)
     assert.deepEqual(await rows('select count_after_cut from public.jobs where id = $1', [cutAll]), [{ count_after_cut: true }])
+    const pattern = await rpc('owner', 'save_pattern', [null, 0, 'แพทเทิร์นตารางสิทธิ์', 'tshirt', null, { pieces: [{ key: "front", th: "หน้า", per: 1, fabric: "main" }], sizes: [{ id: "M", w: 150, h: 80, shapes: [{ piece: "front", d: "M0 0L10 0L10 10Z" }] }] }])
     const rowsToTest = {
       save_confirmation_draft: [admin, [data]],
       cancel_confirmation_draft: [admin, [draft]],
@@ -196,6 +197,9 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       save_placement_standard: [admin, [{ sizes: [{ id: 'M' }], rules: {} }, standardVersion]],
       save_job_placement: [admin, [queued, 0, 'tee', '#ffffff', { placements: [], logos: {}, standard: {} }]],
       set_job_plan: [production, [queued, '2099-01-02', '2099-01-05', 'ทดสอบสิทธิ์']],
+      save_pattern: [[...production, 'admin'], [null, 0, 'แพทเทิร์นทดสอบสิทธิ์', 'tshirt', null, { pieces: [{ key: "front", th: "หน้า", per: 1, fabric: "main" }], sizes: [{ id: "M", w: 150, h: 80, shapes: [{ piece: "front", d: "M0 0L10 0L10 10Z" }] }] }]],
+      archive_pattern: [[...production, 'admin'], [pattern.id]],
+      issue_cut_order: [production, [queued, pattern.id, pattern.version, { M: 1 }, {}, null]],
     }
     const probes = [...Object.keys(roster), 'anon']
     const discrepancies = []
@@ -223,7 +227,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 89)
+    assert.equal(result.length, 92)
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())
     return result.length + ' RPC × ' + probes.length + ' บัญชี'

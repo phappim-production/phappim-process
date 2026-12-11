@@ -38,6 +38,7 @@ import { ReceiveJob } from './ReceiveJob'
 import { ConfirmationOutbox } from './ConfirmationOutbox'
 import { DeliveriesView } from './DeliveriesView'
 import { JobHistory } from './JobHistory'
+import { CutOrderLink } from './cut-order/CutOrderLink'
 import { isStationCode } from '../proto/model'
 import type { EmployeeRole, FactoryView } from '../auth/access'
 import { IssuesView, MyHistoryView, QueueAllView, ReportIssueView, ReviewsView } from './RolePages'
@@ -288,7 +289,8 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
   const drawer = openJob && (
     <JobDrawer job={openJob} now={now} onClose={() => setOpenId(null)}
       actions={<JobActions key={`actions-${openJob.id}`} job={openJob} queueHead={queueHead(openJob, allJobs)} role={role} myStations={myScope.pressStations} version={openVersion} now={now} refresh={refresh} vendors={data.vendors} onCancelled={setClosedNotice} />}
-      history={<JobHistory key={`history-${openJob.id}`} jobId={openJob.id} unit={openJob.unit} role={role} version={openVersion} now={now} onChanged={refresh} />} />
+      history={<JobHistory key={`history-${openJob.id}`} jobId={openJob.id} unit={openJob.unit} role={role} version={openVersion} now={now} onChanged={refresh} />}
+      cutOrder={<CutOrderLink key={`cut-${openJob.id}`} jobId={openJob.id} role={role} phase={openJob.phase} version={openVersion} />} />
   )
   const approvals = (role === 'admin' || role === 'manager' || role === 'owner') && (
     <FirstPieceQueue jobs={allJobs} now={now} call={call} onOpen={setOpenId} />
@@ -667,7 +669,7 @@ function CardStatus({ job: j, now }: { job: Job; now: Date }) {
   return <div className="mt-2.5 flex flex-col items-start gap-1.5 border-t border-dashed border-line pt-2.5 text-xs">{rows}</div>
 }
 
-export function JobDrawer({ job: j, now, onClose, actions, history }: { job: Job; now: Date; onClose: () => void; actions?: ReactNode; history?: ReactNode }) {
+export function JobDrawer({ job: j, now, onClose, actions, history, cutOrder }: { job: Job; now: Date; onClose: () => void; actions?: ReactNode; history?: ReactNode; cutOrder?: ReactNode }) {
   const t = useT()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -721,6 +723,7 @@ export function JobDrawer({ job: j, now, onClose, actions, history }: { job: Job
             <button onClick={onClose} className="ml-auto grid size-12 place-items-center rounded-full bg-paper transition hover:bg-line" aria-label={t('ปิด')}><IconX className="size-4" /></button>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
+            {cutOrder}
             <a href={'#/label?id=' + encodeURIComponent(j.id)}
               className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-line px-3 font-semibold text-brand hover:bg-brand-soft">
               <IconClipboard className="size-5 shrink-0" /><Tr th="พิมพ์ใบปะงาน" />
