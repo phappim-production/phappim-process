@@ -163,6 +163,12 @@ describe('เสื้อแขนยาว / เสื้อคนงาน (�
       },
     } },
   }
+  it('แขน / ผ้าที่เลือก อื่นๆ ใช้ข้อความที่พิมพ์', () => {
+    const spec = { product: 'polo', p: { polo: { sleeve: 'อื่นๆ', sleeve__other: 'แขนยาว จั๊มปลายแขน', fabric: 'อื่นๆ', fabric__other: 'ผ้าไมโครพีช', fabric_color: 'ขาว' } } }
+    const j = readJobSpec(spec)
+    expect([j.sleeves, j.fabric]).toEqual(['long', 'ผ้าไมโครพีช · ขาว'])
+    expect(readJobSpec({ product: 'polo', p: { polo: { sleeve: 'อื่นๆ', sleeve__other: 'แขนสามส่วน' } } }).sleeves).toBe('short')
+  })
   it('คอปก + แขนยาว = โปโลแขนยาว · FS อก 42 → XL และ อก 46 → 3XL (รอบอกตรงตารางไซซ์) · อก 30 / Free size ไม่เดา', () => {
     const j = readJobSpec(worker)
     expect([j.type, j.sleeves]).toEqual(['polo', 'long'])

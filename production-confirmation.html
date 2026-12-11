@@ -1492,6 +1492,12 @@ Object.values(PRODUCTS).forEach(P=>P.sections.filter(sec=>sec.title==='การ
     ...sec.fields.map(f=>f===PIPING||f.keepStd?f:{ ...f, when:v=>v.sew_mode!==SEW_STD&&(!f.when||f.when(v)) }) ];
 }));
 
+// หน้างานเจอของที่ไม่มีในรายการบ่อย จึงให้ทุกช่องกรอก "อื่นๆ" ได้ · ยกเว้นช่องที่คุมการคำนวณ/ช่องอื่น หรือมี/ไม่มี
+const FIXED_CHOICE=new Set(['sew_mode','set','wearer','package','owner_set','cut','sides','uv_unit','garment','press_target','print_output','mirror','film_source','supply_by','thread_owner','paper_owner','size_chart','sew_style','drawstring','tassel','ribbon','cut_all','bigbag_split','rail']);
+Object.values(PRODUCTS).forEach(P=>P.sections.forEach(sec=>sec.fields.forEach(f=>{
+  if((f.type==='radio'||f.type==='check')&&!f.other&&f.options.length>1&&!FIXED_CHOICE.has(f.id)) f.other=true;
+})));
+
 // ใบลูกค้าต้องบอกสินค้าชนิดเดียว ไม่ใช่ชื่อกลุ่ม (เช่น "ป้ายผ้า / ฉากผ้า") · สินค้าที่มีช่องชนิดอยู่แล้วใช้ช่องนั้น ที่เหลือให้แอดมินเลือก
 const TYPE_FIELD={ svc_sew:'garment_kind', scarf:'item', premium:'item', kids:'item', pet:'item', yan:'yan_type', pillow:'type', hat:'style', kajood:'style', bag:'usage' };
 const baseName=n=>n.replace(/\s*\([^)]*\)/g,'').trim();
