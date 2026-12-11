@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { readJobSpec } from '../proto/placement'
-import { boardFromOps, type Board, type PatternData, type PdfOpCodes } from '../proto/patternImport'
+import { boardFromOps, pageLabel, type Board, type PatternData, type PdfOpCodes } from '../proto/patternImport'
 import { jobSizeQty, normalizePatternData, type CutQty, type PatternRow } from '../proto/cutOrder'
 import type { Fabric } from '../proto/patternImport'
 import { rpc, type RpcResult } from './useFactoryData'
@@ -101,7 +101,9 @@ export async function readPatternFile(file: File): Promise<{ ok: true; file: Pat
         const page = await pdf.getPage(n)
         const list = await page.getOperatorList()
         const view = page.view as [number, number, number, number]
-        boards.push(boardFromOps(list.fnArray, list.argsArray, ops, view))
+        const text = await page.getTextContent().catch(() => ({ items: [] }))
+        const words = text.items.flatMap(item => ('str' in item ? [item.str] : []))
+        boards.push({ ...boardFromOps(list.fnArray, list.argsArray, ops, view, page.userUnit), label: pageLabel(words) })
         const base = page.getViewport({ scale: 1 })
         const viewport = page.getViewport({ scale: Math.min(2, 520 / Math.max(base.width, base.height)) })
         const canvas = document.createElement('canvas')

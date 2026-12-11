@@ -19,14 +19,21 @@ function teePage(grow) {
   const body = '2 w\n' + front + back + rect(2 * w + 10, 2, sw, sh) + rect(2 * w + 10, sh + 6, sw, sh) + rect(2, h + 5, 57 + grow, 5) + label
   return { width: 150 * CM, height: H * CM, body }
 }
+// Illustrator แบบ Large Canvas: พิกัดในไฟล์เล็กลง 10 เท่า + UserUnit 10 · เขียนไซซ์เป็นตัวหนังสือในหน้า
+function largeCanvasPage(grow, size) {
+  const p = teePage(grow)
+  const text = `BT /F1 6 Tf 20 20 Td (${size}) Tj ET\n`
+  return { width: p.width / 10, height: p.height / 10, body: '0.1 0 0 0.1 0 0 cm\n' + p.body + '1 0 0 1 0 0 cm\n' + text, extra: '/UserUnit 10' }
+}
 function buildPdf(pages) {
   const objs = []
   const add = s => { objs.push(s); return objs.length }
   const catalog = add('')
   const pagesId = add('')
+  const font = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
   const kids = pages.map(p => {
     const content = add(`<< /Length ${Buffer.byteLength(p.body)} >>\nstream\n${p.body}endstream`)
-    return add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${p.width.toFixed(1)} ${p.height.toFixed(1)}] /Contents ${content} 0 R >>`)
+    return add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${p.width.toFixed(2)} ${p.height.toFixed(2)}] /Contents ${content} 0 R /Resources << /Font << /F1 ${font} 0 R >> >> ${p.extra ?? ''} >>`)
   })
   objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`
   objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map(k => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`
@@ -74,6 +81,8 @@ try {
   const dir = await mkdtemp(join(tmpdir(), 'qa-cut-'))
   const synthetic = join(dir, 'เสื้อคอกลม ทดสอบ.ai')
   await writeFile(synthetic, buildPdf([teePage(0), teePage(1), teePage(2)]))
+  const largeCanvas = join(dir, 'เสื้อแคนวาสใหญ่ S-XL.ai')
+  await writeFile(largeCanvas, buildPdf([largeCanvasPage(2, 'L'), largeCanvasPage(0, 'S'), largeCanvasPage(3, 'xl')]))
   const broken = join(dir, 'ไม่ใช่ PDF.ai')
   await writeFile(broken, '%!PS-Adobe-3.0 ไฟล์ทดสอบที่ไม่ได้บันทึกแบบ PDF Compatible')
 
@@ -115,6 +124,23 @@ try {
     const [row] = await sql(`select product_type_code p, jsonb_array_length(data->'pieces') pieces, (select string_agg(s->>'id', ',') from jsonb_array_elements(data->'sizes') s) sizes from public.patterns`)
     if (row.p !== 'tshirt' || row.pieces !== 5 || row.sizes !== 'S,M,L') throw new Error(JSON.stringify(row))
     return 'เดาชิ้นเสื้อยืดครบ 5 · ตั้งไซซ์ S/M/L · บันทึกพร้อมสินค้าเสื้อยืด'
+  })
+
+  await step('import-large-canvas-and-size-labels', async () => {
+    await h.goto('prod1', '#/patterns', 1440)
+    await h.uploadFiles('input[type="file"]', [largeCanvas])
+    await h.waitText('ระบบเดาชิ้นเสื้อยืดให้แล้ว', 20000)
+    const sizes = await h.ev(() => [...document.querySelectorAll('select[aria-label^="ไซซ์ของหน้า"]')].map(s => s.value))
+    if (sizes.join() !== 'L,S,XL') throw new Error('ไซซ์จากตัวหนังสือในหน้า ' + sizes.join())
+    const dims = await h.ev(() => [...document.querySelectorAll('p')].map(p => p.textContent).filter(t => t.startsWith('หน้าผ้า')))
+    if (!dims[0]?.startsWith('หน้าผ้า 150 ซม.')) throw new Error('ขนาดหน้าผ้า ' + dims[0])
+    const said = await h.ev(() => [...document.querySelectorAll('p')].some(p => p.textContent === 'ในไฟล์เขียนว่า “xl”'))
+    if (!said) throw new Error('ไม่บอกไซซ์ที่เขียนในไฟล์')
+    const badge = await h.ev(() => Math.max(...[...document.querySelectorAll('svg circle')].map(c => c.getBoundingClientRect().width)))
+    if (badge > 40) throw new Error(`ตัวเลขบนผังใหญ่ ${badge}px`)
+    await h.screenshot('cut-import-large-canvas')
+    await h.clickButton('ยกเลิก')
+    return 'ไฟล์ UserUnit 10 ได้หน้าผ้า 150 ซม. · ไซซ์ L/S/XL จากตัวหนังสือในหน้า · ตัวเลขบนผังขนาดปกติ'
   })
 
   await step('patterns-page-widths', async () => {

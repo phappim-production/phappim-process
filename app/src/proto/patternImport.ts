@@ -2,8 +2,8 @@ export const PATTERN_SIZES = ['SS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5
 export type PatternSize = typeof PATTERN_SIZES[number]
 export type Fabric = 'main' | 'rib' | 'other'
 export type Box = { x: number; y: number; w: number; h: number }
-export type Shape = { d: string; box: Box; area: number; cy: number }
-export type Board = { w: number; h: number; shapes: Shape[] }
+export type Shape = { d: string; box: Box; area: number; cx: number; cy: number }
+export type Board = { w: number; h: number; shapes: Shape[]; label?: string }
 export type PieceDef = { key: string; th: string; per: number; fabric: Fabric; mirror?: boolean }
 export type PatternShape = { piece: string; d: string; box: [number, number, number, number]; turn?: boolean }
 export type PatternSizeData = { id: PatternSize; w: number; h: number; shapes: PatternShape[] }
@@ -56,24 +56,25 @@ function pathData(arg: unknown): ArrayLike<number> | null {
   return null
 }
 
-function polygonStats(pts: Pt[]): { area: number; cy: number } {
-  let a = 0, cy = 0
+function polygonStats(pts: Pt[]): { area: number; cx: number; cy: number } {
+  let a = 0, cx = 0, cy = 0
   for (let i = 0; i < pts.length; i++) {
     const [x0, y0] = pts[i === 0 ? pts.length - 1 : i - 1]
     const [x1, y1] = pts[i]
     const c = x0 * y1 - x1 * y0
     a += c
+    cx += (x0 + x1) * c
     cy += (y0 + y1) * c
   }
-  return { area: Math.abs(a) / 2, cy: a ? cy / (3 * a) : 0 }
+  return { area: Math.abs(a) / 2, cx: a ? cx / (3 * a) : 0, cy: a ? cy / (3 * a) : 0 }
 }
 
 // pdf.js 6 ส่งเส้นเป็นตัวเลขต่อกัน (รหัสคำสั่ง + พิกัด) · พิกัด PDF แกน y ชี้ขึ้น จึงกลับด้านให้ y ชี้ลงแบบหน้ากระดาษ
-function shapeFromPath(data: ArrayLike<number>, ctm: Matrix, view: [number, number, number, number]): Shape | null {
+function shapeFromPath(data: ArrayLike<number>, ctm: Matrix, view: [number, number, number, number], cm: number): Shape | null {
   const [x0, , , y1] = view
   const map = (x: number, y: number): Pt => [
-    (ctm[0] * x + ctm[2] * y + ctm[4] - x0) * PT_TO_CM,
-    (y1 - (ctm[1] * x + ctm[3] * y + ctm[5])) * PT_TO_CM,
+    (ctm[0] * x + ctm[2] * y + ctm[4] - x0) * cm,
+    (y1 - (ctm[1] * x + ctm[3] * y + ctm[5])) * cm,
   ]
   const d: string[] = []
   const flat: Pt[] = []
@@ -123,7 +124,9 @@ function shapeFromPath(data: ArrayLike<number>, ctm: Matrix, view: [number, numb
 }
 
 // เส้นชิ้นคือเส้นที่ลากขอบ (stroke) · ตัวหนังสือที่แปลงเป็นเส้นแล้วเป็นแบบระบายทึบ จึงไม่นับ
-export function boardFromOps(fnArray: number[], argsArray: unknown[], ops: PdfOpCodes, view: [number, number, number, number]): Board {
+// Illustrator แบบ Large Canvas บันทึก 1:10 และใส่ UserUnit = 10 ในไฟล์ · ไม่คูณกลับ ชิ้นจะเล็กลง 10 เท่า
+export function boardFromOps(fnArray: number[], argsArray: unknown[], ops: PdfOpCodes, view: [number, number, number, number], userUnit = 1): Board {
+  const cm = PT_TO_CM * (userUnit > 0 ? userUnit : 1)
   const strokes = new Set([ops.stroke, ops.closeStroke, ops.fillStroke, ops.eoFillStroke, ops.closeFillStroke, ops.closeEOFillStroke])
   const stack: Matrix[] = []
   let ctm: Matrix = [1, 0, 0, 1, 0, 0]
@@ -140,11 +143,11 @@ export function boardFromOps(fnArray: number[], argsArray: unknown[], ops: PdfOp
     } else if (fn === ops.paintFormXObjectEnd) ctm = stack.pop() ?? [1, 0, 0, 1, 0, 0]
     else if (fn === ops.constructPath && Array.isArray(args) && strokes.has(args[0] as number)) {
       const data = pathData(args[1])
-      const shape = data ? shapeFromPath(data, ctm, view) : null
+      const shape = data ? shapeFromPath(data, ctm, view, cm) : null
       if (shape) shapes.push(shape)
     }
   })
-  return { w: (view[2] - view[0]) * PT_TO_CM, h: (view[3] - view[1]) * PT_TO_CM, shapes }
+  return { w: (view[2] - view[0]) * cm, h: (view[3] - view[1]) * cm, shapes }
 }
 
 const isStrip = (s: Shape) => s.box.h < 8 && s.box.w / s.box.h > 5
@@ -174,7 +177,7 @@ export function guessPieces(boards: Board[]): { pieces: PieceDef[]; assign: (str
   const n = Math.max(0, ...boards.map(b => b.shapes.length))
   const pieces: PieceDef[] = Array.from({ length: Math.min(n, 20) }, (_, i) => ({ key: 'p' + (i + 1), th: 'ชิ้น ' + (i + 1), per: 1, fabric: 'main' }))
   const assign = boards.map(b => {
-    const rank = b.shapes.map((s, i) => ({ s, i })).sort((a, c) => c.s.area - a.s.area)
+    const rank = b.shapes.map((s, i) => ({ s, i })).sort((a, c) => byAreaThenSide(a.s, c.s))
     const out: (string | null)[] = Array(b.shapes.length).fill(null)
     rank.forEach((x, k) => { out[x.i] = pieces[k]?.key ?? null })
     return out
@@ -184,8 +187,47 @@ export function guessPieces(boards: Board[]): { pieces: PieceDef[]; assign: (str
 
 export const defaultSizes = (count: number): PatternSize[] => PATTERN_SIZES.slice(0, Math.min(count, PATTERN_SIZES.length))
 
-// แขนที่วางกลับหัวในไฟล์ (โค้งไหล่อยู่ล่าง) หมุนกลับก่อนวาดรูปเล็กในใบสั่งตัด
-const upsideDown = (s: Shape) => s.cy < s.box.y + s.box.h / 2
+const tilt = (s: Shape) => ({ x: (s.cx - (s.box.x + s.box.w / 2)) / s.box.w, y: (s.cy - (s.box.y + s.box.h / 2)) / s.box.h })
+
+// ชิ้นคู่ซ้าย-ขวา (ตัวหน้าเสื้อเชิ้ต) พื้นที่เท่ากัน · ไฟล์จริงหมุนบางชิ้นกลับหัวเพื่อประหยัดผ้า จึงดูทิศเอียงแนวนอน × แนวตั้ง (หมุน 180° ค่าไม่เปลี่ยน กลับด้านซ้าย-ขวาค่ากลับ)
+function byAreaThenSide(a: Shape, b: Shape): number {
+  if (Math.abs(a.area - b.area) > 0.03 * Math.max(a.area, b.area)) return b.area - a.area
+  const hand = (s: Shape) => { const t = tilt(s); return t.x * t.y }
+  return hand(a) - hand(b)
+}
+
+const asSize = (word: string | undefined): PatternSize | null => {
+  const w = (word ?? '').trim().toUpperCase()
+  return (PATTERN_SIZES as readonly string[]).includes(w) ? (w as PatternSize) : null
+}
+
+export function pageLabel(words: string[]): string | undefined {
+  const count = new Map<string, number>()
+  for (const raw of words) {
+    const w = raw.trim()
+    if (w && w.length <= 8) count.set(w, (count.get(w) ?? 0) + 1)
+  }
+  const top = [...count].sort((a, b) => Number(!!asSize(b[0])) - Number(!!asSize(a[0])) || b[1] - a[1])[0]
+  return top?.[0]
+}
+
+// ไซซ์ที่เขียนไว้ในแต่ละหน้าก่อน · ไม่มีเลยใช้ไซซ์แรกในชื่อไฟล์ (เช่น "S-6XL") แล้วเรียงต่อกัน
+export function guessSizes(boards: Board[], fileName = ''): (PatternSize | '')[] {
+  const labeled = boards.map(b => asSize(b.label))
+  if (labeled.some(Boolean)) {
+    const seen = new Set<string>()
+    return boards.map((b, i) => {
+      const id = b.shapes.length ? labeled[i] : null
+      if (!id || seen.has(id)) return ''
+      seen.add(id)
+      return id
+    })
+  }
+  const first = /(?:^|[\s_(])(SS|S|M|L|XL|[2-9]XL|10XL)\s*[-–]/i.exec(fileName)?.[1]
+  let at = Math.max(0, PATTERN_SIZES.indexOf((asSize(first) ?? 'SS')))
+  return boards.map(b => (b.shapes.length ? PATTERN_SIZES[at++] ?? '' : ''))
+}
+
 
 export function patternIssues(boards: Board[], sizes: (PatternSize | '')[], pieces: PieceDef[], assign: (string | null)[][]): string[] {
   const out: string[] = []
@@ -212,8 +254,31 @@ export function patternIssues(boards: Board[], sizes: (PatternSize | '')[], piec
   return out
 }
 
+// ไฟล์จริงหมุนชิ้นกลับหัวเพื่อประหยัดผ้า · ตัว/แขนตั้งตรงคือด้านแคบ (คอ/ไหล่) อยู่บน · ชิ้นเล็ก (กระเป๋า) ดูจากไซซ์ส่วนใหญ่
+function turnedShapes(boards: Board[], sizes: (PatternSize | '')[], assign: (string | null)[][]): Set<Shape> {
+  const byPiece = new Map<string, Shape[]>()
+  const big = new Set<string>()
+  boards.forEach((b, i) => {
+    if (!sizes[i]) return
+    const largest = Math.max(0, ...b.shapes.map(sh => sh.area))
+    b.shapes.forEach((sh, k) => {
+      const key = assign[i]?.[k]
+      if (!key) return
+      byPiece.set(key, [...(byPiece.get(key) ?? []), sh])
+      if (sh.area >= 0.15 * largest && !isStrip(sh)) big.add(key)
+    })
+  })
+  const out = new Set<Shape>()
+  for (const [key, list] of byPiece) {
+    const clear = list.filter(sh => Math.abs(tilt(sh).y) > 0.01)
+    const usual = big.has(key) ? 1 : Math.sign(clear.reduce((a, sh) => a + Math.sign(tilt(sh).y), 0))
+    if (usual) clear.filter(sh => Math.sign(tilt(sh).y) === -usual).forEach(sh => out.add(sh))
+  }
+  return out
+}
+
 export function buildPatternData(boards: Board[], sizes: (PatternSize | '')[], pieces: PieceDef[], assign: (string | null)[][]): PatternData {
-  const sleeves = new Set(['sleeve_r', 'sleeve_l'])
+  const turned = turnedShapes(boards, sizes, assign)
   return {
     pieces: pieces.map(p => ({ key: p.key, th: p.th.trim(), per: p.per, fabric: p.fabric, ...(p.mirror ? { mirror: true } : {}) })),
     sizes: boards.flatMap((b, i) => {
@@ -223,7 +288,7 @@ export function buildPatternData(boards: Board[], sizes: (PatternSize | '')[], p
         const piece = assign[i]?.[k]
         if (!piece) return []
         const box: [number, number, number, number] = [s.box.x, s.box.y, s.box.w, s.box.h].map(v => Math.round(v * 100) / 100) as [number, number, number, number]
-        return [{ piece, d: s.d, box, ...(sleeves.has(piece) && upsideDown(s) ? { turn: true } : {}) }]
+        return [{ piece, d: s.d, box, ...(turned.has(s) ? { turn: true } : {}) }]
       })
       return [{ id, w: Math.round(b.w * 10) / 10, h: Math.round(b.h * 10) / 10, shapes }]
     }),
