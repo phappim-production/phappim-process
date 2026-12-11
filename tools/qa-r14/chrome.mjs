@@ -326,9 +326,30 @@ function makeHelper(tab, origin) {
     }, isRe ? label.source : label, isRe ? label.flags : null, exact, inside, index, stationStart), `ปุ่ม "${label}"`)
     if (clicked === 'skip') {
       await fillInput('[role="dialog"] input[aria-label="เหตุผล"]', 'ทดสอบเริ่มก่อนคิว')
-      await clickButton('บันทึกและเริ่ม', { exact: true, inside: '[role="dialog"]' })
+      await clickButton(/^(ถัดไป: ใส่เวลาคาดว่าเสร็จ|บันทึกแล้วเลือกจักร|บันทึกและเริ่ม)$/, { inside: '[role="dialog"]' })
     }
+    if (stationStart && clicked) await confirmStationEta()
     return clicked
+  }
+
+  // กดเริ่มที่สถานีต้องใส่เวลาคาดว่าเสร็จก่อน · ค่าตั้งต้นของฟอร์มเป็นเวลาข้างหน้าเสมอ จึงกดยืนยันได้เลย
+  async function confirmStationEta({ ms = 2500 } = {}) {
+    const form = () => ev(() => {
+      const f = [...document.querySelectorAll('[data-station-eta="form"]')].find(n => n.getClientRects().length)
+      const btn = f && [...f.querySelectorAll('button')].at(-1)
+      return btn && !btn.disabled ? 'ready' : f ? 'busy' : null
+    })
+    const until = Date.now() + ms
+    while (Date.now() < until) {
+      const state = await form()
+      if (state === 'ready') {
+        await ev(() => [...[...document.querySelectorAll('[data-station-eta="form"]')].find(n => n.getClientRects().length).querySelectorAll('button')].at(-1).click())
+        await waitFor(async () => (await form()) === null, 'ฟอร์มเวลาคาดว่าเสร็จปิด', 12000)
+        return true
+      }
+      await new Promise(r => setTimeout(r, 100))
+    }
+    return false
   }
 
   // ช่องวันที่/เวลาเป็น select วัน·เดือน·ปี และ ชม.:นาที · สคริปต์เดิมยังเรียก input[type=date|datetime-local] ได้
@@ -496,6 +517,7 @@ function makeHelper(tab, origin) {
     waitText,
     waitGone,
     clickButton,
+    confirmStationEta,
     fillInput,
     selectOption,
     uploadFiles,

@@ -602,7 +602,8 @@ async function runA2(ctx) {
     await t.waitText('เป็นคิวแรกแล้ว')
     await t.clickButton('เริ่มก่อนคิว', { index: 0 })
     await t.fillInput('input[aria-label="เหตุผล"]', 'ผ้าพร้อมก่อน')
-    await t.clickButton('บันทึกและเริ่ม', { exact: true })
+    await t.clickButton('ถัดไป: ใส่เวลาคาดว่าเสร็จ', { exact: true })
+    await t.confirmStationEta()
     await t.waitText('กำลังทำ 1 งาน')
 
     while (await t.ev(() => !document.body.innerText.includes('ไม่มีงานรอที่ตัดงาน') || [...document.querySelectorAll('button')].some(b => b.textContent.includes('ตัดงานเสร็จ') || b.textContent.includes('เริ่มตัดงาน')))) {
@@ -1291,6 +1292,7 @@ async function runA8(ctx) {
             const actor = ['print', 'press', 'cut', 'dtf_press', 'emb'].includes(st) ? 'staff_multi' : 'prod1'
             await openJobDirect(t, actor, id)
             await t.clickButton(/^(?:\d+\. )?เริ่ม/)
+            await t.confirmStationEta()
             await t.clickButton(/^(?:\d+\. )?(?:พิมพ์งานเสร็จ|รีดงานเสร็จ|ตัดงานเสร็จ|รีดฟิล์มเสร็จ|ส่งปักเสร็จ|QC \+ Packing เสร็จ)$/)
             await t.clickButton('ยืนยัน', { exact: true })
           }
