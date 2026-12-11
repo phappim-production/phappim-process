@@ -50,10 +50,10 @@ function poloDoc(copy, { mockup = false } = {}) {
 }
 const mockSection = doc => doc.match(/<section class="fd-mock">[\s\S]*?<\/section>/)?.[0] ?? ''
 
-test('รูปตัวเลือก: ฉบับโรงงานรวมรูปไว้ในกรอบม็อคอัพ ต่อจากภาพม็อคอัพ · แถวข้อมูลเป็นตัวหนังสืออย่างเดียว', () => {
+test('รูปตัวเลือก: ฉบับโรงงานวางรูปเป็นคอลัมน์ข้างภาพม็อคอัพ ในกรอบเดียวกัน · แถวข้อมูลเป็นตัวหนังสืออย่างเดียว', () => {
   const doc = poloDoc('fac', { mockup: true })
   const box = mockSection(doc)
-  assert.match(box, /<h3>ภาพม็อคอัพ \(Mock up\)<\/h3><div class="d-imgs">[\s\S]*<div class="d-opts">/)
+  assert.match(box, /<h3>ภาพม็อคอัพ \(Mock up\)<\/h3><div class="fd-row"><div class="d-imgs">[\s\S]*<\/div><aside class="d-optside" style="--oc:1">[\s\S]*<\/aside><\/div><div class="d-mock">/)
   assert.equal((box.match(/<figure><img src="data:image\/webp/g) ?? []).length, 2)
   assert.match(box, /ชนิดปก<b>ปกจีน<\/b>/)
   assert.match(box, /สาบเสื้อ<b>แต่งสีสาบ<\/b>/)
@@ -73,4 +73,20 @@ test('รูปตัวเลือก: ฉบับลูกค้าไม่
     assert.doesNotMatch(doc, /d-opts|class="optimg"/)
     assert.equal(doc.includes(api.optImg('ปกจีน')), false)
   }
+})
+
+test('รูปตัวเลือก: ตัวเลือกเยอะ คอลัมน์ข้างม็อคอัพแบ่งเป็นหลายคอลัมน์ (ไม่เกิน 3 รูปต่อคอลัมน์)', () => {
+  const { api, els } = boot()
+  const s = api.state
+  s.pickOpen = false
+  s.product = 'tshirt'
+  Object.assign(s.h, { doc_no: 'SC-T9', customer: 'ลูกค้า', issue_date: '2026-11-24' })
+  Object.assign(api.scope('p'), { neck: 'คอวี', collar: 'ปกจีน', neck_fabric: 'ผ้าริบ', sleeve: 'แขนแร็กแลน (Raglan)' })
+  s.imgs = [{ src: 'data:image/png;base64,iVBORw0KGgo=', w: 400, h: 300 }]
+  api.setCopy('fac')
+  api.renderDoc()
+  const side = els.get('#doc').innerHTML.match(/<aside class="d-optside" style="--oc:(\d)">([\s\S]*?)<\/aside>/)
+  assert.ok(side)
+  assert.equal(side[1], '2')
+  assert.equal((side[2].match(/<figure>/g) ?? []).length, 4)
 })
