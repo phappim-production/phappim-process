@@ -35,3 +35,42 @@ test('รูปตัวเลือก: ช่องตัวเลือกท
   const html = api.fieldHTML({ id: 'collar', type: 'radio', label: 'ปก', options: ['ไม่มีปก', 'ปกจีน'] }, 's1', {})
   assert.equal((html.match(/class="optimg"/g) ?? []).length, 1)
 })
+
+function poloDoc(copy, { mockup = false } = {}) {
+  const b = boot()
+  const s = b.api.state
+  s.pickOpen = false
+  s.product = 'polo'
+  Object.assign(s.h, { doc_no: 'SC-P1', customer: 'ลูกค้า', issue_date: '2026-11-24', due_date: '2026-12-10' })
+  Object.assign(b.api.scope('p'), { collar: 'ปกจีน', placket: 'แต่งสีสาบ' })
+  if (mockup) s.imgs = [{ src: 'data:image/png;base64,iVBORw0KGgo=', w: 400, h: 300 }]
+  b.api.setCopy(copy)
+  b.api.renderDoc()
+  return b.els.get('#doc').innerHTML
+}
+const mockSection = doc => doc.match(/<section class="fd-mock">[\s\S]*?<\/section>/)?.[0] ?? ''
+
+test('รูปตัวเลือก: ฉบับโรงงานรวมรูปไว้ในกรอบม็อคอัพ ต่อจากภาพม็อคอัพ · แถวข้อมูลเป็นตัวหนังสืออย่างเดียว', () => {
+  const doc = poloDoc('fac', { mockup: true })
+  const box = mockSection(doc)
+  assert.match(box, /<h3>ภาพม็อคอัพ \(Mock up\)<\/h3><div class="d-imgs">[\s\S]*<div class="d-opts">/)
+  assert.equal((box.match(/<figure><img src="data:image\/webp/g) ?? []).length, 2)
+  assert.match(box, /ชนิดปก<b>ปกจีน<\/b>/)
+  assert.match(box, /สาบเสื้อ<b>แต่งสีสาบ<\/b>/)
+  assert.match(doc, /<span>ชนิดปก<\/span><b>ปกจีน<\/b>/)
+  assert.doesNotMatch(doc, /class="optimg"/)
+})
+
+test('รูปตัวเลือก: ฉบับโรงงานที่ยังไม่มีภาพม็อคอัพ ยังมีกรอบรูปอ้างอิงตัวเลือก', () => {
+  const box = mockSection(poloDoc('fac'))
+  assert.match(box, /<h3>รูปอ้างอิงตัวเลือก<\/h3>/)
+  assert.match(box, /ชนิดปก<b>ปกจีน<\/b>/)
+})
+
+test('รูปตัวเลือก: ฉบับลูกค้าไม่มีรูปตัวเลือก ทั้งมีและไม่มีภาพม็อคอัพ', () => {
+  for (const mockup of [false, true]) {
+    const doc = poloDoc('cust', { mockup })
+    assert.doesNotMatch(doc, /d-opts|class="optimg"/)
+    assert.equal(doc.includes(api.optImg('ปกจีน')), false)
+  }
+})

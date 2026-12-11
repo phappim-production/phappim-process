@@ -637,8 +637,8 @@ test('ฟอร์มใบยืนยัน: ฉบับโรงงาน �
   withFactoryDetails(v)
   api.setViewOnly(true)
   api.renderDoc()
-  assert.equal(els.get('#doc').innerHTML.includes('fd-mock'), false)
-  assert.match(els.get('#doc').innerHTML, /class="d-mock"/)
+  assert.equal(els.get('#doc').innerHTML.includes('ภาพม็อคอัพ (Mock up)'), false)
+  assert.match(els.get('#doc').innerHTML, /<div class="close"><div class="d-mock">/)
   s.imgs = [{ name: 'ด้านหน้า', src: 'data:image/png;base64,AA==', w: 4, h: 3 }, { name: 'ด้านหลัง', src: 'data:image/png;base64,BB==', w: 4, h: 3 }]
   s.callouts = [{ img: 1, title: 'โลโก้หลัง', body: 'ปัก 8 ซม.', x: 0.5, y: 0.5, bx: 1.1, by: 0.2 }]
   api.renderDoc()
@@ -1627,7 +1627,7 @@ test('ฟอร์มใบยืนยัน: เสื้อกีฬา / เ
     api.setCopy('fac')
     api.renderDoc()
     const doc = els.get('#doc').innerHTML
-    assert.match(doc, /<span>คอเสื้อ<\/span><b>คอวี<img class="optimg" [^>]*><\/b>/, product)
+    assert.match(doc, /<span>คอเสื้อ<\/span><b>คอวี<\/b>/, product)
     assert.match(doc, /<span>แขน<\/span><b>แขนยาว<\/b>/, product)
   }
 })
@@ -1758,7 +1758,8 @@ test('ฟอร์มใบยืนยัน: ผ้ากันเปื้อ
   api.setCopy('fac')
   api.renderDoc()
   const doc = els.get('#doc').innerHTML
-  assert.match(doc, /<span>การเก็บขอบ<\/span><b>พับริมเย็บ<img/)
+  assert.match(doc, /<span>การเก็บขอบ<\/span><b>พับริมเย็บ<\/b>/)
+  assert.match(doc, /class="d-opts"><figure><img src="data:image\/webp[^"]*" alt=""><figcaption>การเก็บขอบ<b>พับริมเย็บ<\/b>/)
   assert.match(doc, /<span>ความยาวสายคล้องคอ<\/span><b>60 ซม\.<\/b>/)
 })
 
