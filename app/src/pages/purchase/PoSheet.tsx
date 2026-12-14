@@ -1,4 +1,4 @@
-import { FACTORY_NAME, qtyText, thaiBuddhistDate, thaiDateTime, type PurchaseOrder } from '../../data/purchase'
+import { FACTORY_NAME, qtyText, thaiBuddhistDate, type PurchaseOrder } from '../../data/purchase'
 
 // ใบที่ส่งร้าน/เก็บแฟ้ม ไม่มีราคาและชื่อลูกค้า (เห็นเฉพาะในระบบ)
 export function PoSheet({ po, product, names }: { po: PurchaseOrder; product: string; names: ReadonlyMap<string, string> }) {
@@ -6,9 +6,9 @@ export function PoSheet({ po, product, names }: { po: PurchaseOrder; product: st
   return (
     <div className="po-sheet">
       <div className="po-head">
-        <div>
+        <div className="po-brand">
+          <img className="po-logo" src="/logo.webp" alt={FACTORY_NAME} />
           <h1>ใบจัดซื้อ</h1>
-          <div>{FACTORY_NAME}</div>
         </div>
         <div className="po-right">
           <div className="po-no">{po.docNo}</div>
@@ -17,7 +17,6 @@ export function PoSheet({ po, product, names }: { po: PurchaseOrder; product: st
       </div>
       <div className="po-meta">
         <div><b>ร้าน / คู่ค้า:</b> {po.supplier ?? '-'}</div>
-        <div><b>คาดว่าของถึง:</b> {po.eta ? `${thaiDateTime(po.eta)} น.` : '-'}</div>
         <div><b>งาน:</b> {po.job?.no ?? '-'}</div>
         <div><b>สินค้า:</b> {product || '-'}</div>
         <div><b>ส่งที่:</b> โรงงาน{FACTORY_NAME}</div>
