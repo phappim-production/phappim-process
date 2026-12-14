@@ -6,9 +6,9 @@ export function PoSheet({ po, product, names }: { po: PurchaseOrder; product: st
   return (
     <div className="po-sheet">
       <div className="po-head">
-        <div>
+        <div className="po-brand">
+          <img className="po-logo" src="/logo.webp" alt={FACTORY_NAME} />
           <h1>ใบจัดซื้อ</h1>
-          <div>{FACTORY_NAME}</div>
         </div>
         <div className="po-right">
           <div className="po-no">{po.docNo}</div>

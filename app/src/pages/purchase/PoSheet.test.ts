@@ -20,3 +20,8 @@ it('ใบจัดซื้อที่พิมพ์มีแค่เลข 
   expect(html).not.toContain('ของถึง')
   expect(html).not.toContain('20 ธ.ค.')
 })
+
+it('หัวใบจัดซื้อมีโลโก้บริษัท', () => {
+  const html = renderToStaticMarkup(createElement(PoSheet, { po, product: 'เสื้อยืด', names: new Map() }))
+  expect(html).toContain('src="/logo.webp"')
+})
