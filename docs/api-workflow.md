@@ -61,12 +61,12 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 
 อ่าน `job_plans` ได้ทุกบัญชีที่ใช้งาน (RLS) · เขียนผ่าน RPC เท่านั้น · `inbox_scan_all` เตือนฝ่ายผลิต `planmissing:<วัน>` (งานที่เริ่มนับเวลาผลิตก่อนวันนี้แล้วยังไม่นัด · ไม่รวมงาน Develop) และแอดมิน + ฝ่ายผลิต `planlate:<งาน>:<วัน>` (เลยเวลานัดเสร็จแล้วยังไม่เสร็จ)
 
-## ใบจัดซื้อ (`20261231340000` + แก้ `20261231350000`)
+## ใบจัดซื้อ (`20261231340000` + แก้ `20261231350000` · เลขใบ `20261231360000`)
 บทบาทใหม่ `purchasing` (จัดซื้อ) · ใบอ้างรายการใน `job_materials` (ไม่สร้างรายการซ้ำ) · ได้รับ = ติ๊กเช็คลิสต์ · ใบมีสถานะ `pending` / `ordered` / `cancelled` (ได้รับครบ = ทุกรายการในเช็คลิสต์ติ๊กแล้ว คำนวณที่หน้าเว็บ)
 
 | ฟังก์ชัน | อาร์กิวเมนต์ | ใครเรียก | ทำอะไร / ปฏิเสธเมื่อ |
 |---|---|---|---|
-| `issue_purchase_order` | `p_job, p_lines jsonb [{material_id, qty, unit, note?}], p_supplier = null, p_note = null` → `{id, doc_no}` | admin · production · owner | ออกใบ `PO-YYMM-NNN` · event `po_issued` · แจ้งจัดซื้อ `po_new` · ปฏิเสธ: งานเสร็จ/ยกเลิก · 0 หรือเกิน 30 รายการ · รายการซ้ำ / ไม่ใช่ของงานนี้ / ฟิล์ม (`key`) / เบิกจากสต็อก / ได้รับแล้ว / อยู่ในใบอื่นที่ยังไม่ยกเลิก · จำนวน ≤ 0 · ไม่มีหน่วย |
+| `issue_purchase_order` | `p_job, p_lines jsonb [{material_id, qty, unit, note?}], p_supplier = null, p_note = null` → `{id, doc_no}` | admin · production · owner | ออกใบเลข = เลข SC ของงาน (ใบถัดไป `เลขSC/2` ...) · event `po_issued` · แจ้งจัดซื้อ `po_new` · ปฏิเสธ: งานเสร็จ/ยกเลิก · 0 หรือเกิน 30 รายการ · รายการซ้ำ / ไม่ใช่ของงานนี้ / ฟิล์ม (`key`) / เบิกจากสต็อก / ได้รับแล้ว / อยู่ในใบอื่นที่ยังไม่ยกเลิก · จำนวน ≤ 0 · ไม่มีหน่วย |
 | `update_purchase_order` | `p_po, p_lines, p_supplier = null, p_note = null` | admin · production · owner | แทนรายการทั้งใบ (เฉพาะใบรอสั่งซื้อ · id รายการเปลี่ยน · ราคาที่ใส่ไว้ย้ายตามวัตถุดิบ) · ของในใบนี้ที่ติ๊กจากเช็คลิสต์แล้วยังอยู่ในใบได้ · event `po_updated` |
 | `cancel_purchase_order` | `p_po, p_reason` | admin · production · owner | ยกเลิกใบ (งานยกเลิก/เสร็จแล้วก็ได้) · event `po_cancelled` · แจ้งจัดซื้อ `po_cancelled` · ปฏิเสธ: ไม่มีเหตุผล · ใบสั่งแล้วที่ได้รับของบางรายการ · ยกเลิกไปแล้ว |
 | `mark_po_ordered` | `p_po, p_eta timestamptz, p_supplier = null, p_reason = null` | purchasing · admin · production · owner | ครั้งแรก = สั่งซื้อแล้ว (event `po_ordered`) · ใบที่สั่งแล้ว = เลื่อนวันของถึง ต้องมีเหตุผล (event `po_eta_changed`) · เขียน `eta` ลงรายการที่ยังไม่ได้รับใน `job_materials` · ปฏิเสธ: วันเวลาใหม่ไม่หลังเวลานี้ (วันเดิมที่เลยแล้วแก้ร้านได้) · ใบยกเลิก · งานเสร็จ/ยกเลิก |

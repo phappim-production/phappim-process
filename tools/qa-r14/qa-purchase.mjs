@@ -93,7 +93,7 @@ try {
     await h.waitText('ออกใบจัดซื้อแล้ว 2 รายการ')
     await new Promise(r => setTimeout(r, 600))
     const rows = await sql(`select doc_no, status, supplier, (select count(*)::int from public.purchase_order_lines l where l.po_id = p.id) n from public.purchase_orders p where job_id = $1`, [job])
-    if (rows.length !== 1 || rows[0].n !== 2 || rows[0].supplier !== 'ร้านผ้าจำลอง' || !/^PO-\d{4}-001$/.test(rows[0].doc_no)) throw new Error(JSON.stringify(rows))
+    if (rows.length !== 1 || rows[0].n !== 2 || rows[0].supplier !== 'ร้านผ้าจำลอง' || rows[0].doc_no !== 'SC889101') throw new Error(JSON.stringify(rows))
     await h.waitText(rows[0].doc_no)
     await h.screenshot('po-job-1440', { fullPage: true })
     return `${rows[0].doc_no} · กดรัว 3 ครั้งได้ใบเดียว`
@@ -229,7 +229,7 @@ try {
     await h.waitText('ใส่เหตุผลก่อน')
     await h.fillInput('input[placeholder^="เช่น ลูกค้าส่งผ้า"]', 'ลูกค้าส่งถุงมาเอง')
     await h.clickButton('ยืนยันยกเลิกใบ')
-    await h.waitText(/ยกเลิกใบ PO-\d{4}-002 แล้ว/)
+    await h.waitText(/ยกเลิกใบ SC889101\/2 แล้ว/)
     await ux(375)
     const [{ n }] = await sql(`select count(*)::int n from public.purchase_orders where job_id = $1 and status = 'cancelled'`, [job])
     if (n !== 1) throw new Error('ยกเลิกไม่สำเร็จ')
@@ -283,7 +283,7 @@ try {
     await ux(768)
     await h.goto('buyer', '#/inbox', 768)
     await h.waitText('ยกเลิกใบจัดซื้อ')
-    await h.ev(() => [...document.querySelectorAll('button, a, [role="button"]')].find(b => b.textContent.includes('ยกเลิกใบจัดซื้อ PO-'))?.click())
+    await h.ev(() => [...document.querySelectorAll('button, a, [role="button"]')].find(b => b.textContent.includes('ยกเลิกใบจัดซื้อ SC889102'))?.click())
     await h.waitText('ใบจัดซื้อ · SC889102')
     return 'ยกเลิกงาน → ใบยกเลิกตาม · จัดซื้อได้แจ้ง กดแล้วไปที่ใบของงานนั้น'
   })

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 
 export async function purchaseOrderTests({ db, ok }) {
-  for (const file of ['20261231340000_purchase_orders.sql', '20261231350000_purchase_order_fixes.sql']) {
+  for (const file of ['20261231340000_purchase_orders.sql', '20261231350000_purchase_order_fixes.sql', '20261231360000_po_number_from_job.sql']) {
     try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
     catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
   }
@@ -77,8 +77,7 @@ export async function purchaseOrderTests({ db, ok }) {
     await reject('รหัสรายการใหญ่เกิน บอกเป็นภาษาไทย', U.admin, `public.issue_purchase_order('${a}', '[{"material_id": 1e30, "qty": 1, "unit": "หลา"}]'::jsonb)`, /โหลดหน้าใหม่/)
 
     const first = await pass('ฝ่ายผลิตออกใบจัดซื้อตอนงานรอผลิต', U.prod, issue(a, [line(fabric, 60, 'หลา', 'สีดำ'), line(label, 120, 'ชิ้น')], 'ร้านผ้าจำลอง'))
-    const yymm = (await one(`select to_char(now() at time zone 'Asia/Bangkok', 'YYMM') m`)).m
-    ok('เลขที่ใบ PO-ปีเดือน-ลำดับ', first?.doc_no === `PO-${yymm}-001`, first?.doc_no)
+    ok('เลขที่ใบ = เลข SC ของงาน', first?.doc_no === 'SC-PO-A', first?.doc_no)
     const po = first?.id
     const lines = (await db.query(`select id, name, qty::text, unit, note from public.purchase_order_lines where po_id = $1 order by seq`, [po])).rows
     ok('ใบเก็บรายการตามลำดับพร้อมจำนวน/หน่วย', lines.length === 2 && lines[0].name === 'ผ้าคอตตอน' && lines[0].qty === '60' && lines[0].note === 'สีดำ' && lines[1].unit === 'ชิ้น', JSON.stringify(lines))
@@ -90,7 +89,7 @@ export async function purchaseOrderTests({ db, ok }) {
     ok('ประวัติงานมี "ออกใบจัดซื้อ"', !!(await one(`select 1 from public.events where job_id = $1 and type = 'po_issued' and payload->>'doc_no' = $2`, [a, first?.doc_no])))
     await reject('รายการที่อยู่ในใบอื่นแล้ว ออกซ้ำไม่ได้', U.admin, issue(a, [line(fabric)]), new RegExp(`อยู่ในใบจัดซื้อ ${first?.doc_no} แล้ว`))
     const second = await pass('แอดมินออกใบที่ 2 ของงานเดียวกัน', U.admin, issue(a, [line(thread, 5, 'หลอด')]))
-    ok('เลขใบถัดไปเรียงต่อ', second?.doc_no === `PO-${yymm}-002`, second?.doc_no)
+    ok('ใบที่ 2 ของงานเดียวกัน = เลข SC/2', second?.doc_no === 'SC-PO-A/2', second?.doc_no)
 
     for (const [who, uid, n] of [['จัดซื้อ', U.buy, 2], ['ผู้ควบคุมงาน', U.sup, 2], ['ผู้บริหาร', U.mgr, 2], ['QC', U.qc, 0], ['พนักงานสถานี', U.staff, 0]]) {
       ok(`${who}${n ? 'อ่าน' : 'ไม่เห็น'}ใบจัดซื้อ`, (await call(uid, `(select count(*)::int from public.purchase_orders where job_id = '${a}')`)) === n)
@@ -220,7 +219,7 @@ export async function purchaseOrderTests({ db, ok }) {
     ok('แก้ใบแล้วราคาที่ใส่ไว้ไม่หาย', (await one(`select p.price::text, p.set_by from public.purchase_order_prices p where p.line_id = $1`, [await dLine(dFab)]))?.price === '3000.00')
     ok('ราคายังเป็นของคนใส่เดิม', (await one(`select p.set_by from public.purchase_order_prices p where p.line_id = $1`, [await dLine(dFab)]))?.set_by === U.buy)
     const stock2 = (await one(`insert into public.stock_items (kind, name, on_hand) values ('fabric', 'ผ้าร่มสต็อก', 50) returning id`)).id
-    await reject('ของที่อยู่ในใบจัดซื้อ ผูกสต็อกไม่ได้', U.admin, `public.set_material_stock(${dFab}, ${stock2}, 5)`, /อยู่ในใบจัดซื้อ PO-.*ยกเลิกใบหรือเอาออกจากใบก่อน/)
+    await reject('ของที่อยู่ในใบจัดซื้อ ผูกสต็อกไม่ได้', U.admin, `public.set_material_stock(${dFab}, ${stock2}, 5)`, /อยู่ในใบจัดซื้อ SC-PO-FIX.*ยกเลิกใบหรือเอาออกจากใบก่อน/)
     await pass('ติ๊กของในใบรอสั่งจากเช็คลิสต์ (ของมาจากที่อื่น)', U.admin, `public.check_material(${dZip})`)
     await pass('ใบรอสั่งที่มีของติ๊กแล้ว ยังแก้ร้านได้', U.admin, `public.update_purchase_order(${dPo}, ${lit([line(dFab), line(dZip, 120, 'เส้น')])}, 'ร้านร่ม')`)
     await pass('ใบรอสั่งที่มีของติ๊กแล้ว ยังยกเลิกได้', U.prod, `public.cancel_purchase_order(${dPo}, 'ได้ของจากที่อื่น')`)
@@ -231,6 +230,17 @@ export async function purchaseOrderTests({ db, ok }) {
     await call(U.admin, issue(delJob, [line(delItem)]))
     try { await db.exec(`alter table public.events disable trigger events_append_only; delete from public.jobs where id = '${delJob}'; alter table public.events enable trigger events_append_only`); ok('ลบทั้งงานที่มีใบจัดซื้อได้ (ทดสอบล้างข้อมูล)', true) }
     catch (e) { ok('ลบทั้งงานที่มีใบจัดซื้อได้ (ทดสอบล้างข้อมูล)', false, e.message.split('\n')[0]) }
+
+    const legacyJob = await receive('SC691600-0001')
+    const legacyA = await add(legacyJob, 'ผ้าเลขเดิม 1')
+    const legacyB = await add(legacyJob, 'ผ้าเลขเดิม 2')
+    const la = (await call(U.admin, issue(legacyJob, [line(legacyA)])))?.id
+    const lb = (await call(U.admin, issue(legacyJob, [line(legacyB)])))?.id
+    await db.query(`update public.purchase_orders set doc_no = 'PO-2612-0' || id, issued_at = now() - interval '1 day' + (id - $1) * interval '1 minute' where id in ($1, $2)`, [la, lb])
+    await db.exec(readFileSync(new URL('../migrations/20261231360000_po_number_from_job.sql', import.meta.url), 'utf8'))
+    const renamed = (await db.query(`select doc_no from public.purchase_orders where id in ($1, $2) order by issued_at`, [la, lb])).rows.map(r => r.doc_no)
+    ok('ใบเลขเดิม PO-ปีเดือน เปลี่ยนเป็นเลข SC ตามลำดับที่ออก', renamed.join() === 'SC691600-0001,SC691600-0001/2', renamed.join())
+    ok('ไม่มีใบเลขแบบ PO- เหลือ', !(await one(`select 1 from public.purchase_orders where doc_no like 'PO-%'`)))
 
     ok('ใบที่ 3 ยังรอสั่งซื้อ', (await one(`select status from public.purchase_orders where id = $1`, [third?.id]))?.status === 'pending')
   } finally {
