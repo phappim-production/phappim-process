@@ -612,7 +612,7 @@ function JobCard({ job: j, now, sampleTag, onOpen }: { job: Job; now: Date; samp
       {(label || j.rework || plan) && (
         <span className="mt-0.5 flex flex-wrap gap-1">
           {/* ป้ายเวลาผลิตใช้สีของตัวเอง (ส้ม/แดง) ไม่ใช้สีแถบ ซึ่งอาจแดงเพราะเลยกำหนดส่ง */}
-          {label && <Pill tone={j.sla && label === tx(SLA_LABEL[j.sla].text) ? SLA_LABEL[j.sla].tone : tone}><StatusIcon className="size-4" />{label}</Pill>}
+          {label && <Pill wrap tone={j.sla && label === tx(SLA_LABEL[j.sla].text) ? SLA_LABEL[j.sla].tone : tone}><StatusIcon className="size-4 shrink-0" />{label}</Pill>}
           {j.rework && <Pill tone="danger">{tx('งานแก้')}</Pill>}
           {plan && <Pill tone={plan.tone}>{tx(plan.text.th, plan.text.vars)}</Pill>}
           <RevisionPill job={j} />
