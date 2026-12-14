@@ -250,6 +250,43 @@ try {
     await ux(768)
     return 'หน้าบัญชีบอกหน้าที่ · จัดซื้อและผู้ควบคุมงานเปิดสต็อกได้'
   })
+
+  const [{ id: job2 }] = await as(id('admin1'), `public.receive_job(p_confirmation_no => 'SC889102', p_customer_name => 'ร้านทดสอบยกเลิก', p_job_name => 'เสื้อโปโล', p_product_type_code => 'tshirt',
+    p_qty => 50, p_unit => 'ตัว', p_due_date => (current_date + 20), p_route_code => 'normal', p_confirmation_pdf_path => null,
+    p_spare_qty => 0, p_confirmation_rev => 0, p_spec => '{}'::jsonb, p_needs_sample => false) as id`, [])
+  const mats2 = {}
+  for (const name of ['ผ้าจูติ', 'กระดุมมุก']) mats2[name] = (await as(id('admin1'), "public.add_job_material($2::uuid, $3, now() + interval '5 days') as id", [job2, name]))[0].id
+
+  await step('draft-flags-material-taken-elsewhere', async () => {
+    await h.goto('admin1', `#/purchase?id=${job2}`, 375)
+    await h.clickButton('ออกใบจัดซื้อ', { exact: true })
+    await h.waitText('เลือกวัตถุดิบจากรายการของงานนี้')
+    await clickCheckbox('ผ้าจูติ')
+    await clickCheckbox('กระดุมมุก')
+    await as(id('prod1'), 'public.issue_purchase_order($2::uuid, $3::jsonb)', [job2, JSON.stringify([{ material_id: Number(mats2['ผ้าจูติ']), qty: 30, unit: 'หลา' }])])
+    await h.ev(() => document.dispatchEvent(new Event('visibilitychange')))
+    await h.waitText('ซื้อไม่ได้แล้ว')
+    await h.waitText('เอา "ผ้าจูติ" ออกก่อน')
+    const disabled = await h.ev(() => [...document.querySelectorAll('[data-po-form="draft"] button[type="submit"]')][0]?.disabled)
+    if (!disabled) throw new Error('ปุ่มบันทึกยังกดได้')
+    await ux(375)
+    await clickCheckbox('ผ้าจูติ')
+    await h.waitGone('เอา "ผ้าจูติ" ออกก่อน')
+    return 'อีกเครื่องออกใบไปก่อน · ฟอร์มบอกให้เอาออก ไม่ค้าง · ฟอร์มที่กรอกไม่หายตอนโหลดซ้ำ'
+  })
+
+  await step('job-cancel-cancels-po-and-tells-buyer', async () => {
+    await as(id('manager'), 'public.cancel_job($2::uuid, $3)', [job2, 'ลูกค้ายกเลิกทดสอบ'])
+    await h.goto('buyer', '#/purchase', 768)
+    await h.clickButton(/^ยกเลิก \/ ปิดตามงาน/)
+    await h.waitText('งานถูกยกเลิก')
+    await ux(768)
+    await h.goto('buyer', '#/inbox', 768)
+    await h.waitText('ยกเลิกใบจัดซื้อ')
+    await h.ev(() => [...document.querySelectorAll('button, a, [role="button"]')].find(b => b.textContent.includes('ยกเลิกใบจัดซื้อ PO-'))?.click())
+    await h.waitText('ใบจัดซื้อ · SC889102')
+    return 'ยกเลิกงาน → ใบยกเลิกตาม · จัดซื้อได้แจ้ง กดแล้วไปที่ใบของงานนั้น'
+  })
 } finally {
   await chrome.close()
   await stack.close?.()

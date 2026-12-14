@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buyableMaterials, draftPayload, draftProblem, isPoLate, parsePoQty, poLineText, poStage, poTotal, type PoLine, type PoMaterial, type PurchaseOrder } from './purchase'
+import { buyableMaterials, draftPayload, draftProblem, isPoLate, parseAmount, parsePoQty, poLineText, poStage, poTotal, type PoLine, type PoMaterial, type PurchaseOrder } from './purchase'
 
 const line = (over: Partial<PoLine> = {}): PoLine => ({
   id: 1, seq: 1, materialId: 10, name: 'ผ้าคอตตอน', qty: 60, unit: 'หลา', note: null, receivedAt: null, gone: false, price: null, ...over,
@@ -22,6 +22,15 @@ describe('สถานะใบจัดซื้อ', () => {
     expect(poStage(po({ status: 'pending', lines: [line({ receivedAt: 'x' })] }))).toBe('pending')
     expect(poStage(po({ status: 'cancelled' }))).toBe('cancelled')
   })
+  it('งานเสร็จ/ยกเลิกแล้วแต่ยังได้ของไม่ครบ = ปิดตามงาน ไม่ขึ้นเลยวันถึง', () => {
+    const job = (phase: string) => ({ id: 'j1', no: 'SC1', customer: 'ลูกค้า', jobName: 'งาน', product: null, due: '2026-12-30', phase })
+    const after = new Date('2026-12-17T00:00:00Z')
+    expect(poStage(po({ job: job('done') }))).toBe('closed')
+    expect(poStage(po({ status: 'pending', job: job('cancelled') }))).toBe('closed')
+    expect(isPoLate(po({ job: job('done') }), after)).toBe(false)
+    expect(poStage(po({ job: job('done'), lines: [line({ receivedAt: 'x' })] }))).toBe('received')
+    expect(poStage(po({ job: job('production') }))).toBe('ordered')
+  })
   it('เลยวันของถึงเฉพาะใบที่สั่งแล้วและยังได้ไม่ครบ', () => {
     const after = new Date('2026-12-17T00:00:00Z')
     expect(isPoLate(po(), after)).toBe(true)
@@ -38,12 +47,27 @@ describe('เลือกวัตถุดิบออกใบ', () => {
     expect(buyableMaterials(list, orders).map(m => m.id)).toEqual([10, 15])
     expect(buyableMaterials(list, orders, 7).map(m => m.id)).toEqual([10, 14, 15])
   })
+  it('แก้ใบ: ของในใบนี้ที่ติ๊กจากเช็คลิสต์แล้วยังอยู่ในใบได้', () => {
+    const list = [mat({ checked_at: 'x' }), mat({ id: 11, checked_at: 'x' })]
+    const orders = [po({ id: 7, status: 'pending', lines: [line({ materialId: 10 })] })]
+    expect(buyableMaterials(list, orders, 7).map(m => m.id)).toEqual([10])
+  })
   it('จำนวนต้องเป็นตัวเลขมากกว่า 0', () => {
     expect(parsePoQty('60')).toBe(60)
     expect(parsePoQty('1,200.5')).toBe(1200.5)
     expect(parsePoQty('0')).toBeNull()
     expect(parsePoQty('สิบ')).toBeNull()
     expect(parsePoQty('-3')).toBeNull()
+  })
+  it('จุลภาคได้เฉพาะคั่นหลักพัน · เลขไทยใช้ได้', () => {
+    expect(parsePoQty('1,5')).toBeNull()
+    expect(parsePoQty('12,00')).toBeNull()
+    expect(parsePoQty('1,000,000')).toBe(1_000_000)
+    expect(parsePoQty('๖๐')).toBe(60)
+    expect(parsePoQty('1.2345')).toBeNull()
+    expect(parsePoQty('1000001')).toBeNull()
+    expect(parseAmount('1,250.50')).toBe(1250.5)
+    expect(parseAmount('1.2.3')).toBeNull()
   })
   it('บอกรายการที่ยังกรอกไม่ครบ', () => {
     expect(draftProblem([])).toMatch(/อย่างน้อย 1 รายการ/)

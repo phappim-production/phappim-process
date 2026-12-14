@@ -12,8 +12,9 @@ import { fromBangkokInput, toBangkokInput } from '../../data/materialsCheck'
 import { yearOutOfRange } from '../../proto/format'
 import { printWhenFontsReady } from '../../lib/printFonts'
 import { supabase } from '../../lib/supabase'
+import { thaiError } from '../../data/live'
 import {
-  buyableMaterials, cancelPurchaseOrder, draftProblem, isPoLate, issuePurchaseOrder, loadJobMaterials, loadPurchaseOrders, markPoOrdered,
+  asciiDigits, buyableMaterials, MAX_PO_PRICE, parseAmount, parsePoQty, cancelPurchaseOrder, draftProblem, isPoLate, issuePurchaseOrder, loadJobMaterials, loadPurchaseOrders, markPoOrdered,
   MAX_PO_LINES, PO_STAGE_LABEL, poLineText, poStage, poTotal, qtyText, receivePoLine, setPoPrice, thaiDateTime, updatePurchaseOrder,
   type DraftLine, type PoJob, type PoMaterial, type PoStage, type PurchaseOrder,
 } from '../../data/purchase'
@@ -21,19 +22,22 @@ import { PoSheet } from './PoSheet'
 import './poSheet.css'
 
 type Ready = { now: Date; orders: PurchaseOrder[]; names: Map<string, string>; products: Map<string, string>; job: PoJob | null; materials: PoMaterial[] }
-type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: Ready }
+type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: Ready; refreshError: string | null }
 type Notice = { ok: boolean; text: string } | null
 type Run = (task: () => Promise<{ ok: true } | { ok: false; reason: string }>, ok: string) => Promise<boolean>
 
-const STAGE_TONE: Record<PoStage, Tone> = { pending: 'warn', ordered: 'info', received: 'ok', cancelled: 'neutral' }
-const TABS: readonly PoStage[] = ['pending', 'ordered', 'received', 'cancelled']
+const STAGE_TONE: Record<PoStage, Tone> = { pending: 'warn', ordered: 'info', received: 'ok', closed: 'neutral', cancelled: 'neutral' }
+type Tab = 'pending' | 'ordered' | 'received' | 'cancelled'
+const TABS: readonly Tab[] = ['pending', 'ordered', 'received', 'cancelled']
+const TAB_LABEL: Record<Tab, string> = { pending: 'รอสั่งซื้อ', ordered: 'สั่งแล้ว รอของ', received: 'ได้รับครบ', cancelled: 'ยกเลิก / ปิดตามงาน' }
+const tabOf = (stage: PoStage): Tab => stage === 'closed' ? 'cancelled' : stage
 const UNITS = ['หลา', 'เมตร', 'กิโลกรัม', 'ม้วน', 'ชิ้น', 'หลอด', 'แผ่น', 'กล่อง', 'ถุง']
 const baht = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 
 async function loadJob(jobId: string): Promise<PoJob | null> {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
   const { data, error } = await supabase.from('jobs').select('id, confirmation_no, customer_name, job_name, product_type_code, due_date, phase').eq('id', jobId).maybeSingle()
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(thaiError(error.message))
   const j = data as { id: string; confirmation_no: string; customer_name: string; job_name: string; product_type_code: string | null; due_date: string; phase: string } | null
   return j && { id: j.id, no: j.confirmation_no, customer: j.customer_name, jobName: j.job_name, product: j.product_type_code, due: j.due_date, phase: j.phase }
 }
@@ -59,9 +63,11 @@ export default function PurchasePage({ openId, role }: { openId: string; role: E
           jobId && canIssuePurchase(role) ? loadJobMaterials(jobId) : Promise.resolve([]),
         ])
         const products = new Map((statics?.products ?? []).map(p => [p.code, p.name]))
-        if (live) setLoad({ status: 'ready', data: { now: new Date(), orders, names, products, job, materials } })
+        if (live) setLoad({ status: 'ready', data: { now: new Date(), orders, names, products, job, materials }, refreshError: null })
       } catch (e) {
-        if (live) setLoad({ status: 'error', message: e instanceof Error ? e.message : 'โหลดไม่สำเร็จ' })
+        const message = e instanceof Error ? e.message : 'โหลดไม่สำเร็จ'
+        // โหลดซ้ำเบื้องหลังพลาด (เน็ตหลุดตอนสลับแอป) ต้องไม่ล้างฟอร์มที่กรอกค้างอยู่
+        if (live) setLoad(prev => prev.status === 'ready' ? { ...prev, refreshError: message } : { status: 'error', message })
       }
     })()
     return () => { live = false }
@@ -94,10 +100,16 @@ export default function PurchasePage({ openId, role }: { openId: string; role: E
       </Shell>
     )
   }
-  const { data } = load
+  const { data, refreshError } = load
   if (jobId && !data.job) return <Shell><p role="alert" className="text-danger">ไม่พบงานนี้ · เปิดจากรายละเอียดงานอีกครั้ง</p></Shell>
   return (
     <div className="mx-auto grid w-full max-w-4xl grid-cols-[minmax(0,1fr)] gap-4 p-3 sm:p-6">
+      {refreshError && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl bg-warn-soft p-3 text-warn">
+          <span className="min-w-0 flex-1 font-semibold">อัปเดตข้อมูลล่าสุดไม่สำเร็จ · ที่เห็นอาจไม่ใช่ล่าสุด ({refreshError})</span>
+          <button type="button" className={secondaryBtn} onClick={reload}>ลองอีกครั้ง</button>
+        </div>
+      )}
       {data.job ? <JobView data={data} job={data.job} role={role} busy={busy} run={run} notice={notice} /> : <ListView data={data} role={role} busy={busy} run={run} notice={notice} />}
     </div>
   )
@@ -120,12 +132,12 @@ function NoticeBar({ notice }: { notice: Notice }) {
 }
 
 function ListView({ data, role, busy, run, notice }: { data: Ready; role: EmployeeRole; busy: boolean; run: Run; notice: Notice }) {
-  const [tab, setTab] = useState<PoStage>('pending')
+  const [tab, setTab] = useState<Tab>('pending')
   const [query, setQuery] = useState('')
   const now = data.now
-  const counts = new Map(TABS.map(s => [s, data.orders.filter(o => poStage(o) === s).length]))
+  const counts = new Map(TABS.map(s => [s, data.orders.filter(o => tabOf(poStage(o)) === s).length]))
   const q = query.trim().toLowerCase()
-  const shown = data.orders.filter(o => poStage(o) === tab && (!q || [o.docNo, o.job?.no, o.job?.customer, o.supplier, ...o.lines.map(l => l.name)].some(x => x?.toLowerCase().includes(q))))
+  const shown = data.orders.filter(o => tabOf(poStage(o)) === tab && (!q || [o.docNo, o.job?.no, o.job?.customer, o.supplier, ...o.lines.map(l => l.name)].some(x => x?.toLowerCase().includes(q))))
   const late = data.orders.filter(o => isPoLate(o, now)).length
   return (
     <>
@@ -138,14 +150,14 @@ function ListView({ data, role, busy, run, notice }: { data: Ready; role: Employ
       </div>
       <NoticeBar notice={notice} />
       <ViewSwitch variant="sub" label="สถานะใบจัดซื้อ" value={tab} onChange={setTab}
-        options={TABS.map(s => [s, `${PO_STAGE_LABEL[s]} (${counts.get(s) ?? 0})`] as const)} />
+        options={TABS.map(s => [s, `${TAB_LABEL[s]} (${counts.get(s) ?? 0})`] as const)} />
       <label className="relative block">
         <span className="sr-only">ค้นหาใบจัดซื้อ</span>
         <IconSearch className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" />
         <input value={query} onChange={e => setQuery(e.target.value)} placeholder="ค้นเลขใบ · เลขงาน · ลูกค้า · ร้าน · วัตถุดิบ" className={`${fieldClass} pl-10`} />
       </label>
       {shown.length === 0 ? (
-        <Card className="p-5 text-muted">{q ? 'ไม่พบใบที่ตรงกับคำค้น' : `ไม่มีใบ${PO_STAGE_LABEL[tab]}`}</Card>
+        <Card className="p-5 text-muted">{q ? 'ไม่พบใบที่ตรงกับคำค้น' : `ไม่มีใบ${TAB_LABEL[tab]}`}</Card>
       ) : (
         <div className="grid gap-3">
           {shown.map(o => <PoCard key={o.id} po={o} data={data} role={role} busy={busy} run={run} showJob now={now} />)}
@@ -203,9 +215,9 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
   const [mode, setMode] = useState<Mode>('idle')
   const [printing, setPrinting] = useState(false)
   const [copied, setCopied] = useState(false)
-  const canOrder = canOrderPurchase(role) && stage !== 'cancelled' && stage !== 'received' && !jobClosed(po.job)
+  const canOrder = canOrderPurchase(role) && (stage === 'pending' || stage === 'ordered')
   const canIssue = canIssuePurchase(role)
-  const anyReceived = po.lines.some(l => l.receivedAt)
+  const blocksCancel = po.status === 'ordered' && po.lines.some(l => l.receivedAt)
   const product = po.job?.product ? data.products.get(po.job.product) ?? po.job.product : ''
   const contactId = po.orderedBy ?? po.issuedBy
   const text = poLineText(po, { product, contact: contactId ? data.names.get(contactId) ?? '' : '', now })
@@ -242,11 +254,12 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
         {po.orderedAt && <Meta label="สั่งซื้อเมื่อ">{thaiDateTime(po.orderedAt)}{po.orderedBy && data.names.get(po.orderedBy) ? ` · ${data.names.get(po.orderedBy)}` : ''}</Meta>}
         {po.eta && stage !== 'cancelled' && <Meta label="คาดว่าของถึง"><span className={late ? 'font-semibold text-danger' : ''}>{thaiDateTime(po.eta)} น.</span></Meta>}
         {po.note && <Meta label="หมายเหตุ">{po.note}</Meta>}
+        {stage === 'closed' && <Meta label="ปิดตามงาน">งาน{po.job?.phase === 'done' ? 'เสร็จ' : 'ถูกยกเลิก'}แล้ว · ใบนี้บันทึกสั่ง / ได้รับ / ยกเลิกต่อไม่ได้</Meta>}
         {stage === 'cancelled' && <Meta label="ยกเลิก">{po.cancelledAt ? thaiDateTime(po.cancelledAt) : ''} · {po.cancelReason}</Meta>}
       </dl>
       <ul className="grid gap-2">
         {po.lines.map(l => (
-          <LineRow key={l.id} line={l} canReceive={canOrderPurchase(role) && po.status === 'ordered' && !jobClosed(po.job)}
+          <LineRow key={l.id} line={l} canReceive={canOrderPurchase(role) && po.status === 'ordered' && stage !== 'closed'}
             priceMode={canSetPurchasePrice(role) && stage !== 'cancelled' ? 'edit' : canSeePurchasePrice(role) ? 'view' : 'none'} busy={busy} run={run} />
         ))}
       </ul>
@@ -260,13 +273,13 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
         <div className="flex flex-wrap gap-2">
           {canOrder && po.status === 'pending' && <button type="button" className={primaryBtn} disabled={busy} onClick={() => setMode('order')}><IconCheck className="size-5" />บันทึกสั่งซื้อแล้ว</button>}
           {canOrder && po.status === 'ordered' && <button type="button" className={secondaryBtn} disabled={busy} onClick={() => setMode('order')}>เลื่อนวันของถึง / แก้ร้าน</button>}
-          {canIssue && po.status === 'pending' && !jobClosed(po.job) && <button type="button" className={secondaryBtn} disabled={busy} onClick={() => setMode('edit')}><IconPencil className="size-5" />แก้รายการ</button>}
+          {canIssue && stage === 'pending' && <button type="button" className={secondaryBtn} disabled={busy} onClick={() => setMode('edit')}><IconPencil className="size-5" />แก้รายการ</button>}
           {stage !== 'cancelled' && (<>
             <button type="button" className={secondaryBtn} onClick={() => void copy()}><IconClipboard className="size-5" />{copied ? 'คัดลอกแล้ว · วางใน LINE ได้เลย' : 'คัดลอกข้อความ LINE'}</button>
             <button type="button" className={secondaryBtn} onClick={() => void print()}><IconPrinter className="size-5" />พิมพ์ใบจัดซื้อ</button>
           </>)}
-          {canIssue && stage !== 'cancelled' && stage !== 'received' && (
-            anyReceived
+          {canIssue && (stage === 'pending' || stage === 'ordered') && (
+            blocksCancel
               ? <span className="self-center text-sm text-muted">ได้รับของแล้วบางรายการ ยกเลิกใบไม่ได้</span>
               : <button type="button" className={dangerBtn} disabled={busy} onClick={() => setMode('cancel')}><IconX className="size-5" />ยกเลิกใบ</button>
           )}
@@ -276,8 +289,6 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
     </Card>
   )
 }
-
-const jobClosed = (job: PoJob | null) => job?.phase === 'done' || job?.phase === 'cancelled'
 
 function Meta({ label, children }: { label: string; children: ReactNode }) {
   return <div className="flex min-w-0 gap-2"><dt className="shrink-0 text-muted">{label}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd></div>
@@ -321,19 +332,21 @@ function LineRow({ line: l, canReceive, priceMode, busy, run }: {
 function PriceInput({ line: l, busy, run }: { line: PurchaseOrder['lines'][number]; busy: boolean; run: Run }) {
   const [value, setValue] = useState(l.price === null ? '' : String(l.price))
   const id = useId()
-  const parsed = value.trim() === '' ? null : Number(value.replace(/,/g, ''))
-  const invalid = parsed !== null && (!Number.isFinite(parsed) || parsed < 0)
+  const parsed = value.trim() === '' ? null : parseAmount(value)
+  const problem = value.trim() !== '' && parsed === null ? 'ราคาต้องเป็นตัวเลข เช่น 1,250.50' : parsed !== null && parsed > MAX_PO_PRICE ? 'ราคาสูงเกินไป (ไม่เกิน 100 ล้านบาท)' : ''
+  const invalid = !!problem
   const changed = parsed !== l.price
   return (
-    <form className="flex items-center gap-2" onSubmit={e => {
+    <form className="flex flex-wrap items-center gap-2" onSubmit={e => {
       e.preventDefault()
       if (invalid || !changed) return
       void run(async () => setPoPrice(l.id, parsed), parsed === null ? `ลบราคา "${l.name}" แล้ว` : `บันทึกราคา "${l.name}" ${baht(parsed)} บาท`)
     }}>
       <label htmlFor={id} className="sr-only">ราคารวมของ {l.name} (บาท)</label>
       <input id={id} inputMode="decimal" autoComplete="off" value={value} placeholder="ราคา (บาท)" aria-invalid={invalid}
-        onChange={e => setValue(e.target.value.replace(/[^\d.,]/g, '').slice(0, 14))} className={`${fieldClass} w-36 text-right`} />
-      <button type="submit" disabled={busy || invalid || !changed} className={secondaryBtn} title={invalid ? 'ราคาต้องเป็นตัวเลข 0 ขึ้นไป' : !changed ? 'ราคายังไม่เปลี่ยน' : undefined}>บันทึก</button>
+        onChange={e => setValue(asciiDigits(e.target.value).replace(/[^\d.,]/g, '').slice(0, 14))} className={`${fieldClass} w-36 text-right`} />
+      <button type="submit" disabled={busy || invalid || !changed} className={secondaryBtn}>บันทึก</button>
+      {problem && <span role="alert" className="basis-full text-sm text-danger sm:basis-auto">{problem}</span>}
     </form>
   )
 }
@@ -352,8 +365,9 @@ function OrderForm({ po, busy, run, onDone }: { po: PurchaseOrder; busy: boolean
     const at = fromBangkokInput(eta)
     if (!at) { setProblem('เลือกวันเวลาที่คาดว่าของจะถึง'); return }
     if (yearOutOfRange(eta)) { setProblem('ปีไม่ถูกต้อง · ระบบใช้ปี ค.ศ. (พ.ศ. 2569 = ค.ศ. 2026) เลือกจากปฏิทินใหม่'); return }
-    const moved = changing && po.eta && new Date(po.eta).getTime() !== at.getTime()
-    if (moved && !reason.trim()) { setProblem('ใส่เหตุผลที่เลื่อนวันของถึง'); return }
+    const moved = !po.eta || new Date(po.eta).getTime() !== at.getTime()
+    if (moved && at.getTime() <= Date.now()) { setProblem('วันเวลาที่คาดว่าของจะถึงต้องหลังเวลานี้'); return }
+    if (changing && moved && !reason.trim()) { setProblem('ใส่เหตุผลที่เลื่อนวันของถึง'); return }
     setProblem('')
     sending.current = true
     const ok = await run(async () => markPoOrdered(po.id, at, supplier, reason), changing ? `บันทึกวันของถึงใหม่ ${thaiDateTime(at.toISOString())} น. แล้ว` : `บันทึกสั่งซื้อแล้ว · คาดว่าของถึง ${thaiDateTime(at.toISOString())} น. · แจ้งในรายการวัตถุดิบของงานแล้ว`)
@@ -381,6 +395,7 @@ function OrderForm({ po, busy, run, onDone }: { po: PurchaseOrder; busy: boolean
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={busy || !eta} className={primaryBtn}>{busy ? 'กำลังบันทึก…' : 'บันทึก'}</button>
         <button type="button" disabled={busy} className={secondaryBtn} onClick={onDone}>ยกเลิก</button>
+        {!eta && <span className="text-muted">เลือกวันเวลาที่ของจะถึงก่อน</span>}
       </div>
     </form>
   )
@@ -440,15 +455,15 @@ function DraftForm({ title, materials, initial, supplier: supplier0, note: note0
   const problem = draftProblem(lines)
   const toggle = (m: PoMaterial) => setLines(ls => picked.has(m.id) ? ls.filter(l => l.materialId !== m.id) : [...ls, { materialId: m.id, name: m.name, qty: '', unit: '', note: '' }])
   const patch = (id: number, p: Partial<DraftLine>) => setLines(ls => ls.map(l => l.materialId === id ? { ...l, ...p } : l))
-  const all = useMemo(() => {
-    const ids = new Set(materials.map(m => m.id))
-    return [...materials, ...initial.filter(l => !ids.has(l.materialId)).map(l => ({ id: l.materialId, name: l.name, checked_at: null, eta: null, stock_item_id: null, key: null }))]
-  }, [materials, initial])
+  const buyable = useMemo(() => new Set(materials.map(m => m.id)), [materials])
+  const all = [...materials, ...lines.filter(l => !buyable.has(l.materialId)).map(l => ({ id: l.materialId, name: l.name, checked_at: null, eta: null, stock_item_id: null, key: null }))]
+  const unavailable = lines.filter(l => !buyable.has(l.materialId))
+  const blocked = unavailable.length > 0 ? `เอา ${unavailable.map(l => `"${l.name}"`).join(', ')} ออกก่อน (ซื้อไม่ได้แล้ว)` : null
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setTouched(true)
-    if (problem || sending.current) return
+    if (problem || blocked || sending.current) return
     sending.current = true
     await onSubmit(lines, supplier, note)
     sending.current = false
@@ -465,18 +480,22 @@ function DraftForm({ title, materials, initial, supplier: supplier0, note: note0
       <ul className="grid gap-2">
         {all.map(m => {
           const l = picked.get(m.id)
+          const gone = !buyable.has(m.id)
           return (
             <li key={m.id} className={`grid gap-2 rounded-xl border p-2 ${l ? 'border-brand/40 bg-brand-soft/40' : 'border-line'}`}>
               <button type="button" role="checkbox" aria-checked={!!l} disabled={busy} onClick={() => toggle(m)}
                 className="flex min-h-12 min-w-0 items-center gap-3 rounded-lg px-2 text-left">
                 <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-md border-2 ${l ? 'border-brand bg-brand text-white' : 'border-line'}`}>{l && <IconCheck className="size-5" />}</span>
-                <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{m.name}</span>
+                <span className="min-w-0">
+                  <span className="block font-semibold [overflow-wrap:anywhere]">{m.name}</span>
+                  {gone && <span className="block text-sm text-danger">ซื้อไม่ได้แล้ว (ได้รับแล้ว · อยู่ในใบอื่น · ผูกสต็อก หรือถูกลบ) · กดเพื่อเอาออก</span>}
+                </span>
               </button>
-              {l && (
+              {l && !gone && (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-[8rem_8rem_minmax(0,1fr)]">
                   <label className="grid gap-1"><span className="text-sm font-medium">จำนวน</span>
-                    <input inputMode="decimal" autoComplete="off" value={l.qty} placeholder="60" aria-invalid={touched && !Number(l.qty.replace(/,/g, ''))}
-                      onChange={e => patch(m.id, { qty: e.target.value.replace(/[^\d.,]/g, '').slice(0, 12) })} className={fieldClass} /></label>
+                    <input inputMode="decimal" autoComplete="off" value={l.qty} placeholder="60" aria-invalid={touched && parsePoQty(l.qty) === null}
+                      onChange={e => patch(m.id, { qty: asciiDigits(e.target.value).replace(/[^\d.,]/g, '').slice(0, 12) })} className={fieldClass} /></label>
                   <label className="grid gap-1"><span className="text-sm font-medium">หน่วย</span>
                     <input list={unitList} value={l.unit} maxLength={20} placeholder="หลา" onChange={e => patch(m.id, { unit: e.target.value })} className={fieldClass} /></label>
                   <label className="col-span-2 grid gap-1 sm:col-span-1"><span className="text-sm font-medium">รายละเอียด <span className="font-normal text-muted">(สี · เบอร์ · ไม่ใส่ก็ได้)</span></span>
@@ -493,9 +512,10 @@ function DraftForm({ title, materials, initial, supplier: supplier0, note: note0
         <label className="grid gap-1"><span className="font-medium">หมายเหตุถึงจัดซื้อ <span className="font-normal text-muted">(ไม่ใส่ก็ได้)</span></span>
           <input value={note} maxLength={300} onChange={e => setNote(e.target.value)} placeholder="เช่น ต้องได้ก่อนวันพุธ" className={fieldClass} /></label>
       </div>
-      {touched && problem && <p role="alert" className="text-danger">{problem}</p>}
+      {blocked && <p role="alert" className="text-danger">{blocked}</p>}
+      {touched && !blocked && problem && <p role="alert" className="text-danger">{problem}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={busy || lines.length === 0 || lines.length > MAX_PO_LINES} className={primaryBtn}>
+        <button type="submit" disabled={busy || lines.length === 0 || lines.length > MAX_PO_LINES || !!blocked} className={primaryBtn}>
           <IconCart className="size-5" />{busy ? 'กำลังบันทึก…' : `บันทึก ${lines.length} รายการ`}
         </button>
         <button type="button" disabled={busy} className={secondaryBtn} onClick={onCancel}>ยกเลิก</button>

@@ -3,7 +3,7 @@ import { rpc, type RpcResult } from './useFactoryData'
 import { thaiError } from './live'
 
 export type PoStatus = 'pending' | 'ordered' | 'cancelled'
-export type PoStage = 'pending' | 'ordered' | 'received' | 'cancelled'
+export type PoStage = 'pending' | 'ordered' | 'received' | 'closed' | 'cancelled'
 
 export type PoLine = {
   id: number; seq: number; materialId: number | null; name: string; qty: number; unit: string; note: string | null
@@ -19,7 +19,7 @@ export type PoMaterial = { id: number; name: string; checked_at: string | null; 
 export type DraftLine = { materialId: number; name: string; qty: string; unit: string; note: string }
 
 export const MAX_PO_LINES = 30
-export const PO_STAGE_LABEL: Record<PoStage, string> = { pending: 'รอสั่งซื้อ', ordered: 'สั่งแล้ว รอของ', received: 'ได้รับครบ', cancelled: 'ยกเลิก' }
+export const PO_STAGE_LABEL: Record<PoStage, string> = { pending: 'รอสั่งซื้อ', ordered: 'สั่งแล้ว รอของ', received: 'ได้รับครบ', closed: 'ปิดตามงาน', cancelled: 'ยกเลิก' }
 export const FACTORY_NAME = 'ภาพพิมพ์ 142'
 
 type PoRow = {
@@ -30,6 +30,8 @@ type PoRow = {
 }
 type LineRow = { id: number; po_id: number; seq: number; material_id: number | null; name: string; qty: number | string; unit: string; note: string | null }
 
+const PAGE = 1000
+const ID_CHUNK = 150
 const PO_COLUMNS = 'id, doc_no, job_id, status, supplier, note, issued_by, issued_at, ordered_by, ordered_at, eta, cancelled_at, cancel_reason, jobs(id, confirmation_no, customer_name, job_name, product_type_code, due_date, phase)'
 
 function db() {
@@ -43,11 +45,29 @@ async function rows<T>(query: PromiseLike<{ data: unknown; error: { message: str
   return (data ?? []) as T[]
 }
 
-// ได้รับครบ = ทุกรายการในเช็คลิสต์ติ๊กแล้ว · ฐานข้อมูลเก็บแค่ รอสั่ง/สั่งแล้ว/ยกเลิก
-export function poStage(po: Pick<PurchaseOrder, 'status' | 'lines'>): PoStage {
+// Supabase ส่งได้ครั้งละ 1000 แถว · ต้องดึงเป็นหน้าไม่งั้นรายการหายเงียบ
+async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = []
+  for (let from = 0; ; from += PAGE) {
+    const got = await rows<T>(page(from, from + PAGE - 1))
+    out.push(...got)
+    if (got.length < PAGE) return out
+  }
+}
+
+// รายการ id ยาวทำให้ URL เกินขนาด · แบ่งดึงทีละชุด
+async function byIds<T>(ids: readonly number[], fetch: (chunk: number[]) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+  const chunks: number[][] = []
+  for (let i = 0; i < ids.length; i += ID_CHUNK) chunks.push(ids.slice(i, i + ID_CHUNK))
+  return (await Promise.all(chunks.map(c => rows<T>(fetch(c))))).flat()
+}
+
+// ได้รับครบ = ทุกรายการในเช็คลิสต์ติ๊กแล้ว · งานเสร็จ/ยกเลิกแล้วแต่ยังได้ของไม่ครบ = ปิดตามงาน (ฐานข้อมูลไม่ให้ทำต่อ)
+export function poStage(po: Pick<PurchaseOrder, 'status' | 'lines' | 'job'>): PoStage {
   if (po.status === 'cancelled') return 'cancelled'
-  if (po.status === 'pending') return 'pending'
-  return po.lines.length > 0 && po.lines.every(l => l.receivedAt || l.gone) ? 'received' : 'ordered'
+  if (po.status === 'ordered' && po.lines.length > 0 && po.lines.every(l => l.receivedAt || l.gone)) return 'received'
+  if (po.job?.phase === 'done' || po.job?.phase === 'cancelled') return 'closed'
+  return po.status
 }
 
 export function isPoLate(po: PurchaseOrder, now: Date): boolean {
@@ -55,14 +75,17 @@ export function isPoLate(po: PurchaseOrder, now: Date): boolean {
 }
 
 export async function loadPurchaseOrders({ jobId, prices }: { jobId?: string; prices: boolean }): Promise<PurchaseOrder[]> {
-  const base = db().from('purchase_orders').select(PO_COLUMNS).order('issued_at', { ascending: false }).limit(300)
-  const pos = await rows<PoRow>(jobId ? base.eq('job_id', jobId) : base)
+  const pos = await allRows<PoRow>((from, to) => {
+    const base = db().from('purchase_orders').select(PO_COLUMNS)
+    return (jobId ? base.eq('job_id', jobId) : base).order('issued_at', { ascending: false }).order('id', { ascending: false }).range(from, to)
+  })
   if (!pos.length) return []
-  const lines = await rows<LineRow>(db().from('purchase_order_lines').select('id, po_id, seq, material_id, name, qty, unit, note').in('po_id', pos.map(p => p.id)).order('seq'))
+  const lines = (await byIds<LineRow>(pos.map(p => p.id), c => db().from('purchase_order_lines').select('id, po_id, seq, material_id, name, qty, unit, note').in('po_id', c)))
+    .sort((a, b) => a.seq - b.seq)
   const materialIds = [...new Set(lines.flatMap(l => l.material_id ? [l.material_id] : []))]
   const [materials, priceRows] = await Promise.all([
-    materialIds.length ? rows<{ id: number; checked_at: string | null }>(db().from('job_materials').select('id, checked_at').in('id', materialIds)) : Promise.resolve([]),
-    prices && lines.length ? rows<{ line_id: number; price: number | string }>(db().from('purchase_order_prices').select('line_id, price').in('line_id', lines.map(l => l.id))) : Promise.resolve([]),
+    byIds<{ id: number; checked_at: string | null }>(materialIds, c => db().from('job_materials').select('id, checked_at').in('id', c)),
+    prices ? byIds<{ line_id: number; price: number | string }>(lines.map(l => l.id), c => db().from('purchase_order_prices').select('line_id, price').in('line_id', c)) : Promise.resolve([]),
   ])
   const received = new Map(materials.map(m => [m.id, m.checked_at]))
   const priceOf = new Map(priceRows.map(p => [p.line_id, Number(p.price)]))
@@ -84,18 +107,34 @@ export async function loadJobMaterials(jobId: string): Promise<PoMaterial[]> {
   return rows<PoMaterial>(db().from('job_materials').select('id, name, checked_at, eta, stock_item_id, key').eq('job_id', jobId).order('id'))
 }
 
-// ตรงกับ private.po_check_lines: ฟิล์ม · ของสต็อก · ได้รับแล้ว · อยู่ในใบอื่นที่ยังไม่ยกเลิก ซื้อไม่ได้
+const onPo = (orders: readonly PurchaseOrder[], po: number | null) =>
+  new Set(orders.filter(o => o.id === po).flatMap(o => o.lines.flatMap(l => l.materialId ? [l.materialId] : [])))
+
+// ตรงกับ private.po_check_lines: ฟิล์ม · ของสต็อก · ได้รับแล้ว (ยกเว้นที่อยู่ในใบที่กำลังแก้) · อยู่ในใบอื่นที่ยังไม่ยกเลิก ซื้อไม่ได้
 export function buyableMaterials(materials: readonly PoMaterial[], orders: readonly PurchaseOrder[], exceptPo: number | null = null): PoMaterial[] {
   const taken = new Set(orders.filter(o => o.status !== 'cancelled' && o.id !== exceptPo).flatMap(o => o.lines.flatMap(l => l.materialId ? [l.materialId] : [])))
-  return materials.filter(m => !m.key && !m.stock_item_id && !m.checked_at && !taken.has(m.id))
+  const mine = onPo(orders, exceptPo)
+  return materials.filter(m => !m.key && !m.stock_item_id && (!m.checked_at || mine.has(m.id)) && !taken.has(m.id))
+}
+
+const THAI_DIGITS = '๐๑๒๓๔๕๖๗๘๙'
+export const asciiDigits = (text: string) => text.replace(/[๐-๙]/g, d => String(THAI_DIGITS.indexOf(d)))
+
+// จุลภาคได้เฉพาะคั่นหลักพัน · "1,5" ไม่ใช่ 1.5 และไม่ใช่ 15
+export function parseAmount(text: string): number | null {
+  const t = asciiDigits(text).trim()
+  if (!/^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(t)) return null
+  const n = Number(t.replace(/,/g, ''))
+  return Number.isFinite(n) ? n : null
 }
 
 export function parsePoQty(text: string): number | null {
-  const t = text.replace(/,/g, '').trim()
-  if (!/^\d+(\.\d{1,3})?$/.test(t)) return null
-  const n = Number(t)
+  const n = parseAmount(text)
+  if (n === null || !/^[^.]*(\.\d{1,3})?$/.test(asciiDigits(text).trim())) return null
   return n > 0 && n <= 1_000_000 ? n : null
 }
+
+export const MAX_PO_PRICE = 100_000_000
 
 export function draftProblem(lines: readonly DraftLine[]): string | null {
   if (!lines.length) return 'เลือกวัตถุดิบที่จะซื้ออย่างน้อย 1 รายการ'
