@@ -1,4 +1,4 @@
-// รูปม็อคอัพคมพอพิมพ์ PDF: ฟอร์มเก็บ 2400 px (ฝาก IndexedDB) → ส่งเข้าระบบ 2000 px → สั่งซ้ำใช้ไฟล์เดิมไม่บีบซ้ำ · ระบบจำลองในเครื่องเท่านั้น
+// รูปม็อคอัพคมพอพิมพ์ PDF: ฟอร์มเก็บ 2400 px (ฝาก IndexedDB) → ส่งเข้าระบบ 2000 px → สั่งซ้ำใช้ไฟล์เดิมไม่บีบซ้ำ · รูปเล็กเตือนตอนเลือก · ระบบจำลองในเครื่องเท่านั้น
 import assert from 'node:assert/strict'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -175,6 +175,36 @@ try {
     await new Promise(r => setTimeout(r, 500))
     await t.goto('admin1', '', 1440, '/confirmation')
     await waitFor(() => t.ev(() => !restoring && state.imgs.length === 1 && /^data:image\//.test(state.imgs[0].src)), 'รูปยังอยู่หลังรีเฟรช', 15000)
+  })
+
+  await step('small-image-warns-on-pick', async () => {
+    await t.goto('admin1', '', 375, '/confirmation')
+    await t.waitText('ใบยืนยันการผลิต')
+    await t.ev(() => { if (document.body.classList.contains('preview')) togglePreview(false); state = fresh(); state.pickOpen = false; state.product = 'tshirt'; renderForm() })
+    const small = await t.ev(() => {
+      const c = document.createElement('canvas'); c.width = 384; c.height = 212
+      const g = c.getContext('2d'); g.fillStyle = '#888'; g.fillRect(0, 0, c.width, c.height)
+      return c.toDataURL('image/jpeg', 0.9).split(',')[1]
+    })
+    const smallPath = join(await mkdtemp(join(tmpdir(), 'qa-small-')), 'Mock up.jpg')
+    await writeFile(smallPath, Buffer.from(small, 'base64'))
+    await catchAlerts()
+    await t.uploadFiles('input[type=file][data-img]', [smallPath])
+    await waitFor(() => t.ev(() => !readingImgs && state.imgs.length === 1), 'รูปเล็กเข้าในฟอร์ม', 20000)
+    const alerts = await t.ev(() => window.__alerts)
+    assert.equal(alerts.length, 1, JSON.stringify(alerts))
+    assert.match(alerts[0], /รูปเล็กเกินไป พิมพ์แล้วจะแตกไม่ชัด: Mock up\.jpg \(384×212 px\)/)
+    assert.match(alerts[0], /ด้านยาว 1200 px ขึ้นไป/)
+    assert.equal(await t.ev(() => document.querySelector('.imgs .img-small')?.textContent), 'รูปเล็ก 384×212 px · พิมพ์แล้วไม่ชัด ใช้ไฟล์ต้นฉบับ')
+    await t.ev(() => { window.__alerts = [] })
+    await t.uploadFiles('input[type=file][data-img]', [bigPath])
+    await waitFor(() => t.ev(() => !readingImgs && state.imgs.length === 2), 'รูปใหญ่เข้าในฟอร์ม', 20000)
+    assert.deepEqual(await t.ev(() => window.__alerts), [], 'รูปใหญ่ไม่เตือน')
+    assert.equal(await t.ev(() => document.querySelectorAll('.imgs .img-small').length), 1)
+    assert.equal(await t.ev(() => document.documentElement.scrollWidth <= innerWidth), true, 'จอ 375 ไม่ล้นข้าง')
+    await t.ev(() => document.querySelector('.imgs').scrollIntoView({ block: 'center' }))
+    await t.screenshot('small-mockup-warning')
+    return 'เตือนตอนเลือก + ป้ายใต้รูปเล็ก · รูปใหญ่ไม่เตือน'
   })
 
   await step('no-console-errors', async () => {

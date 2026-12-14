@@ -128,6 +128,7 @@ table.ft tfoot td{font-weight:700;background:#f7f8f6}
 .imgs figure{margin:0;width:150px;border:1px solid var(--line);border-radius:8px;overflow:hidden;position:relative;background:#fff}
 .imgs img{width:100%;height:120px;object-fit:contain;background:#f7f8f6;display:block}
 .imgs figcaption{font-size:12px;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.imgs .img-small{margin:0;padding:3px 6px;font-size:12px;line-height:1.35;font-weight:600;color:var(--caution);background:var(--caution-soft);border-top:1px solid var(--line)}
 .imgs .cap{width:100%;border:0;border-top:1px solid var(--line);font:inherit;font-size:12px;padding:4px 6px}
 .imgs .btn.x{position:absolute;top:2px;right:2px;background:#fff;border-radius:6px}
 .imgs .imgno{position:absolute;top:4px;left:4px;background:var(--accent);color:#fff;border-radius:6px;padding:0 6px;font-size:12px;font-weight:700}
@@ -1855,7 +1856,7 @@ function fieldHTML(f,s,v){
       break; }
     case 'images':
       b=`<input type="file" accept="image/*" multiple data-img>`+
-        `<div class="imgs">${state.imgs.map((m,i)=>`<figure><span class="imgno">รูป ${i+1}</span><img src="${m.src}" alt=""><input class="cap" data-imgcap="${i}" value="${esc(m.name)}" aria-label="ชื่อใต้รูป" placeholder="ชื่อใต้รูป เช่น ผ้าตาข่าย">${i>0?`<button type="button" class="btn small main-btn" data-act="mainimg" data-r="${i}" title="ตั้งเป็นรูป 1 (แสดงบนการ์ดงานและใบปะงาน)">ตั้งเป็นรูป 1</button>`:''}<button class="btn x" data-act="delimg" data-r="${i}" title="ลบภาพ">✕</button></figure>`).join('')}</div>`+coEditorHTML();
+        `<div class="imgs">${state.imgs.map((m,i)=>`<figure><span class="imgno">รูป ${i+1}</span><img src="${m.src}" alt="">${smallImg(m)?`<p class="img-small" role="note">รูปเล็ก ${m.w}×${m.h} px · พิมพ์แล้วไม่ชัด ใช้ไฟล์ต้นฉบับ</p>`:''}<input class="cap" data-imgcap="${i}" value="${esc(m.name)}" aria-label="ชื่อใต้รูป" placeholder="ชื่อใต้รูป เช่น ผ้าตาข่าย">${i>0?`<button type="button" class="btn small main-btn" data-act="mainimg" data-r="${i}" title="ตั้งเป็นรูป 1 (แสดงบนการ์ดงานและใบปะงาน)">ตั้งเป็นรูป 1</button>`:''}<button class="btn x" data-act="delimg" data-r="${i}" title="ลบภาพ">✕</button></figure>`).join('')}</div>`+coEditorHTML();
       break;
   }
   const wide=f.wide||WIDE.includes(f.type)||f.type==='radio';
@@ -1902,6 +1903,10 @@ function updateProgress(){
 
 // ด้านยาว 2400 px พิมพ์เต็มหน้า A4 ได้ราว 300 dpi (รูปเล็กกว่านั้นไม่ขยาย)
 const IMG_PRINT=2400, IMG_SYSTEM=2000, IMG_FALLBACK=1000;
+// ด้านยาวต่ำกว่านี้ขยายเต็มกรอบม็อคอัพแล้วแตก · มักเป็นรูปย่อที่บันทึกจากแชต LINE หรือแคปหน้าจอ
+const IMG_SMALL=1200;
+const smallImg=m=>!!(m&&m.w&&m.h&&Math.max(m.w,m.h)<IMG_SMALL);
+const smallImgText=m=>`${m.name||'รูป'} (${m.w}×${m.h} px)`;
 // แท็บเล็ตบางรุ่นสร้าง canvas ใหญ่ไม่ได้ (getContext ได้ null) = คืน null ให้ผู้ใช้เลือกรูปใหม่ ไม่ค้าง
 function drawJpeg(img, side, q){ try{ const k=Math.min(1,side/Math.max(img.width,img.height)), c=document.createElement('canvas');
   c.width=Math.round(img.width*k); c.height=Math.round(img.height*k); const g=c.getContext('2d'); if(!g) return null;
@@ -2232,7 +2237,10 @@ form.addEventListener('change',e=>{
     inTurn(files,f=>compress(f).then(stashImg)).then(a=>{
       const bad=files.filter((f,i)=>!a[i]).map(f=>f.name);
       state.imgs.push(...a.filter(Boolean)); t.value=''; readingImgs--; rerender();
-      if(bad.length) alert(`เปิดเป็นรูปไม่ได้: ${bad.join(', ')}\nเลือกไฟล์รูป JPG / PNG / WEBP ใหม่อีกครั้ง`);
+      const small=a.filter(smallImg).map(smallImgText);
+      const msg=[bad.length?`เปิดเป็นรูปไม่ได้: ${bad.join(', ')}\nเลือกไฟล์รูป JPG / PNG / WEBP ใหม่อีกครั้ง`:'',
+        small.length?`รูปเล็กเกินไป พิมพ์แล้วจะแตกไม่ชัด: ${small.join(', ')}\nใช้ไฟล์ต้นฉบับจากโปรแกรมออกแบบ (ด้านยาว ${IMG_SMALL} px ขึ้นไป) ไม่ใช้รูปที่บันทึกจากแชต LINE หรือแคปหน้าจอ\nกดกากบาทที่รูปแล้วเลือกไฟล์ใหม่ หรือใช้รูปนี้ต่อถ้าไม่มีไฟล์อื่น`:''].filter(Boolean);
+      if(msg.length) alert(msg.join('\n\n'));
     });
   }
 });
