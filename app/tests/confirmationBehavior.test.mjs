@@ -2213,3 +2213,13 @@ test('ฟอร์มใบยืนยัน: ฉบับลูกค้าพ
   assert.match(fac, /counter\(page\)/)
   assert.match(fac, /SC-T1/)
 })
+
+test('ฟอร์มใบยืนยัน: รูปม็อคอัพด้านยาวต่ำกว่า 1200 px ถือว่าเล็ก (พิมพ์แล้วแตก) · รูปที่ไม่รู้ขนาดไม่เตือน', () => {
+  const { api } = filled()
+  assert.equal(api.smallImg({ name: 'Mock up.jpg', w: 384, h: 212 }), true)
+  assert.equal(api.smallImg({ name: 'a', w: 1199, h: 600 }), true)
+  assert.equal(api.smallImg({ name: 'ต้นฉบับ', w: 1690, h: 931 }), false)
+  assert.equal(api.smallImg({ name: 'แนวตั้ง', w: 800, h: 1400 }), false)
+  assert.equal(api.smallImg({ name: 'จากระบบ', src: 'data:image/jpeg;base64,AA' }), false)
+})
+
