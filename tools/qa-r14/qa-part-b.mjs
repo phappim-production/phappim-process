@@ -197,6 +197,7 @@ async function main() {
         for (const extraHash of [`#/board?job=${ids.doingId}`, `#/mockup?id=${ids.doingId}`, `#/label?id=${ids.doingId}`, `#/artwork?id=${ids.doingId}`]) {
           await t.goto('admin1', extraHash, w)
           await waitFor(() => t.ev(() => !document.body.innerText.includes('กำลังโหลด')), extraHash)
+          await t.ev(() => Promise.all(document.getAnimations().map(a => a.finished)))
           const m = await t.measureFloorUx(w)
           if (m.docScrollWidth > w || m.pageScroll > 0 || m.mainOverflow > 1 || m.overflows.length > 0) {
             uxIssues.push({ type: 'overflow', role: 'admin1', w, hash: extraHash, docScrollWidth: m.docScrollWidth, pageScroll: m.pageScroll, mainOverflow: m.mainOverflow, overflows: m.overflows })
@@ -233,6 +234,7 @@ async function main() {
       await t.screenshot('b1-admin-board-1440')
       findings.push({ section: 'B1', uxIssues })
       assert.equal(uxIssues.filter(x => x.type === 'badTokens').length, 0, JSON.stringify(uxIssues))
+      assert.equal(uxIssues.filter(x => x.type === 'overflow' || x.type === 'pageScroll').length, 0, JSON.stringify(uxIssues))
       return `ตรวจครบ ${Object.values(ROLE_PAGES).flat().length * 3 + 12} จอ · พบประเด็น UX ${uxIssues.length} จุด`
     })
 
@@ -277,19 +279,21 @@ async function main() {
 
         await t.goto('prod1', '#/board?station=print', 1440)
         await t.waitText('TEST-B-Q')
+        await t.ev(() => [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'เริ่มพิมพ์งาน').click())
+        await waitFor(() => t.ev(() => Boolean([...document.querySelectorAll('[data-station-eta="form"]')].find(n => n.getClientRects().length))), 'ฟอร์มเวลาคาดว่าเสร็จ')
         await setConfig(stack, { latencyMs: 3000 })
         await t.ev(() => {
-          const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'เริ่มพิมพ์งาน')
+          const b = [...[...document.querySelectorAll('[data-station-eta="form"]')].find(n => n.getClientRects().length).querySelectorAll('button')].at(-1)
           b.click(); b.click(); b.click()
         })
         await new Promise(r => setTimeout(r, 100))
         const disabledAfter100ms = await t.ev(() => {
-          const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'กำลังเริ่ม…')
+          const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'กำลังบันทึก…')
           return Boolean(b?.disabled)
         })
         assert.equal(disabledAfter100ms, true)
         await waitFor(async () => {
-          const domDone = await t.ev(() => !document.body.innerText.includes('กำลังเริ่ม…') && !document.body.innerText.includes('เริ่มพิมพ์งาน'))
+          const domDone = await t.ev(() => !document.body.innerText.includes('กำลังบันทึก…') && !document.querySelector('[data-station-eta="form"]') && !document.body.innerText.includes('เริ่มพิมพ์งาน'))
           if (!domDone) return false
           const st = await sql(stack, `select station_status from public.jobs where id = $1`, [idsB3.queuedId])
           return st.rows[0]?.station_status === 'doing'
