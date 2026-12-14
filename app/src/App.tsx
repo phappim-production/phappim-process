@@ -21,7 +21,7 @@ import { useWakeLock } from './lib/wakeLock'
 import { useFormRelink } from './data/formRelink'
 import {
   IconChart, IconClipboard, IconClock, IconColumns, IconFactory, IconFlag, IconGauge, IconInbox, IconLayers, IconList, IconShield,
-  IconBook, IconPackage, IconSliders, IconScissors, IconSparkles, IconTruck, IconUser, IconUsers,
+  IconBook, IconPackage, IconSliders, IconScissors, IconSparkles, IconCart, IconTruck, IconUser, IconUsers,
 } from './components/icons'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -35,13 +35,14 @@ const PlacementPage = lazy(() => import('./pages/placement/PlacementPage'))
 const PatternsPage = lazy(() => import('./pages/patterns/PatternsPage'))
 const CutOrderPage = lazy(() => import('./pages/cut-order/CutOrderPage'))
 const DevelopPage = lazy(() => import('./pages/develop/DevelopPage'))
+const PurchasePage = lazy(() => import('./pages/purchase/PurchasePage'))
 const AuditPage = lazy(() => import('./pages/admin').then(m => ({ default: m.AuditPage })))
 const RolesPage = lazy(() => import('./pages/admin').then(m => ({ default: m.RolesPage })))
 const SystemOverviewPage = lazy(() => import('./pages/admin').then(m => ({ default: m.SystemOverviewPage })))
 
 const MENU_ICON: Record<MenuIcon, ComponentType<{ className?: string }>> = {
   gauge: IconGauge, list: IconList, columns: IconColumns, chart: IconChart, queue: IconLayers, users: IconUsers,
-  sliders: IconSliders, inbox: IconInbox, flag: IconFlag, clock: IconClock, shield: IconShield, pin: IconFactory, log: IconClipboard, truck: IconTruck, box: IconPackage, spark: IconSparkles, scissors: IconScissors,
+  sliders: IconSliders, inbox: IconInbox, flag: IconFlag, clock: IconClock, shield: IconShield, pin: IconFactory, log: IconClipboard, truck: IconTruck, box: IconPackage, spark: IconSparkles, scissors: IconScissors, cart: IconCart,
 }
 
 export default function App() {
@@ -127,7 +128,7 @@ function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile
   useWakeLock(translated && page === 'board')
   useFormRelink()
   // ผู้ควบคุมงานเปิดมาเจอแท็บงานที่ต้องทำ (เฟส 2 = จักรเย็บ) จึงไฮไลต์เมนู "คิวงาน" ไม่ใช่ "สถานี"
-  const path = ownerHome ? '#/admin' : redirected ? (profile.role === 'supervisor' ? '#/queue' : '#/board') : requestedPath
+  const path = ownerHome ? '#/admin' : redirected ? (profile.role === 'supervisor' ? '#/queue' : profile.role === 'purchasing' ? '#/purchase' : '#/board') : requestedPath
   const scope = useMemo(() => boardScope(profile.role, profile.section, profile.stations), [profile.role, profile.section, profile.stations])
   const menu = roleMenu(profile.role, profile.stations)
   // แท็บจักรเย็บไม่มีเมนูของตัวเอง ไฮไลต์ "คิวงาน" แทน
@@ -211,7 +212,7 @@ function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile
               <Card>
                 <CardHeader title={<Tr inline th={['settings', 'sysOverview', 'roles', 'audit'].includes(page) ? 'หน้านี้สำหรับเจ้าของระบบ' : 'บทบาทของคุณเปิดหน้านี้ไม่ได้'} />} />
                 <div className="px-5 pb-5">
-                  <a href="#/board" className={`inline-flex items-center ${primaryButton}`}><Tr inline th="ไปหน้างาน" /></a>
+                  <a href={profile.role === 'purchasing' ? '#/purchase' : '#/board'} className={`inline-flex items-center ${primaryButton}`}><Tr inline th="ไปหน้างาน" /></a>
                 </div>
               </Card>
             </main>
@@ -237,6 +238,7 @@ function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile
                 {page === 'artwork' && <ArtworkSheet key={labelId} jobId={labelId} role={profile.role} />}
                 {page === 'placement' && <PlacementPage key={labelId} jobId={labelId} role={profile.role} />}
                 {page === 'patterns' && <PatternsPage role={profile.role} />}
+                {page === 'purchase' && <PurchasePage key={labelId} openId={labelId} role={profile.role} />}
                 {page === 'cutOrder' && <CutOrderPage key={labelId} jobId={labelId} role={profile.role} />}
               </Suspense>
             </main>

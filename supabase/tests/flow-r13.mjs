@@ -8,7 +8,7 @@ const roster = {
   owner: ['owner'], admin: ['admin'], manager: ['manager'], production: ['production'], production2: ['production'],
   phase1: ['supervisor', 1], phase2: ['supervisor', 2], qc: ['qc'],
   multi: ['staff', null, 'print', 'press', 'cut'], single: ['staff', null, 'dtf_press'],
-  staffQc: ['staff', null, 'qc_pack'], unassigned: ['staff'], disabled: ['staff', null, 'qc_pack'],
+  staffQc: ['staff', null, 'qc_pack'], unassigned: ['staff'], disabled: ['staff', null, 'qc_pack'], buyer: ['purchasing'],
 }
 const ids = Object.fromEntries(Object.keys(roster).map(key => [key, randomUUID()]))
 const reason = 'ทดสอบรอบ 13 ในเครื่อง'

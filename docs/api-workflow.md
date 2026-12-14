@@ -61,6 +61,20 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 
 อ่าน `job_plans` ได้ทุกบัญชีที่ใช้งาน (RLS) · เขียนผ่าน RPC เท่านั้น · `inbox_scan_all` เตือนฝ่ายผลิต `planmissing:<วัน>` (งานที่เริ่มนับเวลาผลิตก่อนวันนี้แล้วยังไม่นัด · ไม่รวมงาน Develop) และแอดมิน + ฝ่ายผลิต `planlate:<งาน>:<วัน>` (เลยเวลานัดเสร็จแล้วยังไม่เสร็จ)
 
+## ใบจัดซื้อ (`20261231340000`)
+บทบาทใหม่ `purchasing` (จัดซื้อ) · ใบอ้างรายการใน `job_materials` (ไม่สร้างรายการซ้ำ) · ได้รับ = ติ๊กเช็คลิสต์ · ใบมีสถานะ `pending` / `ordered` / `cancelled` (ได้รับครบ = ทุกรายการในเช็คลิสต์ติ๊กแล้ว คำนวณที่หน้าเว็บ)
+
+| ฟังก์ชัน | อาร์กิวเมนต์ | ใครเรียก | ทำอะไร / ปฏิเสธเมื่อ |
+|---|---|---|---|
+| `issue_purchase_order` | `p_job, p_lines jsonb [{material_id, qty, unit, note?}], p_supplier = null, p_note = null` → `{id, doc_no}` | admin · production · owner | ออกใบ `PO-YYMM-NNN` · event `po_issued` · แจ้งจัดซื้อ `po_new` · ปฏิเสธ: งานเสร็จ/ยกเลิก · 0 หรือเกิน 30 รายการ · รายการซ้ำ / ไม่ใช่ของงานนี้ / ฟิล์ม (`key`) / เบิกจากสต็อก / ได้รับแล้ว / อยู่ในใบอื่นที่ยังไม่ยกเลิก · จำนวน ≤ 0 · ไม่มีหน่วย |
+| `update_purchase_order` | `p_po, p_lines, p_supplier = null, p_note = null` | admin · production · owner | แทนรายการทั้งใบ (เฉพาะใบรอสั่งซื้อ · id รายการเปลี่ยน) · event `po_updated` |
+| `cancel_purchase_order` | `p_po, p_reason` | admin · production · owner | ยกเลิกใบ (งานยกเลิก/เสร็จแล้วก็ได้) · event `po_cancelled` · ปฏิเสธ: ไม่มีเหตุผล · ได้รับของแล้วบางรายการ · ยกเลิกไปแล้ว |
+| `mark_po_ordered` | `p_po, p_eta timestamptz, p_supplier = null, p_reason = null` | purchasing · admin · production · owner | ครั้งแรก = สั่งซื้อแล้ว (event `po_ordered`) · ใบที่สั่งแล้ว = เลื่อนวันของถึง ต้องมีเหตุผล (event `po_eta_changed`) · เขียน `eta` ลงรายการที่ยังไม่ได้รับใน `job_materials` · ปฏิเสธ: วันก่อนวันนี้ · ใบยกเลิก · งานเสร็จ/ยกเลิก |
+| `receive_po_line` | `p_line, p_received = true` | purchasing · admin · production · owner | ติ๊ก/ยกเลิกติ๊กรายการในเช็คลิสต์ (event `material_checked` / `material_unchecked` มี `po`) · ปฏิเสธ: ใบยังไม่สั่งซื้อ · ใบยกเลิก · รายการถูกลบ |
+| `set_po_price` | `p_line, p_price numeric (null = ลบ)` | purchasing · admin · owner | ราคารวมของรายการ (บาท) ใน `purchase_order_prices` |
+
+อ่าน `purchase_orders` / `purchase_order_lines` ได้: owner · manager · admin · production · supervisor · purchasing · อ่าน `purchase_order_prices` ได้: owner · manager · admin · purchasing · ลบรายการใน `job_materials` ที่อยู่ในใบที่ยังไม่ยกเลิกไม่ได้ (trigger `job_materials_po_guard`) · `private.purchase_scan` (ผ่าน `inbox_scan` / `inbox_scan_cron`) เตือนจัดซื้อ `po_late` วันละครั้งเมื่อใบสั่งแล้วเลยวันของถึงแต่ยังได้รับไม่ครบ
+
 ## คลังแพทเทิร์น + ใบสั่งตัด (`20261231320000` · `20261231330000`)
 | ฟังก์ชัน | อาร์กิวเมนต์ | ใครเรียก | ทำอะไร / ปฏิเสธเมื่อ |
 |---|---|---|---|
@@ -95,7 +109,7 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 | `stock_count_diff` | `p_from date, p_to date` → ตาราง (เดือน · รายการ · ชนิด · หน่วย · นับกี่ครั้ง · `lost` ยอดลด · `found` ยอดเพิ่ม · ต้นทุนต่อหน่วย · `lost_cost`) | admin · manager · owner (`20261231150000`) | ส่วนต่างตอนนับรายเดือน (เวลาไทย) · นับแล้วยอดลด = ของหาย/ใช้ไม่ได้เบิก · การนับครั้งแรกของแต่ละรายการ (ยอดตั้งต้น) ไม่นับ · ต้นทุน = ราคาเฉลี่ยเดียวกับ `stock_usage` · ปฏิเสธ: ไม่มีช่วงวันที่ · วันสิ้นสุดก่อนวันเริ่ม |
 | `save_stock_kind` | `p_code (null = เพิ่ม), p_name, p_unit, p_pack_unit = null, p_whole = false, p_variant_label = 'ขนาด', p_active = true` → code | admin · owner (`20261231150000`) | เพิ่ม/แก้ชนิดของ · code ใหม่ = `k` + เลขลำดับ · ปฏิเสธ: ชื่อซ้ำ (ไม่สนตัวพิมพ์) · ไม่มีหน่วย · หน่วยรับเข้าเท่ากับหน่วยนับ · ชื่อยาวเกิน · เปิดใช้เกิน 12 ชนิด · แก้ชนิดตั้งต้น · เปลี่ยนหน่วย/แพ็ค/จำนวนเต็มเมื่อมีรายการแล้ว · ปิดใช้ทั้งที่ยังมีรายการเปิดใช้ |
 | `set_stock_cost` | `p_move, p_unit_price, p_supplier = null` | admin · owner (`20261231150000`) | ใส่ราคา (ต่อหน่วยรับเข้า) ให้รายการรับเข้าที่ฝ่ายผลิต/QC รับ · ร้านบังคับเฉพาะเมื่อคนรับไม่ได้ใส่ (เก็บใน `stock_costs.supplier_id`) · ปฏิเสธ: ไม่ใช่รายการรับเข้า · ยกเลิกแล้ว · มีราคาแล้ว (ผิด = ยกเลิกแล้วรับใหม่) |
-| `stock_unpriced` | — → ตาราง (`move_id` · `item_id` · `qty` · `rolls` · `supplied` คนรับใส่ร้านแล้ว · `by` · `at`) | admin · manager · production · qc · owner (`20261231150000`) | รายการรับเข้าที่ยังไม่มีราคาและไม่ถูกยกเลิก · ไม่มีตัวเลขราคา (ฝ่ายผลิตใช้รู้ว่ายกเลิกเองได้) |
+| `stock_unpriced` | — → ตาราง (`move_id` · `item_id` · `qty` · `rolls` · `supplied` คนรับใส่ร้านแล้ว · `by` · `at`) | admin · manager · production · qc · supervisor · purchasing · owner (`20261231340000`) | รายการรับเข้าที่ยังไม่มีราคาและไม่ถูกยกเลิก · ไม่มีตัวเลขราคา (ฝ่ายผลิตใช้รู้ว่ายกเลิกเองได้) |
 | `mark_stock_ordered` | `p_item, p_eta date, p_note = null` | admin · owner (`20261231150000`) | บันทึกว่าสั่งซื้อแล้ว รอของ (ทุกคนเห็นบนการ์ด) · ปฏิเสธ: ไม่มีวันคาดว่าถึง · ก่อนวันนี้หรือเกิน 1 ปี · หมายเหตุเกิน 120 ตัว · รายการปิดใช้ |
 | `cancel_stock_order` | `p_item` | admin · owner (`20261231150000`) | ล้างสถานะสั่งแล้ว (ยังไม่ได้สั่งจริง) · ปฏิเสธ: ไม่ได้บันทึกว่าสั่งไว้ |
 | `save_placement_standard` | `p_data jsonb {sizes[], rules{}, groups{}}, p_version` → ฉบับใหม่ | admin · owner | มาตรฐานวางโลโก้ DTF (ตารางไซซ์ SS–8XL + กฎวาง + กลุ่มไซซ์) แถวเดียวใน `placement_standard` · บันทึก `audit_log` · ปฏิเสธ: ฉบับไม่ตรง (มีคนบันทึกก่อน) · ไม่มีตารางไซซ์/กฎ |

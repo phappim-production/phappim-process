@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { canCancelJob, canCloseIssue, canEditPatterns, canIssueCutOrder, canReportDelay, ROLE_CAN, ROLE_LABELS, type EmployeeRole } from './access'
+import { canCancelJob, canCloseIssue, canEditPatterns, canIssueCutOrder, canIssuePurchase, canOrderPurchase, canReportDelay, canSeePurchasePrice, canSetPurchasePrice, ROLE_CAN, ROLE_LABELS, type EmployeeRole } from './access'
 import { MY } from '../i18n/my'
 
 // ต้องตรงกับ close_issue / resume_sewing ในฐานข้อมูล
@@ -41,4 +41,12 @@ it('นำเข้าแพทเทิร์น = ฝ่ายผลิต แ
   const roles = Object.keys(ROLE_LABELS) as EmployeeRole[]
   expect(roles.filter(canEditPatterns).sort()).toEqual(['admin', 'owner', 'production'])
   expect(roles.filter(canIssueCutOrder).sort()).toEqual(['owner', 'production'])
+})
+
+it('สิทธิ์ใบจัดซื้อตรงกับฐานข้อมูล (issue / mark_po_ordered / set_po_price / RLS ราคา)', () => {
+  const roles = Object.keys(ROLE_LABELS) as EmployeeRole[]
+  expect(roles.filter(canIssuePurchase).sort()).toEqual(['admin', 'owner', 'production'])
+  expect(roles.filter(canOrderPurchase).sort()).toEqual(['admin', 'owner', 'production', 'purchasing'])
+  expect(roles.filter(canSetPurchasePrice).sort()).toEqual(['admin', 'owner', 'purchasing'])
+  expect(roles.filter(canSeePurchasePrice).sort()).toEqual(['admin', 'manager', 'owner', 'purchasing'])
 })

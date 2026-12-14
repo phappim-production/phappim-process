@@ -1,0 +1,24 @@
+.po-print { display: none; }
+.po-sheet { width: 186mm; color: var(--color-ink); font-family: "Sarabun", "Noto Sans Thai", sans-serif; font-size: 13pt; line-height: 1.45; }
+.po-sheet h1 { margin: 0; font-size: 20pt; }
+.po-sheet table { width: 100%; border-collapse: collapse; margin-top: 4mm; }
+.po-sheet th, .po-sheet td { border: 1px solid var(--color-ink); padding: 1.5mm 2mm; text-align: left; vertical-align: top; }
+.po-sheet th { background: var(--color-paper); font-weight: 700; }
+.po-sheet .num { text-align: right; white-space: nowrap; }
+.po-sheet .po-head { display: flex; justify-content: space-between; gap: 6mm; border-bottom: 2px solid var(--color-ink); padding-bottom: 3mm; }
+.po-sheet .po-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 6mm; margin-top: 3mm; }
+.po-sheet .po-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 12mm; margin-top: 16mm; text-align: center; }
+.po-sheet .po-no { font-size: 18pt; font-weight: 700; }
+.po-sheet .po-right { text-align: right; }
+.po-sheet .po-note { margin-top: 3mm; }
+.po-sheet .w-no { width: 10mm; }
+.po-sheet .w-qty { width: 34mm; }
+.po-sheet .w-got { width: 18mm; }
+.po-sheet .po-sign div { border-top: 1px solid var(--color-ink); padding-top: 1.5mm; }
+
+@media print {
+  body:has(> .po-print) { background: white; }
+  body:has(> .po-print) > :not(.po-print) { display: none !important; }
+  .po-print { display: block; }
+  .po-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

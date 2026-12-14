@@ -266,6 +266,7 @@ describe('R6 แท็บแรกตามบทบาท', () => {
     ['manager', null, 'overview', ['board', 'sewing']], ['supervisor', 1, 'board', ['todo', 'board']],
     ['supervisor', 2, 'board', ['sewing', 'todo', 'board']], ['supervisor', null, 'board', ['sewing', 'todo', 'board']],
   ]
+  it('จัดซื้อเปิดมาที่ใบจัดซื้อ', () => expect(homePage('purchasing')).toBe('purchase'))
   it.each(cases)('%s เฟส %s เปิด %s และใช้ลำดับแท็บเดิมตามบทบาท', (role, section, home, tabs) => {
     expect(homePage(role)).toBe(home)
     expect(boardScope(role, section).tabs).toEqual(tabs)

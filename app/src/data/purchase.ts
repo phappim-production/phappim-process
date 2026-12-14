@@ -1,0 +1,157 @@
+import { supabase } from '../lib/supabase'
+import { rpc, type RpcResult } from './useFactoryData'
+import { thaiError } from './live'
+
+export type PoStatus = 'pending' | 'ordered' | 'cancelled'
+export type PoStage = 'pending' | 'ordered' | 'received' | 'cancelled'
+
+export type PoLine = {
+  id: number; seq: number; materialId: number | null; name: string; qty: number; unit: string; note: string | null
+  receivedAt: string | null; gone: boolean; price: number | null
+}
+export type PoJob = { id: string; no: string; customer: string; jobName: string; product: string | null; due: string; phase: string }
+export type PurchaseOrder = {
+  id: number; docNo: string; jobId: string; status: PoStatus; supplier: string | null; note: string | null
+  issuedBy: string | null; issuedAt: string; orderedBy: string | null; orderedAt: string | null; eta: string | null
+  cancelledAt: string | null; cancelReason: string | null; job: PoJob | null; lines: PoLine[]
+}
+export type PoMaterial = { id: number; name: string; checked_at: string | null; eta: string | null; stock_item_id: number | null; key: string | null }
+export type DraftLine = { materialId: number; name: string; qty: string; unit: string; note: string }
+
+export const MAX_PO_LINES = 30
+export const PO_STAGE_LABEL: Record<PoStage, string> = { pending: 'รอสั่งซื้อ', ordered: 'สั่งแล้ว รอของ', received: 'ได้รับครบ', cancelled: 'ยกเลิก' }
+export const FACTORY_NAME = 'ภาพพิมพ์ 142'
+
+type PoRow = {
+  id: number; doc_no: string; job_id: string; status: PoStatus; supplier: string | null; note: string | null
+  issued_by: string | null; issued_at: string; ordered_by: string | null; ordered_at: string | null; eta: string | null
+  cancelled_at: string | null; cancel_reason: string | null
+  jobs: { id: string; confirmation_no: string; customer_name: string; job_name: string; product_type_code: string | null; due_date: string; phase: string } | null
+}
+type LineRow = { id: number; po_id: number; seq: number; material_id: number | null; name: string; qty: number | string; unit: string; note: string | null }
+
+const PO_COLUMNS = 'id, doc_no, job_id, status, supplier, note, issued_by, issued_at, ordered_by, ordered_at, eta, cancelled_at, cancel_reason, jobs(id, confirmation_no, customer_name, job_name, product_type_code, due_date, phase)'
+
+function db() {
+  if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
+  return supabase
+}
+
+async function rows<T>(query: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+  const { data, error } = await query
+  if (error) throw new Error(thaiError(error.message))
+  return (data ?? []) as T[]
+}
+
+// ได้รับครบ = ทุกรายการในเช็คลิสต์ติ๊กแล้ว · ฐานข้อมูลเก็บแค่ รอสั่ง/สั่งแล้ว/ยกเลิก
+export function poStage(po: Pick<PurchaseOrder, 'status' | 'lines'>): PoStage {
+  if (po.status === 'cancelled') return 'cancelled'
+  if (po.status === 'pending') return 'pending'
+  return po.lines.length > 0 && po.lines.every(l => l.receivedAt || l.gone) ? 'received' : 'ordered'
+}
+
+export function isPoLate(po: PurchaseOrder, now: Date): boolean {
+  return poStage(po) === 'ordered' && !!po.eta && new Date(po.eta).getTime() < now.getTime()
+}
+
+export async function loadPurchaseOrders({ jobId, prices }: { jobId?: string; prices: boolean }): Promise<PurchaseOrder[]> {
+  const base = db().from('purchase_orders').select(PO_COLUMNS).order('issued_at', { ascending: false }).limit(300)
+  const pos = await rows<PoRow>(jobId ? base.eq('job_id', jobId) : base)
+  if (!pos.length) return []
+  const lines = await rows<LineRow>(db().from('purchase_order_lines').select('id, po_id, seq, material_id, name, qty, unit, note').in('po_id', pos.map(p => p.id)).order('seq'))
+  const materialIds = [...new Set(lines.flatMap(l => l.material_id ? [l.material_id] : []))]
+  const [materials, priceRows] = await Promise.all([
+    materialIds.length ? rows<{ id: number; checked_at: string | null }>(db().from('job_materials').select('id, checked_at').in('id', materialIds)) : Promise.resolve([]),
+    prices && lines.length ? rows<{ line_id: number; price: number | string }>(db().from('purchase_order_prices').select('line_id, price').in('line_id', lines.map(l => l.id))) : Promise.resolve([]),
+  ])
+  const received = new Map(materials.map(m => [m.id, m.checked_at]))
+  const priceOf = new Map(priceRows.map(p => [p.line_id, Number(p.price)]))
+  return pos.map(p => ({
+    id: p.id, docNo: p.doc_no, jobId: p.job_id, status: p.status, supplier: p.supplier, note: p.note,
+    issuedBy: p.issued_by, issuedAt: p.issued_at, orderedBy: p.ordered_by, orderedAt: p.ordered_at, eta: p.eta,
+    cancelledAt: p.cancelled_at, cancelReason: p.cancel_reason,
+    job: p.jobs && { id: p.jobs.id, no: p.jobs.confirmation_no, customer: p.jobs.customer_name, jobName: p.jobs.job_name, product: p.jobs.product_type_code, due: p.jobs.due_date, phase: p.jobs.phase },
+    lines: lines.filter(l => l.po_id === p.id).map(l => ({
+      id: l.id, seq: l.seq, materialId: l.material_id, name: l.name, qty: Number(l.qty), unit: l.unit, note: l.note,
+      receivedAt: l.material_id ? received.get(l.material_id) ?? null : null,
+      gone: !l.material_id || !received.has(l.material_id),
+      price: priceOf.get(l.id) ?? null,
+    })),
+  }))
+}
+
+export async function loadJobMaterials(jobId: string): Promise<PoMaterial[]> {
+  return rows<PoMaterial>(db().from('job_materials').select('id, name, checked_at, eta, stock_item_id, key').eq('job_id', jobId).order('id'))
+}
+
+// ตรงกับ private.po_check_lines: ฟิล์ม · ของสต็อก · ได้รับแล้ว · อยู่ในใบอื่นที่ยังไม่ยกเลิก ซื้อไม่ได้
+export function buyableMaterials(materials: readonly PoMaterial[], orders: readonly PurchaseOrder[], exceptPo: number | null = null): PoMaterial[] {
+  const taken = new Set(orders.filter(o => o.status !== 'cancelled' && o.id !== exceptPo).flatMap(o => o.lines.flatMap(l => l.materialId ? [l.materialId] : [])))
+  return materials.filter(m => !m.key && !m.stock_item_id && !m.checked_at && !taken.has(m.id))
+}
+
+export function parsePoQty(text: string): number | null {
+  const t = text.replace(/,/g, '').trim()
+  if (!/^\d+(\.\d{1,3})?$/.test(t)) return null
+  const n = Number(t)
+  return n > 0 && n <= 1_000_000 ? n : null
+}
+
+export function draftProblem(lines: readonly DraftLine[]): string | null {
+  if (!lines.length) return 'เลือกวัตถุดิบที่จะซื้ออย่างน้อย 1 รายการ'
+  if (lines.length > MAX_PO_LINES) return `ใบจัดซื้อ 1 ใบไม่เกิน ${MAX_PO_LINES} รายการ`
+  for (const l of lines) {
+    if (parsePoQty(l.qty) === null) return `ใส่จำนวนที่จะซื้อของ "${l.name}" (ตัวเลขมากกว่า 0)`
+    if (!l.unit.trim()) return `ใส่หน่วยของ "${l.name}" เช่น หลา ม้วน ชิ้น`
+  }
+  return null
+}
+
+export const draftPayload = (lines: readonly DraftLine[]) =>
+  lines.map(l => ({ material_id: l.materialId, qty: parsePoQty(l.qty), unit: l.unit.trim(), note: l.note.trim() || null }))
+
+const clean = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
+
+export function qtyText(qty: number): string {
+  return qty.toLocaleString('th-TH', { maximumFractionDigits: 3 })
+}
+
+export function thaiBuddhistDate(at: Date): string {
+  return at.toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+export function thaiDateTime(iso: string): string {
+  return new Date(iso).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
+// รูปแบบข้อความที่เจ้าของใช้สั่งของทาง LINE · ช่องที่ไม่มีข้อมูลใส่ "-" · ไม่ใส่ราคา
+export function poLineText(po: PurchaseOrder, opts: { product: string; contact: string; now: Date }): string {
+  const dash = (text: string | null | undefined) => clean(text) || '-'
+  const items = po.lines.map(l => `${l.name}${l.note ? ` (${clean(l.note)})` : ''}`)
+  const amounts = po.lines.map(l => `${qtyText(l.qty)} ${l.unit}`)
+  const many = po.lines.length > 1
+  const L = [`ใบจัดซื้อ ${po.docNo}`, '', `วันที่ : ${thaiBuddhistDate(opts.now)}`, `รหัสคู่ค้า : ${dash(po.supplier)}`, `รหัสสินค้า : ${dash(opts.product)}`]
+  if (many) {
+    po.lines.forEach((_, i) => L.push(`วัตถุดิบ ${i + 1} : ${items[i]}`, `จำนวน ${i + 1} : ${amounts[i]}`))
+  } else {
+    L.push(`วัตถุดิบ : ${items[0] ?? '-'}`, `จำนวน : ${amounts[0] ?? '-'}`)
+  }
+  L.push(`PoNo. : ${po.docNo}`, `ส่งที่โรงงาน : ${FACTORY_NAME}`, `ผู้ติดต่อ : ${dash(opts.contact)}`)
+  if (clean(po.note)) L.push(`หมายเหตุ : ${clean(po.note)}`)
+  return L.join('\n')
+}
+
+export function poTotal(po: PurchaseOrder): number | null {
+  const priced = po.lines.filter(l => l.price !== null)
+  return priced.length ? priced.reduce((s, l) => s + (l.price ?? 0), 0) : null
+}
+
+export const issuePurchaseOrder = (jobId: string, lines: readonly DraftLine[], supplier: string, note: string): Promise<RpcResult<{ id: number; doc_no: string }>> =>
+  rpc('issue_purchase_order', { p_job: jobId, p_lines: draftPayload(lines), p_supplier: supplier.trim() || null, p_note: note.trim() || null })
+export const updatePurchaseOrder = (po: number, lines: readonly DraftLine[], supplier: string, note: string) =>
+  rpc('update_purchase_order', { p_po: po, p_lines: draftPayload(lines), p_supplier: supplier.trim() || null, p_note: note.trim() || null })
+export const cancelPurchaseOrder = (po: number, reason: string) => rpc('cancel_purchase_order', { p_po: po, p_reason: reason.trim() })
+export const markPoOrdered = (po: number, eta: Date, supplier: string, reason: string) =>
+  rpc('mark_po_ordered', { p_po: po, p_eta: eta.toISOString(), p_supplier: supplier.trim() || null, p_reason: reason.trim() || null })
+export const receivePoLine = (line: number, received: boolean) => rpc('receive_po_line', { p_line: line, p_received: received })
+export const setPoPrice = (line: number, price: number | null) => rpc('set_po_price', { p_line: line, p_price: price })

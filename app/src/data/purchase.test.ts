@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import { buyableMaterials, draftPayload, draftProblem, isPoLate, parsePoQty, poLineText, poStage, poTotal, type PoLine, type PoMaterial, type PurchaseOrder } from './purchase'
+
+const line = (over: Partial<PoLine> = {}): PoLine => ({
+  id: 1, seq: 1, materialId: 10, name: 'ผ้าคอตตอน', qty: 60, unit: 'หลา', note: null, receivedAt: null, gone: false, price: null, ...over,
+})
+const po = (over: Partial<PurchaseOrder> = {}): PurchaseOrder => ({
+  id: 1, docNo: 'PO-6912-001', jobId: 'j1', status: 'ordered', supplier: null, note: null, issuedBy: null, issuedAt: '2026-12-14T03:00:00Z',
+  orderedBy: null, orderedAt: null, eta: '2026-12-16T03:00:00Z', cancelledAt: null, cancelReason: null, job: null, lines: [line()], ...over,
+})
+const mat = (over: Partial<PoMaterial> = {}): PoMaterial => ({ id: 10, name: 'ผ้าคอตตอน', checked_at: null, eta: null, stock_item_id: null, key: null, ...over })
+
+describe('สถานะใบจัดซื้อ', () => {
+  it('ได้รับครบเมื่อทุกรายการติ๊กแล้ว', () => {
+    expect(poStage(po({ lines: [line({ receivedAt: '2026-12-15T00:00:00Z' }), line({ id: 2, receivedAt: null })] }))).toBe('ordered')
+    expect(poStage(po({ lines: [line({ receivedAt: '2026-12-15T00:00:00Z' })] }))).toBe('received')
+  })
+  it('รายการที่ถูกลบจากเช็คลิสต์ไม่ค้างสถานะ', () => {
+    expect(poStage(po({ lines: [line({ gone: true })] }))).toBe('received')
+  })
+  it('รอสั่งซื้อ / ยกเลิก ตามฐานข้อมูล', () => {
+    expect(poStage(po({ status: 'pending', lines: [line({ receivedAt: 'x' })] }))).toBe('pending')
+    expect(poStage(po({ status: 'cancelled' }))).toBe('cancelled')
+  })
+  it('เลยวันของถึงเฉพาะใบที่สั่งแล้วและยังได้ไม่ครบ', () => {
+    const after = new Date('2026-12-17T00:00:00Z')
+    expect(isPoLate(po(), after)).toBe(true)
+    expect(isPoLate(po(), new Date('2026-12-15T00:00:00Z'))).toBe(false)
+    expect(isPoLate(po({ lines: [line({ receivedAt: 'x' })] }), after)).toBe(false)
+    expect(isPoLate(po({ status: 'pending' }), after)).toBe(false)
+  })
+})
+
+describe('เลือกวัตถุดิบออกใบ', () => {
+  it('ไม่ให้เลือกฟิล์ม ของสต็อก ของที่ได้รับแล้ว และของที่อยู่ในใบอื่น', () => {
+    const list = [mat(), mat({ id: 11, key: 'dtf_film' }), mat({ id: 12, stock_item_id: 3 }), mat({ id: 13, checked_at: 'x' }), mat({ id: 14 }), mat({ id: 15 })]
+    const orders = [po({ id: 7, lines: [line({ materialId: 14 })] }), po({ id: 8, status: 'cancelled', lines: [line({ materialId: 15 })] })]
+    expect(buyableMaterials(list, orders).map(m => m.id)).toEqual([10, 15])
+    expect(buyableMaterials(list, orders, 7).map(m => m.id)).toEqual([10, 14, 15])
+  })
+  it('จำนวนต้องเป็นตัวเลขมากกว่า 0', () => {
+    expect(parsePoQty('60')).toBe(60)
+    expect(parsePoQty('1,200.5')).toBe(1200.5)
+    expect(parsePoQty('0')).toBeNull()
+    expect(parsePoQty('สิบ')).toBeNull()
+    expect(parsePoQty('-3')).toBeNull()
+  })
+  it('บอกรายการที่ยังกรอกไม่ครบ', () => {
+    expect(draftProblem([])).toMatch(/อย่างน้อย 1 รายการ/)
+    expect(draftProblem([{ materialId: 1, name: 'ผ้า', qty: '', unit: 'หลา', note: '' }])).toMatch(/ใส่จำนวนที่จะซื้อของ "ผ้า"/)
+    expect(draftProblem([{ materialId: 1, name: 'ผ้า', qty: '5', unit: ' ', note: '' }])).toMatch(/ใส่หน่วยของ "ผ้า"/)
+    expect(draftProblem([{ materialId: 1, name: 'ผ้า', qty: '5', unit: 'หลา', note: '' }])).toBeNull()
+  })
+  it('ส่งจำนวนเป็นตัวเลข หมายเหตุว่าง = null', () => {
+    expect(draftPayload([{ materialId: 1, name: 'ผ้า', qty: '5.5', unit: ' หลา ', note: ' ' }])).toEqual([{ material_id: 1, qty: 5.5, unit: 'หลา', note: null }])
+  })
+})
+
+describe('ข้อความ LINE', () => {
+  const now = new Date('2026-12-14T05:00:00Z')
+  it('รายการเดียว ตามรูปแบบที่ใช้สั่งของ · ช่องว่างใส่ "-"', () => {
+    expect(poLineText(po({ lines: [line({ note: 'สีดำ' })] }), { product: 'เสื้อยืด', contact: '', now })).toBe([
+      'ใบจัดซื้อ PO-6912-001', '', 'วันที่ : 14 ธ.ค. 2569', 'รหัสคู่ค้า : -', 'รหัสสินค้า : เสื้อยืด',
+      'วัตถุดิบ : ผ้าคอตตอน (สีดำ)', 'จำนวน : 60 หลา', 'PoNo. : PO-6912-001', 'ส่งที่โรงงาน : ภาพพิมพ์ 142', 'ผู้ติดต่อ : -',
+    ].join('\n'))
+  })
+  it('หลายรายการใส่เลขกำกับ · มีหมายเหตุใบต่อท้าย · ไม่มีราคา', () => {
+    const text = poLineText(po({ supplier: 'ร้านผ้าจำลอง', note: 'ด่วน', lines: [line({ price: 4500 }), line({ id: 2, name: 'ป้ายคอ', qty: 1200, unit: 'ชิ้น' })] }), { product: 'เสื้อยืด', contact: 'แอดมิน', now })
+    expect(text).toContain('รหัสคู่ค้า : ร้านผ้าจำลอง')
+    expect(text).toContain('วัตถุดิบ 2 : ป้ายคอ\nจำนวน 2 : 1,200 ชิ้น')
+    expect(text).toContain('ผู้ติดต่อ : แอดมิน')
+    expect(text.endsWith('หมายเหตุ : ด่วน')).toBe(true)
+    expect(text).not.toContain('4500')
+    expect(text).not.toContain('4,500')
+  })
+})
+
+it('ราคารวมนับเฉพาะรายการที่ใส่ราคา', () => {
+  expect(poTotal(po())).toBeNull()
+  expect(poTotal(po({ lines: [line({ price: 100 }), line({ id: 2, price: null }), line({ id: 3, price: 50.5 })] }))).toBe(150.5)
+})

@@ -25,7 +25,9 @@ export default function InboxPage({ inbox }: { inbox: Inbox }) {
     if (!item.read) {
       void markRead(item.id)
     }
-    if (item.jobId) {
+    if (item.kind === 'po_new' || item.kind === 'po_late') {
+      window.location.hash = '#/purchase'
+    } else if (item.jobId) {
       window.location.hash = `#/board?job=${encodeURIComponent(item.jobId)}`
     } else if (item.kind === 'stock_low' || item.kind === 'stock_out') {
       window.location.hash = '#/stock'

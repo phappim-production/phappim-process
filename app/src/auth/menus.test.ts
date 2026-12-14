@@ -27,9 +27,9 @@ it('แถบเมนูล่างบนมือถือไม่เกิ�
 })
 
 it('เมนูตามบทบาท', () => {
-  expect(names('manager')).toEqual(['ภาพรวมการผลิต', 'ใบงานทั้งหมด', 'ทุกสถานี', 'รายการรออนุมัติ', 'รายงาน', 'กำหนดส่งลูกค้า', 'สต็อกวัตถุดิบ', 'งาน R&D', 'กล่องจดหมาย'])
-  expect(names('admin')).toEqual(['ภาพรวมใบงาน', 'กำหนดส่งลูกค้า', 'จัดการใบงาน', 'ติดตามสถานี', 'คิวการผลิต', 'รายงาน', 'สต็อกวัตถุดิบ', 'งาน R&D', 'คลังแพทเทิร์น', 'กล่องจดหมาย'])
-  expect(names('production')).toEqual(['ภาพรวมแผนก', 'คิวงาน', 'สถานีที่ดูแล', 'ปัญหา / งานแก้', 'รายงานแผนก', 'กำหนดส่งลูกค้า', 'สต็อกวัตถุดิบ', 'งาน R&D', 'คลังแพทเทิร์น', 'กล่องจดหมาย'])
+  expect(names('manager')).toEqual(['ภาพรวมการผลิต', 'ใบงานทั้งหมด', 'ทุกสถานี', 'รายการรออนุมัติ', 'รายงาน', 'กำหนดส่งลูกค้า', 'สต็อกวัตถุดิบ', 'ใบจัดซื้อ', 'งาน R&D', 'กล่องจดหมาย'])
+  expect(names('admin')).toEqual(['ภาพรวมใบงาน', 'กำหนดส่งลูกค้า', 'จัดการใบงาน', 'ติดตามสถานี', 'คิวการผลิต', 'รายงาน', 'สต็อกวัตถุดิบ', 'ใบจัดซื้อ', 'งาน R&D', 'คลังแพทเทิร์น', 'กล่องจดหมาย'])
+  expect(names('production')).toEqual(['ภาพรวมแผนก', 'คิวงาน', 'สถานีที่ดูแล', 'ปัญหา / งานแก้', 'รายงานแผนก', 'กำหนดส่งลูกค้า', 'สต็อกวัตถุดิบ', 'ใบจัดซื้อ', 'งาน R&D', 'คลังแพทเทิร์น', 'กล่องจดหมาย'])
   expect(names('supervisor')).toEqual(names('production'))
   expect(names('qc')).toEqual(['งานของฉัน', 'คิวงานสถานี', 'ประวัติการทำงาน', 'รายงานปัญหา', 'สต็อกวัตถุดิบ', 'กล่องจดหมาย'])
   expect(names('staff')).toEqual(['งานของฉัน', 'คิวงานสถานี', 'ประวัติการทำงาน', 'รายงานปัญหา', 'กล่องจดหมาย'])
@@ -41,7 +41,7 @@ it('คลังแพทเทิร์น: ฝ่ายผลิต แอด�
   expect(ROLES.filter(has).sort()).toEqual(['admin', 'owner', 'production', 'supervisor'])
   expect(ROLES.filter(r => canOpenPage(r, 'patterns')).sort()).toEqual(['admin', 'owner', 'production', 'supervisor'])
   expect(routeOf('#/cut-order')).toEqual({ page: 'cutOrder' })
-  expect(ROLES.every(r => canOpenPage(r, 'cutOrder'))).toBe(true)
+  expect(ROLES.filter(r => !canOpenPage(r, 'cutOrder'))).toEqual(['purchasing'])
 })
 
 it('ลิงก์ที่ไม่รู้จักไปภาพรวม · ใบงานเปิดมุมมองค้นหา · คิวงานเปิดแท็บต้องทำตอนนี้', () => {
@@ -53,12 +53,12 @@ it('ลิงก์ที่ไม่รู้จักไปภาพรวม 
   expect(routeOf('#/users').settingsTab).toBe('users')
 })
 
-it('งาน R&D เปิดได้ทุกบทบาทยกเว้น QC และพนักงานสถานี', () => {
-  expect(ROLES.filter(r => !canOpenPage(r, 'develop')).sort()).toEqual(['qc', 'staff'])
+it('งาน R&D เปิดได้ทุกบทบาทยกเว้น QC พนักงานสถานี และจัดซื้อ', () => {
+  expect(ROLES.filter(r => !canOpenPage(r, 'develop')).sort()).toEqual(['purchasing', 'qc', 'staff'])
 })
 
-it('รายงานเปิดได้ทุกบทบาทยกเว้น QC และพนักงานสถานี', () => {
-  for (const role of ROLES) expect(canOpenPage(role, 'reports'), role).toBe(role !== 'qc' && role !== 'staff')
+it('รายงานเปิดได้ทุกบทบาทยกเว้น QC พนักงานสถานี และจัดซื้อ', () => {
+  for (const role of ROLES) expect(canOpenPage(role, 'reports'), role).toBe(role !== 'qc' && role !== 'staff' && role !== 'purchasing')
 })
 
 it('หน้าปัญหา/งานแก้ เปิดได้เฉพาะคนที่กดแก้หรือคุมงาน · ภาพรวมแผนกเฉพาะฝ่ายผลิต', () => {
@@ -67,7 +67,7 @@ it('หน้าปัญหา/งานแก้ เปิดได้เฉ�
 })
 
 it('คิวการผลิตทั้งโรงงานเปิดตรงๆ ไม่ได้สำหรับพนักงานสถานีและ QC', () => {
-  expect(ROLES.filter(r => !canOpenPage(r, 'queueAll')).sort()).toEqual(['qc', 'staff'])
+  expect(ROLES.filter(r => !canOpenPage(r, 'queueAll')).sort()).toEqual(['purchasing', 'qc', 'staff'])
 })
 
 it('หน้าของผู้ดูแลระบบเปิดได้เฉพาะเจ้าของ · รายการรออนุมัติเฉพาะผู้บริหาร/เจ้าของ', () => {
@@ -76,7 +76,7 @@ it('หน้าของผู้ดูแลระบบเปิดได้�
 })
 
 it('กำหนดส่งลูกค้า: แอดมิน ผู้บริหาร ฝ่ายผลิต เจ้าของ เปิดได้ · พนักงานสถานีและ QC ไม่เห็น', () => {
-  expect(ROLES.filter(r => !canOpenPage(r, 'deliveries')).sort()).toEqual(['qc', 'staff'])
+  expect(ROLES.filter(r => !canOpenPage(r, 'deliveries')).sort()).toEqual(['purchasing', 'qc', 'staff'])
   expect(routeOf('#/deliveries')).toEqual({ page: 'deliveries' })
   for (const role of ['admin', 'manager', 'production', 'owner'] as EmployeeRole[]) expect(roleMenu(role).flatMap(g => g.items).some(i => i.hash === '#/deliveries'), role).toBe(true)
 })
@@ -102,4 +102,13 @@ it('สต็อกวัตถุดิบ: พนักงานสถาน�
   expect(hasStock(['cut', 'sew'])).toBe(false)
   expect(hasStock([])).toBe(false)
   expect(bottomBar(roleMenu('staff', ['qc_pack']), '#/mine').shown.map(i => i.hash)).toContain('#/stock')
+})
+
+it('จัดซื้อ: เมนูใบจัดซื้อ สต็อก กล่องจดหมาย · เปิดหน้าโรงงานอื่นไม่ได้ · ลิงก์ #/ ไปใบจัดซื้อ', () => {
+  expect(names('purchasing')).toEqual(['ใบจัดซื้อ', 'สต็อกวัตถุดิบ', 'กล่องจดหมาย'])
+  expect(routeOf('#/purchase')).toEqual({ page: 'purchase' })
+  for (const page of ['overview', 'board', 'issues', 'report', 'history', 'queueAll', 'dept', 'reports', 'deliveries', 'develop', 'patterns', 'cutOrder', 'mockup', 'artwork', 'placement'] as const) {
+    expect(canOpenPage('purchasing', page), page).toBe(false)
+  }
+  expect(ROLES.filter(r => canOpenPage(r, 'purchase')).sort()).toEqual(['admin', 'manager', 'owner', 'production', 'purchasing', 'supervisor'])
 })

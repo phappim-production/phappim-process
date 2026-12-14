@@ -107,6 +107,16 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
     await begin('production', 'start_station', cutAll)
     assert.deepEqual(await rows('select count_after_cut from public.jobs where id = $1', [cutAll]), [{ count_after_cut: true }])
     const pattern = await rpc('owner', 'save_pattern', [null, 0, 'แพทเทิร์นตารางสิทธิ์', 'tshirt', null, { pieces: [{ key: "front", th: "หน้า", per: 1, fabric: "main" }], sizes: [{ id: "M", w: 150, h: 80, shapes: [{ piece: "front", d: "M0 0L10 0L10 10Z" }] }] }])
+    const poLine = id => [{ material_id: Number(id), qty: 1, unit: 'หลา' }]
+    const poEta = '2099-01-06T10:00:00+07:00'
+    const [poNewItem] = await rows("insert into public.job_materials (job_id,name,dept,eta) values ($1,'ผ้าซื้อใหม่','admin',now() + interval '2 days') returning id", [waiting])
+    const [poItem] = await rows("insert into public.job_materials (job_id,name,dept,eta) values ($1,'ผ้าซื้อรอสั่ง','admin',now() + interval '2 days') returning id", [waiting])
+    const [poOrderedItem] = await rows("insert into public.job_materials (job_id,name,dept,eta) values ($1,'ผ้าซื้อสั่งแล้ว','admin',now() + interval '2 days') returning id", [waiting])
+    const pendingPo = await rpc('admin', 'issue_purchase_order', [waiting, poLine(poItem.id)])
+    const orderedPo = await rpc('admin', 'issue_purchase_order', [waiting, poLine(poOrderedItem.id)])
+    await rpc('admin', 'mark_po_ordered', [orderedPo.id, poEta])
+    const [orderedLine] = await rows('select id from public.purchase_order_lines where po_id = $1', [orderedPo.id])
+    const buyers = [...production, 'admin', 'buyer']
     const rowsToTest = {
       save_confirmation_draft: [admin, [data]],
       cancel_confirmation_draft: [admin, [draft]],
@@ -191,7 +201,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       stock_count_diff: [[...admin, 'manager'], ['2026-01-01', '2026-12-31']],
       save_stock_kind: [admin, [null, 'หมึกทดสอบสิทธิ์', 'ขวด']],
       set_stock_cost: [admin, [stockReceive.id, 10, 'ร้านทดสอบสิทธิ์']],
-      stock_unpriced: [[...stock, 'manager', 'qc'], []],
+      stock_unpriced: [[...stock, 'manager', 'qc', 'phase1', 'phase2', 'buyer'], []],
       mark_stock_ordered: [admin, [stockItem.id, orderEta]],
       cancel_stock_order: [admin, [orderedItem.id]],
       save_placement_standard: [admin, [{ sizes: [{ id: 'M' }], rules: {} }, standardVersion]],
@@ -200,6 +210,12 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       save_pattern: [[...production, 'admin'], [null, 0, 'แพทเทิร์นทดสอบสิทธิ์', 'tshirt', null, { pieces: [{ key: "front", th: "หน้า", per: 1, fabric: "main" }], sizes: [{ id: "M", w: 150, h: 80, shapes: [{ piece: "front", d: "M0 0L10 0L10 10Z" }] }] }]],
       archive_pattern: [[...production, 'admin'], [pattern.id]],
       issue_cut_order: [production, [queued, pattern.id, pattern.version, { M: 1 }, {}, null]],
+      issue_purchase_order: [[...production, 'admin'], [waiting, poLine(poNewItem.id)]],
+      update_purchase_order: [[...production, 'admin'], [pendingPo.id, poLine(poItem.id)]],
+      cancel_purchase_order: [[...production, 'admin'], [pendingPo.id, reason]],
+      mark_po_ordered: [buyers, [pendingPo.id, poEta]],
+      receive_po_line: [buyers, [orderedLine.id]],
+      set_po_price: [['owner', 'admin', 'buyer'], [orderedLine.id, 10]],
     }
     const probes = [...Object.keys(roster), 'anon']
     const discrepancies = []
@@ -227,7 +243,8 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 92)
+    assert.equal(result.length, 98)
+    assert.deepEqual(discrepancies.filter(item => item.actor === 'buyer'), [])
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())
     return result.length + ' RPC × ' + probes.length + ' บัญชี'
