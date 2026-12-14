@@ -135,5 +135,6 @@ export function boardColumnOf(job: Job, scope: BoardScope): ColumnKey {
 
 // หน้าแรกหลังล็อกอิน: คนที่ต้องดูภาพรวมไปภาพรวม · คนหน้างานไปงานของตัวเองทันที
 export function homePage(role: EmployeeRole): PageKey {
+  if (role === 'purchasing') return 'purchase'
   return role === 'owner' || role === 'admin' || role === 'manager' ? 'overview' : 'board'
 }

@@ -3,7 +3,7 @@ import type { EmployeeRole } from './access.ts'
 export type Cell = true | false | string
 export type Permission = { key: string; name: string; roles: Partial<Record<EmployeeRole, Cell>> }
 
-export const ROLE_ORDER: EmployeeRole[] = ['owner', 'manager', 'admin', 'production', 'supervisor', 'qc', 'staff']
+export const ROLE_ORDER: EmployeeRole[] = ['owner', 'manager', 'admin', 'production', 'supervisor', 'qc', 'staff', 'purchasing']
 
 // ตรงกับ require_role / lock_job ในฐานข้อมูล · ฐานข้อมูลบังคับจริง ตารางนี้ใช้อธิบาย
 export const PERMISSIONS: Permission[] = [
@@ -25,6 +25,9 @@ export const PERMISSIONS: Permission[] = [
   { key: 'stock', name: 'สต็อกวัตถุดิบ: นับ · เบิก · คืน', roles: { owner: true, admin: 'นับ', production: true, qc: true, staff: 'คนประจำ QC + Packing' } },
   { key: 'stock_receive', name: 'สต็อกวัตถุดิบ: รับเข้า · ดูราคา', roles: { owner: true, manager: 'ดูราคา', admin: true, production: 'รับเข้า (ไม่ใส่ราคา)', qc: 'รับเข้า (ไม่ใส่ราคา)', staff: 'คนประจำ QC + Packing รับเข้า (ไม่ใส่ราคา)' } },
   { key: 'stock_manage', name: 'สต็อกวัตถุดิบ: เพิ่มชนิดของ · ใส่ราคา · บันทึกสั่งซื้อ', roles: { owner: true, admin: true } },
+  { key: 'purchase_issue', name: 'ใบจัดซื้อ: ออกใบจากรายการวัตถุดิบ · แก้ · ยกเลิก', roles: { owner: true, admin: true, production: true } },
+  { key: 'purchase_order', name: 'ใบจัดซื้อ: บันทึกสั่งซื้อแล้ว · วันของถึง · ได้รับของ', roles: { owner: true, admin: true, production: true, purchasing: true } },
+  { key: 'purchase_price', name: 'ใบจัดซื้อ: ใส่ราคา · ดูราคา', roles: { owner: true, manager: 'ดูราคา', admin: true, purchasing: true } },
   { key: 'develop_order', name: 'งาน R&D: สั่งงาน · แก้ใบ · ยกเลิกใบของตัวเอง', roles: { owner: true, manager: 'ยกเลิกได้ทุกใบ', admin: true, production: true } },
   { key: 'develop_work', name: 'งาน R&D: รับงาน · บันทึกผล', roles: { owner: true, production: true } },
   { key: 'overview', name: 'ดูภาพรวมทั้งโรงงาน', roles: { owner: true, manager: true, admin: true } },

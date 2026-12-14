@@ -165,6 +165,9 @@ export async function flowR8Tests({ db, ok }) {
         set_job_plan: [id, day, '2099-01-07', reason], set_station_eta: [id, station ?? 'cut', '2099-01-07', reason],
         save_pattern: [null, 0, 'แพทเทิร์นรอบ 8 ' + state, 'tshirt', null, { pieces: [{ key: "front", th: "หน้า", per: 1, fabric: "main" }], sizes: [{ id: "M", w: 150, h: 80, shapes: [{ piece: "front", d: "M0 0L10 0L10 10Z" }] }] }], archive_pattern: [pattern.id],
         issue_cut_order: [id, pattern.id, pattern.version, { M: 1 }, {}, null],
+        issue_purchase_order: [id, [{ material_id: Number((await one('select min(id) id from public.job_materials where job_id=$1', [id])).id ?? 0), qty: 1, unit: 'ชิ้น' }]],
+        update_purchase_order: [0, []], cancel_purchase_order: [0, reason], mark_po_ordered: [0, '2099-01-07'],
+        receive_po_line: [0], set_po_price: [0, 1],
       }
       assert.deepEqual(functions.filter(name => !Object.hasOwn(args, name)), [])
       for (const name of functions) {

@@ -76,8 +76,8 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
           p.sample === false ? word('ไม่ขึ้นตัวอย่าง') : p.sample === true && word('ขึ้นตัวอย่าง'),
           p.pdf === false && word('ยังไม่มีใบที่ลูกค้าเซ็น')),
       }
-    case 'material_checked': return { title: word('ติ๊กวัตถุดิบ: {name}', { name: str(p.name) }), tone: 'ok' }
-    case 'material_unchecked': return { title: word('ยกเลิกติ๊กวัตถุดิบ: {name}', { name: str(p.name) }), tone: 'warn' }
+    case 'material_checked': return { title: word('ติ๊กวัตถุดิบ: {name}', { name: str(p.name) }), detail: p.po ? word('ได้รับตามใบจัดซื้อ {no}', { no: str(p.po) }) : undefined, tone: 'ok' }
+    case 'material_unchecked': return { title: word('ยกเลิกติ๊กวัตถุดิบ: {name}', { name: str(p.name) }), detail: p.po ? word('ใบจัดซื้อ {no}', { no: str(p.po) }) : undefined, tone: 'warn' }
     case 'materials_set': {
       const items = Array.isArray(p.items) ? p.items.map(str).filter(Boolean) : []
       return { title: word('ตั้งรายการวัตถุดิบ {n} รายการ', { n: items.length }), detail: free(items.join(', ')), tone: 'neutral' }
@@ -128,6 +128,16 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
     case 'cut_order_issued':
       return { title: word('ออกใบสั่งตัด ฉบับที่ {n} · {total} ตัว', { n: Number(p.seq) || 1, total: num(p.total) }),
         detail: joined(free(str(p.pattern)), free(str(p.note))), tone: 'ok' }
+    case 'po_issued':
+      return { title: word('ออกใบจัดซื้อ {no}', { no: str(p.doc_no) }), detail: free((Array.isArray(p.items) ? p.items.map(str) : []).join(', ')), tone: 'neutral' }
+    case 'po_updated':
+      return { title: word('แก้ใบจัดซื้อ {no}', { no: str(p.doc_no) }), detail: free((Array.isArray(p.items) ? p.items.map(str) : []).join(', ')), tone: 'neutral' }
+    case 'po_ordered':
+      return { title: word('จัดซื้อสั่งของแล้ว {no}', { no: str(p.doc_no) }), detail: joined(word('คาดว่าได้รับ {at} น.', { at: date(p.eta) }), free(str(p.supplier))), tone: 'info' }
+    case 'po_eta_changed':
+      return { title: word('เลื่อนวันของถึง {no}', { no: str(p.doc_no) }), detail: joined(word('{from} น. → {at} น.', { from: date(p.from), at: date(p.eta) }), reason), tone: 'warn' }
+    case 'po_cancelled':
+      return { title: word('ยกเลิกใบจัดซื้อ {no}', { no: str(p.doc_no) }), detail: reason, tone: 'warn' }
     case 'plan_changed':
       return { title: word('เลื่อนวันผลิต: เริ่ม {start} · คาดว่าเสร็จ {finish}', { start: date(p.start), finish: date(p.finish) }),
         detail: joined(word('เดิม {start} – {finish}', { start: date(p.from_start), finish: date(p.from_finish) }), free(str(p.reason)), p.late === true && word('เลยวันส่งลูกค้า')),

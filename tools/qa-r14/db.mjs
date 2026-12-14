@@ -26,6 +26,7 @@ export const ACCOUNTS = [
   { key: 'staff_empty', id: uid(13), email: 'staff-empty@r14.invalid', name: 'พนักงานยังไม่จับคู่', role: 'staff', section: null, active: true, stations: [] },
   { key: 'disabled', id: uid(14), email: 'disabled@r14.invalid', name: 'บัญชีที่ปิด', role: 'admin', section: null, active: false, stations: [] },
   { key: 'norole', id: uid(15), email: 'norole@r14.invalid', name: 'บัญชียังไม่มีบทบาท', role: null, section: null, active: true, stations: [] },
+  { key: 'buyer', id: uid(16), email: 'buyer@r14.invalid', name: 'จัดซื้อจำลอง', role: 'purchasing', section: null, active: true, stations: [] },
 ]
 
 export const ACCOUNT_BY_KEY = Object.fromEntries(ACCOUNTS.map(a => [a.key, a]))

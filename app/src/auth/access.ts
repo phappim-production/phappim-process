@@ -6,11 +6,12 @@ export const ROLE_LABELS = {
   production: 'ฝ่ายผลิต',
   manager: 'ผู้บริหาร',
   staff: 'พนักงานสถานี',
+  purchasing: 'จัดซื้อ',
 } as const
 
 export type EmployeeRole = keyof typeof ROLE_LABELS
 export type PageKey = 'overview' | 'board' | 'reports' | 'settings' | 'system' | 'inbox' | 'label'
-  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words' | 'stock' | 'placement' | 'develop' | 'patterns' | 'cutOrder'
+  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words' | 'stock' | 'placement' | 'develop' | 'patterns' | 'cutOrder' | 'purchase'
 
 export type FactoryView = 'overview' | 'board' | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries'
 export const FACTORY_VIEWS: readonly PageKey[] = ['overview', 'board', 'issues', 'report', 'history', 'queueAll', 'dept', 'reviews', 'deliveries']
@@ -52,7 +53,11 @@ export function canCancelJob(role: EmployeeRole): boolean {
   return role === 'manager' || role === 'owner'
 }
 
+// จัดซื้อใช้แค่ใบจัดซื้อ สต็อก และกล่องจดหมาย · ไม่เห็นบอร์ด/คิว/รายงานของโรงงาน
+const PURCHASING_PAGES: readonly PageKey[] = ['purchase', 'stock', 'inbox', 'system', 'words', 'label']
+
 export function canOpenPage(role: EmployeeRole, page: PageKey, stations: readonly string[] = []): boolean {
+  if (role === 'purchasing') return PURCHASING_PAGES.includes(page)
   switch (page) {
     case 'settings':
     case 'sysOverview':
@@ -84,6 +89,8 @@ export function canOpenPage(role: EmployeeRole, page: PageKey, stations: readonl
       return role !== 'staff' && role !== 'qc'
     case 'patterns':
       return role === 'owner' || role === 'admin' || role === 'production' || role === 'supervisor'
+    case 'purchase':
+      return canSeePurchase(role)
     default:
       return true
   }
@@ -126,6 +133,7 @@ export const ROLE_CAN: Record<EmployeeRole, string[]> = {
   qc: ['ตรวจ QC + Packing และบันทึกจำนวนผ่าน', 'ส่งชิ้นที่ไม่ผ่านกลับไปแก้', 'นับ เบิก คืน และรับวัตถุดิบเข้าในหน้าสต็อก'],
   manager: ['ดูภาพรวมและรายงานทั้งโรงงาน', 'แทรกงานด่วนเข้าคิว (ต้องใส่เหตุผล)'],
   staff: ['เริ่ม / เสร็จ / พักงาน เฉพาะสถานีที่เจ้าของจับคู่ให้', 'รายงานปัญหาของงานที่สถานีตัวเอง'],
+  purchasing: ['รับใบจัดซื้อจากแอดมิน / ฝ่ายผลิต แล้วสั่งของกับร้าน', 'บันทึกวันที่ของจะถึง และติ๊กว่าได้รับของแล้ว', 'ใส่ราคาที่ซื้อ · ดูสต็อกวัตถุดิบ'],
 }
 
 // ตรงกับ save_pattern / archive_pattern · ผู้ควบคุมงานดูคลังได้แต่ไม่นำเข้า
@@ -133,3 +141,10 @@ export const canEditPatterns = (role: EmployeeRole) => role === 'owner' || role 
 
 // ตรงกับ issue_cut_order · ฝ่ายผลิตเป็นคนออกใบสั่งตัด
 export const canIssueCutOrder = (role: EmployeeRole) => role === 'owner' || role === 'production'
+
+// ตรงกับ RLS และ issue / update / cancel_purchase_order · mark_po_ordered / receive_po_line · set_po_price
+export const canSeePurchase = (role: EmployeeRole) => ['owner', 'manager', 'admin', 'production', 'supervisor', 'purchasing'].includes(role)
+export const canIssuePurchase = (role: EmployeeRole) => role === 'owner' || role === 'admin' || role === 'production'
+export const canOrderPurchase = (role: EmployeeRole) => canIssuePurchase(role) || role === 'purchasing'
+export const canSetPurchasePrice = (role: EmployeeRole) => role === 'owner' || role === 'admin' || role === 'purchasing'
+export const canSeePurchasePrice = (role: EmployeeRole) => canSetPurchasePrice(role) || role === 'manager'

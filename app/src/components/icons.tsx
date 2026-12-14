@@ -79,6 +79,7 @@ export const IconClipboardCheck = icon(<><rect x="8" y="2" width="8" height="4" 
 export const IconCircleX = icon(<><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6M9 9l6 6" /></>)
 export const IconHistory = icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>)
 export const IconPencil = icon(<><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></>)
+export const IconCart = icon(<><circle cx="8" cy="21" r="1" /><circle cx="19" cy="21" r="1" /><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" /></>)
 export const IconPlus = icon(<path d="M12 5v14M5 12h14" />)
 export const IconMinus = icon(<path d="M5 12h14" />)
 export const IconAlertCircle = icon(<><circle cx="12" cy="12" r="10" /><path d="M12 8v4M12 16h.01" /></>)

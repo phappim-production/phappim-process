@@ -110,6 +110,16 @@ describe('ไทม์ไลน์: เช็ควัตถุดิบก่�
       .toEqual({ title: 'ออกใบสั่งตัด ฉบับที่ 2 · 1,250 ตัว', detail: 'เสื้อคอกลม แขนสั้น · ตัดผ้าดำก่อน', tone: 'ok' })
   })
 
+  it('ใบจัดซื้อ = เลขใบ รายการ วันของถึง เหตุผล · ได้รับของบอกเลขใบ', () => {
+    expect(eventLine(row('po_issued', { doc_no: 'PO-2612-001', items: ['ผ้า', 'ป้ายคอ'] }), names)).toEqual({ title: 'ออกใบจัดซื้อ PO-2612-001', detail: 'ผ้า, ป้ายคอ', tone: 'neutral' })
+    expect(eventLine(row('po_ordered', { doc_no: 'PO-2612-001', eta: '2026-12-16T03:00:00Z', supplier: 'ร้านผ้า' }), names))
+      .toMatchObject({ title: 'จัดซื้อสั่งของแล้ว PO-2612-001', tone: 'info' })
+    expect(eventLine(row('po_eta_changed', { doc_no: 'PO-2612-001', eta: '2026-12-18T03:00:00Z', from: '2026-12-16T03:00:00Z', reason: 'ร้านของหมด' }), names).detail).toContain('ร้านของหมด')
+    expect(eventLine(row('po_cancelled', { doc_no: 'PO-2612-001', reason: 'ลูกค้าส่งผ้ามาเอง' }), names)).toEqual({ title: 'ยกเลิกใบจัดซื้อ PO-2612-001', detail: 'ลูกค้าส่งผ้ามาเอง', tone: 'warn' })
+    expect(eventLine(row('material_checked', { name: 'ผ้า', po: 'PO-2612-001' }), names)).toEqual({ title: 'ติ๊กวัตถุดิบ: ผ้า', detail: 'ได้รับตามใบจัดซื้อ PO-2612-001', tone: 'ok' })
+    expect(eventLine(row('material_checked', { name: 'ผ้า' }), names).detail).toBeUndefined()
+  })
+
   it('ฝ่ายผลิตนัดวัน / เลื่อนวัน = บอกวันใหม่ วันเดิม เหตุผล และแดงเมื่อเลยวันส่ง', () => {
     expect(eventLine(row('plan_set', { start: '2026-12-10', finish: '2026-12-18', late: false }, 'production'), names))
       .toEqual({ title: 'นัดวันผลิต: เริ่ม 10 ธ.ค. · คาดว่าเสร็จ 18 ธ.ค.', detail: undefined, tone: 'ok' })

@@ -44,13 +44,14 @@ export const ROUTES: Record<string, Route> = {
   '#/develop': { page: 'develop' },
   '#/patterns': { page: 'patterns' },
   '#/cut-order': { page: 'cutOrder' },
+  '#/purchase': { page: 'purchase' },
 }
 
 export function routeOf(path: string): Route {
   return ROUTES[path] ?? ROUTES['#/']
 }
 
-export type MenuIcon = 'gauge' | 'list' | 'columns' | 'chart' | 'queue' | 'users' | 'sliders' | 'inbox' | 'flag' | 'clock' | 'shield' | 'pin' | 'log' | 'truck' | 'box' | 'spark' | 'scissors'
+export type MenuIcon = 'gauge' | 'list' | 'columns' | 'chart' | 'queue' | 'users' | 'sliders' | 'inbox' | 'flag' | 'clock' | 'shield' | 'pin' | 'log' | 'truck' | 'box' | 'spark' | 'scissors' | 'cart'
 
 export type MenuItem = { hash: string; name: string; short: string; icon: MenuIcon }
 export type MenuGroup = { title: string; items: MenuItem[] }
@@ -61,6 +62,7 @@ const DELIVERIES = item('#/deliveries', 'กำหนดส่งลูกค้
 const STOCK = item('#/stock', 'สต็อกวัตถุดิบ', 'box', 'สต็อก')
 const DEVELOP = item('#/develop', 'งาน R&D', 'spark', 'R&D')
 const PATTERNS = item('#/patterns', 'คลังแพทเทิร์น', 'scissors', 'แพทเทิร์น')
+const PURCHASE = item('#/purchase', 'ใบจัดซื้อ', 'cart', 'จัดซื้อ')
 
 export function roleMenu(role: EmployeeRole, stations: readonly string[] = []): MenuGroup[] {
   switch (role) {
@@ -73,6 +75,7 @@ export function roleMenu(role: EmployeeRole, stations: readonly string[] = []): 
         item('#/reports', 'รายงาน', 'chart'),
         DELIVERIES,
         STOCK,
+        PURCHASE,
         DEVELOP,
         INBOX,
       ] }]
@@ -92,6 +95,7 @@ export function roleMenu(role: EmployeeRole, stations: readonly string[] = []): 
           item('#/board', 'ทุกสถานี', 'columns', 'สถานี'),
           item('#/reports', 'รายงาน', 'chart'),
           STOCK,
+          PURCHASE,
           DEVELOP,
           PATTERNS,
           INBOX,
@@ -106,6 +110,7 @@ export function roleMenu(role: EmployeeRole, stations: readonly string[] = []): 
         item('#/production-queue', 'คิวการผลิต', 'queue', 'คิว'),
         item('#/reports', 'รายงาน', 'chart'),
         STOCK,
+        PURCHASE,
         DEVELOP,
         PATTERNS,
         INBOX,
@@ -120,6 +125,7 @@ export function roleMenu(role: EmployeeRole, stations: readonly string[] = []): 
         item('#/reports', 'รายงานแผนก', 'chart', 'รายงาน'),
         DELIVERIES,
         STOCK,
+        PURCHASE,
         DEVELOP,
         PATTERNS,
         INBOX,
@@ -134,6 +140,8 @@ export function roleMenu(role: EmployeeRole, stations: readonly string[] = []): 
         ...(stockRole(role, stations) === 'qc' ? [STOCK] : []),
         INBOX,
       ] }]
+    case 'purchasing':
+      return [{ title: 'เมนู', items: [PURCHASE, STOCK, INBOX] }]
   }
 }
 
