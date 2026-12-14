@@ -1,4 +1,8 @@
 .po-print { display: none; }
+/* ขอบกระดาษ 0 = เบราว์เซอร์ไม่พิมพ์วันที่/URL/เลขหน้า · ขอบจริงมาจากแถวว่างหัว-ท้ายตารางนอกที่ซ้ำทุกหน้า */
+.po-page { width: 100%; border-collapse: collapse; }
+.po-page .po-gap { height: 12mm; padding: 0; }
+.po-page .po-body { padding: 0 12mm; vertical-align: top; }
 /* ความกว้างตามหน้ากระดาษ ไม่ล็อก mm · เบราว์เซอร์/เครื่องพิมพ์ที่เว้นขอบมากกว่าที่ตั้งไว้ก็ไม่ตัดขวา */
 .po-sheet { width: 100%; box-sizing: border-box; padding: 2mm 3mm 0; color: var(--color-ink); font-family: var(--font-sans); font-size: 13pt; line-height: 1.6; overflow-wrap: anywhere; }
 .po-sheet h1 { margin: 0; font-size: 20pt; line-height: 1.5; }

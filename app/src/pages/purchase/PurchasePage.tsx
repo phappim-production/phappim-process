@@ -287,7 +287,7 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
           )}
         </div>
       )}
-      {printing && createPortal(<div className="po-print"><style>{'@page { size: A4; margin: 12mm; }'}</style><PoSheet po={po} product={product} names={data.names} /></div>, document.body)}
+      {printing && createPortal(<div className="po-print"><style>{'@page { size: A4; margin: 0; }'}</style><PoSheet po={po} product={product} names={data.names} /></div>, document.body)}
     </Card>
   )
 }
