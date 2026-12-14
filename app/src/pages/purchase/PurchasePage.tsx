@@ -246,7 +246,7 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="text-xl font-bold tracking-tight">{po.docNo}</h2>
-          {showJob && po.job && <p className="text-muted [overflow-wrap:anywhere]">{po.job.no} · {po.job.customer}{product ? ` · ${product}` : ''}</p>}
+          {showJob && po.job && <p className="text-muted [overflow-wrap:anywhere]">{po.docNo.startsWith(po.job.no) ? '' : `${po.job.no} · `}{po.job.customer}{product ? ` · ${product}` : ''}</p>}
         </div>
         <Pill tone={late ? 'danger' : STAGE_TONE[stage]}>{late ? 'ของเลยวันถึง' : PO_STAGE_LABEL[stage]}</Pill>
       </div>
