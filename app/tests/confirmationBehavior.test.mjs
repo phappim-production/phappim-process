@@ -2199,3 +2199,17 @@ test('ฟอร์มใบยืนยัน: ทุกช่องที่ม
   }
   assert.deepEqual(problems, [])
 })
+
+test('ฟอร์มใบยืนยัน: ฉบับลูกค้าพิมพ์ไม่มีหัว-ท้ายกระดาษ · ฉบับโรงงานมีเลขหน้า · ทั้งสองฉบับกันหัวกระดาษของเบราว์เซอร์', () => {
+  const { api } = filled()
+  api.setCopy('cust')
+  const cust = api.pageCss()
+  assert.match(cust, /@top-center\{content:""\}/)
+  assert.match(cust, /@bottom-center\{content:""\}/)
+  assert.equal(/counter\(page\)|ลูกค้า|SC-T1/.test(cust), false)
+  api.setCopy('fac')
+  const fac = api.pageCss()
+  assert.match(fac, /@top-center\{content:""\}/)
+  assert.match(fac, /counter\(page\)/)
+  assert.match(fac, /SC-T1/)
+})
