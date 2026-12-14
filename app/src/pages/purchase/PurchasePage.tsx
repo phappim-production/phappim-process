@@ -208,6 +208,7 @@ function JobView({ data, job, role, busy, run, notice }: { data: Ready; job: PoJ
 }
 
 type Mode = 'idle' | 'order' | 'edit' | 'cancel'
+const PRINT_EVENT = 'pp142:po-print'
 
 function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder; data: Ready; role: EmployeeRole; busy: boolean; run: Run; showJob?: boolean; now: Date }) {
   const stage = poStage(po)
@@ -227,13 +228,14 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
     try { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 2500) }
     catch { window.prompt('คัดลอกข้อความนี้', text) }
   }
+  // ใบคงอยู่จนการ์ดอื่นสั่งพิมพ์ · มือถือบางรุ่นยิง afterprint ก่อนพิมพ์จริง ถ้าถอดตอนนั้นจะพิมพ์หน้าจอแอปแทน
   useEffect(() => {
-    if (!printing) return
-    const done = () => setPrinting(false)
-    window.addEventListener('afterprint', done)
-    return () => window.removeEventListener('afterprint', done)
-  }, [printing])
+    const other = (e: Event) => { if ((e as CustomEvent<number>).detail !== po.id) setPrinting(false) }
+    window.addEventListener(PRINT_EVENT, other)
+    return () => window.removeEventListener(PRINT_EVENT, other)
+  }, [po.id])
   async function print() {
+    window.dispatchEvent(new CustomEvent(PRINT_EVENT, { detail: po.id }))
     setPrinting(true)
     await new Promise(r => requestAnimationFrame(r))
     await printWhenFontsReady()
