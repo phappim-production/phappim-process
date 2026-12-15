@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Card, Pill, ViewSwitch } from '../../components/ui'
+import { Card, DueLabel, Pill, ViewSwitch } from '../../components/ui'
 import type { Tone } from '../../components/tone'
 import { dangerBtn, fieldClass, primaryBtn, secondaryBtn } from '../../components/Dialog'
 import { DateTimeInput } from '../../components/DateTimeInput'
@@ -12,10 +12,10 @@ import { fromBangkokInput, toBangkokInput } from '../../data/materialsCheck'
 import { yearOutOfRange } from '../../proto/format'
 import { printWhenFontsReady } from '../../lib/printFonts'
 import { supabase } from '../../lib/supabase'
-import { thaiError } from '../../data/live'
+import { dueDate, thaiError } from '../../data/live'
 import {
   asciiDigits, buyableMaterials, MAX_PO_PRICE, parseAmount, parsePoQty, cancelPurchaseOrder, draftProblem, isPoLate, issuePurchaseOrder, loadJobMaterials, loadPurchaseOrders, markPoOrdered,
-  MAX_PO_LINES, PO_STAGE_LABEL, poLineText, poStage, poTotal, qtyText, receivePoLine, setPoPrice, thaiDateTime, updatePurchaseOrder,
+  MAX_PO_LINES, PO_STAGE_LABEL, poLineText, poMatchesQuery, poStage, poTotal, qtyText, receivePoLine, setPoPrice, sortPurchaseOrders, thaiDateTime, updatePurchaseOrder,
   type DraftLine, type PoJob, type PoMaterial, type PoStage, type PurchaseOrder,
 } from '../../data/purchase'
 import { PoSheet } from './PoSheet'
@@ -136,29 +136,46 @@ function ListView({ data, role, busy, run, notice }: { data: Ready; role: Employ
   const [query, setQuery] = useState('')
   const now = data.now
   const counts = new Map(TABS.map(s => [s, data.orders.filter(o => tabOf(poStage(o)) === s).length]))
-  const q = query.trim().toLowerCase()
-  const shown = data.orders.filter(o => tabOf(poStage(o)) === tab && (!q || [o.docNo, o.job?.no, o.job?.customer, o.supplier, ...o.lines.map(l => l.name)].some(x => x?.toLowerCase().includes(q))))
-  const late = data.orders.filter(o => isPoLate(o, now)).length
+  const searching = !!query.trim()
+  const orders = sortPurchaseOrders(data.orders, now)
+  const shown = orders.filter(o => searching ? poMatchesQuery(o, query) : tabOf(poStage(o)) === tab)
+  const late = orders.filter(o => isPoLate(o, now)).length
+  const lateShown = tab === 'ordered' && !searching
   return (
     <>
-      <div className="grid gap-1">
+      <div className="grid gap-2">
         <h1 className="flex items-center gap-2 text-2xl font-bold"><IconCart className="size-6 text-brand" />ใบจัดซื้อ</h1>
-        <p className="text-muted">
+        <p className={`text-muted ${orders.length ? 'hidden sm:block' : ''}`}>
           {role === 'purchasing' ? 'ใบที่แอดมิน / ฝ่ายผลิตส่งมาให้สั่งของ · สั่งแล้วกด "บันทึกสั่งซื้อแล้ว" ใส่วันที่ของจะถึง · ของมาแล้วติ๊กทีละรายการ' : 'ออกใบจัดซื้อได้จากรายละเอียดงาน → ปุ่ม "ออกใบจัดซื้อ"'}
         </p>
-        {late > 0 && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 font-semibold text-danger">ของเลยวันที่คาดว่าจะถึง {late} ใบ · ตามร้าน แล้วติ๊กได้รับ หรือเลื่อนวันพร้อมเหตุผล</p>}
+        {late > 0 && (
+          <div role="alert">
+            {lateShown
+              ? <p className="rounded-xl bg-danger-soft px-3 py-2 font-semibold text-danger">ของเลยวันที่คาดว่าจะถึง {late} ใบ · ตามร้าน แล้วติ๊กได้รับ หรือเลื่อนวันพร้อมเหตุผล</p>
+              : (
+                <button type="button" onClick={() => { setTab('ordered'); setQuery('') }}
+                  className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl bg-danger-soft px-3 text-left font-semibold text-danger">
+                  <span>ของเลยวันที่คาดว่าจะถึง {late} ใบ</span><span className="shrink-0 underline">ดูใบ</span>
+                </button>
+              )}
+          </div>
+        )}
       </div>
       <NoticeBar notice={notice} />
-      <ViewSwitch variant="sub" label="สถานะใบจัดซื้อ" value={tab} onChange={setTab}
-        options={TABS.map(s => [s, `${TAB_LABEL[s]} (${counts.get(s) ?? 0})`] as const)} />
+      {!searching && <ViewSwitch variant="sub" label="สถานะใบจัดซื้อ" value={tab} onChange={setTab}
+        options={TABS.map(s => [s, `${TAB_LABEL[s]} (${counts.get(s) ?? 0})`] as const)} />}
       <label className="relative block">
         <span className="sr-only">ค้นหาใบจัดซื้อ</span>
         <IconSearch className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" />
-        <input value={query} onChange={e => setQuery(e.target.value)} placeholder="ค้นเลขใบ · เลขงาน · ลูกค้า · ร้าน · วัตถุดิบ" className={`${fieldClass} pl-10`} />
+        <input value={query} onChange={e => setQuery(e.target.value)} placeholder="ค้นเลขใบ · ลูกค้า · ชื่องาน · ร้าน · วัตถุดิบ" className={`${fieldClass} pl-10 text-ellipsis`} />
       </label>
-      {shown.length === 0 ? (
-        <Card className="p-5 text-muted">{q ? 'ไม่พบใบที่ตรงกับคำค้น' : `ไม่มีใบ${TAB_LABEL[tab]}`}</Card>
-      ) : (
+      {searching && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="status" className="font-semibold">{shown.length ? `พบ ${shown.length} ใบ จากทุกสถานะ` : `ไม่พบใบที่ตรงกับ "${query.trim()}"`}</p>
+          <button type="button" className={secondaryBtn} onClick={() => setQuery('')}>ล้างคำค้น</button>
+        </div>
+      )}
+      {shown.length === 0 ? !searching && <Card className="p-5 text-muted">ไม่มีใบ{TAB_LABEL[tab]}</Card> : (
         <div className="grid gap-3">
           {shown.map(o => <PoCard key={o.id} po={o} data={data} role={role} busy={busy} run={run} showJob now={now} />)}
         </div>
@@ -216,6 +233,7 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
   const [mode, setMode] = useState<Mode>('idle')
   const [printing, setPrinting] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [pricing, setPricing] = useState(false)
   const canOrder = canOrderPurchase(role) && (stage === 'pending' || stage === 'ordered')
   const canIssue = canIssuePurchase(role)
   const blocksCancel = po.status === 'ordered' && po.lines.some(l => l.receivedAt)
@@ -223,6 +241,7 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
   const contactId = po.orderedBy ?? po.issuedBy
   const text = poLineText(po, { product, contact: contactId ? data.names.get(contactId) ?? '' : '', now })
   const total = poTotal(po)
+  const canPrice = canSetPurchasePrice(role) && stage !== 'cancelled'
 
   async function copy() {
     try { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 2500) }
@@ -243,16 +262,17 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
 
   return (
     <Card className={`grid gap-3 p-4 sm:p-5 ${late ? 'border-danger/50' : ''}`} data-po={po.docNo}>
-      <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-xl font-bold tracking-tight">{po.docNo}</h2>
-          {showJob && po.job && <p className="text-muted [overflow-wrap:anywhere]">{po.docNo.startsWith(po.job.no) ? '' : `${po.job.no} · `}{po.job.customer}{product ? ` · ${product}` : ''}</p>}
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="min-w-0 text-xl font-bold tracking-tight [overflow-wrap:anywhere]">{po.docNo}</h2>
+          <Pill tone={late ? 'danger' : STAGE_TONE[stage]}>{late ? 'ของเลยวันถึง' : PO_STAGE_LABEL[stage]}</Pill>
         </div>
-        <Pill tone={late ? 'danger' : STAGE_TONE[stage]}>{late ? 'ของเลยวันถึง' : PO_STAGE_LABEL[stage]}</Pill>
+        {showJob && po.job && <p className="text-muted [overflow-wrap:anywhere]">{[po.docNo.startsWith(po.job.no) ? '' : po.job.no, po.job.customer, po.job.jobName, product].filter(Boolean).join(' · ')}</p>}
       </div>
       <dl className="grid gap-x-4 gap-y-1 text-base sm:grid-cols-2">
+        {po.job && (stage === 'pending' || stage === 'ordered') && <Meta label="ส่งลูกค้า"><DueLabel long job={{ due: dueDate(po.job.due), phase: po.job.phase }} now={now} /></Meta>}
         <Meta label="ออกใบ">{thaiDateTime(po.issuedAt)}{po.issuedBy && data.names.get(po.issuedBy) ? ` · ${data.names.get(po.issuedBy)}` : ''}</Meta>
-        <Meta label="ร้าน / คู่ค้า">{po.supplier ?? '-'}</Meta>
+        {po.supplier && <Meta label="ร้าน / คู่ค้า">{po.supplier}</Meta>}
         {po.orderedAt && <Meta label="สั่งซื้อเมื่อ">{thaiDateTime(po.orderedAt)}{po.orderedBy && data.names.get(po.orderedBy) ? ` · ${data.names.get(po.orderedBy)}` : ''}</Meta>}
         {po.eta && stage !== 'cancelled' && <Meta label="คาดว่าของถึง"><span className={late ? 'font-semibold text-danger' : ''}>{thaiDateTime(po.eta)} น.</span></Meta>}
         {po.note && <Meta label="หมายเหตุ">{po.note}</Meta>}
@@ -262,7 +282,7 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
       <ul className="grid gap-2">
         {po.lines.map(l => (
           <LineRow key={l.id} line={l} canReceive={canOrderPurchase(role) && po.status === 'ordered' && stage !== 'closed'}
-            priceMode={canSetPurchasePrice(role) && stage !== 'cancelled' ? 'edit' : canSeePurchasePrice(role) ? 'view' : 'none'} busy={busy} run={run} />
+            priceMode={canPrice ? 'edit' : canSeePurchasePrice(role) ? 'view' : 'none'} pricing={pricing} busy={busy} run={run} />
         ))}
       </ul>
       {canSeePurchasePrice(role) && total !== null && <p className="font-semibold">รวมราคา {baht(total)} บาท</p>}
@@ -273,9 +293,10 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
 
       {mode === 'idle' && (
         <div className="flex flex-wrap gap-2">
-          {canOrder && po.status === 'pending' && <button type="button" className={primaryBtn} disabled={busy} onClick={() => setMode('order')}><IconCheck className="size-5" />บันทึกสั่งซื้อแล้ว</button>}
+          {canOrder && po.status === 'pending' && <button type="button" className={`${primaryBtn} w-full sm:w-auto`} disabled={busy} onClick={() => setMode('order')}><IconCheck className="size-5" />บันทึกสั่งซื้อแล้ว</button>}
           {canOrder && po.status === 'ordered' && <button type="button" className={secondaryBtn} disabled={busy} onClick={() => setMode('order')}>เลื่อนวันของถึง / แก้ร้าน</button>}
           {canIssue && stage === 'pending' && <button type="button" className={secondaryBtn} disabled={busy} onClick={() => setMode('edit')}><IconPencil className="size-5" />แก้รายการ</button>}
+          {canPrice && <button type="button" className={`${secondaryBtn} sm:hidden`} aria-expanded={pricing} onClick={() => setPricing(v => !v)}>{pricing ? 'ซ่อนช่องราคา' : total === null ? 'ใส่ราคา' : 'แก้ราคา'}</button>}
           {stage !== 'cancelled' && (<>
             <button type="button" className={secondaryBtn} onClick={() => void copy()}><IconClipboard className="size-5" />{copied ? 'คัดลอกแล้ว · วางใน LINE ได้เลย' : 'คัดลอกข้อความ LINE'}</button>
             <button type="button" className={secondaryBtn} onClick={() => void print()}><IconPrinter className="size-5" />พิมพ์ใบจัดซื้อ</button>
@@ -296,18 +317,20 @@ function Meta({ label, children }: { label: string; children: ReactNode }) {
   return <div className="flex min-w-0 gap-2"><dt className="shrink-0 text-muted">{label}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd></div>
 }
 
-function LineRow({ line: l, canReceive, priceMode, busy, run }: {
-  line: PurchaseOrder['lines'][number]; canReceive: boolean; priceMode: 'edit' | 'view' | 'none'; busy: boolean; run: Run
+function LineRow({ line: l, canReceive, priceMode, pricing, busy, run }: {
+  line: PurchaseOrder['lines'][number]; canReceive: boolean; priceMode: 'edit' | 'view' | 'none'; pricing: boolean; busy: boolean; run: Run
 }) {
   const received = !!l.receivedAt
   const label = (
     <span className="min-w-0 flex-1">
-      <span className="block font-semibold [overflow-wrap:anywhere]">{l.name}</span>
-      <span className="block text-muted">
-        {qtyText(l.qty)} {l.unit}{l.note ? ` · ${l.note}` : ''}
-        {received && l.receivedAt && <span className="text-ok"> · ได้รับแล้ว {thaiDateTime(l.receivedAt)} น.</span>}
-        {l.gone && <span> · รายการนี้ถูกลบจากงานแล้ว</span>}
+      <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{l.name}</span>
+        <span className="shrink-0 tabular-nums">{qtyText(l.qty)} {l.unit}</span>
       </span>
+      {l.note && <span className="block text-muted [overflow-wrap:anywhere]">{l.note}</span>}
+      {received && l.receivedAt && <span className="block text-ok">ได้รับแล้ว {thaiDateTime(l.receivedAt)} น.</span>}
+      {l.gone && <span className="block text-muted">รายการนี้ถูกลบจากงานแล้ว</span>}
+      {priceMode === 'edit' && !pricing && l.price !== null && <span className="block text-muted sm:hidden">ราคา {baht(l.price)} บาท</span>}
     </span>
   )
   return (
@@ -325,7 +348,7 @@ function LineRow({ line: l, canReceive, priceMode, busy, run }: {
           {label}
         </div>
       )}
-      {priceMode === 'edit' && <PriceInput key={`${l.id}:${l.price}`} line={l} busy={busy} run={run} />}
+      {priceMode === 'edit' && <div className={pricing ? '' : 'hidden sm:block'}><PriceInput key={`${l.id}:${l.price}`} line={l} busy={busy} run={run} /></div>}
       {priceMode === 'view' && <span className="text-muted sm:text-right">{l.price === null ? 'ยังไม่ใส่ราคา' : `${baht(l.price)} บาท`}</span>}
     </li>
   )
@@ -339,16 +362,16 @@ function PriceInput({ line: l, busy, run }: { line: PurchaseOrder['lines'][numbe
   const invalid = !!problem
   const changed = parsed !== l.price
   return (
-    <form className="flex flex-wrap items-center gap-2" onSubmit={e => {
+    <form className="flex flex-wrap items-center gap-2 sm:w-64" onSubmit={e => {
       e.preventDefault()
       if (invalid || !changed) return
       void run(async () => setPoPrice(l.id, parsed), parsed === null ? `ลบราคา "${l.name}" แล้ว` : `บันทึกราคา "${l.name}" ${baht(parsed)} บาท`)
     }}>
       <label htmlFor={id} className="sr-only">ราคารวมของ {l.name} (บาท)</label>
       <input id={id} inputMode="decimal" autoComplete="off" value={value} placeholder="ราคา (บาท)" aria-invalid={invalid}
-        onChange={e => setValue(asciiDigits(e.target.value).replace(/[^\d.,]/g, '').slice(0, 14))} className={`${fieldClass} w-36 text-right`} />
+        onChange={e => setValue(asciiDigits(e.target.value).replace(/[^\d.,]/g, '').slice(0, 14))} className={`${fieldClass} flex-1 text-right`} />
       <button type="submit" disabled={busy || invalid || !changed} className={secondaryBtn}>บันทึก</button>
-      {problem && <span role="alert" className="basis-full text-sm text-danger sm:basis-auto">{problem}</span>}
+      {problem && <span role="alert" className="basis-full text-sm text-danger">{problem}</span>}
     </form>
   )
 }

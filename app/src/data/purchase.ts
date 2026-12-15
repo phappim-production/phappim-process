@@ -74,6 +74,25 @@ export function isPoLate(po: PurchaseOrder, now: Date): boolean {
   return poStage(po) === 'ordered' && !!po.eta && new Date(po.eta).getTime() < now.getTime()
 }
 
+// เลยวันของถึงก่อน → งานใกล้กำหนดส่งก่อน · ใบที่จบแล้วเรียงใหม่ไปเก่า
+export function sortPurchaseOrders(orders: readonly PurchaseOrder[], now: Date): PurchaseOrder[] {
+  const rank = (o: PurchaseOrder) => isPoLate(o, now) ? 0 : ['pending', 'ordered'].includes(poStage(o)) ? 1 : 2
+  const issued = (o: PurchaseOrder) => new Date(o.issuedAt).getTime()
+  const due = (o: PurchaseOrder) => o.job?.due ?? '9999-12-31'
+  return [...orders].sort((a, b) => {
+    const r = rank(a)
+    if (r !== rank(b)) return r - rank(b)
+    if (r === 2) return issued(b) - issued(a) || b.id - a.id
+    return due(a).localeCompare(due(b)) || issued(a) - issued(b) || a.id - b.id
+  })
+}
+
+const squash = (text: string) => text.toLowerCase().replace(/\s+/g, '')
+export function poMatchesQuery(o: PurchaseOrder, query: string): boolean {
+  const q = squash(query)
+  return [o.docNo, o.job?.no, o.job?.customer, o.job?.jobName, o.supplier, ...o.lines.map(l => l.name)].some(x => !!x && squash(x).includes(q))
+}
+
 export async function loadPurchaseOrders({ jobId, prices }: { jobId?: string; prices: boolean }): Promise<PurchaseOrder[]> {
   const pos = await allRows<PoRow>((from, to) => {
     const base = db().from('purchase_orders').select(PO_COLUMNS)

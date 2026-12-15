@@ -284,10 +284,11 @@ export const WORK_END = '18:00'
 // ระบุ +07:00 จึงไม่เพี้ยนตามเขตเวลาเครื่อง
 export const thaiWorkEnd = (day: string) => new Date(`${day}T${WORK_END}:00+07:00`)
 
-export function isOverdue(j: Job, now: Date) {
+export type DueJob = { due: Date; phase: string }
+export function isOverdue(j: DueJob, now: Date) {
   return j.phase !== 'done' && thaiDay(j.due) < thaiDay(now)
 }
-export function isDueSoon(j: Job, now: Date) {
+export function isDueSoon(j: DueJob, now: Date) {
   const days = thaiDayDiff(j.due, now)
   return j.phase !== 'done' && days >= 0 && days <= 2
 }

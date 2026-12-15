@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buyableMaterials, draftPayload, draftProblem, isPoLate, parseAmount, parsePoQty, poLineText, poStage, poTotal, type PoLine, type PoMaterial, type PurchaseOrder } from './purchase'
+import { buyableMaterials, draftPayload, draftProblem, isPoLate, parseAmount, parsePoQty, poLineText, poMatchesQuery, poStage, poTotal, sortPurchaseOrders, type PoLine, type PoMaterial, type PurchaseOrder } from './purchase'
 
 const line = (over: Partial<PoLine> = {}): PoLine => ({
   id: 1, seq: 1, materialId: 10, name: 'ผ้าคอตตอน', qty: 60, unit: 'หลา', note: null, receivedAt: null, gone: false, price: null, ...over,
@@ -37,6 +37,33 @@ describe('สถานะใบจัดซื้อ', () => {
     expect(isPoLate(po(), new Date('2026-12-15T00:00:00Z'))).toBe(false)
     expect(isPoLate(po({ lines: [line({ receivedAt: 'x' })] }), after)).toBe(false)
     expect(isPoLate(po({ status: 'pending' }), after)).toBe(false)
+  })
+})
+
+describe('ลำดับและค้นหาใบจัดซื้อ', () => {
+  const now = new Date('2026-12-15T03:00:00Z')
+  const job = (due: string, over: object = {}) => ({ id: 'j', no: 'SC770001', customer: 'ร้านตัวอย่าง', jobName: 'เสื้อ วิ่งการกุศล', product: null, due, phase: 'materials', ...over })
+  const ids = (list: PurchaseOrder[]) => sortPurchaseOrders(list, now).map(o => o.id)
+
+  it('ของเลยวันถึงก่อน แล้วงานใกล้กำหนดส่ง แล้วใบที่จบแล้วใหม่ไปเก่า', () => {
+    expect(ids([
+      po({ id: 1, status: 'cancelled', issuedAt: '2026-12-10T03:00:00Z', job: job('2026-12-16') }),
+      po({ id: 2, status: 'pending', job: job('2027-01-10') }),
+      po({ id: 3, lines: [line({ receivedAt: 'x' })], issuedAt: '2026-12-12T03:00:00Z', job: job('2026-12-16') }),
+      po({ id: 4, status: 'pending', job: job('2026-12-17') }),
+      po({ id: 5, eta: '2026-12-14T03:00:00Z', job: job('2027-02-01') }),
+      po({ id: 6, job: job('2026-12-20') }),
+    ])).toEqual([5, 4, 6, 2, 3, 1])
+  })
+  it('กำหนดส่งวันเดียวกัน ใบที่ออกก่อนขึ้นก่อน · ไม่มีข้อมูลงานอยู่ท้าย', () => {
+    const pending = (id: number, issuedAt: string, due?: string) => po({ id, status: 'pending', issuedAt, job: due ? job(due) : null })
+    expect(ids([pending(1, '2026-12-14T03:00:00Z'), pending(2, '2026-12-14T05:00:00Z', '2026-12-20'), pending(3, '2026-12-14T04:00:00Z', '2026-12-20')])).toEqual([3, 2, 1])
+  })
+  it('ค้นได้ทั้งเลขใบ ลูกค้า ชื่องาน ร้าน วัตถุดิบ ไม่สนช่องว่างและตัวพิมพ์', () => {
+    const o = po({ docNo: 'SC770001/2', supplier: 'ร้านผ้า ก', job: job('2026-12-20') })
+    for (const q of ['sc 770001/2', 'ตัวอย่าง', 'เสื้อวิ่ง', 'ร้านผ้าก', 'คอตตอน', ' ']) expect(poMatchesQuery(o, q)).toBe(true)
+    expect(poMatchesQuery(o, 'ไม่มี')).toBe(false)
+    expect(poMatchesQuery(po({ job: null }), 'ร้านผ้า')).toBe(false)
   })
 })
 
