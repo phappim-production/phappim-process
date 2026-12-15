@@ -264,7 +264,9 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 
 Index เพิ่มใน `20261128000000`: `jobs (mockup_path)` · `jobs (confirmation_pdf_path)` · GIN `jobs (spec -> 'mockups')` · `mockup_views (image_path)` (ให้ `file_read_allowed` ไม่ไล่อ่านทั้งตาราง) · `events (at desc)` · `events (payload->>'parent')` เฉพาะ `job_split_from`
 
-Realtime ที่หน้าเว็บฟัง: `jobs`, `events`, `job_materials`, `job_material_photos`, `issues`, `sewing_machines`, `machine_assignments`, `machine_bookings` (`app/src/data/useFactoryData.ts` · รวมการโหลดใน 250 ms)
+Realtime ที่บอร์ดฟัง: `jobs`, `events`, `issues`, `job_materials`, `job_material_photos`, `job_plans`, `qc_results`, `outsource_runs`, `outsource_requests`, `sewing_machines`, `machine_assignments`, `machine_bookings` (`WATCH` ใน `app/src/data/boardPlan.ts` · รวมการเปลี่ยนใน 250 ms)
+
+บอร์ดโหลดเฉพาะส่วนที่ตารางหรือชนิด event นั้นกระทบ และเฉพาะงานที่เปลี่ยน · ชนิด event หรือตารางที่ไม่รู้จัก = โหลดทั้งบอร์ด · **เพิ่ม RPC ที่เปลี่ยนข้อมูลบนบอร์ดในตารางที่ไม่ได้อยู่ในรายการนี้ ต้องบันทึก `events` และเพิ่มชนิดนั้นใน `eventParts`**
 
 ## ไม่ใช้แล้ว (ยังอยู่ในฐานข้อมูล)
 `material_templates` + `job_materials.key` (รายการวัตถุดิบตอนนี้แอดมินพิมพ์เองต่องาน) · `stations.substeps` (เหลือแค่ขั้น lock และ `inspect` ที่ระบบใช้) · บทบาท supervisor + `profiles.section` · เวลามาตรฐานรายสถานี/ช่วง `stations.sla_days` / `big_qty` / `big_sla_days` / `warn_pct`, `sla_segments`, `delay_reports.segment_code` (ใช้เวลาผลิตทั้งงานแทน · `20261201000000`)

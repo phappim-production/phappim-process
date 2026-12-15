@@ -37,6 +37,19 @@ function installPageScript(loopback, sessionsByKey) {
     localStorage.setItem('sb-127-auth-token', JSON.stringify(sessionsByKey[key]))
     if (params.get('keep-station') !== '1') localStorage.removeItem('pp142.station')
   }
+  const joined = new Map()
+  // ส่งการเปลี่ยนแบบเดียวกับ Realtime ของจริงให้ช่องที่ฟังตารางนั้นอยู่ · คืนจำนวนช่องที่ได้รับ
+  window.__qaRealtime = ({ table, type, record, old }) => {
+    let sent = 0
+    for (const [topic, { socket, joinRef, changes }] of joined) {
+      const ids = changes.filter(c => c.table === table && (c.event === '*' || c.event === type)).map(c => c.id)
+      if (!ids.length || socket.readyState !== 1) continue
+      const data = { schema: 'public', table, type, commit_timestamp: new Date().toISOString(), columns: [], record: record ?? {}, old_record: old ?? {}, errors: null }
+      socket.onmessage?.(new MessageEvent('message', { data: JSON.stringify([joinRef, null, topic, 'postgres_changes', { ids, data }]) }))
+      sent++
+    }
+    return sent
+  }
   window.WebSocket = class LocalStubSocket {
     constructor() {
       this.readyState = 0
@@ -48,6 +61,8 @@ function installPageScript(loopback, sessionsByKey) {
     send(message) {
       const [joinRef, ref, topic, event, payload] = JSON.parse(message)
       const changes = (payload?.config?.postgres_changes ?? []).map((f, i) => ({ ...f, id: i + 1 }))
+      if (event === 'phx_join') joined.set(topic, { socket: this, joinRef, changes })
+      if (event === 'phx_leave') joined.delete(topic)
       const data = JSON.stringify([joinRef, ref, topic, 'phx_reply', {
         status: 'ok',
         response: { postgres_changes: event === 'phx_join' ? changes : [] },
