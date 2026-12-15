@@ -18,7 +18,7 @@ const sorts: readonly (readonly [CostSort, string])[] = [['total', 'ยอดส
 const EMPTY: Record<CostScope, string> = { done: 'ไม่มีงานที่เสร็จในช่วงนี้', active: 'ไม่มีงานที่กำลังผลิต', cancelled: 'ไม่มีงานที่ยกเลิกในช่วงนี้' }
 const PAGE = 50
 
-type Load = { key: string; nonce: number } & ({ status: 'ready'; list: JobCostSummary[] } | { status: 'error'; message: string })
+type Load = { key: string; nonce: number } & ({ status: 'ready'; list: JobCostSummary[]; refreshError: string | null } | { status: 'error'; message: string })
 
 function saveCsv(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
@@ -35,7 +35,7 @@ export function JobCostReport({ role }: { role: EmployeeRole }) {
   const [load, setLoad] = useState<Load | null>(null)
   const [nonce, setNonce] = useState(0)
   const { scope, days } = view
-  const [now] = useState(() => new Date())
+  const [now, setNow] = useState(() => new Date())
   const query = useMemo(() => costQuery({ scope, days }, now), [scope, days, now])
   const key = `${query.scope}:${query.from}:${query.to}`
 
@@ -43,13 +43,21 @@ export function JobCostReport({ role }: { role: EmployeeRole }) {
   useEffect(() => {
     let live = true
     loadJobCosts(query)
-      .then(list => { if (live) setLoad({ key, nonce, status: 'ready', list }) })
-      .catch((e: unknown) => { if (live) setLoad({ key, nonce, status: 'error', message: e instanceof Error ? e.message : 'โหลดรายงานไม่สำเร็จ' }) })
+      .then(list => { if (live) setLoad({ key, nonce, status: 'ready', list, refreshError: null }) })
+      .catch((e: unknown) => {
+        const message = e instanceof Error ? e.message : 'โหลดรายงานไม่สำเร็จ'
+        if (live) setLoad(prev => prev?.status === 'ready' && prev.key === key ? { ...prev, nonce, refreshError: message } : { key, nonce, status: 'error', message })
+      })
     return () => { live = false }
   }, [query, key, nonce])
+  useEffect(() => {
+    const onReturn = () => { if (document.visibilityState === 'visible') setNow(new Date()) }
+    document.addEventListener('visibilitychange', onReturn)
+    return () => document.removeEventListener('visibilitychange', onReturn)
+  }, [])
 
   const current = load?.key === key && load.nonce === nonce ? load : null
-  const show = (next: Partial<CostView>) => setView(v => ({ ...v, job: '', ...next }))
+  const show = (next: Partial<CostView>) => { setNow(new Date()); setView(v => ({ ...v, job: '', ...next })) }
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
@@ -65,6 +73,12 @@ export function JobCostReport({ role }: { role: EmployeeRole }) {
           <p role="alert" className="break-words font-medium text-danger">โหลดค่าใช้จ่ายไม่สำเร็จ · {current.message}</p>
           <button type="button" className={secondaryBtn} onClick={() => setNonce(n => n + 1)}>ลองอีกครั้ง</button>
         </Card>
+      )}
+      {current?.status === 'ready' && current.refreshError && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl bg-warn-soft p-3 text-warn">
+          <span className="min-w-0 flex-1 font-semibold">อัปเดตข้อมูลล่าสุดไม่สำเร็จ · ที่เห็นอาจไม่ใช่ล่าสุด ({current.refreshError})</span>
+          <button type="button" className={secondaryBtn} onClick={() => setNow(new Date())}>ลองอีกครั้ง</button>
+        </div>
       )}
       {current?.status === 'ready' && (current.list.length === 0
         ? <Card><CardHeader icon={IconCalculator} title={EMPTY[scope]} sub={scope === 'active' ? undefined : 'ลองเลือกช่วงที่ยาวขึ้น'} /></Card>
@@ -83,6 +97,8 @@ function CostList({ list, view, role, fileKey, onOpen }: {
   const totals = useMemo(() => costTotals(list), [list])
   const found = useMemo(() => sortCosts(findCosts(list, search), sort), [list, search, sort])
   const reach = Math.max(limit, first ? found.findIndex(s => s.job.id === first) + 1 : 0)
+  const rows = useRef<HTMLUListElement>(null)
+  useEffect(() => { if (first) rows.current?.querySelector(`[data-cost-job="${CSS.escape(first)}"]`)?.scrollIntoView({ block: 'start' }) }, [first])
   const incomplete = totals.partial + totals.none
   return (
     <>
@@ -90,7 +106,7 @@ function CostList({ list, view, role, fileKey, onOpen }: {
         <div className="col-span-2 grid sm:col-span-1"><ReportTile icon={IconCalculator} tone="brand" label="ค่าใช้จ่ายรวม (บาท)" value={baht(totals.total)}
           note={incomplete ? `อย่างน้อยเท่านี้ · ${incomplete} งานยังไม่มีราคาครบ` : `จาก ${totals.jobs} งาน`} /></div>
         <ReportTile icon={IconChart} tone="brand" label="เฉลี่ยต่อชิ้น (บาท)" value={totals.average === null ? '—' : pieceText(totals.average)}
-          note={totals.averageJobs ? `จาก ${totals.averageJobs} งานที่ราคาครบ · ไม่รวมงาน Develop` : 'ยังไม่มีงานที่ราคาครบ'} />
+          note={totals.averageJobs ? `จาก ${totals.averageJobs} งานที่ราคาครบ · ไม่รวมงาน Develop และงานที่แบ่งใบ` : 'ยังไม่มีงานที่ราคาครบ'} />
         <ReportTile icon={IconAlertCircle} tone={incomplete ? 'warn' : 'ok'} label="งานที่ราคายังไม่ครบ" value={`${incomplete} จาก ${totals.jobs}`}
           note={[totals.partial && `ขาดบางราคา ${totals.partial}`, totals.none && `ยังไม่มีข้อมูล ${totals.none}`, totals.repeated && `อาจนับซ้ำ ${totals.repeated}`].filter(Boolean).join(' · ') || 'ครบทุกงาน'} />
       </section>
@@ -111,9 +127,9 @@ function CostList({ list, view, role, fileKey, onOpen }: {
 
       {found.length === 0 ? <p role="status" className="text-muted">ไม่พบงานที่ตรงกับ "{search.trim()}"</p> : (
         <>
-          <ul className="grid gap-2">
+          <ul ref={rows} className="grid gap-2">
             {found.slice(0, reach).map(cost => (
-              <CostRow key={cost.job.id} cost={cost} role={role} open={view.job === cost.job.id} reveal={first === cost.job.id}
+              <CostRow key={cost.job.id} cost={cost} role={role} open={view.job === cost.job.id}
                 onToggle={() => onOpen(view.job === cost.job.id ? '' : cost.job.id)} />
             ))}
           </ul>
@@ -136,12 +152,10 @@ function CostList({ list, view, role, fileKey, onOpen }: {
   )
 }
 
-function CostRow({ cost, role, open, reveal, onToggle }: { cost: JobCostSummary; role: EmployeeRole; open: boolean; reveal: boolean; onToggle: () => void }) {
+function CostRow({ cost, role, open, onToggle }: { cost: JobCostSummary; role: EmployeeRole; open: boolean; onToggle: () => void }) {
   const { job } = cost
-  const row = useRef<HTMLLIElement>(null)
-  useEffect(() => { if (reveal) row.current?.scrollIntoView({ block: 'start' }) }, [reveal])
   return (
-    <li ref={row} data-cost-job={job.id} className="scroll-mt-4 rounded-2xl border border-line bg-card shadow-card">
+    <li data-cost-job={job.id} className="scroll-mt-4 rounded-2xl border border-line bg-card shadow-card">
       <button type="button" aria-expanded={open} onClick={onToggle} className="grid w-full gap-1.5 rounded-2xl p-4 text-left hover:bg-brand-soft/40">
         <span className="flex w-full items-start gap-3">
           <span className="min-w-0 flex-1 font-bold [overflow-wrap:anywhere]">{job.no}</span>

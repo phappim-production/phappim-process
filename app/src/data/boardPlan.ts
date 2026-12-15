@@ -74,6 +74,9 @@ export function planFor(table: string, change: Change): Plan {
 }
 
 const MINUTE = 60_000
+// เวลาผลิตเดินเองโดยไม่มีใครกด และสัญญาณอาจหายได้ · Realtime หลุดอยู่ = ไม่มีสัญญาณเลย ต้องโหลดทั้งบอร์ด
+export const tickPlan = (live: boolean): Plan => live ? plan(['jobs', 'sla']) : 'full'
+
 export const FULL_MAX_AGE_MS = 60 * MINUTE
 // การรับทราบม็อคอัพของสถานีอื่นไม่มีสัญญาณบอก จึงโหลดใหม่ตามอายุ
 export const UNSIGNALLED_MAX_AGE_MS = 10 * MINUTE

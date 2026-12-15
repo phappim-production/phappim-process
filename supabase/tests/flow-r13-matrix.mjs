@@ -94,6 +94,8 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
     const stockBill = 'stock-bills/matrix1.jpg'
     await rows("insert into private.file_objects (kind,path,size,content_type) values ('mockups',$1,40,'image/jpeg')", [stockBill])
     await rows("insert into private.file_objects (kind,path,size,content_type) values ('mockups','stock-bills/matrix0.jpg',40,'image/jpeg')")
+    const [stockPriced] = await rows("insert into public.stock_moves (item_id,type,qty,balance) values ($1,'receive',1,101) returning id", [stockItem.id])
+    await rows('insert into public.stock_costs (move_id, unit_price) values ($1, 10) returning move_id', [stockPriced.id])
     const [stockPhoto] = await rows("insert into public.stock_move_photos (move_id,path) values ($1,'stock-bills/matrix0.jpg') returning id", [stockReceive.id])
     const stock = [...production, 'admin']
     const [orderedItem] = await rows("insert into public.stock_items (kind,name,on_hand,ordered_at,order_eta) values ('fabric','ผ้าสั่งแล้วทดสอบสิทธิ์',0,now(),current_date + 3) returning id")
@@ -202,6 +204,8 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       stock_count_diff: [[...admin, 'manager'], ['2026-01-01', '2026-12-31']],
       save_stock_kind: [admin, [null, 'หมึกทดสอบสิทธิ์', 'ขวด']],
       set_stock_cost: [admin, [stockReceive.id, 10, 'ร้านทดสอบสิทธิ์']],
+      fix_stock_cost: [admin, [stockPriced.id, 12, 'ทดสอบสิทธิ์']],
+      stock_opening_unpriced: [admin, []],
       stock_unpriced: [[...stock, 'manager', 'qc', 'phase1', 'phase2', 'buyer'], []],
       mark_stock_ordered: [admin, [stockItem.id, orderEta]],
       cancel_stock_order: [admin, [orderedItem.id]],
@@ -248,7 +252,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 102)
+    assert.equal(result.length, 104)
     assert.deepEqual(discrepancies.filter(item => item.actor === 'buyer'), [])
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())

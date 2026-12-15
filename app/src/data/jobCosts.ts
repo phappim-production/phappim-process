@@ -8,7 +8,7 @@ export type CostLine = {
 }
 export type JobCost = {
   id: string; no: string; customer: string; job: string; product: string | null; qty: number; unit: string; phase: string
-  develop: boolean; finished_at: string | null; split_from: string | null; lines: CostLine[]
+  develop: boolean; finished_at: string | null; split_from: string | null; split_to: string[]; lines: CostLine[]
 }
 
 export const COST_GROUPS = ['stock', 'po', 'outsource', 'film', 'material', 'shipping', 'labor', 'other'] as const
@@ -56,19 +56,30 @@ export function repeatedLines(lines: readonly CostLine[]): ReadonlySet<CostLine>
   const paid = lines.filter(l => (l.amount ?? 0) > 0)
   const found = new Set<CostLine>()
   const mark = (a: CostLine, b: CostLine) => { found.add(a); found.add(b) }
+  const orders = paid.filter(l => l.source === 'po')
   const bought = paid.filter(l => l.source === 'po' || (l.source === 'expense' && l.category === 'material'))
   for (const stock of paid.filter(l => l.source === 'stock')) {
     for (const buy of bought) if (sameItem(lineName(stock), buy.item ?? buy.detail ?? '')) mark(stock, buy)
   }
-  for (const buy of bought.filter(l => l.source === 'expense' && l.item)) {
-    for (const po of bought) if (po.source === 'po' && plain(po.item ?? '') === plain(buy.item ?? '')) mark(buy, po)
+  for (const buy of bought.filter(l => l.source === 'expense')) {
+    for (const po of orders) {
+      const same = buy.item ? plain(po.item ?? '') === plain(buy.item) : buy.amount === po.amount || sameItem(lineName(po), buy.detail ?? '')
+      if (same) mark(buy, po)
+    }
+  }
+  for (const film of paid.filter(l => l.source === 'expense' && l.category === 'film')) {
+    for (const po of orders) if (/ฟิล์ม|film/i.test(po.item ?? '')) mark(film, po)
   }
   const typed = paid.filter(l => l.source === 'expense')
   typed.forEach((a, i) => typed.slice(i + 1).forEach(b => {
-    if (a.category === b.category && a.amount === b.amount && a.at === b.at && a.item === b.item && a.detail === b.detail) mark(a, b)
+    const oneUnlinked = !a.item !== !b.item
+    if (a.category === b.category && a.amount === b.amount && a.at === b.at && (oneUnlinked || (a.item === b.item && a.detail === b.detail))) mark(a, b)
   }))
   return found
 }
+
+// ของที่จ่ายก่อนแบ่งอยู่ที่ใบเดิมใบเดียว หารด้วยจำนวนของใบใดใบหนึ่งจึงไม่ใช่ต้นทุนต่อชิ้นจริง
+export const isSplit = (job: JobCost) => job.split_from !== null || job.split_to.length > 0
 
 export function summarizeJob(job: JobCost): JobCostSummary {
   const gaps = job.lines.filter(l => l.amount === null)
@@ -79,7 +90,7 @@ export function summarizeJob(job: JobCost): JobCostSummary {
   }).filter(g => g.lines.length > 0)
   return {
     job, gaps, total, groups, status: job.lines.length === 0 ? 'none' : gaps.length ? 'partial' : 'complete',
-    perPiece: gaps.length < job.lines.length && job.qty > 0 ? total / job.qty : null,
+    perPiece: gaps.length < job.lines.length && job.qty > 0 && !isSplit(job) ? total / job.qty : null,
     estimated: job.lines.some(l => l.estimated), repeated: repeatedLines(job.lines),
   }
 }
@@ -98,7 +109,7 @@ export type CostTotals = {
 
 // เฉลี่ยเฉพาะงานที่ราคาครบ ไม่อย่างนั้นงานที่ยังไม่ใส่ราคาจะดึงให้ดูถูกกว่าจริง
 export function costTotals(list: readonly JobCostSummary[]): CostTotals {
-  const full = list.filter(s => s.status === 'complete' && !s.job.develop && s.job.qty > 0)
+  const full = list.filter(s => s.status === 'complete' && !s.job.develop && !isSplit(s.job) && s.job.qty > 0)
   const pieces = full.reduce((n, s) => n + s.job.qty, 0)
   return {
     jobs: list.length, total: list.reduce((n, s) => n + satang(s.total), 0) / 100,
@@ -147,9 +158,9 @@ const jobCells = ({ job }: JobCostSummary) => [job.no, job.customer, job.job]
 
 export function jobsCsv(list: readonly JobCostSummary[]): string {
   return toCsv([
-    ['เลขงาน', 'ลูกค้า', 'ชื่องาน', 'งาน Develop', 'แบ่งจากใบ', 'จำนวน', 'หน่วย', 'สถานะงาน', 'วันที่เสร็จ', ...COST_GROUPS.map(g => `${COST_GROUP_LABEL[g]} (บาท)`),
+    ['เลขงาน', 'ลูกค้า', 'ชื่องาน', 'งาน Develop', 'แบ่งจากใบ', 'แบ่งไปใบ', 'จำนวน', 'หน่วย', 'สถานะงาน', 'วันที่เสร็จ', ...COST_GROUPS.map(g => `${COST_GROUP_LABEL[g]} (บาท)`),
       'รวมก่อน VAT (บาท)', 'ต่อชิ้น (บาท)', 'ความครบของราคา', 'ขาดราคา (รายการ)', 'มีราคาประมาณ', 'ตรวจว่าซ้ำไหม (รายการ)'],
-    ...list.map(s => [...jobCells(s), s.job.develop ? 'ใช่' : '', s.job.split_from, s.job.qty, s.job.unit, PHASE_LABEL(s.job.phase), csvDay(s.job.finished_at),
+    ...list.map(s => [...jobCells(s), s.job.develop ? 'ใช่' : '', s.job.split_from, s.job.split_to.join(' ') || null, s.job.qty, s.job.unit, PHASE_LABEL(s.job.phase), csvDay(s.job.finished_at),
       ...COST_GROUPS.map(g => {
         const found = s.groups.find(x => x.group === g)
         return found && found.gaps < found.lines.length ? found.total : null
@@ -172,5 +183,5 @@ export type CostQuery = { scope: CostScope; from: string | null; to: string | nu
 export async function loadJobCosts(q: CostQuery): Promise<JobCostSummary[]> {
   const r = await rpc<JobCost[]>('job_costs', 'job' in q ? { p_job: q.job } : { p_scope: q.scope, p_from: q.from, p_to: q.to }, { read: true })
   if (!r.ok) throw new Error(r.reason)
-  return (r.data ?? []).map(summarizeJob)
+  return (r.data ?? []).map(job => summarizeJob({ ...job, split_to: job.split_to ?? [] }))
 }

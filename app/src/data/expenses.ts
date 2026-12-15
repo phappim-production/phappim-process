@@ -36,6 +36,19 @@ export function draftForGap(gap: CostGap, today: string): ExpenseDraft | null {
   }
 }
 
+// รายการที่รอราคาในหมวดนี้ · ไม่บอกว่าเป็นค่าของรายการไหน = รายการนั้นขึ้นว่าขาดราคาต่อไปและถูกใส่ซ้ำทีหลัง
+export function gapChoices(gaps: readonly CostGap[], category: ExpenseCategory | ''): CostGap[] {
+  return category === 'outsource' || category === 'material' ? gaps.filter(g => g.source === category && g.ref !== null) : []
+}
+
+export function pricedElsewhere(gaps: readonly CostGap[], category: ExpenseCategory | ''): CostGap[] {
+  return category === 'material' || category === 'film' ? gaps.filter(g => g.source === 'po' || (g.source === 'stock' && category === 'material')) : []
+}
+
+export function linkGap(d: ExpenseDraft, gap: CostGap | null): ExpenseDraft {
+  return { ...d, run: gap?.source === 'outsource' ? gap.ref : null, material: gap?.source === 'material' ? gap.ref : null }
+}
+
 export function expenseProblem(d: ExpenseDraft): string | null {
   if (!d.category) return 'เลือกหมวดค่าใช้จ่าย'
   if (!d.amount.trim()) return 'ใส่จำนวนเงิน'

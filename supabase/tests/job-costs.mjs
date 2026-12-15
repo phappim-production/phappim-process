@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 
 export async function jobCostTests({ db, ok }) {
-  const file = '20261231370000_job_costs.sql'
-  try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
-  catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
+  for (const file of ['20261231370000_job_costs.sql', '20261231380000_job_cost_fixes.sql']) {
+    try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
+    catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
+  }
 
   const ids = { owner: 1, admin: 2, prod: 3, buy: 4, mgr: 5, qc: 6, staff: 7, sup: 8, off: 9 }
   const U = Object.fromEntries(Object.entries(ids).map(([k, n]) => [k, `00000000-0000-0000-0000-00000000ca0${n}`]))
@@ -164,6 +165,98 @@ export async function jobCostTests({ db, ok }) {
     ok('งานที่แบ่งหลังได้ฟิล์มไม่ขาดค่าฟิล์มซ้ำ', (await gaps(child)).every(g => g.source !== 'film') && (await costs(child)).split_from === 'SC-COST-FILM')
     await pass('ใส่ค่าฟิล์ม', U.admin, add(film, 'film', 800))
     ok('ใส่ค่าฟิล์มแล้วครบ', (await gaps(film)).length === 0)
+
+    const gapSources = async job => (await gaps(job)).map(g => g.source)
+    const d = await receive('SC-FIX-PO')
+    const button = await call(U.admin, `public.add_job_material('${d}', 'กระดุมหน้าร้าน', now() + interval '5 days')`)
+    const pending = await call(U.admin, `public.issue_purchase_order('${d}', '[{"material_id": ${button}, "qty": 60, "unit": "เม็ด"}]'::jsonb, 'ร้านกระดุม')`)
+    const pendingLine = (await one('select id from public.purchase_order_lines where po_id = $1', [pending.id])).id
+    ok('ใบรอสั่งที่ของยังไม่มาไม่นับ', (await costs(d)).lines.length === 0)
+    await call(U.admin, `public.check_material(${button}, true)`)
+    ok('ได้ของแล้วทั้งที่ใบยังรอสั่ง = ขาดราคา ไม่หายเงียบ', (await gapSources(d)).join() === 'po', JSON.stringify(await gaps(d)))
+    await call(U.buy, `public.set_po_price(${pendingLine}, 4500)`)
+    ok('ใส่ราคาในใบรอสั่งที่ได้ของแล้วนับเงิน', sum((await costs(d)).lines) === 4500 && (await gaps(d)).length === 0)
+
+    const g = await receive('SC-FIX-LINK')
+    const body = await call(U.admin, `public.add_job_material('${g}', 'ผ้าตัวเสื้อ', null, true)`)
+    const bodyCost = await call(U.buy, add(g, 'material', 1500, `, null, null, null, ${body}`))
+    await reject('วัตถุดิบที่ใส่ราคาแล้วผูกสต็อกไม่ได้ (กันนับซ้ำ)', U.admin, `public.set_material_stock(${body}, ${fabric}, 5)`, /ใส่ราคาในค่าใช้จ่ายของงานแล้ว/)
+    await call(U.admin, `public.check_material(${body}, false)`)
+    await call(U.admin, `public.issue_purchase_order('${g}', '[{"material_id": ${body}, "qty": 5, "unit": "หลา"}]'::jsonb, 'ร้านผ้า ก')`)
+    await call(U.admin, `public.check_material(${body}, true)`)
+    ok('ใส่ราคาเป็นค่าใช้จ่ายแล้วออกใบทีหลัง ไม่ขึ้นว่าขาดราคาซ้ำ', (await gaps(g)).length === 0 && sum((await costs(g)).lines) === 1500, JSON.stringify(await gaps(g)))
+    await call(U.buy, `public.void_job_expense(${bodyCost}, 'ใช้ราคาในใบ')`)
+    ok('ยกเลิกค่าใช้จ่ายแล้วใบกลับมาขาดราคา', (await gapSources(g)).join() === 'po')
+
+    const typo = await call(U.admin, `public.save_stock_item(null, 'fabric', 'ผ้าราคาผิด', 'แดง')`)
+    const wrong = await call(U.admin, `public.receive_stock(${typo}, 100, null, 'ร้านผ้า ก', 500)`)
+    const f = await receive('SC-FIX-PRICE')
+    await call(U.prod, `public.issue_stock(${typo}, 30, '${f}')`)
+    await call(U.admin, `public.count_stock(${typo}, 70)`)
+    for (const [who, uid] of [['ฝ่ายผลิต', U.prod], ['จัดซื้อ', U.buy], ['ผู้บริหาร', U.mgr], ['QC', U.qc], ['พนักงานสถานี', U.staff]]) {
+      await reject(`${who}แก้ราคาสต็อกไม่ได้`, uid, `public.fix_stock_cost(${wrong}, 50, 'พิมพ์ผิด')`, /บทบาทของคุณ/)
+    }
+    await reject('แก้ราคาต้องมีเหตุผล', U.admin, `public.fix_stock_cost(${wrong}, 50, ' ')`, /ใส่เหตุผล/)
+    await reject('แก้ราคาเท่าเดิมไม่ได้', U.admin, `public.fix_stock_cost(${wrong}, 500, 'พิมพ์ผิด')`, /เท่าเดิม/)
+    await reject('แก้ราคาติดลบไม่ได้', U.admin, `public.fix_stock_cost(${wrong}, -1, 'พิมพ์ผิด')`, /ใส่ราคาต่อ/)
+    await pass('แก้ราคาที่ใส่ผิดได้แม้เบิกและนับไปแล้ว', U.admin, `public.fix_stock_cost(${wrong}, 50, 'พิมพ์ผิด')`)
+    ok('แก้ราคาแล้วต้นทุนงานถูกต้อง ไม่ขึ้นว่าประมาณ', sum((await costs(f)).lines) === 1500 && (await costs(f)).lines[0].estimated === false)
+    const fixRow = await one('select old_price::float8 o, new_price::float8 n, reason, fixed_by::text who from public.stock_cost_fixes where move_id = $1', [wrong])
+    ok('เก็บราคาเดิม เหตุผล และคนแก้', fixRow?.o === 500 && fixRow.n === 50 && fixRow.reason === 'พิมพ์ผิด' && fixRow.who === U.admin, JSON.stringify(fixRow))
+    ok('ฝ่ายผลิตและจัดซื้อไม่เห็นประวัติแก้ราคา', [await call(U.prod, '(select count(*)::int from public.stock_cost_fixes)'), await call(U.buy, '(select count(*)::int from public.stock_cost_fixes)')].every(n => n === 0))
+    await db.exec('savepoint direct')
+    let blocked = ''
+    try { await db.query('update public.stock_costs set unit_price = 1 where move_id = $1', [wrong]) } catch (e) { blocked = e.message }
+    await db.exec('rollback to savepoint direct')
+    ok('แก้ตารางราคาตรงไม่ได้ แม้เพิ่งแก้ผ่านฟังก์ชัน', /แก้ตรงไม่ได้/.test(blocked), blocked)
+
+    const again = await call(U.admin, `public.save_stock_item(null, 'fabric', 'ผ้ารับใหม่', 'ฟ้า')`)
+    await call(U.admin, `public.receive_stock(${again}, 100, null, 'ร้านผ้า ก', 50)`)
+    const void2 = await call(U.admin, `public.receive_stock(${again}, 100, null, 'ร้านผ้า ก', 70)`)
+    const h = await receive('SC-FIX-VOID')
+    await call(U.prod, `public.issue_stock(${again}, 60, '${h}')`)
+    ok('ก่อนยกเลิกรับเข้าเป็นราคาจริง', (await costs(h)).lines[0].estimated === false)
+    await call(U.admin, `public.void_stock_move(${void2}, 'จำนวนผิด')`)
+    ok('ยกเลิกรับเข้าที่งานใช้ไปแล้ว ต้นทุนขึ้นว่าประมาณ', (await costs(h)).lines[0].estimated === true)
+    await reject('รับเข้าที่ยกเลิกแล้วแก้ราคาไม่ได้', U.admin, `public.fix_stock_cost(${void2}, 5, 'พิมพ์ผิด')`, /ถูกยกเลิกแล้ว/)
+
+    const open = await call(U.admin, `public.save_stock_item(null, 'fabric', 'ผ้ายอดตั้งต้น', 'เทา')`)
+    const opening = await call(U.admin, `public.count_stock(${open}, 100)`)
+    const waiting = async uid => {
+      await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${uid}', true)`)
+      const r = (await db.query('select move_id::int id from public.stock_opening_unpriced()')).rows
+      await db.exec('reset role')
+      return r.find(x => x.id === Number(opening))
+    }
+    ok('ยอดตั้งต้นที่ยังไม่ได้ใช้ ไม่ต้องใส่ราคา', !(await waiting(U.admin)))
+    await reject('ฝ่ายผลิตดูยอดตั้งต้นที่รอราคาไม่ได้', U.prod, '(select count(*) from public.stock_opening_unpriced())', /บทบาทของคุณ/)
+    const k = await receive('SC-FIX-COUNT')
+    await call(U.prod, `public.issue_stock(${open}, 30, '${k}')`)
+    ok('เบิกยอดตั้งต้นให้งานแล้ว ขึ้นรายการรอใส่ราคา', !!(await waiting(U.admin)) && (await gapSources(k)).join() === 'stock')
+    await reject('ยอดตั้งต้นยังไม่มีราคา แก้ราคาไม่ได้', U.admin, `public.fix_stock_cost(${opening}, 5, 'พิมพ์ผิด')`, /ยังไม่มีราคา/)
+    await pass('ใส่ราคายอดตั้งต้นโดยไม่ต้องมีร้าน', U.admin, `public.set_stock_cost(${opening}, 40)`)
+    ok('ยอดตั้งต้นมีราคาแล้ว งานคิดเงินได้และไม่รอใส่ราคาอีก', sum((await costs(k)).lines) === 1200 && (await gaps(k)).length === 0 && !(await waiting(U.admin)))
+    const extra = await call(U.admin, `public.count_stock(${typo}, 80)`)
+    await reject('นับเจอเกินหลังรับเข้าแล้ว ใส่ราคาไม่ได้', U.admin, `public.set_stock_cost(${extra}, 40)`, /ยอดตั้งต้น/)
+
+    const early = await receive('SC-FIX-FILM', 'dtf')
+    const filmRow = (await one(`select id from public.job_materials where job_id = $1 and key = 'dtf_film'`, [early])).id
+    await call(U.admin, `public.check_material(${filmRow}, true)`)
+    await call(U.mgr, `public.cancel_job('${early}', 'ลูกค้ายกเลิก')`)
+    ok('ได้ฟิล์มแล้วงานถูกยกเลิกก่อนปล่อย = ยังขาดค่าฟิล์ม', (await gapSources(early)).join() === 'film', JSON.stringify(await gaps(early)))
+    const own = await receive('SC-FIX-OWN', 'dtf')
+    await db.exec('alter table public.jobs disable trigger user')
+    await db.query(`update public.jobs set spec = '{"product":"svc_dtf","p":{"svc_dtf":{"film_source":"ลูกค้าส่งฟิล์มมาเอง"}}}', dtf_film_received_at = now() where id = $1`, [own])
+    await db.exec('alter table public.jobs enable trigger user')
+    ok('ลูกค้าส่งฟิล์มมาเอง ไม่ขาดค่าฟิล์ม', (await gaps(own)).length === 0, JSON.stringify(await gaps(own)))
+
+    const whole = await receive('SC-FIX-SPLIT', 'dtf')
+    await db.query(`update public.job_materials set checked_at = now() where job_id = $1`, [whole])
+    await db.query(`update public.jobs set phase = 'production', station_seq = 1, station_status = 'queued', dtf_film_ordered_at = now() - interval '1 day', dtf_film_received_at = null where id = $1`, [whole])
+    const part = await pass('แบ่งงานหลังสั่งฟิล์ม', U.admin, `public.split_job('${whole}', 40)::text`)
+    await db.query(`update public.jobs set dtf_film_received_at = now() + interval '1 minute' where id = any($1::uuid[])`, [[whole, part]])
+    ok('แบ่งงานระหว่างรอฟิล์ม ค่าฟิล์มขาดที่ใบเดิมใบเดียว', (await gapSources(whole)).includes('film') && !(await gapSources(part)).includes('film'))
+    ok('ใบเดิมบอกว่าแบ่งไปใบไหน', (await costs(whole)).split_to.join() === 'SC-FIX-SPLIT-2' && (await costs(part)).split_to.length === 0)
 
     await reject('รายงานไม่เลือกกลุ่มงาน', U.mgr, `public.job_costs('x')`, /เลือกกลุ่มงาน/)
     await reject('รายงานงานเสร็จต้องมีช่วงวันที่', U.mgr, `public.job_costs('done')`, /เลือกช่วงวันที่/)

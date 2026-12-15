@@ -24,7 +24,7 @@ export const PERMISSIONS: Permission[] = [
   { key: 'mockup_ack', name: 'ม็อคอัพกำกับสเปก: รับทราบสเปก', roles: { owner: true, production: true, supervisor: true, qc: 'QC + Packing', staff: 'สถานีที่จับคู่' } },
   { key: 'stock', name: 'สต็อกวัตถุดิบ: นับ · เบิก · คืน', roles: { owner: true, admin: 'นับ', production: true, qc: true, staff: 'คนประจำ QC + Packing' } },
   { key: 'stock_receive', name: 'สต็อกวัตถุดิบ: รับเข้า · ดูราคา', roles: { owner: true, manager: 'ดูราคา', admin: true, production: 'รับเข้า (ไม่ใส่ราคา)', qc: 'รับเข้า (ไม่ใส่ราคา)', staff: 'คนประจำ QC + Packing รับเข้า (ไม่ใส่ราคา)' } },
-  { key: 'stock_manage', name: 'สต็อกวัตถุดิบ: เพิ่มชนิดของ · ใส่ราคา · บันทึกสั่งซื้อ', roles: { owner: true, admin: true } },
+  { key: 'stock_manage', name: 'สต็อกวัตถุดิบ: เพิ่มชนิดของ · ใส่ราคา · แก้ราคา · บันทึกสั่งซื้อ', roles: { owner: true, admin: true } },
   { key: 'purchase_issue', name: 'ใบจัดซื้อ: ออกใบจากรายการวัตถุดิบ · แก้ · ยกเลิก', roles: { owner: true, admin: true, production: true } },
   { key: 'purchase_order', name: 'ใบจัดซื้อ: บันทึกสั่งซื้อแล้ว · วันของถึง · ได้รับของ', roles: { owner: true, admin: true, production: true, purchasing: true } },
   { key: 'purchase_price', name: 'ใบจัดซื้อ: ใส่ราคา · ดูราคา', roles: { owner: true, manager: 'ดูราคา', admin: true, purchasing: true } },

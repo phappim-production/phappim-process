@@ -50,6 +50,14 @@ function installPageScript(loopback, sessionsByKey) {
     }
     return sent
   }
+  // ฐานจริงยืนยันว่าเริ่มส่งการเปลี่ยนแล้วด้วยข้อความ system หลังเข้าช่องสำเร็จ
+  window.__qaConfirm = (topic, status, ms = 0) => setTimeout(() => {
+    for (const [name, { socket, joinRef }] of joined) {
+      if (topic && name !== topic) continue
+      const payload = { channel: name.replace('realtime:', ''), extension: 'postgres_changes', status, message: status }
+      socket.onmessage?.(new MessageEvent('message', { data: JSON.stringify([joinRef, null, name, 'system', payload]) }))
+    }
+  }, ms)
   window.WebSocket = class LocalStubSocket {
     constructor() {
       this.readyState = 0
@@ -68,6 +76,7 @@ function installPageScript(loopback, sessionsByKey) {
         response: { postgres_changes: event === 'phx_join' ? changes : [] },
       }])
       setTimeout(() => this.onmessage?.(new MessageEvent('message', { data })), 0)
+      if (event === 'phx_join' && changes.length && !window.__qaHoldConfirm) window.__qaConfirm(topic, 'ok', 60)
     }
     close() {
       this.readyState = 3

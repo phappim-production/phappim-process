@@ -5,10 +5,11 @@ import { setStockKinds, toNumber, toStockItem, toStockKind, toStockMove, type St
 
 export type StockJob = { id: string; no: string; customer: string; name: string }
 export type Supplier = { id: number; name: string; supplier: boolean }
-export type Unpriced = { move_id: number; item_id: number; qty: number; rolls: number | null; supplied: boolean; by: string | null; at: string }
+export type Unpriced = { move_id: number; item_id: number; qty: number; rolls: number | null; supplied: boolean; opening: boolean; by: string | null; at: string }
+export type PriceFix = { old_price: number; reason: string; at: string }
 export type StockData = {
   items: StockItem[]; moves: StockMove[]; prices: Map<number, number>; photos: Map<number, StockPhoto[]>; suppliers: Supplier[]
-  jobs: Map<string, StockJob>; names: Map<string, string>; kinds: StockKindInfo[]; unpriced: Unpriced[]; priceSuppliers: Map<number, number>
+  jobs: Map<string, StockJob>; names: Map<string, string>; kinds: StockKindInfo[]; unpriced: Unpriced[]; priceSuppliers: Map<number, number>; priceFixes: Map<number, PriceFix>
 }
 export type StockState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: StockData; loadedAt: Date }
 
@@ -41,37 +42,41 @@ export function loadStockKinds(): Promise<StockKindInfo[]> {
   return kindsOnce
 }
 
-function toUnpriced(r: Row): Unpriced {
+function toUnpriced(r: Row, opening: boolean): Unpriced {
   return {
     move_id: toNumber(r.move_id), item_id: toNumber(r.item_id), qty: toNumber(r.qty), rolls: r.rolls === null || r.rolls === undefined ? null : toNumber(r.rolls),
-    supplied: r.supplied === true,
+    supplied: opening || r.supplied === true, opening,
     by: typeof r.by === 'string' ? r.by : null, at: String(r.at ?? ''),
   }
 }
 
-async function load(withPrices: boolean, itemId: number | null): Promise<StockData> {
+async function load(withPrices: boolean, itemId: number | null, pricing: boolean): Promise<StockData> {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
   const db = supabase
-  const [kinds, items, moves, vendors, unpriced] = await Promise.all([
+  const [kinds, items, moves, vendors, unpriced, openings] = await Promise.all([
     fetchKinds(),
     db.from('stock_items').select(STOCK_ITEM_COLUMNS),
     (itemId === null ? movesQuery() : movesQuery().eq('item_id', itemId)).order('id', { ascending: false }).limit(HISTORY_LIMIT),
     db.from('vendors').select('id, name, kind, active'),
     db.rpc('stock_unpriced'),
+    pricing ? db.rpc('stock_opening_unpriced') : Promise.resolve({ data: [], error: null }),
   ])
-  for (const r of [items, moves, vendors, unpriced]) if (r.error) throw new Error(r.error.message)
+  for (const r of [items, moves, vendors, unpriced, openings]) if (r.error) throw new Error(r.error.message)
   const moveList = ((moves.data ?? []) as Row[]).map(toStockMove)
   const jobIds = [...new Set(moveList.map(m => m.job_id).filter((id): id is string => !!id))]
   const receiveIds = moveList.filter(m => m.type === 'receive').map(m => m.id)
-  const [jobs, prices, photos, names] = await Promise.all([
+  const pricedIds = moveList.filter(m => m.type === 'receive' || (m.type === 'count' && m.qty > 0)).map(m => m.id)
+  const [jobs, prices, photos, fixes, names] = await Promise.all([
     jobIds.length ? db.from('jobs').select('id, confirmation_no, customer_name, job_name').in('id', jobIds) : Promise.resolve({ data: [], error: null }),
-    withPrices && receiveIds.length ? db.from('stock_costs').select('move_id, unit_price, supplier_id').in('move_id', receiveIds) : Promise.resolve({ data: [], error: null }),
+    withPrices && pricedIds.length ? db.from('stock_costs').select('move_id, unit_price, supplier_id').in('move_id', pricedIds) : Promise.resolve({ data: [], error: null }),
     withPrices && receiveIds.length ? db.from('stock_move_photos').select('id, move_id, path').in('move_id', receiveIds).is('removed_at', null).order('id') : Promise.resolve({ data: [], error: null }),
+    withPrices && pricedIds.length ? db.from('stock_cost_fixes').select('move_id, old_price, reason, fixed_at').in('move_id', pricedIds).order('id') : Promise.resolve({ data: [], error: null }),
     staffNames.get().catch(() => new Map<string, string>()),
   ])
   if (jobs.error) throw new Error(jobs.error.message)
   if (prices.error) throw new Error(prices.error.message)
   if (photos.error) throw new Error(photos.error.message)
+  if (fixes.error) throw new Error(fixes.error.message)
   const photoMap = new Map<number, StockPhoto[]>()
   for (const r of (photos.data ?? []) as Row[]) {
     const p = { id: toNumber(r.id), move_id: toNumber(r.move_id), path: String(r.path ?? '') }
@@ -84,7 +89,8 @@ async function load(withPrices: boolean, itemId: number | null): Promise<StockDa
     priceSuppliers: new Map(((prices.data ?? []) as Row[]).filter(r => r.supplier_id !== null && r.supplier_id !== undefined)
       .map(r => [toNumber(r.move_id), toNumber(r.supplier_id)])),
     kinds,
-    unpriced: ((unpriced.data ?? []) as Row[]).map(toUnpriced),
+    unpriced: [...((unpriced.data ?? []) as Row[]).map(r => toUnpriced(r, false)), ...((openings.data ?? []) as Row[]).map(r => toUnpriced(r, true))],
+    priceFixes: new Map(((fixes.data ?? []) as Row[]).map(r => [toNumber(r.move_id), { old_price: toNumber(r.old_price), reason: String(r.reason ?? ''), at: String(r.fixed_at ?? '') }])),
     photos: photoMap,
     suppliers: ((vendors.data ?? []) as Row[]).filter(r => r.active !== false)
       .map(r => ({ id: toNumber(r.id), name: String(r.name ?? ''), supplier: r.kind === 'supplier' })),
@@ -98,20 +104,20 @@ async function load(withPrices: boolean, itemId: number | null): Promise<StockDa
 let channelSeq = 0
 
 // เลือกดูประวัติรายการเดียว = ดึงเฉพาะรายการนั้น ไม่กรองจาก 300 รายการล่าสุดของทุกรายการ
-export function useStock(withPrices: boolean, itemId: number | null) {
+export function useStock(withPrices: boolean, itemId: number | null, pricing: boolean) {
   const [state, setState] = useState<StockState>({ status: 'loading' })
   const seq = useRef(0)
   const refresh = useCallback(async () => {
     const mine = ++seq.current
     try {
-      const data = await load(withPrices, itemId)
+      const data = await load(withPrices, itemId, pricing)
       if (mine === seq.current) setState({ status: 'ready', data, loadedAt: new Date() })
     } catch (e) {
       if (mine !== seq.current) return
       const message = e instanceof Error && /fetch|network/i.test(e.message) ? 'เชื่อมต่อระบบไม่ได้ ตรวจอินเทอร์เน็ตแล้วกดลองอีกครั้ง' : 'โหลดสต็อกไม่สำเร็จ กดลองอีกครั้ง'
       setState(prev => prev.status === 'ready' ? prev : { status: 'error', message })
     }
-  }, [withPrices, itemId])
+  }, [withPrices, itemId, pricing])
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => void refresh(), 0)

@@ -146,6 +146,47 @@ try {
     await t.waitText('ร้าน ร้านเทปจำลอง · 500 บาท/ลัง · รวม 1,000 บาท')
   })
 
+  await step('admin-fixes-wrong-price', async () => {
+    await t.clickButton('แก้ราคา', { exact: true })
+    await t.waitText('ราคาเดิม 500 บาท/ลัง')
+    await fill('ราคาใหม่ต่อลัง', '500')
+    await fill('เหตุผลที่แก้', 'พิมพ์ผิด')
+    await t.clickButton('บันทึกราคาใหม่', { exact: true, inside: '[role="dialog"]' })
+    await t.waitText('ราคานี้เท่าเดิมอยู่แล้ว')
+    await fill('ราคาใหม่ต่อลัง', '450')
+    await t.waitText('รวม 900 บาท')
+    await t.screenshot('qa-stock-kinds-fix-price')
+    await t.clickButton('บันทึกราคาใหม่', { exact: true, inside: '[role="dialog"]' })
+    await t.waitText('450 บาท/ลัง · รวม 900 บาท')
+    await t.waitText('แก้ราคาจาก 500 บาท/ลัง')
+    const f = (await sql('select old_price::float8 o, new_price::float8 n, reason from public.stock_cost_fixes'))[0]
+    assert.deepEqual({ ...f }, { o: 500, n: 450, reason: 'พิมพ์ผิด' })
+  })
+
+  await step('admin-prices-opening-count-after-use', async () => {
+    const item = await rpc('admin1', 'save_stock_item', { p_id: null, p_kind: 'fabric', p_name: 'ผ้ายอดตั้งต้น', p_variant: 'เทา', p_roll_m: null, p_reorder_at: 0, p_active: true })
+    await rpc('admin1', 'count_stock', { p_item: item, p_qty: 100 })
+    const job = await rpc('admin1', 'receive_job', {
+      p_confirmation_no: 'SC-OPENING', p_customer_name: 'ร้านทดสอบ', p_job_name: 'เสื้อทีม', p_product_type_code: 'tshirt', p_qty: 10, p_unit: 'ตัว', p_due_date: plusDays(30),
+      p_route_code: 'plain', p_confirmation_pdf_path: null, p_spare_qty: 0, p_confirmation_rev: 0, p_spec: {}, p_needs_sample: false })
+    await t.goto('admin1', '#/stock', 375)
+    await t.waitText('สต็อกวัตถุดิบ')
+    assert.ok(!(await bodyText()).includes('รอใส่ราคา'), 'ยังไม่ได้ใช้ ไม่ต้องถามราคา')
+    await rpc('prod1', 'issue_stock', { p_item: item, p_qty: 30, p_job: job, p_reason: null, p_note: null })
+    await t.goto('admin1', '#/stock', 375)
+    await t.waitText('ยอดตั้งต้น 100 หลา')
+    await t.clickButton(/ผ้ายอดตั้งต้น.*ใส่ราคา/, { inside: 'section[aria-label="รับของแล้ว รอใส่ราคา"]' })
+    await t.waitText('ใส่ราคายอดตั้งต้น')
+    assert.ok(!(await t.ev(() => document.querySelector('[role="dialog"]').innerText)).includes('ร้านที่ซื้อ'))
+    await fill('ราคาต่อหลา', '40')
+    await t.screenshot('qa-stock-kinds-opening-price-375')
+    assert.ok(await overflow() <= 0)
+    await t.clickButton('บันทึกราคา', { exact: true, inside: '[role="dialog"]' })
+    await t.waitGone('รับของแล้ว รอใส่ราคา')
+    const [cost] = await rpc('manager', 'job_costs', { p_job: job })
+    assert.equal(Number(cost.lines[0].amount), 1200)
+  })
+
   await step('admin-marks-ordered-everyone-sees-waiting', async () => {
     await rpc('prod1', 'count_stock', { p_item: ink, p_qty: 1, p_note: null })
     await t.goto('admin1', '#/stock', 1440)
@@ -177,7 +218,7 @@ try {
     await t.clickButton('ส่วนต่างตอนนับ', { exact: true })
     await waitFor(async () => /หาย 10 ม้วน/.test(await bodyText()), 'รายงานบอกเทปหาย 10 ม้วน', 10000)
     const text = await bodyText()
-    assert.ok(/หาย 69\.44 บาท/.test(text), 'มูลค่าของหาย = 10 ม้วน × (500 ÷ 72)')
+    assert.ok(/หาย 62\.50 บาท/.test(text), 'มูลค่าของหาย = 10 ม้วน × (450 ÷ 72)')
     await t.screenshot('qa-stock-kinds-diff')
   })
 
@@ -199,6 +240,13 @@ try {
       await new Promise(r => setTimeout(r, 500))
       out.push([`${who}-${width}`, await overflow()])
       if (width === 375 && who === 'admin1') await t.screenshot('qa-stock-kinds-375')
+      const covered = await t.ev(() => {
+        const range = document.createRange()
+        range.selectNodeContents(document.querySelector('main h1, h1'))
+        const right = range.getBoundingClientRect().right
+        return [...document.querySelectorAll('button[aria-label="ชนิดของ"], button[aria-label="เพิ่มรายการ"]')].some(b => b.getBoundingClientRect().left < right)
+      })
+      assert.equal(covered, false, `ปุ่มทับหัวข้อที่ ${width}`)
       const small = await t.ev(() => [...document.querySelectorAll('[role="group"][aria-label="หมวด"] button')].map(b => b.getBoundingClientRect().height).filter(h => h < 47.5))
       assert.deepEqual(small, [])
     }

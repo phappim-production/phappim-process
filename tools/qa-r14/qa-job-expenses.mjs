@@ -79,7 +79,7 @@ try {
       await open('buyer', `#/expenses?id=${job}`, size)
       await t.waitText('ยังขาดราคา 5 รายการ')
       assert.deepEqual((await gapSources()).sort(), ['film', 'material', 'outsource', 'po', 'stock'])
-      await t.waitText('แอดมินใส่ราคารับเข้าที่หน้าสต็อก')
+      await t.waitText('แอดมินใส่ราคาที่หน้าสต็อก')
       await okLayout()
       await t.screenshot(`expenses-gaps-${size[0]}`, { fullPage: true })
     })
@@ -154,6 +154,28 @@ try {
     return 'ยกเลิกแล้วกลับมาอยู่ในรายการที่ขาด'
   })
 
+  await step('free-form-asks-which-gap', async () => {
+    await t.clickButton('บันทึกค่าใช้จ่าย')
+    await t.clickButton('วัตถุดิบ', { inside: '[data-expense-form]' })
+    await t.waitText('จะนับเงินซ้ำ')
+    assert.equal(await t.ev(() => !!document.querySelector('[aria-label="เป็นค่าของรายการไหน"]')), false, 'วัตถุดิบไม่มีรายการรอราคาแล้ว ไม่ต้องถาม')
+    await t.clickButton('จ้างบริษัทนอก', { inside: '[data-expense-form]' })
+    await t.fillInput(AMOUNT, '2,500.50')
+    await submit()
+    await t.waitText('เลือกว่าเป็นค่าของรายการไหน')
+    await okLayout()
+    await t.screenshot('expenses-which-gap-375', { fullPage: true })
+    await t.clickButton(/บริษัทตัดเย็บตัวอย่าง/, { inside: '[data-expense-form]' })
+    await submit()
+    await t.waitText('บันทึกจ้างบริษัทนอก 2,500.50 บาทแล้ว')
+    await t.waitText('ยังขาดราคา 3 รายการ')
+    const rows = await sql("select id, outsource_run_id is not null linked, payee, voided_at is null live from public.job_expenses where job_id = $1 and category = 'outsource' order by id", [job])
+    assert.deepEqual(rows.map(r => [r.linked, r.payee, r.live]), [[true, 'บริษัทตัดเย็บตัวอย่าง', false], [true, 'บริษัทตัดเย็บตัวอย่าง', true]])
+    await call('buyer', 'void_job_expense', { p_expense: rows[1].id, p_reason: 'คืนค่าเดิมให้ขั้นถัดไป' })
+    await open('buyer', `#/expenses?id=${job}`, SIZES[0])
+    await t.waitText('ยังขาดราคา 4 รายการ')
+  })
+
   await step('po-gap-link', async () => {
     assert.ok(await gapButton('po', 'ใส่ราคาที่ใบจัดซื้อ'))
     await t.waitText('ผ้าคอตตอน 32')
@@ -211,7 +233,7 @@ try {
       await waitFor(() => t.ev(id => !!document.querySelector(`a[href="#/expenses?id=${id}"]`), job), `ลิงก์ในรายละเอียดงาน ${size[0]}`)
     }
     await t.ev(id => document.querySelector(`a[href="#/expenses?id=${id}"]`).click(), job)
-    await t.waitText('ใส่ราคารับเข้าที่หน้าสต็อก')
+    await t.waitText('ใส่ราคาที่หน้าสต็อก')
     await t.screenshot('expenses-admin-1440', { fullPage: true })
   })
 

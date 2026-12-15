@@ -247,10 +247,40 @@ try {
     await rpc('prod1', 'set_job_plan', { p_job: waiting, p_start: new Date(Date.now() + 3600_000).toISOString(), p_finish: new Date(Date.now() + 9 * 86_400_000).toISOString() })
     await quiet(live)
     stack.setConfig({ failTables: [] })
+    await delay(32_000)
+    await sameAsFresh('#/board')
     await rpc('prod1', 'set_machine_status', { p_machine_code: 'SN-007', p_status: 'broken', p_note: 'รออะไหล่', p_repair_eta: new Date(Date.now() + 2 * 86_400_000).toISOString() })
     await quiet(live)
     await sameAsFresh('#/board')
-    return 'ส่วนที่อ่านไม่ได้รอบก่อนถูกโหลดซ้ำในรอบถัดไป'
+    return 'ส่วนที่อ่านไม่ได้ถูกโหลดซ้ำเองใน 30 วินาที ไม่ต้องรอคนกด'
+  })
+
+  await step('change-before-realtime-confirms', async () => {
+    const unsignalled = async (action) => {
+      listeners.delete(live)
+      await action()
+      await delay(300)
+      listeners.add(live)
+    }
+    await live.ev(() => { window.__qaHoldConfirm = true; location.hash = '#/stock' })
+    await quiet(live)
+    await live.ev(() => { location.hash = '#/board' })
+    await live.waitText('SC77001')
+    await quiet(live, 3000)
+    await unsignalled(() => rpc('staff_single', 'close_issue', { p_job: held }).catch(() => rpc('prod1', 'close_issue', { p_job: held })))
+    await clearRequests(live)
+    await live.ev(() => { window.__qaHoldConfirm = false; window.__qaConfirm(null, 'ok') })
+    const asked = board(await quiet(live))
+    await sameAsFresh('#/board')
+    return `ฐานยืนยันช้า งานที่เปลี่ยนก่อนยืนยันไม่ค้าง · ${asked.length} คำขอ`
+  })
+
+  await step('subscription-error-shows-offline', async () => {
+    await live.ev(() => window.__qaConfirm(null, 'error'))
+    await live.waitText('ขาดการเชื่อมต่อ')
+    await live.ev(() => window.__qaConfirm(null, 'ok'))
+    await live.waitGone('ขาดการเชื่อมต่อ')
+    await quiet(live)
   })
 
   await step('warm-return-to-board', async () => {

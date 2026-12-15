@@ -16,7 +16,7 @@ export function toRevision(r: RevisionFlagRow): JobRevision {
 export function attachRevisions(jobs: Job[], rows: RevisionFlagRow[]): Job[] {
   const byJob = new Map(rows.map(r => [r.job_id, toRevision(r)]))
   return jobs.map(j => {
-    const revision = byJob.get(j.id)
+    const revision = j.phase === 'done' ? undefined : byJob.get(j.id)
     if (revision) return { ...j, revision }
     if (!j.revision) return j
     const { revision: _gone, ...rest } = j

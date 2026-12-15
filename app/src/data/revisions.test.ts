@@ -25,6 +25,10 @@ describe('ใบยืนยันฉบับแก้', () => {
     expect('revision' in b).toBe(false)
   })
 
+  it('งานเสร็จแล้วไม่แสดงใบแก้ แม้ข้อมูลรอบก่อนยังมีอยู่', () => {
+    expect(attachRevisions([{ ...job, phase: 'done' }], [row])[0].revision).toBeUndefined()
+  })
+
   it('ต้องรับทราบเมื่อสถานีที่งานอยู่ยังไม่กด · กดแล้วหรืองานไม่อยู่สถานีไม่ต้อง', () => {
     const revised = { ...job, revision: toRevision(row) }
     expect(needsRevisionAck(revised)).toBe(true)
