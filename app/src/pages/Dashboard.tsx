@@ -1,4 +1,5 @@
 import { materialsOutlook } from '../data/materialsCheck'
+import { jobMatchesQuery } from '../data/jobSearch'
 import { serviceLabel } from '../data/service'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { decideBoardJob, fetchBoardJob, rpc, useFactoryData, type FactoryData } from '../data/useFactoryData'
@@ -227,10 +228,9 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
   const forecast = useMemo(() => simulate(allJobs, now, undefined, floor), [allJobs, now, floor])
 
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase()
     return jobs.filter(j => {
       if (route !== 'all' && j.route !== route) return false
-      if (q && !`${j.no} ${j.customer} ${j.product}`.toLowerCase().includes(q)) return false
+      if (!jobMatchesQuery(j, query)) return false
       if (j.phase === 'done' && j.delivered && now.getTime() - j.delivered.at.getTime() > 3 * 86_400_000) return false
       switch (filter) {
         case 'overdue': return isOverdue(j, now)

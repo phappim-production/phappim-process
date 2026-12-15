@@ -75,6 +75,7 @@ export type Job = {
   no: string
   customer: string
   product: string
+  jobName?: string
   productCode?: string
   unit: string
   qty: number

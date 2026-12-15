@@ -1,6 +1,7 @@
 import { serviceLabel } from '../data/service'
 import { DONE_SEARCH_MIN, doneLabel, type DoneJobHit } from '../data/doneJobs'
 import { useDoneJobSearch } from '../data/useDoneJobSearch'
+import { matchBoardJobs } from '../data/jobSearch'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ROUTES, STATION_NAME, STATUS_NAME, isFilmLate, isWaitingFilm, type Job } from '../proto/model'
 import { duration, shortDate, stageSteps, stageText } from '../proto/format'
@@ -17,11 +18,7 @@ export default function JobFinder({ jobs, now, onOpen }: Props) {
   const boardIds = useMemo(() => jobs.map(j => j.id), [jobs])
   const { searchable, loading: doneLoading, hits: doneHits, error: doneError } = useDoneJobSearch(q, boardIds)
 
-  const matches = useMemo(() => {
-    const s = q.trim().toLowerCase().replace(/\s+/g, '')
-    if (!s) return []
-    return jobs.filter(j => `${j.no}${j.customer}${j.product}`.toLowerCase().replace(/\s+/g, '').includes(s)).slice(0, 6)
-  }, [jobs, q])
+  const matches = useMemo(() => matchBoardJobs(jobs, q), [jobs, q])
 
   const nothing = !matches.length && (!searchable || (!doneLoading && !doneError && !doneHits.length))
   const openDone = (h: DoneJobHit) => { setFocus(false); onOpen(h.id) }
@@ -53,7 +50,7 @@ export default function JobFinder({ jobs, now, onOpen }: Props) {
               else if (e.key === 'Enter' && doneHits[0]) openDone(doneHits[0])
               if (e.key === 'Escape') setFocus(false)
             }}
-            placeholder="พิมพ์เลขที่ใบยืนยัน เช่น SC691520 หรือชื่อลูกค้า · ค้นงานที่เสร็จแล้วได้"
+            placeholder="พิมพ์เลขที่ใบยืนยัน เช่น SC691520 ชื่อลูกค้า หรือชื่องาน · ค้นงานที่เสร็จแล้วได้"
             className="w-full rounded-2xl border-2 border-line bg-paper/50 pt-3 pb-4 pr-12 pl-12 text-base outline-none transition placeholder:text-muted/70 focus:border-brand focus:bg-card focus:ring-4 focus:ring-brand/10"
             aria-label="ค้นหางาน" autoComplete="off" inputMode="search"
           />
