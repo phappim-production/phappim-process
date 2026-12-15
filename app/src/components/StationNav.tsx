@@ -34,7 +34,7 @@ export function StationRail({ columns, counts, urgent, station, onPick }: {
   // งานทุกงานผ่านขั้นรอผลิตก่อนเข้าสถานีแรก
   const waiting = columns.filter(c => c.key === 'materials')
   const others = columns.filter(c => !numbered(c.key) && c.key !== 'materials')
-  const chip = (key: ColumnKey | 'all', name: string) => {
+  const chip = (key: ColumnKey | 'all', name: string, low = false) => {
     const on = station === key
     const Icon = isStation(key) ? STATION_ICON[key] : key === 'done' ? IconCheck : IconFactory
     const theme = isStation(key) ? STATION_THEME[key] : null
@@ -43,7 +43,7 @@ export function StationRail({ columns, counts, urgent, station, onPick }: {
     return (
       <li key={key} className="shrink-0">
         <button type="button" onClick={() => onPick(key)} aria-pressed={on}
-          className={`flex min-h-12 items-center gap-1.5 rounded-xl border-2 px-2.5 py-1 text-center sm:min-h-16 sm:min-w-20 sm:flex-col sm:justify-center sm:gap-0.5 sm:py-1.5 ${on ? `border-transparent ${theme?.solid ?? 'bg-brand'} text-white` : 'border-line bg-card hover:border-brand'}`}>
+          className={`flex min-h-12 items-center gap-1.5 rounded-xl border-2 px-2.5 py-1 text-center ${low ? '' : 'sm:min-h-16 sm:min-w-14 sm:flex-col sm:justify-center sm:gap-0.5 sm:px-1.5 sm:py-1.5 lg:min-w-20 lg:px-2.5'} ${on ? `border-transparent ${theme?.solid ?? 'bg-brand'} text-white` : 'border-line bg-card hover:border-brand'}`}>
           <span className="flex items-center gap-1 text-sm font-semibold">
             {numbered(key) && <span className={`grid size-5 place-items-center rounded-full text-xs ${on ? `bg-white ${theme?.text ?? 'text-brand'}` : `${theme?.soft ?? 'bg-brand-soft'} ${theme?.text ?? 'text-brand'}`}`}>{STATION_ORDER.indexOf(key) + 1}</span>}
             <Icon className={`size-4 ${on ? '' : theme?.text ?? ''}`} />
@@ -65,7 +65,7 @@ export function StationRail({ columns, counts, urgent, station, onPick }: {
         {stations.map(s => chip(s, columns.find(c => c.key === s)!.name))}
         {/* จอกว้าง: สถานีตามลำดับอยู่แถวเดียว ตัวอย่าง/ข้างนอก/เสร็จขึ้นแถวใหม่ แทนการล้นกลางแถว */}
         {others.length > 0 && <li aria-hidden className="hidden md:-my-1 md:block md:basis-full" />}
-        {others.map(c => chip(c.key, c.name))}
+        {others.map(c => chip(c.key, c.name, true))}
       </ol>
     </nav>
   )

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { seedFromConfirmation } from '../data/mockupSheets'
 import { supabase } from '../lib/supabase'
 import { rpc } from '../data/useFactoryData'
@@ -30,6 +30,18 @@ const NEW_CONFIRMATION_FORM = '/confirmation?new=1'
 
 const EMPTY: ReceiveDraft = { no: '', rev: 0, customer: '', jobName: '', product: '', qty: 0, spare: 0, due: '', route: null, needsSample: null, develop: false, spec: {} }
 
+type ReceiveField = 'form' | 'no' | 'customer' | 'product' | 'qty' | 'due' | 'route' | 'sample' | 'signed'
+type Missing = { field: ReceiveField; text: string }
+
+// ช่องที่ล็อกจากใบยืนยันแก้ที่หน้านี้ไม่ได้ จึงพาไปปุ่มเปิดฟอร์มในข้อ 1 แทน
+function goToField(field: ReceiveField) {
+  const control = (f: ReceiveField) => document.querySelector<HTMLElement>(
+    `[data-receive-field="${f}"]:is(a, button), [data-receive-field="${f}"] :is(input, select):not(:disabled)`)
+  const el = control(field) ?? control('form')
+  el?.scrollIntoView({ block: 'center' })
+  el?.focus({ preventScroll: true })
+}
+
 // PDF ที่ลูกค้าเซ็นไม่บังคับ แนบทีหลังได้ที่รายละเอียดงาน
 export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
   onClose: () => void; onDone: (no: string) => void
@@ -44,6 +56,7 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<DraftRow[] | null>(null)
+  const [draftsFailed, setDraftsFailed] = useState(false)
   const [picked, setPicked] = useState('')
   const [openingForm, setOpeningForm] = useState(false)
   const [seedWarning, setSeedWarning] = useState<{ no: string; reason: string } | null>(null)
@@ -74,7 +87,7 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
       .eq('status', 'draft').order('updated_at', { ascending: false }).limit(100)
       .then(({ data, error: e }) => {
         if (!alive) return
-        if (e) { setDrafts([]); return }
+        if (e) { setDrafts([]); setDraftsFailed(true); return }
         const rows = (data ?? []) as DraftRow[]
         setDrafts(rows)
         const first = draftId ? rows.find(r => r.id === draftId) : undefined
@@ -120,16 +133,20 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
   const recipeIssue = product ? sewRecipeProblem(route, floor.needsOf(product.code)) : null
   // ใบที่เลือกจากรายการ ระบบจับคู่ใบกับงานด้วยเลขที่ใบ · เปลี่ยนเลขแล้วใบเดิมค้างในรายการและรับซ้ำได้
   const noLocked = !!picked && fromForm
+  const yearProblem = specYearProblem(draft)
+  const need = (when: boolean, field: ReceiveField, text: string): Missing[] => (when ? [{ field, text }] : [])
   const missingJob = [
-    !draft.no.trim() && 'เลขที่ใบยืนยัน', !draft.customer.trim() && 'ชื่อลูกค้า', !product && 'ประเภทสินค้า',
-    draft.qty <= 0 && !cutAll && 'จำนวน',
-    specYearProblem(draft) && `ปีของ${specYearProblem(draft)}ในใบยืนยัน (${FORM_LOCK_REASON})`,
-    draft.spec.product === 'svc_sew' && !specProduct(draft.spec) && 'สินค้าที่จะเย็บ (เลือกในฟอร์มใบยืนยัน)',
-  ].filter(Boolean) as string[]
-  const missingDue = [!draft.due && 'กำหนดส่ง', yearOutOfRange(draft.due) && 'ปีของกำหนดส่ง (ใช้ ค.ศ.)'].filter(Boolean) as string[]
+    ...need(!draft.no.trim(), 'no', 'เลขที่ใบยืนยัน'), ...need(!draft.customer.trim(), 'customer', 'ชื่อลูกค้า'),
+    ...need(!product, 'product', 'ประเภทสินค้า'), ...need(draft.qty <= 0 && !cutAll, 'qty', 'จำนวน'),
+    ...need(!!yearProblem, 'form', `ปีของ${yearProblem}ในใบยืนยัน (${FORM_LOCK_REASON})`),
+    ...need(draft.spec.product === 'svc_sew' && !specProduct(draft.spec), 'form', 'สินค้าที่จะเย็บ (เลือกในฟอร์มใบยืนยัน)'),
+  ]
+  const missingDue = [...need(!draft.due, 'due', 'กำหนดส่ง'), ...need(yearOutOfRange(draft.due), 'due', 'ปีของกำหนดส่ง (ใช้ ค.ศ.)')]
   const missing = [
-    ...missingJob, ...missingDue, !route && 'เส้นทางผลิต', draft.needsSample === null && 'ขึ้นตัวอย่างหรือไม่', pdf && pdfIssue && 'ไฟล์ใบยืนยันที่ลูกค้าเซ็น',
-  ].filter(Boolean) as string[]
+    ...missingJob, ...missingDue, ...need(!route, 'route', 'เส้นทางผลิต'), ...need(draft.needsSample === null, 'sample', 'ขึ้นตัวอย่างหรือไม่'),
+    ...need(!!pdf && !!pdfIssue, 'signed', 'ไฟล์ใบยืนยันที่ลูกค้าเซ็น'),
+  ]
+  const noDrafts = drafts?.length === 0 && !fromForm
 
   async function readJson(file: File | undefined) {
     if (!file) return
@@ -198,19 +215,21 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
   )
   return (
     <Dialog title="รับงานเข้าโรงงาน" icon={IconInbox} onClose={onClose} wider>
-      <div className="mt-4 grid gap-4">
-        <Step n={1} title="เลือกใบยืนยัน" done={fromForm} note={fromForm ? undefined : 'หรือกรอกเองในข้อ 2'}>
-          <label className={label}><span className="sr-only">ใบยืนยันที่บันทึกเข้าระบบแล้ว</span>
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-4">
+        <Step n={1} title="เลือกใบยืนยัน" done={fromForm} note={fromForm || noDrafts ? undefined : 'หรือกรอกเองในข้อ 2'}>
+          {noDrafts && <p role={draftsFailed ? 'alert' : undefined} className={draftsFailed ? 'font-medium text-danger' : 'text-muted'}>{draftsFailed ? 'โหลดรายการใบยืนยันไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่' : 'ยังไม่มีใบที่บันทึกเข้าระบบ · เลือกวิธีรับงาน'}</p>}
+          {!noDrafts && <label className={label}><span className="sr-only">ใบยืนยันที่บันทึกเข้าระบบแล้ว</span>
             <select value={picked} onChange={e => pickDraft(drafts?.find(r => r.id === e.target.value))} className={fieldClass} disabled={!drafts}>
               <option value="">{!drafts ? 'กำลังโหลดใบยืนยัน…' : drafts.length ? `เลือกใบยืนยัน (${drafts.length} ใบรอรับเข้า)` : 'ยังไม่มีใบที่บันทึกเข้าระบบ'}</option>
               {drafts?.map(d => <option key={d.id} value={d.id}>{draftLabel(d)}</option>)}
             </select>
-          </label>
+          </label>}
           {jsonNote && <p role={jsonNote.ok ? 'status' : 'alert'} className={`rounded-xl px-3 py-2 text-sm font-medium ${jsonNote.ok ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn'}`}>{jsonNote.text}</p>}
           <div className="grid gap-2 sm:grid-cols-2">
-            <a href={NEW_CONFIRMATION_FORM} target={formInSameWindow() ? undefined : "_blank"} rel="noopener" className={`${secondaryBtn} text-center`}>เปิดฟอร์มใบยืนยัน (ใบใหม่)</a>
-            <button type="button" className={secondaryBtn} disabled={!picked || openingForm} onClick={() => void openInForm()}
-              title={picked ? undefined : 'เลือกใบยืนยันก่อน'}>{openingForm ? 'กำลังเปิดใบยืนยัน…' : picked ? 'แก้ใบนี้ในฟอร์ม' : 'แก้ใบในฟอร์ม (เลือกใบก่อน)'}</button>
+            <a data-receive-field={picked ? undefined : 'form'} href={NEW_CONFIRMATION_FORM} target={formInSameWindow() ? undefined : "_blank"} rel="noopener" className={`${secondaryBtn} text-center`}>เปิดฟอร์มใบยืนยัน (ใบใหม่)</a>
+            {noDrafts ? <button type="button" className={secondaryBtn} onClick={() => goToField('no')}>กรอกเองที่นี่ (ข้อ 2)</button>
+              : <button type="button" data-receive-field={picked ? 'form' : undefined} className={secondaryBtn} disabled={!picked || openingForm} onClick={() => void openInForm()}
+                title={picked ? undefined : 'เลือกใบยืนยันก่อน'}>{openingForm ? 'กำลังเปิดใบยืนยัน…' : picked ? 'แก้ใบนี้ในฟอร์ม' : 'แก้ใบในฟอร์ม (เลือกใบก่อน)'}</button>}
           </div>
           <details className="text-sm text-muted">
             <summary className="flex min-h-12 cursor-pointer items-center font-medium text-brand">มีไฟล์ .json ที่บันทึกจากฟอร์ม? แนบแทนได้</summary>
@@ -223,19 +242,19 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
 
         <Step n={2} title="ข้อมูลงาน" done={missingJob.length === 0} note={fromForm ? 'ช่องที่มีกุญแจมาจากใบยืนยัน แก้ได้ที่ฟอร์ม' : undefined} noteId="form-locked">
           <div className="grid gap-3 sm:grid-cols-3">
-            <label className={`${label} sm:col-span-2`}><LockLabel locked={noLocked}>เลขที่ใบยืนยัน</LockLabel>
+            <label data-receive-field="no" className={`${label} sm:col-span-2`}><LockLabel locked={noLocked}>เลขที่ใบยืนยัน</LockLabel>
               <input value={draft.no} onChange={e => set('no', e.target.value)} placeholder="เช่น SC691451" className={fieldClass} disabled={noLocked} aria-describedby={noLocked ? 'form-locked' : undefined} />
             </label>
             <label className={label}>แก้ไขครั้งที่
               <input {...numericText} value={draft.rev || ''} placeholder="ใบแรกเว้นว่าง" onChange={e => set('rev', Number(digitsOnly(e.target.value)) || 0)} className={fieldClass} />
             </label>
-            <label className={`${label} sm:col-span-3`}>ชื่อลูกค้า / บริษัท
+            <label data-receive-field="customer" className={`${label} sm:col-span-3`}>ชื่อลูกค้า / บริษัท
               <input value={draft.customer} onChange={e => set('customer', e.target.value)} className={fieldClass} />
             </label>
             <label className={`${label} sm:col-span-3`}>ชื่องาน
               <input value={draft.jobName} onChange={e => set('jobName', e.target.value)} placeholder="ไม่ใส่ = ใช้ชื่อสินค้า" className={fieldClass} />
             </label>
-            <label className={`${label} sm:col-span-3`}><LockLabel locked={productLocked}>ประเภทสินค้า</LockLabel>
+            <label data-receive-field="product" className={`${label} sm:col-span-3`}><LockLabel locked={productLocked}>ประเภทสินค้า</LockLabel>
               <select value={draft.product} onChange={e => { const v = e.target.value; setDraft(d => ({ ...d, ...pickProduct(d, v) })); setError('') }} className={fieldClass} disabled={!products || productLocked} aria-describedby={productLocked ? 'form-locked' : undefined}>
                 <option value="">{products ? 'เลือกสินค้า' : 'กำลังโหลดรายการสินค้า…'}</option>
                 {products?.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
@@ -243,7 +262,7 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
             </label>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <label className={label}><LockLabel locked={fromForm}>จำนวน{unit ? ` (${unit})` : ''}</LockLabel>
+            <label data-receive-field="qty" className={label}><LockLabel locked={fromForm}>จำนวน{unit ? ` (${unit})` : ''}</LockLabel>
               <input {...numericText} value={draft.qty || ''} placeholder={cutAll ? COUNT_PENDING : undefined} onChange={e => set('qty', Number(digitsOnly(e.target.value)) || 0)} className={fieldClass} disabled={fromForm} aria-describedby={fromForm ? 'form-locked' : undefined} />
             </label>
             <label className={label}>ผลิตเผื่อเสีย
@@ -256,7 +275,7 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
 
         <Step n={3} title="กำหนดส่ง" done={missingDue.length === 0}>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-start">
-            <div className={label}>
+            <div data-receive-field="due" className={label}>
               <DateInput label="กำหนดส่ง" value={draft.due} onChange={v => set('due', v)} />
               {dueTime && <span className={hint}>เวลานัดส่ง {dueTime} น. (จากใบยืนยัน)</span>}
             </div>
@@ -271,7 +290,7 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
         </Step>
 
         <Step n={4} title="เส้นทางผลิต" done={!!route} note={fixedRoute ? undefined : 'แอดมินเลือกเองทุกงาน'}>
-          <label className={label}><span className="sr-only">เส้นทางผลิต</span>
+          <label data-receive-field="route" className={label}><span className="sr-only">เส้นทางผลิต</span>
             <select value={route ?? ''} onChange={e => { const v = (e.target.value || null) as RouteCode | null; setDraft(d => ({ ...d, ...pickRoute(d, v, productLocked) })); setError('') }} className={fieldClass}
               disabled={!!fixedRoute} aria-describedby={fixedRoute ? 'route-fixed' : serviceBlocked ? 'route-service-hint' : undefined}>
               <option value="">เลือกเส้นทางผลิตของงานนี้</option>
@@ -291,7 +310,7 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
 
         {/* ขึ้นตัวอย่างเฉพาะงานที่ลูกค้าจ่ายค่าตัวอย่าง · ไม่มีค่าตั้งต้น ต้องเลือกเอง */}
         <Step n={5} title="ขึ้นตัวอย่าง" done={draft.needsSample !== null} note="ตามที่ตกลงกับลูกค้าในใบยืนยัน">
-          <fieldset className="grid gap-2 sm:grid-cols-3">
+          <fieldset data-receive-field="sample" className="grid gap-2 sm:grid-cols-3">
             <legend className="sr-only">ขึ้นตัวอย่าง (ตามที่ตกลงกับลูกค้าในใบยืนยัน)</legend>
             {([[true, false, 'ขึ้นตัวอย่าง', 'ลูกค้าจ่ายค่าตัวอย่าง · ขึ้นตัวอย่างก่อนผลิตจริง'], [true, true, 'ขึ้นตัวอย่าง (งาน Develop)', 'ทำตัวอย่างอย่างเดียว · ลูกค้ายืนยันผ่าน = งานเสร็จ ไม่ผลิตจริง'], [false, false, 'ไม่ขึ้นตัวอย่าง', 'เข้าสถานีแรกผลิตจริงทันที']] as const).map(([v, dev, title, text]) => {
               const on = draft.needsSample === v && draft.develop === dev
@@ -306,16 +325,28 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
         </Step>
 
         <Step n={6} title="ใบยืนยันที่ลูกค้าเซ็นครบ" done={!!pdf && !pdfIssue} note="ไม่บังคับ · ยังไม่เซ็น แนบทีหลังได้ที่รายละเอียดงาน">
-          <label className={label}><span className={hint}>PDF หรือรูปถ่าย/สแกน ไม่เกิน 20 MB</span>
+          <label data-receive-field="signed" className={label}><span className={hint}>PDF หรือรูปถ่าย/สแกน ไม่เกิน 20 MB</span>
             <FilePick accept={SIGNED_ACCEPT} chosen={pdf?.name ?? ''} onPick={f => { setPdf(f ?? null); setError('') }} />
             {pdf && pdfIssue && <span role="alert" className="text-sm text-danger">{pdfIssue}</span>}
           </label>
         </Step>
 
         {/* sticky ยึดขอบในของ padding กล่อง จึงต้องเลื่อนลงเท่า p-5 ไม่อย่างนั้นเนื้อหาลอดใต้แถบปุ่ม */}
-        <div className="sticky -bottom-5 -mx-5 -mb-5 grid gap-2 border-t border-line bg-card px-5 pt-3 pb-5">
+        <div className="sticky -bottom-5 -mx-5 -mb-5 grid grid-cols-[minmax(0,1fr)] gap-2 border-t border-line bg-card px-5 pt-3 pb-5">
           {error && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 font-medium text-danger">{error}</p>}
-          {missing.length > 0 && !saving && <p id="receive-missing" className="text-sm font-medium text-warn">ยังขาด {missing.length} อย่าง: {missing.join(' · ')}</p>}
+          {missing.length > 0 && !saving && (
+            <div id="receive-missing" className="flex items-center gap-2 font-medium text-warn">
+              <span className="shrink-0 text-sm">ยังขาด {missing.length} อย่าง: </span>
+              <span className="scroll-thin -mr-5 flex min-w-0 flex-1 gap-2 overflow-x-auto pr-5 sm:mr-0 sm:flex-wrap sm:pr-0">
+                {missing.map((m, i) => (
+                  <Fragment key={m.text}>
+                    {i > 0 && <span className="sr-only"> · </span>}
+                    <button type="button" onClick={() => goToField(m.field)} className="min-h-12 shrink-0 rounded-xl border border-warn/40 bg-warn-soft px-3 text-left sm:shrink">{m.text}</button>
+                  </Fragment>
+                ))}
+              </span>
+            </div>
+          )}
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
             <button type="button" className={secondaryBtn} onClick={onClose}>ยกเลิก</button>
             <button type="button" className={primaryBtn} disabled={missing.length > 0 || !!saving} onClick={() => void submit()}

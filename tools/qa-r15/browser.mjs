@@ -337,7 +337,7 @@ async function languageChecks() {
           })
           if (role === 'staff_qc' && width === 375 && hash === '#/board') {
             await waitFor(() => t.ev(() => {
-              const filters = [...document.querySelectorAll('details')].find(el => el.innerText.includes('ตัวกรองเพิ่มเติม'))
+              const filters = [...document.querySelectorAll('details')].find(el => el.innerText.includes('ตัวกรอง'))
               if (!filters) return false
               filters.open = true
               filters.scrollIntoView({ block: 'center' })

@@ -169,7 +169,7 @@ try {
         }
         await checkRail(show)
         if (!show && ['multi', 'staffQc', 'unassigned', 'qc'].includes(role) && width === 768) {
-          await button('ตัวกรองเพิ่มเติม', 'summary', true)
+          await button('ตัวกรอง', 'summary', true)
           await button('ทั้งโรงงาน', 'button')
           await see(outsideText, 'nav[aria-label="เลือกสถานี"]')
           await checkRail(true)
