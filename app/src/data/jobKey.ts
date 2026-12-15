@@ -13,7 +13,7 @@ export function jobKey(j: Job): string {
   ].join('|')
 }
 
-type Change = { new?: unknown; old?: unknown }
+export type Change = { new?: unknown; old?: unknown }
 const text = (row: unknown, key: string) => {
   const v = typeof row === 'object' && row !== null ? (row as Record<string, unknown>)[key] : undefined
   return typeof v === 'string' && v ? v : undefined

@@ -116,7 +116,7 @@ function DevelopSource({ orderId, source, review, canOpen }: { orderId: number; 
 }
 
 export function JobActions({ job: j, queueHead, role, myStations = [], version, now, refresh: reloadBoard, vendors = [], onCancelled }: {
-  job: Job; queueHead?: Job; role: EmployeeRole; myStations?: StationCode[]; version: string | number; now: Date; refresh: () => Promise<void>; vendors?: Vendor[]
+  job: Job; queueHead?: Job; role: EmployeeRole; myStations?: StationCode[]; version: string | number; now: Date; refresh: (job?: string) => Promise<void>; vendors?: Vendor[]
   onCancelled?: (text: string) => void
 }) {
   const [detail, setDetail] = useState<{ shape: string; data?: Detail; error?: string } | null>(null)
@@ -140,7 +140,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
   }, [shape, version, id, station, phase, stockPulse, fromDevelop])
 
   // คำสั่งที่ไม่ได้ส่ง p_job (รับของกลับ แนบไฟล์) ก็ต้องทำให้รายละเอียดงานนี้โหลดใหม่
-  const refresh = async () => { touchJob(id); await reloadBoard() }
+  const refresh = async () => { touchJob(id); await reloadBoard(id) }
 
   // ฟังก์ชันส่วนใหญ่รับ p_job · check_material รับ id ของรายการวัตถุดิบแทน
   async function act(name: string, args: Record<string, unknown>, ok: Word | string, withJob = true) {
