@@ -307,12 +307,14 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
       await refresh()
     }} />
   )
-  const receiveBar = canReceive && (
-    <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={() => { setReceived(null); setDraftId(undefined); setReceiving(true) }}
-        className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-700">
-        <IconInbox className="size-5" />รับงานใหม่
-      </button>
+  const receiveButton = canReceive && (
+    <button type="button" onClick={() => { setReceived(null); setDraftId(undefined); setReceiving(true) }}
+      className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl bg-brand px-4 font-semibold text-white hover:bg-brand-700 sm:px-5">
+      <IconInbox className="size-5" />รับงานใหม่
+    </button>
+  )
+  const receiveNotes = canReceive && (
+    <div className="flex flex-wrap items-center gap-2 empty:hidden">
       {received && <p role="status" className="rounded-xl bg-ok-soft px-3 py-2 font-medium text-ok">ส่งงาน {received} เข้าโรงงานแล้ว{receivedWhere(allJobs, received)}</p>}
       <ConfirmationOutbox onReceive={id => { setReceived(null); setDraftId(id); setReceiving(true) }} onRevised={refresh} />
     </div>
@@ -351,9 +353,9 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid max-w-[1400px] grid-cols-1 gap-5 p-4 sm:p-6">
-          <PageHeader title="ภาพรวมการผลิต" today={today} updated={loadedAt} />
+          <PageHeader title="ภาพรวมการผลิต" today={today} updated={loadedAt} primary={receiveButton} />
           {linkNotice}{doneNotice}{approvals}
-          {receiveBar}
+          {receiveNotes}
           <Overview initialView={overviewView} jobs={jobs} now={now} forecast={forecast} onOpen={setOpenId} />
         </div>
         {drawer}
@@ -380,10 +382,10 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
     // ทั้งหน้าเลื่อนทีเดียว (ไม่ซ้อนกล่องเลื่อน) · แท็บหลักติดด้านบนให้สลับได้ทุกเมื่อ
     <div data-scroll="dashboard" className="min-h-0 flex-1 overflow-y-auto">
      <div className="mx-auto flex max-w-[1400px] flex-col gap-4 p-4 sm:p-6">
-      <PageHeader title={myScope.titleT ?? myScope.title} today={today} updated={loadedAt} compact={!!focusStation}
+      <PageHeader title={myScope.titleT ?? myScope.title} today={today} updated={loadedAt} compact={!!focusStation} primary={receiveButton}
         action={oneStation && focusStation ? <button type="button" className={`${secondaryBtn} px-3 sm:hidden`} onClick={() => setStation('all')}><IconFactory className="size-5 shrink-0" /><Tr th="ทุกสถานี" /></button> : undefined} />
       {linkNotice}{doneNotice}{approvals}
-      {receiveBar}
+      {receiveNotes}
       {/* หน้าคิว/บอร์ด: มือถือย่อการ์ดตัวเลขเหลือแถวเตี้ย รายการงานจึงขึ้นในจอแรก */}
       {!focusStation && <RoleSummary compact scope={myScope} jobs={allJobs} machines={machines} now={now}
         onPick={(t, v) => {
@@ -446,18 +448,19 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
                 onSewStart={myScope.canSew && myScope.tabs.includes('sewing') ? (id, noted) => { setTab('sewing'); setSewFocus(f => ({ view: 'work', pick: id, noted, n: f.n + 1 })) } : undefined} machines={machineUse(allJobs, data.stationMachines, focusStation)} myStations={myScope.pressStations} now={now} call={call} reload={refresh} onOpen={setOpenId} />
             </ErrorBoundary>
           ) : (<>
-          <Card className="grid gap-2 p-3 sm:p-4">
-            <label className="relative min-w-0">
+          <div className="flex flex-wrap items-start gap-2">
+            <label className="relative min-w-0 flex-1">
               <span className="sr-only">{tx('ค้นหางาน')}</span>
               <IconSearch className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" />
               <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={tx('ค้นหาเลขที่ใบยืนยัน ลูกค้า หรือสินค้า')}
-                className={`${filterField} pl-10`} />
+                className={`${filterField} pl-10 text-ellipsis`} />
             </label>
-            <details>
-              <summary className="min-h-12 cursor-pointer rounded-xl px-3 py-3 font-medium text-brand hover:bg-paper">
-                <Tr th={hasFilters ? 'ตัวกรองเพิ่มเติม · กำลังใช้ตัวกรอง' : 'ตัวกรองเพิ่มเติม'} />
+            <details className="group open:basis-full">
+              <summary title={hasFilters ? tx('ตัวกรองเพิ่มเติม · กำลังใช้ตัวกรอง') : undefined}
+                className={`min-h-12 cursor-pointer rounded-xl border px-3 py-2.5 font-semibold text-brand hover:bg-brand-soft ${hasFilters ? 'border-brand bg-brand-soft' : 'border-line bg-card'}`}>
+                <Tr inline th="ตัวกรอง" />{hasFilters && <span className="sr-only"> · {tx('ตัวกรองเพิ่มเติม · กำลังใช้ตัวกรอง')}</span>}
               </summary>
-              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+              <div className="mt-2 hidden gap-3 rounded-2xl border border-line bg-card p-3 group-open:grid sm:grid-cols-2 sm:p-4">
                 {scoped && myScope.allowFactory && (
                   <div className="sm:col-span-2">
                     <ViewSwitch label={tx('ขอบเขตงาน')} value={wholeFactory ? 'all' : 'mine'} onChange={v => {
@@ -482,8 +485,8 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
                 </label>
               </div>
             </details>
-          </Card>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          </div>
+          <div className={station === 'all' && !hasFilters && !query ? 'sr-only' : 'flex flex-wrap items-center justify-between gap-2'}>
             <p className="font-semibold" role="status">
               {tx('{where} · {n} งาน', { where: { th: station === 'all' ? 'ทุกสถานี' : COLUMNS.find(c => c.key === station)?.name ?? '' }, n: visibleCount })}
             </p>
@@ -536,11 +539,11 @@ function RoleSummary({ scope, jobs, machines, now, onPick, compact }: {
 }) {
   const tiles = useMemo(() => roleSummary(scope.summary, jobs.filter(j => jobInScope(j, scope)), jobs, machines, now),
     [scope, jobs, machines, now])
-  const dense = compact || scope.summary === 'staff' || scope.summary === 'qc'
+  const dense = scope.summary === 'staff' || scope.summary === 'qc'
   return (
-    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+    <div className={`grid grid-cols-2 gap-2 ${compact ? 'md:grid-cols-4' : 'sm:gap-3 lg:grid-cols-4'}`}>
       {tiles.map(t => (
-        <StatTile key={t.key} icon={SUMMARY_ICON[t.icon]} label={t.label} value={t.value} note={t.note} tone={t.tone} dense={dense}
+        <StatTile key={t.key} icon={SUMMARY_ICON[t.icon]} label={t.label} value={t.value} note={t.note} tone={t.tone} dense={dense} slim={compact}
           onClick={t.tab && scope.tabs.includes(t.tab) ? () => onPick(t.tab!, t.sewingView) : undefined} />
       ))}
     </div>
@@ -554,20 +557,20 @@ function OfflineText({ at }: { at: string }) {
 }
 
 // compact: มือถือมีหัวสถานีสีบอกชื่อสถานีอยู่แล้ว ชื่อหน้าซ้ำจึงซ่อนไว้ให้ปุ่มงานขึ้นในจอแรก
-function PageHeader({ title, today, updated, compact, action }: { title: string | Word; today: string; updated: Date; compact?: boolean; action?: ReactNode }) {
+function PageHeader({ title, today, updated, compact, action, primary }: { title: string | Word; today: string; updated: Date; compact?: boolean; action?: ReactNode; primary?: ReactNode }) {
   const tx = useT()
+  const lang = useLang()
   const head = typeof title === 'string' ? { th: title } : title
-  return (
-    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 sm:items-baseline">
-      <h1 className={`min-w-0 text-2xl font-bold ${compact ? 'sr-only sm:not-sr-only' : ''}`}><Tr inline th={head.th} vars={head.vars} /></h1>
-      {action}
-      <div className="text-sm text-muted">
-        {/* วันที่ยาวแบบไทย (วันเสาร์ที่ … พ.ศ.) คนพม่าอ่านไม่ออก แสดงเฉพาะเวลาอัปเดต */}
-        {useLang() === 'th' && <span className="hidden md:inline">{today} · </span>}
-        <span>{tx('อัปเดต {at} น.', { at: updated.toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', second: '2-digit' }) })}</span>
-      </div>
-    </header>
+  const heading = <h1 className={`min-w-0 font-bold ${primary ? 'text-xl sm:text-2xl' : 'text-2xl'} ${compact ? 'sr-only sm:not-sr-only' : ''}`}><Tr inline th={head.th} vars={head.vars} /></h1>
+  const time = (
+    <div className="text-sm text-muted">
+      {/* วันที่ยาวแบบไทย (วันเสาร์ที่ … พ.ศ.) คนพม่าอ่านไม่ออก แสดงเฉพาะเวลาอัปเดต */}
+      {lang === 'th' && <span className="hidden md:inline">{today} · </span>}
+      <span>{tx('อัปเดต {at} น.', { at: updated.toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', second: '2-digit' }) })}</span>
+    </div>
   )
+  if (primary) return <header className="flex items-center justify-between gap-3"><div className="min-w-0">{heading}{time}</div>{primary}</header>
+  return <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 sm:items-baseline">{heading}{action}{time}</header>
 }
 
 function stripe(j: Job, now: Date): Tone {

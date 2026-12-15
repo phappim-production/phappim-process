@@ -104,27 +104,28 @@ export function StageDots({ steps, current, hold }: { steps: string[]; current: 
   )
 }
 
-export function StatTile({ icon: Icon, label, value, note, noteOnPhone, dense, tone, active, onClick }: {
+export function StatTile({ icon: Icon, label, value, note, noteOnPhone, dense, slim, tone, active, onClick }: {
   icon: ComponentType<{ className?: string }>; label: string; value: number; note?: string | Word; noteOnPhone?: boolean
-  dense?: boolean; tone: Tone; active?: boolean; onClick?: () => void
+  dense?: boolean; slim?: boolean; tone: Tone; active?: boolean; onClick?: () => void
 }) {
   const t = TONE[value === 0 && tone !== 'brand' ? 'neutral' : tone]
   const noteWord = typeof note === 'string' ? { th: note } : note
   const valueCls = `leading-none font-bold tabular-nums ${value === 0 ? 'text-ink' : t.text}`
-  // dense = จอหน้างาน: มือถือวางตัวเลขข้างชื่อ ช่องเตี้ยลง
+  // dense = จอหน้างาน: มือถือวางตัวเลขข้างชื่อ ช่องเตี้ยลง · slim = วางข้างชื่อทุกขนาดจอ
+  const inline = dense || slim
   const body = (
     <>
       <span className="flex w-full min-w-0 items-center gap-2">
         <span className={`grid size-7 shrink-0 place-items-center rounded-lg sm:size-9 ${t.soft}`}><Icon className="size-4 sm:size-5" /></span>
         {/* มือถือ: ชื่อบางใบยาว 2 บรรทัด · จองที่ 2 บรรทัดทุกใบ ตัวเลขในแถวเดียวกันจึงตรงกัน */}
-        <span className={`min-w-0 flex-1 text-sm leading-tight font-semibold text-muted ${dense ? '' : 'min-h-[2.8em] sm:min-h-0'}`}><Tr th={label} /></span>
-        {dense && <span className={`shrink-0 text-2xl sm:hidden ${valueCls}`}>{value}</span>}
+        <span className={`min-w-0 flex-1 text-sm leading-tight font-semibold text-muted ${inline ? '' : 'min-h-[2.8em] sm:min-h-0'}`}><Tr th={label} /></span>
+        {inline && <span className={`shrink-0 text-2xl ${slim ? '' : 'sm:hidden'} ${valueCls}`}>{value}</span>}
       </span>
-      <span className={`mt-1.5 text-3xl ${valueCls} ${dense ? 'hidden sm:block' : 'block'}`}>{value}</span>
-      {noteWord && <span className={`mt-1 text-sm leading-snug text-muted ${noteOnPhone ? 'block' : 'hidden sm:block'}`}><Tr th={noteWord.th} vars={noteWord.vars} /></span>}
+      {!slim && <span className={`mt-1.5 text-3xl ${valueCls} ${dense ? 'hidden sm:block' : 'block'}`}>{value}</span>}
+      {noteWord && <span className={`mt-1 text-sm leading-snug text-muted ${noteOnPhone ? 'block' : slim ? 'hidden lg:block' : 'hidden sm:block'}`}><Tr th={noteWord.th} vars={noteWord.vars} /></span>}
     </>
   )
-  const cls = `flex min-w-0 flex-col items-start rounded-2xl border bg-card text-left shadow-card sm:p-4 ${dense ? 'p-2.5' : 'p-3'} ${active ? 'border-brand ring-2 ring-brand/20' : 'border-line'}`
+  const cls = `flex min-w-0 flex-col items-start rounded-2xl border bg-card text-left shadow-card ${slim ? 'justify-center px-2.5 py-2 lg:justify-start lg:px-4 lg:py-3' : dense ? 'p-2.5 sm:p-4' : 'p-3 sm:p-4'} ${active ? 'border-brand ring-2 ring-brand/20' : 'border-line'}`
   // การ์ดตัวเลขที่ไม่ได้ใช้กรอง ไม่ควรเป็นปุ่ม (ผู้ใช้จะคิดว่ากดได้)
   return onClick ? (
     <button type="button" onClick={onClick} aria-pressed={active} className={`${cls} hover:border-brand`}>{body}</button>
