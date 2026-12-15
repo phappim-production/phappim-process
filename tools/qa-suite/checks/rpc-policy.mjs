@@ -31,6 +31,10 @@ export const RPC_POLICY = {
   add_stock_material: { gate: ['admin'] },
   return_stock: { gate: ['production'] },
   stock_usage: { gate: ['admin', 'manager'] },
+  add_job_expense: { gate: ['admin', 'purchasing'] },
+  void_job_expense: { gate: ['admin', 'purchasing'] },
+  job_cost_gaps: { gate: ['admin', 'purchasing', 'manager'] },
+  job_costs: { gate: ['manager'] },
 
   save_placement_standard: { gate: ['admin'] },
   save_job_placement: { gate: ['admin'] },

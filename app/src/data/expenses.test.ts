@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { baht, draftForGap, emptyDraft, expenseArgs, expenseProblem, expenseTotal, thaiDay, type CostGap, type Expense } from './expenses'
+
+const today = '2026-12-15'
+const gap = (over: Partial<CostGap>): CostGap => ({ source: 'outsource', ref: 7, item: 'ตัด', detail: 'บริษัท ก', qty: 100, unit: 'ตัว', at: null, ...over })
+const expense = (amount: number, voidedAt: string | null = null): Expense => ({
+  id: 1, category: 'shipping', item: null, amount, spentOn: today, payee: null, note: null, by: null, voidedAt, voidedBy: null, voidReason: null,
+})
+
+describe('ค่าใช้จ่ายของงาน', () => {
+  it('รายการที่ขาดราคาเติมหมวดและผูกรอบส่ง / วัตถุดิบให้', () => {
+    expect(draftForGap(gap({}), today)).toMatchObject({ category: 'outsource', payee: 'บริษัท ก', run: 7, material: null, spentOn: today })
+    expect(draftForGap(gap({ source: 'material', detail: null }), today)).toMatchObject({ category: 'material', payee: '', run: null, material: 7 })
+    expect(draftForGap(gap({ source: 'film', ref: null, detail: null }), today)).toMatchObject({ category: 'film', run: null, material: null })
+  })
+  it('สต็อกและใบจัดซื้อใส่ราคาที่หน้าของตัวเอง', () => {
+    expect(draftForGap(gap({ source: 'stock' }), today)).toBeNull()
+    expect(draftForGap(gap({ source: 'po' }), today)).toBeNull()
+  })
+  it('บอกสิ่งที่ยังขาดตามลำดับช่อง', () => {
+    const d = emptyDraft(today)
+    const ship = { ...d, category: 'shipping' as const }
+    expect(expenseProblem(d)).toBe('เลือกหมวดค่าใช้จ่าย')
+    expect(expenseProblem(ship)).toBe('ใส่จำนวนเงิน')
+    expect(expenseProblem({ ...ship, amount: '1,5' })).toMatch(/ต้องเป็นตัวเลข/)
+    expect(expenseProblem({ ...ship, amount: '1.005' })).toMatch(/ทศนิยม/)
+    expect(expenseProblem({ ...ship, amount: '100000001' })).toMatch(/สูงเกินไป/)
+    expect(expenseProblem({ ...ship, amount: '10', spentOn: '' })).toBe('เลือกวันที่จ่าย')
+    expect(expenseProblem({ ...d, category: 'other', amount: '10' })).toMatch(/ค่าอะไร/)
+    expect(expenseProblem({ ...ship, amount: '1,250.55' })).toBeNull()
+    expect(expenseProblem({ ...d, category: 'material', amount: '0' })).toBeNull()
+  })
+  it('ส่งเลขไทยเป็นตัวเลข และช่องว่างเป็นค่าว่าง', () => {
+    expect(expenseArgs('j', { ...emptyDraft(today), category: 'shipping', amount: '๑,๒๕๐.๕', payee: ' ', note: ' ด่วน ' }))
+      .toEqual({ p_job: 'j', p_category: 'shipping', p_amount: 1250.5, p_spent_on: today, p_payee: null, p_note: 'ด่วน', p_run: null, p_material: null })
+  })
+  it('ยอดรวมไม่นับรายการที่ยกเลิก และไม่มีเศษทศนิยมลอย', () => {
+    expect(expenseTotal([expense(0.1), expense(0.2), expense(99, today)])).toBe(0.3)
+  })
+  it('จำนวนเงินมีสตางค์ครบสองหลัก · วันที่เป็นวันไทย', () => {
+    expect([baht(1250), baht(1250.5)]).toEqual(['1,250', '1,250.50'])
+    expect(thaiDay(today)).toBe('15 ธ.ค. 69')
+  })
+})

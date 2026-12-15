@@ -64,6 +64,10 @@
   ```powershell
   node tools/qa-r14/qa-cut-order.mjs
   ```
+- ค่าใช้จ่ายของงาน (ขาดราคา → ใส่ราคา → บันทึก/ยกเลิก · เน็ตหลุด · บทบาทที่ไม่เกี่ยว · 375 / 768 / 1440 px):
+  ```powershell
+  node tools/qa-r14/qa-job-expenses.mjs
+  ```
 - พอร์ต 5214 ถูกใช้อยู่ (เช่น อีก session เปิดระบบจำลองค้างไว้): ตั้ง `$env:QA_PORT` / `$env:QA_FILES_PORT` เป็นพอร์ตอื่น แล้ว build ใหม่ให้ `VITE_SUPABASE_URL` / `VITE_FILES_URL` ชี้พอร์ตเดียวกัน · ก่อนรัน `npm test` ใน `app/` ให้ล้าง `VITE_*` ออกจาก env
 - ใบยืนยันครบทุกสินค้า (กรอกทุกช่องบังคับ + ตาราง + ตำแหน่ง + ม็อคอัพ 1 จุด แล้วพิมพ์ PDF + ข้อความ + `report.json`):
   ```powershell

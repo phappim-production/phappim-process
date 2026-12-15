@@ -120,7 +120,7 @@ try {
     assert.equal(await shown(), 0, 'ช่องราคาเปิดอยู่ตั้งแต่แรก')
     await t.clickButton('ใส่ราคา')
     await waitFor(async () => await shown() === 3, 'ช่องราคา 3 ช่อง')
-    await t.fillInput('[data-po] input[placeholder="ราคา (บาท)"]', '1,250.50', { index: 0 })
+    await t.fillInput('[data-po] input[placeholder="ราคาก่อน VAT"]', '1,250.50', { index: 0 })
     await t.ev(() => document.querySelector('[data-po] form').requestSubmit())
     await t.waitText('บันทึกราคา "ผ้าไมโคร" 1,250.5 บาท')
     const m = await layout()
@@ -139,7 +139,7 @@ try {
     assert.ok(!prod.includes('ราคา') && !prod.includes('1,250'), 'ฝ่ายผลิตเห็นราคา')
     await open('manager', '#/purchase', SIZES[0])
     const m = await t.ev(() => document.body.innerText)
-    const edit = await t.ev(() => [...document.querySelectorAll('button')].filter(b => /^(ใส่|แก้)ราคา$/.test(b.textContent)).length + document.querySelectorAll('input[placeholder="ราคา (บาท)"]').length)
+    const edit = await t.ev(() => [...document.querySelectorAll('button')].filter(b => /^(ใส่|แก้)ราคา$/.test(b.textContent)).length + document.querySelectorAll('input[placeholder="ราคาก่อน VAT"]').length)
     assert.ok(m.includes('1,250.5 บาท') && edit === 0, 'ผู้บริหารต้องเห็นราคาแต่แก้ไม่ได้')
     assert.ok((await layout()).over <= 1)
     return 'ฝ่ายผลิตไม่เห็นราคา · ผู้บริหารดูได้อย่างเดียว'

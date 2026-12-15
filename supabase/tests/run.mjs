@@ -306,6 +306,8 @@ const { sampleCreditReviseLockTests } = await import('./sample-credit-revise-loc
 await sampleCreditReviseLockTests({ db, ok })
 const { purchaseOrderTests } = await import('./purchase-orders.mjs')
 await purchaseOrderTests({ db, ok })
+const { jobCostTests } = await import('./job-costs.mjs')
+await jobCostTests({ db, ok })
 
 // ---- เดินงานครบทุกเส้นทางด้วยค่าตั้งค่าเดียวกับระบบจริง (ธุรกรรมเดียว · rollback ตอนจบ) ----
 const { flowR8Tests } = await import('./flow-r8.mjs')

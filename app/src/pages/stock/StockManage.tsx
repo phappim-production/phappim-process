@@ -138,7 +138,7 @@ export function PriceDialog({ entry, item, suppliers, receiver, busy, run, onClo
 
   async function save(e: FormEvent) {
     e.preventDefault()
-    const bad = qtyProblem(price, `ราคาต่อ${unit} (บาท)`, { zero: true }) ?? (!entry.supplied && !supplier.trim() ? 'ใส่ชื่อร้านที่ซื้อ' : null)
+    const bad = qtyProblem(price, `ราคาต่อ${unit}ก่อน VAT (บาท)`, { zero: true }) ?? (!entry.supplied && !supplier.trim() ? 'ใส่ชื่อร้านที่ซื้อ' : null)
     if (bad) { setProblem(bad); return }
     setProblem('')
     let paths: string[] = []
@@ -166,7 +166,7 @@ export function PriceDialog({ entry, item, suppliers, receiver, busy, run, onClo
           รับ <span className="font-bold tabular-nums">{fmtQty(per)} {unit}</span>
           {entry.rolls !== null && ` (${fmtQty(entry.qty)} ${unitOf(item.kind)})`} · โดย {receiver} · {stamp(entry.at)} น.
         </p>
-        <Field label={`ราคาต่อ${unit} (บาท)`} hint={p !== null ? `รวม ${fmtQty(Math.round(per * p * 100) / 100)} บาท · ใส่แล้วแก้ไม่ได้ ถ้าผิดให้ยกเลิกรายการรับเข้าแล้วรับใหม่` : 'ใส่แล้วแก้ไม่ได้ ถ้าผิดให้ยกเลิกรายการรับเข้าแล้วรับใหม่'}>
+        <Field label={`ราคาต่อ${unit}ก่อน VAT (บาท)`} hint={p !== null ? `รวม ${fmtQty(Math.round(per * p * 100) / 100)} บาท · ใส่แล้วแก้ไม่ได้ ถ้าผิดให้ยกเลิกรายการรับเข้าแล้วรับใหม่` : 'ใส่แล้วแก้ไม่ได้ ถ้าผิดให้ยกเลิกรายการรับเข้าแล้วรับใหม่'}>
           {id => <input id={id} value={price} onChange={e => setPrice(e.target.value)} inputMode="decimal" autoComplete="off" className={`${fieldClass} tabular-nums`} />}
         </Field>
         {!entry.supplied && (

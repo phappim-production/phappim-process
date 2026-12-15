@@ -143,8 +143,8 @@ try {
   })
 
   await step('buyer-price-and-reschedule', async () => {
-    await h.fillInput('[data-po] input[placeholder="ราคา (บาท)"]', '4500', { index: 0 })
-    await h.ev(() => [...document.querySelectorAll('[data-po] form')].find(f => f.querySelector('input[placeholder="ราคา (บาท)"]')).requestSubmit())
+    await h.fillInput('[data-po] input[placeholder="ราคาก่อน VAT"]', '4500', { index: 0 })
+    await h.ev(() => [...document.querySelectorAll('[data-po] form')].find(f => f.querySelector('input[placeholder="ราคาก่อน VAT"]')).requestSubmit())
     await h.waitText('บันทึกราคา "ผ้าคอตตอน 32" 4,500 บาท')
     await h.clickButton('เลื่อนวันของถึง / แก้ร้าน')
     await h.fillInput('[data-po-form="order"] input[type="datetime-local"]', bkk(3, '15:00'))

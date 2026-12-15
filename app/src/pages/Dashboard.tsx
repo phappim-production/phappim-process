@@ -43,6 +43,7 @@ import { DeliveriesView } from './DeliveriesView'
 import { JobHistory } from './JobHistory'
 import { CutOrderLink } from './cut-order/CutOrderLink'
 import { PurchaseLink } from './purchase/PurchaseLink'
+import { ExpenseLink } from './expenses/ExpenseLink'
 import { isStationCode } from '../proto/model'
 import type { EmployeeRole, FactoryView } from '../auth/access'
 import { IssuesView, MyHistoryView, QueueAllView, ReportIssueView, ReviewsView } from './RolePages'
@@ -295,7 +296,7 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
     <JobDrawer job={openJob} now={now} onClose={() => setOpenId(null)}
       actions={<JobActions key={`actions-${openJob.id}`} job={openJob} queueHead={queueHead(openJob, allJobs)} role={role} myStations={myScope.pressStations} version={openVersion} now={now} refresh={refresh} vendors={data.vendors} onCancelled={setClosedNotice} />}
       history={<JobHistory key={`history-${openJob.id}`} jobId={openJob.id} unit={openJob.unit} role={role} version={openVersion} now={now} onChanged={refresh} />}
-      cutOrder={<><CutOrderLink key={`cut-${openJob.id}`} jobId={openJob.id} role={role} phase={openJob.phase} version={openVersion} /><PurchaseLink key={`po-${openJob.id}`} jobId={openJob.id} role={role} phase={openJob.phase} version={openVersion} /></>} />
+      cutOrder={<><CutOrderLink key={`cut-${openJob.id}`} jobId={openJob.id} role={role} phase={openJob.phase} version={openVersion} /><PurchaseLink key={`po-${openJob.id}`} jobId={openJob.id} role={role} phase={openJob.phase} version={openVersion} /><ExpenseLink jobId={openJob.id} role={role} /></>} />
   )
   const approvals = (role === 'admin' || role === 'manager' || role === 'owner') && (
     <FirstPieceQueue jobs={allJobs} now={now} call={call} onOpen={setOpenId} />

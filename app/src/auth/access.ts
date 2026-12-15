@@ -11,7 +11,7 @@ export const ROLE_LABELS = {
 
 export type EmployeeRole = keyof typeof ROLE_LABELS
 export type PageKey = 'overview' | 'board' | 'reports' | 'settings' | 'system' | 'inbox' | 'label'
-  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words' | 'stock' | 'placement' | 'develop' | 'patterns' | 'cutOrder' | 'purchase'
+  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words' | 'stock' | 'placement' | 'develop' | 'patterns' | 'cutOrder' | 'purchase' | 'expenses'
 
 export type FactoryView = 'overview' | 'board' | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries'
 export const FACTORY_VIEWS: readonly PageKey[] = ['overview', 'board', 'issues', 'report', 'history', 'queueAll', 'dept', 'reviews', 'deliveries']
@@ -54,7 +54,7 @@ export function canCancelJob(role: EmployeeRole): boolean {
 }
 
 // จัดซื้อใช้แค่ใบจัดซื้อ สต็อก และกล่องจดหมาย · ไม่เห็นบอร์ด/คิว/รายงานของโรงงาน
-const PURCHASING_PAGES: readonly PageKey[] = ['purchase', 'stock', 'inbox', 'system', 'words', 'label']
+const PURCHASING_PAGES: readonly PageKey[] = ['purchase', 'expenses', 'stock', 'inbox', 'system', 'words', 'label']
 
 export function canOpenPage(role: EmployeeRole, page: PageKey, stations: readonly string[] = []): boolean {
   if (role === 'purchasing') return PURCHASING_PAGES.includes(page)
@@ -91,6 +91,8 @@ export function canOpenPage(role: EmployeeRole, page: PageKey, stations: readonl
       return role === 'owner' || role === 'admin' || role === 'production' || role === 'supervisor'
     case 'purchase':
       return canSeePurchase(role)
+    case 'expenses':
+      return canSeeExpenses(role)
     default:
       return true
   }
@@ -148,3 +150,7 @@ export const canIssuePurchase = (role: EmployeeRole) => role === 'owner' || role
 export const canOrderPurchase = (role: EmployeeRole) => canIssuePurchase(role) || role === 'purchasing'
 export const canSetPurchasePrice = (role: EmployeeRole) => role === 'owner' || role === 'admin' || role === 'purchasing'
 export const canSeePurchasePrice = (role: EmployeeRole) => canSetPurchasePrice(role) || role === 'manager'
+
+// ตรงกับ add_job_expense / void_job_expense และ RLS ของ job_expenses
+export const canAddExpense = (role: EmployeeRole) => role === 'owner' || role === 'admin' || role === 'purchasing'
+export const canSeeExpenses = (role: EmployeeRole) => canAddExpense(role) || role === 'manager'
