@@ -91,7 +91,7 @@ export default function Dashboard({ view, routeKey, tab, overviewView, today, ro
 }
 
 function DashboardView({ view, startTab, overviewView, today, role, myScope, data, loadedAt, refresh }: {
-  view: View; startTab?: DashTab; overviewView?: OverviewView; today: string; role: EmployeeRole; myScope: BoardScope; data: FactoryData; loadedAt: Date; refresh: () => Promise<void>
+  view: View; startTab?: DashTab; overviewView?: OverviewView; today: string; role: EmployeeRole; myScope: BoardScope; data: FactoryData; loadedAt: Date; refresh: (job?: string) => Promise<void>
 }) {
   // แอดมินส่งงานเข้าโรงงาน · owner ทำแทนได้ · ฐานข้อมูลตรวจซ้ำ
   const canReceive = role === 'admin' || role === 'owner'
@@ -103,7 +103,7 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
   const noOf = (jobId: string) => allJobs.find(j => j.id === jobId)?.no ?? ''
   async function call<T>(name: string, args: Record<string, unknown>, reload = true) {
     const r = await rpc<T>(name, args)
-    if (r.ok && reload) await refresh()
+    if (r.ok && reload) await refresh(typeof args.p_job === 'string' ? args.p_job : undefined)
     return r
   }
   // เริ่มเย็บเป็น 2 คำสั่ง (ชุดตามสินค้า แล้วเพิ่มจำนวน) · เพิ่มไม่ได้ = งานเริ่มแล้ว ให้กด + ในจัดการจักร
