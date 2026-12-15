@@ -4,7 +4,7 @@ import { spaced } from '../proto/format'
 import { DueLabel, MockupThumb, Pill } from '../components/ui'
 import { dangerBtn, fieldClass, okBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
 import { IconAlert, IconCheck, IconChevronRight, IconClock, IconPause, IconPencil, IconPlay, IconUsers } from '../components/icons'
-import { scrollToDelayReport } from './delayReport'
+import { scrollToDelayReport, scrollToQcRecord } from './delayReport'
 import { canCloseIssue, type EmployeeRole } from '../auth/access'
 import { TONE } from '../components/tone'
 import { Tr } from '../i18n/Tr'
@@ -87,7 +87,7 @@ export function StationQueue({ station, jobs, role, myStations = [], machines, o
       {staffAtSew && <p className="rounded-xl bg-info-soft px-4 py-3 font-medium text-info"><Tr th="สถานีเย็บ: ฝ่ายผลิตเป็นคนกดเริ่ม / เสร็จ / พักงาน · เจอปัญหาให้แจ้งฝ่ายผลิต" /></p>}
       <div className={`grid items-start gap-4 ${outside.length ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
         <section aria-labelledby="q-working" className="grid gap-2">
-          <SectionHead id="q-working" title="กำลังทำ" count={[t('{n} งาน', { n: working.filter(j => j.status === 'doing').length }), working.some(j => j.status === 'hold') ? t('พักงาน {n} งาน', { n: working.filter(j => j.status === 'hold').length }) : ''].filter(Boolean).join(' · ')} />
+          <SectionHead id="q-working" hideOnMobile={working.length === 0} title="กำลังทำ" count={[t('{n} งาน', { n: working.filter(j => j.status === 'doing').length }), working.some(j => j.status === 'hold') ? t('พักงาน {n} งาน', { n: working.filter(j => j.status === 'hold').length }) : ''].filter(Boolean).join(' · ')} />
           {working.length === 0 && <p className="rounded-xl border border-dashed border-line px-4 py-3 text-muted">{t(station === 'outside' ? 'สถานีนี้ไม่มีงานทำในโรงงาน · แอดมินส่งออกจากรายละเอียดงาน' : 'ยังไม่มีงานที่กำลังทำ · กดเริ่มงานคิว 1 ในคิวรอเริ่ม')}</p>}
           {working.map(j => (
             <QueueCard key={j.id} job={j} now={now} station={station} track onOpen={() => onOpen(j.id)} badge={j.status === 'hold' ? <Pill tone="danger"><IconPause className="size-4" />{t('พักงาน')}</Pill>
@@ -110,7 +110,7 @@ export function StationQueue({ station, jobs, role, myStations = [], machines, o
           ))}
         </section>
 
-        <section aria-labelledby="q-waiting" className="grid gap-2">
+        <section aria-labelledby="q-waiting" className={`grid gap-2 ${working.length === 0 ? 'order-first lg:order-none' : ''}`}>
           <SectionHead id="q-waiting" title="คิวรอเริ่ม" count={t('{n} งาน · เรียงตามคิว', { n: queue.length })} />
           {queue.length === 0 && <p className="rounded-xl border border-dashed border-line px-4 py-3 text-muted">{t('ไม่มีงานรอที่{station}', { station: { th: spaced(name).trimEnd() } })}</p>}
           {queue.map((j, i) => (
@@ -145,9 +145,9 @@ export function StationQueue({ station, jobs, role, myStations = [], machines, o
   )
 }
 
-function SectionHead({ id, title, count }: { id: string; title: string; count: string }) {
+function SectionHead({ id, title, count, hideOnMobile }: { id: string; title: string; count: string; hideOnMobile?: boolean }) {
   return (
-    <div className="grid">
+    <div className={hideOnMobile ? 'sr-only lg:not-sr-only lg:grid' : 'grid'}>
       <h2 id={id} className="text-lg font-bold"><Tr inline th={title} /></h2>
       <p className="text-sm text-muted">{count}</p>
     </div>
@@ -164,7 +164,8 @@ function QueueCard({ job: j, now, badge, first, onOpen, children, station, track
     <article className={`grid gap-3 rounded-2xl border-2 bg-card p-4 shadow-card ${first ? 'border-brand'
       : late || j.status === 'hold' || j.sla === 'over' || j.sla === 'report' ? 'border-danger/40' : j.sla === 'warn' ? 'border-warn/50' : 'border-line'}`}>
       <button type="button" onClick={onOpen} className="flex min-w-0 items-start gap-3 text-left" aria-label={t('ดูรายละเอียดงาน {no}', { no: j.no })}>
-        <MockupThumb job={j} size="md" />
+        {/* มือถือ: กรอบรูปว่างกินความกว้าง ตัวหนังสือจึงตัดหลายบรรทัด ดันปุ่มลงใต้จอแรก */}
+        <span className={j.mockupUrl ? 'contents' : 'hidden sm:contents'}><MockupThumb job={j} size="md" /></span>
         <span className="grid min-w-0 flex-1 gap-1">
         <span className="flex flex-wrap items-center gap-2">
           {badge}
@@ -192,9 +193,9 @@ function QueueCard({ job: j, now, badge, first, onOpen, children, station, track
       </button>
       <StationMaterials job={j} now={now} />
       {station && <StationNoteList job={j} station={station} />}
-      {track && <RouteTrack route={j.route} station={station} />}
       {track && children && <Perforation />}
       {children}
+      {track && <RouteTrack route={j.route} station={station} />}
     </article>
   )
 }
@@ -294,10 +295,10 @@ function WorkingActions({ job: j, station, busy, run, onOpen }: { job: Job; stat
   // QC ต้องบันทึกจำนวนผ่าน/ส่งแก้ก่อน → ทำในรายละเอียดงาน
   if (station === 'qc_pack' && j.phase !== 'sample') {
     return (
-      <div className="grid gap-2 sm:grid-cols-[2fr_1fr]">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[2fr_1fr]">
         {leadReportBlocksFinish(j)
           ? <button type="button" className={dangerBtn} onClick={() => { onOpen(); scrollToDelayReport() }}><IconAlert className="size-5 shrink-0" /><Tr th="เกินเวลาผลิต · ส่งรายงานสาเหตุก่อนกด QC + Packing เสร็จ" /></button>
-          : <button type="button" className={primaryBtn} onClick={onOpen}><Tr th="บันทึกผล QC / Packing" /></button>}
+          : <button type="button" className={primaryBtn} onClick={() => { onOpen(); scrollToQcRecord() }}><Tr th="บันทึกผล QC / Packing" /></button>}
         <button type="button" disabled={busy} className={secondaryBtn} onClick={() => setMode('hold')}><IconPause className="size-5 shrink-0" /><Tr th="พักงาน" /></button>
       </div>
     )
@@ -323,7 +324,7 @@ function WorkingActions({ job: j, station, busy, run, onOpen }: { job: Job; stat
       </div>
     </div>
   ) : (
-    <div className="grid gap-2 sm:grid-cols-[2fr_1fr]">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[2fr_1fr]">
       {needsRevisionAck(j) && j.revision
         ? <button type="button" disabled={busy} className={primaryBtn} onClick={() => void run(j, [['ack_confirmation_revision', { p_station: station }]], w('{no} รับทราบใบแก้ครั้งที่ {n} แล้ว · ผลิตตามใบล่าสุด', { no: j.no, n: j.revision?.rev ?? 0 }))}>
             <IconCheck className="size-5 shrink-0" /><Tr th="รับทราบใบแก้ครั้งที่ {n}" vars={{ n: j.revision.rev }} />

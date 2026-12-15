@@ -19,6 +19,8 @@ import { jobKey, jobVersion } from '../data/jobKey'
 import { Tr } from '../i18n/Tr'
 import { useLang, useT, type Word } from '../i18n/lang'
 import type { Tone } from '../components/tone'
+import { secondaryBtn } from '../components/Dialog'
+import { todoList } from '../proto/actions'
 import { IconAlert, IconCheck, IconClipboard, IconClock, IconFactory, IconFilm, IconImage, IconPackage, IconPause, IconPlay, IconSearch, IconSewing, IconUsers, IconX } from '../components/icons'
 import { roleSummary, type SewingView, type SummaryIcon } from '../proto/summary'
 import Overview, { StationNow } from './Overview'
@@ -191,6 +193,7 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
     try { localStorage.setItem(STATION_KEY, key) } catch { /* โหมดส่วนตัว / ปิดการเก็บข้อมูล: ไม่จำก็ใช้ได้ */ }
   }
   const focusStation = activeTab === 'board' && station !== 'all' && station in STATION_NAME ? station as StationCode : null
+  const oneStation = columns.length === 1
   const [route, setRoute] = useState<RouteCode | 'all'>('all')
   const [query, setQuery] = useState('')
   const [lookup, setLookup] = useState<{ id: string; job: Job | null; error?: string } | null>(null)
@@ -226,6 +229,7 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
   const floor = useMemo(() => sewFloorOf(machines, needs, shared), [machines, needs, shared])
   // คิดจากงานทั้งโรงงาน งานนอกขอบเขตของบทบาทก็แย่งกำลังผลิตเหมือนกัน
   const forecast = useMemo(() => simulate(allJobs, now, undefined, floor), [allJobs, now, floor])
+  const todoUrgent = useMemo(() => todoList(jobs, now).filter(a => a.tone === 'danger').length, [jobs, now])
 
   const visible = useMemo(() => {
     return jobs.filter(j => {
@@ -376,7 +380,8 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
     // ทั้งหน้าเลื่อนทีเดียว (ไม่ซ้อนกล่องเลื่อน) · แท็บหลักติดด้านบนให้สลับได้ทุกเมื่อ
     <div data-scroll="dashboard" className="min-h-0 flex-1 overflow-y-auto">
      <div className="mx-auto flex max-w-[1400px] flex-col gap-4 p-4 sm:p-6">
-      <PageHeader title={myScope.titleT ?? myScope.title} today={today} updated={loadedAt} />
+      <PageHeader title={myScope.titleT ?? myScope.title} today={today} updated={loadedAt} compact={!!focusStation}
+        action={oneStation && focusStation ? <button type="button" className={`${secondaryBtn} px-3 sm:hidden`} onClick={() => setStation('all')}><IconFactory className="size-5 shrink-0" /><Tr th="ทุกสถานี" /></button> : undefined} />
       {linkNotice}{doneNotice}{approvals}
       {receiveBar}
       {/* หน้าคิว/บอร์ด: มือถือย่อการ์ดตัวเลขเหลือแถวเตี้ย รายการงานจึงขึ้นในจอแรก */}
@@ -394,6 +399,11 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
             <button key={t} role="tab" aria-selected={activeTab === t} onClick={() => setTab(t)}
               className={`${pillItem} px-2 ${activeTab === t ? pillOn : pillOff}`}>
               <Tr th={DASH_TAB_NAME[t]} />
+              {t === 'todo' && todoUrgent > 0 && (
+                <span className="ml-1.5 inline-grid min-w-6 place-items-center rounded-full bg-danger px-1.5 text-sm font-bold text-white" title={tx('เลยกำหนด / ติดปัญหา {n}', { n: todoUrgent })}>
+                  <span aria-hidden>{todoUrgent}</span><span className="sr-only">{tx('เลยกำหนด / ติดปัญหา {n}', { n: todoUrgent })}</span>
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -416,6 +426,7 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
         </div>
       ) : (
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
+          <div className={oneStation && focusStation ? 'hidden sm:block' : undefined}>
           <StationRail columns={columns} station={station}
             counts={key => key === 'all' ? columns.reduce((n, c) => n + (byColumn.get(c.key)?.length ?? 0), 0) : (byColumn.get(key)?.length ?? 0)}
             urgent={key => (byColumn.get(key) ?? []).filter(j => stripe(j, now) === 'danger').length}
@@ -423,6 +434,7 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
               setStation(key)
               requestAnimationFrame(() => document.querySelector('[data-scroll="dashboard"]')?.scrollTo(0, 0))
             }} />
+          </div>
           {focusStation && (
             <StationHeader station={focusStation} jobs={allJobs} stations={columns.map(c => c.key).filter(isStationCode)}
               machines={machineUse(allJobs, data.stationMachines, focusStation)}
@@ -541,12 +553,14 @@ function OfflineText({ at }: { at: string }) {
   return <>{t('ขาดการเชื่อมต่อ · ข้อมูลอาจไม่ใช่ล่าสุด (อัปเดตล่าสุด {at} น.) · ระบบจะโหลดใหม่เองเมื่อเน็ตกลับมา', { at })}</>
 }
 
-function PageHeader({ title, today, updated }: { title: string | Word; today: string; updated: Date }) {
+// compact: มือถือมีหัวสถานีสีบอกชื่อสถานีอยู่แล้ว ชื่อหน้าซ้ำจึงซ่อนไว้ให้ปุ่มงานขึ้นในจอแรก
+function PageHeader({ title, today, updated, compact, action }: { title: string | Word; today: string; updated: Date; compact?: boolean; action?: ReactNode }) {
   const tx = useT()
   const head = typeof title === 'string' ? { th: title } : title
   return (
-    <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <h1 className="min-w-0 text-2xl font-bold"><Tr inline th={head.th} vars={head.vars} /></h1>
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 sm:items-baseline">
+      <h1 className={`min-w-0 text-2xl font-bold ${compact ? 'sr-only sm:not-sr-only' : ''}`}><Tr inline th={head.th} vars={head.vars} /></h1>
+      {action}
       <div className="text-sm text-muted">
         {/* วันที่ยาวแบบไทย (วันเสาร์ที่ … พ.ศ.) คนพม่าอ่านไม่ออก แสดงเฉพาะเวลาอัปเดต */}
         {useLang() === 'th' && <span className="hidden md:inline">{today} · </span>}

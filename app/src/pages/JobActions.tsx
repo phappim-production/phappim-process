@@ -2,7 +2,7 @@ import { JobStockUse } from './stock/JobStockUse'
 import { productionAfterSample } from '../proto/sampleSpec.ts'
 import { STOCK_ITEM_COLUMNS, loadStockKinds, useStockPulse } from './stock/useStock'
 import { specFabric, toStockItem, toStockMove, usedByItem, type SpecFabric, type StockItem } from '../data/stock'
-import { DELAY_REPORT_ID } from './delayReport'
+import { DELAY_REPORT_ID, QC_RECORD_ID } from './delayReport'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import { rpc } from '../data/useFactoryData'
@@ -1078,7 +1078,7 @@ function QcPanel({ job: j, passed, busy, act }: { job: Job; passed: number; busy
   const sources = ROUTES[j.route].stations.filter(s => s !== 'qc_pack')
   const unit: Word = { th: j.unit }
   return (
-    <div className="grid gap-3 rounded-xl bg-paper p-3">
+    <div id={QC_RECORD_ID} className="grid scroll-mt-3 gap-3 rounded-xl bg-paper p-3">
       <p className="font-semibold"><Tr th="ผล QC · ผ่านแล้ว {passed} จาก {qty} {unit}" vars={{ passed: passed.toLocaleString('th-TH'), qty: j.qty.toLocaleString('th-TH'), unit }} /></p>
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
         <label className="grid gap-1 font-medium">
