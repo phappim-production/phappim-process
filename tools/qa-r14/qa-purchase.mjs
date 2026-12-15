@@ -103,7 +103,7 @@ try {
 
   await step('buyer-lands-and-inbox', async () => {
     await h.goto('buyer', '#/', 375)
-    await h.waitText('ใบที่แอดมิน / ฝ่ายผลิตส่งมาให้สั่งของ')
+    await h.waitText('รอสั่งซื้อ (1)')
     await h.waitText(docNo)
     const hash = await h.ev(() => location.hash)
     const menu = await h.ev(() => [...document.querySelectorAll('nav a, footer a')].filter(a => a.getClientRects().length).map(a => a.textContent.trim()))

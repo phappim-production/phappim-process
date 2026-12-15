@@ -1,5 +1,5 @@
 import type { ComponentType, HTMLAttributes, ReactNode } from 'react'
-import { ROUTES, isDueSoon, isOverdue, usesFilm, type Job, type RouteCode } from '../proto/model'
+import { ROUTES, isDueSoon, isOverdue, usesFilm, type DueJob, type Job, type RouteCode } from '../proto/model'
 import { dayDiff, shortDate } from '../proto/format'
 import { TONE, type Tone } from './tone'
 import { IconImage } from './icons'
@@ -80,7 +80,7 @@ export function RouteBadge({ route }: { route: RouteCode }) {
   return <span className={`rounded-md px-1.5 py-0.5 text-xs font-bold ${TONE[tone].soft}`}>{t(ROUTES[route].short)}</span>
 }
 
-export function DueLabel({ job: j, now, long }: { job: Job; now: Date; long?: boolean }) {
+export function DueLabel({ job: j, now, long }: { job: DueJob; now: Date; long?: boolean }) {
   const t = useT()
   // ชื่อเดือนย่อภาษาไทยคนพม่าอ่านไม่ออก ใช้วัน/เดือนเป็นตัวเลขแทน
   const day = useLang() === 'my' ? (d: Date) => d.toLocaleDateString('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'numeric' }) : shortDate
