@@ -100,6 +100,29 @@ try {
     return 'ค้นด้วยเลขที่ได้ · เลขงานยกเลิกไม่มีผล'
   })
 
+  await step('find-on-board-by-job-name', async () => {
+    await as(id('admin1'), `public.receive_job(p_confirmation_no => 'SC777204', p_customer_name => 'ร้านชื่องานบนบอร์ด', p_job_name => 'เสื้อกีฬาสีม่วงทอง', p_product_type_code => 'tshirt',
+      p_qty => 30, p_unit => 'ตัว', p_due_date => (current_date + 5), p_route_code => 'cut_only', p_confirmation_pdf_path => null,
+      p_spare_qty => 0, p_confirmation_rev => 0, p_spec => '{}'::jsonb, p_needs_sample => false) as id`, [])
+    await sql(`update public.jobs set phase = 'done', station_seq = null, finished_at = now() - interval '1 day', delivered_at = now() - interval '1 day' where confirmation_no = 'SC777204'`)
+    for (const width of [375, 1440]) {
+      await h.goto('admin1', '#/board', width)
+      await boardSearch()
+      await h.fillInput('input[type="search"]', 'กีฬาสีม่วง')
+      await waitFor(() => h.ev(() => [...document.querySelectorAll('li')].some(li => !li.closest('[data-done-search]') && li.textContent.includes('SC777204'))), 'งานเสร็จบนบอร์ดค้นด้วยชื่องาน', 12000)
+      await new Promise(r => setTimeout(r, 1500))
+      if (/SC777204/.test(await doneText())) throw new Error('งานบนบอร์ดขึ้นซ้ำในผลงานที่เสร็จแล้ว: ' + await doneText())
+      await noSideScroll()
+    }
+    await h.goto('admin1', '#/jobs', 1440)
+    await h.fillInput('input[aria-label="ค้นหางาน"]', 'กีฬาสีม่วง')
+    await waitFor(async () => (await bodyText()).split('SC777204').length === 2, 'ช่องค้นหาหน้าภาพรวมเจอครั้งเดียว', 12000)
+    await new Promise(r => setTimeout(r, 1500))
+    const times = (await bodyText()).split('SC777204').length - 1
+    if (times !== 1) throw new Error(`หน้าภาพรวมขึ้น SC777204 ${times} ครั้ง`)
+    return 'ค้นด้วยชื่องานเจอบนบอร์ด · ไม่ซ้ำในผลงานที่เสร็จแล้ว'
+  })
+
   await step('burmese-labels', async () => {
     await h.goto('staff_single', '#/board', 375)
     await boardSearch()

@@ -169,12 +169,14 @@ async function main() {
 
     await check('B1', 'ทุกหน้า x ทุกบทบาท ที่ 375 / 412 / 768 / 1440 px (ไม่ล้น, ปุ่ม >= 48px, ตัวอักษร >= 16px, ไม่มี NaN/undefined)', async () => {
       const uxIssues = []
+      let screensChecked = 0
       for (const [role, pages] of Object.entries(ROLE_PAGES)) {
         for (const w of WIDTHS) {
           for (const hash of pages) {
             await t.goto(role, hash, w)
             await waitFor(() => t.ev(() => !document.body.innerText.includes('กำลังโหลดข้อมูลงาน')), `โหลด ${role} ${hash}`)
             const m = await t.measureFloorUx(w)
+            screensChecked++
             if (m.docScrollWidth > w || m.pageScroll > 0 || m.mainOverflow > 1 || m.overflows.length > 0) {
               uxIssues.push({ type: 'overflow', role, w, hash, docScrollWidth: m.docScrollWidth, pageScroll: m.pageScroll, mainOverflow: m.mainOverflow, overflows: m.overflows })
             }
@@ -199,6 +201,7 @@ async function main() {
           await waitFor(() => t.ev(() => !document.body.innerText.includes('กำลังโหลด')), extraHash)
           await t.ev(() => Promise.all(document.getAnimations().map(a => a.finished)))
           const m = await t.measureFloorUx(w)
+          screensChecked++
           if (m.docScrollWidth > w || m.pageScroll > 0 || m.mainOverflow > 1 || m.overflows.length > 0) {
             uxIssues.push({ type: 'overflow', role: 'admin1', w, hash: extraHash, docScrollWidth: m.docScrollWidth, pageScroll: m.pageScroll, mainOverflow: m.mainOverflow, overflows: m.overflows })
           }
@@ -235,7 +238,7 @@ async function main() {
       findings.push({ section: 'B1', uxIssues })
       assert.equal(uxIssues.filter(x => x.type === 'badTokens').length, 0, JSON.stringify(uxIssues))
       assert.equal(uxIssues.filter(x => x.type === 'overflow' || x.type === 'pageScroll').length, 0, JSON.stringify(uxIssues))
-      return `ตรวจครบ ${Object.values(ROLE_PAGES).flat().length * 3 + 12} จอ · พบประเด็น UX ${uxIssues.length} จุด`
+      return `ตรวจครบ ${screensChecked} จอ · พบประเด็น UX ${uxIssues.length} จุด`
     })
 
     await check('B2', 'สถานะ กำลังโหลด / ไม่มีข้อมูล / ผิดพลาด (ปิดหลังบ้านกลางคัน)', async () => {

@@ -235,6 +235,7 @@ export function toJobs(rows: JobRow[], products: ProductRow[], reworks: ReworkRo
       no: r.confirmation_no,
       customer: r.customer_name,
       product: productName.get(r.product_type_code) ?? r.job_name ?? r.product_type_code,
+      jobName: r.job_name ?? undefined,
       productCode: r.product_type_code,
       unit: r.unit,
       qty: r.qty,
