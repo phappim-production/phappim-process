@@ -1,8 +1,8 @@
 import { Card, CardHeader, Pill, StatTile } from '../../components/ui'
 import { IconAlert, IconChart, IconCheck, IconClipboard, IconClock, IconLayers } from '../../components/icons'
-import { TONE, type Tone } from '../../components/tone'
 import type { Ranked, ReportMetrics } from './metrics'
 import { formatReportDate } from './format'
+import { ReportTile } from './ReportTile'
 
 const integer = new Intl.NumberFormat('th-TH')
 const decimal = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 2 })
@@ -102,21 +102,6 @@ export function ReportView({ data }: { data: ReportMetrics }) {
         </Card>
       </div>
     </>
-  )
-}
-
-function ReportTile({ icon: Icon, label, value, note, tone }: {
-  icon: typeof IconClock; label: string; value: string; note: string; tone: Tone
-}) {
-  return (
-    <Card className="min-w-0 p-3 sm:p-4">
-      <div className="flex min-w-0 items-center gap-2">
-        <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${TONE[tone].soft}`}><Icon className="size-5" /></span>
-        <span className="min-w-0 text-sm font-semibold leading-tight text-muted">{label}</span>
-      </div>
-      <p className={`mt-1.5 break-words text-3xl font-bold leading-tight tabular-nums ${TONE[tone].text}`}>{value}</p>
-      <p className="mt-1 text-sm leading-snug text-muted">{note}</p>
-    </Card>
   )
 }
 

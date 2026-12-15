@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { canAckMockup, canApproveMockup, canCloseIssue, canCountStock, canEditMockup, canIssueStock, canManageStock, canOpenPage, canReceiveStock, canSeeStockPrice, ROLE_LABELS, stockRole, type EmployeeRole } from './access'
+import { canAckMockup, canAddExpense, canSeeExpenses, canSeeJobCosts, canApproveMockup, canCloseIssue, canCountStock, canEditMockup, canIssueStock, canManageStock, canOpenPage, canReceiveStock, canSeeStockPrice, ROLE_LABELS, stockRole, type EmployeeRole } from './access'
 import { cell, PERMISSIONS, ROLE_ORDER } from './permissions'
 
 const row = (key: string) => PERMISSIONS.find(p => p.key === key)!
@@ -15,6 +15,15 @@ it('ตารางสิทธิ์ตรงกับที่หน้าเ�
     expect(cell(row('overview'), role) !== false, role).toBe(canOpenPage(role, 'overview'))
     expect(cell(row('settings'), role) !== false, role).toBe(canOpenPage(role, 'settings'))
   }
+})
+
+it('ตารางสิทธิ์ค่าใช้จ่ายตรงกับที่หน้าเว็บใช้ · รายงานต้นทุนเห็นเฉพาะผู้บริหารและเจ้าของ', () => {
+  for (const role of ROLE_ORDER) {
+    expect(cell(row('expense'), role) === true, role).toBe(canAddExpense(role))
+    expect(cell(row('expense'), role) !== false, role).toBe(canSeeExpenses(role))
+    expect(cell(row('job_costs'), role) !== false, role).toBe(canSeeJobCosts(role))
+  }
+  expect(ROLE_ORDER.filter(canSeeJobCosts)).toEqual(['owner', 'manager'])
 })
 
 it('ตารางสิทธิ์ม็อคอัพตรงกับที่หน้าเว็บใช้ · แอดมินอนุมัติใช้ผลิตเองได้', () => {

@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
-import { canAddExpense, canManageStock, type EmployeeRole } from '../../auth/access'
+import { canAddExpense, canManageStock, canSeeJobCosts, type EmployeeRole } from '../../auth/access'
 import { DateInput } from '../../components/DateTimeInput'
 import { dangerBtn, fieldClass, primaryBtn, secondaryBtn } from '../../components/Dialog'
 import { IconAlertCircle, IconCalculator, IconCart, IconCheck, IconPlus, IconSearch } from '../../components/icons'
+import { CostGroups, CostPills } from '../../components/JobCostDetail'
 import { Card, CardHeader } from '../../components/ui'
 import {
   addExpense, baht, draftForGap, emptyDraft, EXPENSE_CATEGORIES, EXPENSE_LABEL, EXPENSE_SEARCH_LIMIT, expenseProblem, expenseTotal, GAP_LABEL,
   loadExpenseJob, loadExpenses, loadGaps, searchExpenseJobs, thaiDay, voidExpense,
   type CostGap, type Expense, type ExpenseDraft, type ExpenseJob,
 } from '../../data/expenses'
+import { costText, loadJobCosts, pieceText, type JobCostSummary } from '../../data/jobCosts'
 import { staffNames } from '../../data/lookups'
 import { asciiDigits, qtyText, thaiDateTime } from '../../data/purchase'
 import { requestSlot } from '../../data/requestId'
 import { bangkokDate } from '../../data/stock'
 import { isJobId } from '../../data/useFactoryData'
 
-type Ready = { today: string; job: ExpenseJob; gaps: CostGap[]; expenses: Expense[]; names: Map<string, string> }
+type Ready = { today: string; job: ExpenseJob; gaps: CostGap[]; expenses: Expense[]; names: Map<string, string>; cost: JobCostSummary | null }
 type Load = { status: 'loading' } | { status: 'missing' } | { status: 'error'; message: string } | { status: 'ready'; data: Ready; refreshError: string | null }
 type Notice = { ok: boolean; text: string } | null
 type Editing = { key: string; title: string; draft: ExpenseDraft } | null
@@ -94,22 +96,24 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
   const [slot] = useState(() => requestSlot())
   const reload = useCallback(() => setNonce(n => n + 1), [])
   const canAdd = canAddExpense(role)
+  const seesCost = canSeeJobCosts(role)
 
   useEffect(() => {
     let live = true
     void (async () => {
       try {
-        const [job, gaps, expenses, names] = await Promise.all([
+        const [job, gaps, expenses, names, cost] = await Promise.all([
           loadExpenseJob(jobId), loadGaps(jobId), loadExpenses(jobId), staffNames.get().catch(() => new Map<string, string>()),
+          seesCost ? loadJobCosts({ job: jobId }).then(list => list[0] ?? null) : null,
         ])
-        if (live) setLoad(job ? { status: 'ready', data: { today: bangkokDate(new Date()), job, gaps, expenses, names }, refreshError: null } : { status: 'missing' })
+        if (live) setLoad(job ? { status: 'ready', data: { today: bangkokDate(new Date()), job, gaps, expenses, names, cost }, refreshError: null } : { status: 'missing' })
       } catch (e) {
         const message = e instanceof Error ? e.message : 'โหลดไม่สำเร็จ'
         if (live) setLoad(prev => prev.status === 'ready' ? { ...prev, refreshError: message } : { status: 'error', message })
       }
     })()
     return () => { live = false }
-  }, [jobId, nonce])
+  }, [jobId, nonce, seesCost])
 
   useEffect(() => {
     const onFocus = () => { if (document.visibilityState === 'visible') reload() }
@@ -144,7 +148,7 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
     )
   }
 
-  const { today, job, gaps, expenses, names } = load.data
+  const { today, job, gaps, expenses, names, cost } = load.data
   const active = expenses.filter(e => !e.voidedAt)
   const voided = expenses.filter(e => e.voidedAt)
   const open = (next: NonNullable<Editing>) => { setNotice(null); setEditing(next) }
@@ -166,6 +170,17 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
         </div>
       )}
       {notice && <p role={notice.ok ? 'status' : 'alert'} className={`sticky top-2 z-10 rounded-xl p-3 font-semibold shadow-sm ${notice.ok ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger'}`}>{notice.text}</p>}
+
+      {cost && (
+        <Card className="grid gap-1.5 p-4 sm:px-5" data-cost-total>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <h2 className="text-lg font-bold">ต้นทุนรวมของงาน</h2>
+            <p className="text-lg font-bold tabular-nums">{costText(cost)}{cost.perPiece !== null && <span className="font-normal text-muted"> · {pieceText(cost.perPiece)} บาท / {job.unit}</span>}</p>
+          </div>
+          <CostGroups cost={cost} />
+          <CostPills cost={cost} />
+        </Card>
+      )}
 
       {gaps.length > 0 ? (
         <Card className="pb-4">
