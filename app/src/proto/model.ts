@@ -3,7 +3,7 @@ import type { SampleSpec } from './sampleSpec.ts'
 
 export type StationCode = 'outside' | 'print' | 'press' | 'cut' | 'dtf_press' | 'emb' | 'sew' | 'qc_pack'
 export type RouteCode = 'outside' | 'normal' | 'dtf' | 'dtg' | 'screen' | 'emb' | 'print_emb' | 'print_dtf' | 'dtf_flat' | 'print_dtf_flat' | 'emb_dtf' | 'emb_dtf_flat' | 'cut_only' | 'plain'
-  | 'sew_only' | 'print_only' | 'print_press_only' | 'press_only' | 'dtf_only'
+  | 'cut_sew' | 'sew_only' | 'print_only' | 'print_press_only' | 'press_only' | 'dtf_only'
 export type Dept = 'admin' | 'qc' | 'production'
 export type Phase = 'materials' | 'sample' | 'sample_review' | 'production' | 'done'
 // out = อยู่ที่บริษัทภายนอก (ส่งออก) · ปุ่มของโรงงานกดไม่ได้จนกว่าแอดมินรับของกลับ
@@ -47,6 +47,7 @@ export const ROUTES: Record<RouteCode, { name: string; short: string; stations: 
   cut_only: { name: 'ตัดงานลูกค้า', short: 'ตัดอย่างเดียว', stations: ['cut', 'qc_pack'] },
   plain: { name: 'ไม่มีงานพิมพ์', short: 'ไม่พิมพ์', stations: ['cut', 'sew', 'qc_pack'] },
   outside: { name: 'ผลิตข้างนอกทั้งหมด', short: 'ผลิตข้างนอก', stations: ['outside', 'qc_pack'] },
+  cut_sew: { name: 'ตัด + เย็บ', short: 'ตัด + เย็บ', stations: ['cut', 'sew', 'qc_pack'] },
   sew_only: { name: 'เย็บอย่างเดียว', short: 'เย็บอย่างเดียว', stations: ['sew', 'qc_pack'] },
   print_only: { name: 'พิมพ์อย่างเดียว (ส่งกระดาษ)', short: 'พิมพ์อย่างเดียว', stations: ['print', 'qc_pack'] },
   print_press_only: { name: 'พิมพ์ + รีดลงผ้าลูกค้า', short: 'พิมพ์+รีด', stations: ['print', 'press', 'qc_pack'] },

@@ -1,4 +1,4 @@
-// ใบงานบริการ 4 แบบ: กรอกฟอร์ม → ใบร่าง → รับงาน (เส้นทางล็อกตามใบ) → รอผลิต (รายการของลูกค้าตั้งต้น) → ปล่อย → สถานีเดียว · ระบบจำลองในเครื่องเท่านั้น
+// ใบงานบริการ: กรอกฟอร์ม → ใบร่าง → รับงาน (เส้นทางล็อกตามใบ) → รอผลิต (รายการของลูกค้าตั้งต้น) → ปล่อย → สถานีเดียว · ระบบจำลองในเครื่องเท่านั้น
 import { startLocalStack } from './server.mjs'
 import { openChrome, waitFor } from './chrome.mjs'
 import { createFixtures } from './fixtures.mjs'
@@ -27,8 +27,8 @@ async function step(id, fn) {
 const dialogText = () => t.ev(() => document.querySelector('[role="dialog"]')?.innerText.replace(/\s+/g, ' ') ?? '')
 
 // กรอกทุกช่องที่เห็นแบบเดียวกับ confirmation-all แล้วตั้งค่าที่กำหนดเส้นทางตามกรณี
-async function fillForm(product, no, set) {
-  await t.goto('admin1', '', 1440, '/confirmation')
+async function fillForm(product, no, set, width = 1440) {
+  await t.goto('admin1', '', width, '/confirmation')
   await t.waitText('ใบยืนยันการผลิต')
   return t.ev((k, docNo, overrides) => {
     if (document.body.classList.contains('preview')) togglePreview(false)
@@ -40,7 +40,7 @@ async function fillForm(product, no, set) {
       layout().filter(sec => sec.fields).forEach(sec => {
         const v = scope(sec.s)
         sec.fields.forEach(f => {
-          if (!visible(f, v) || f.type === 'images') return
+          if (!visible(f, v) || f.type === 'images' || f.id === 'cut_all') return
           const val = v[f.id]
           switch (f.type) {
             case 'text': case 'textarea': if (!String(val ?? '').trim()) v[f.id] = 'ตัวอย่าง'; break
@@ -81,6 +81,8 @@ try {
     { no: 'SC889004', product: 'svc_press', set: {}, route: 'รีดอย่างเดียว', job: 'svc_press', station: 'press', short: 'รีดอย่างเดียว' },
     { no: 'SC889005', product: 'svc_dtf', set: { film_source: 'ลูกค้าส่งฟิล์มมาเอง' }, route: 'DTF อย่างเดียว', job: 'svc_dtf', station: 'dtf_press', short: 'DTF อย่างเดียว', film: true },
     { no: 'SC889006', product: 'svc_dtf', set: { film_source: 'โรงงานสั่งฟิล์ม' }, route: 'DTF อย่างเดียว', job: 'svc_dtf', station: 'dtf_press', short: 'DTF อย่างเดียว', film: false },
+    { no: 'SC889007', product: 'svc_cut_sew', set: { garment: 'เสื้อโปโล' }, route: 'ตัด + เย็บ', job: 'polo', station: 'cut', short: 'ตัด + เย็บ' },
+    { no: 'SC889008', product: 'svc_cut_sew', set: { garment: 'เสื้อโปโล', sizes: [{ label: 'สีกรม', q: {} }], cut_all: ['ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)'] }, route: 'ตัด + เย็บ', job: 'polo', station: 'cut', short: 'ตัด + เย็บ', cutAll: true },
   ]
 
   for (const c of cases) {
@@ -88,7 +90,8 @@ try {
       const data = await fillForm(c.product, c.no, c.set)
       const missing = (await t.ev(() => validate())).filter(m => m.id !== 'fld_p_images')
       if (missing.length) throw new Error('ฟอร์มยังขาด ' + JSON.stringify(missing).slice(0, 200))
-      if (c.product === 'svc_sew' && data.p.svc_sew.garment_code !== c.job) throw new Error('garment_code ' + data.p.svc_sew.garment_code)
+      if (c.job === 'polo' && data.p[c.product].garment_code !== c.job) throw new Error('garment_code ' + data.p[c.product].garment_code)
+      if (c.cutAll ? data.summary.qty !== 0 : !(data.summary.qty > 0)) throw new Error('ยอด ' + data.summary.qty)
       await as(id('admin1'), 'public.save_confirmation_draft($2::jsonb)', [JSON.stringify(data)])
       return `${c.product} · ยอด ${data.summary.qty}`
     })
@@ -110,6 +113,10 @@ try {
       })
       if (!route.disabled || route.text !== c.route) throw new Error(JSON.stringify(route))
       if (c.no === 'SC889001') await t.screenshot('service-receive-1440')
+      if (c.cutAll) {
+        if (!(await dialogText()).includes('รับงานได้โดยไม่ต้องมีจำนวน')) throw new Error('ไม่บอกว่าจำนวนรอนับหลังตัด')
+        await t.screenshot('cut-sew-receive-1440')
+      }
       await t.clickButton(/^รับงาน$/, { exact: true, inside: '[role="dialog"]' })
       await t.waitText(`ส่งงาน ${c.no} เข้าโรงงานแล้ว`, 12000)
       return route.text
@@ -180,23 +187,23 @@ try {
         sel.dispatchEvent(new Event('change', { bubbles: true }))
       }, no)
       await waitFor(() => t.ev(n => [...document.querySelectorAll('[role="dialog"] input')].some(i => i.value === n), no), 'เปิดใบ ' + no, 10000)
-      return (await dialogText()).includes('ผ้าที่ตัดมาแล้วเย็บอย่างเดียว ให้ทำใบ "เย็บอย่างเดียว"')
+      return (await dialogText()).includes('ผ้าผืนที่ต้องตัดแล้วเย็บ = ใบ "ตัด + เย็บ"')
     }
     if (!(await hintFor('SC889101'))) throw new Error('ใบลูกค้าส่งผ้ามาเอง ไม่มีคำแนะนำ')
     await t.screenshot('receive-customer-fabric-hint-1440')
     if (await hintFor('SC889102')) throw new Error('ใบ DTF มีคำแนะนำผ้าลูกค้า')
-    return 'ลูกค้าส่งผ้ามาเอง = แนะนำใบเย็บอย่างเดียว · DTF = ไม่แนะนำ'
+    return 'ลูกค้าส่งผ้ามาเอง = แนะนำใบตัด + เย็บ / เย็บอย่างเดียว · DTF = ไม่แนะนำ'
   })
 
   await step('board-badges-and-drawer', async () => {
     await t.goto('admin1', '#/board', 1440)
     await t.waitText('SC889006')
     const text = await t.ev(() => document.body.innerText)
-    for (const s of ['เย็บอย่างเดียว', 'พิมพ์อย่างเดียว', 'พิมพ์+รีด', 'รีดอย่างเดียว', 'DTF อย่างเดียว']) if (!text.includes(s)) throw new Error('ไม่มีป้าย ' + s)
+    for (const s of ['ตัด + เย็บ', 'เย็บอย่างเดียว', 'พิมพ์อย่างเดียว', 'พิมพ์+รีด', 'รีดอย่างเดียว', 'DTF อย่างเดียว']) if (!text.includes(s)) throw new Error('ไม่มีป้าย ' + s)
     await t.goto('admin1', `#/board?job=${cases[0].id}`, 375)
     await waitFor(async () => /ของลูกค้าตัวอย่าง 60 ชิ้น/.test(await dialogText()), 'รายการของลูกค้าในแผงรอผลิต', 10000)
     await t.screenshot('service-drawer-375', { fullPage: true })
-    return 'ป้ายเส้นทางครบ 5 แบบ · แผงรอผลิตมีรายการของลูกค้า'
+    return 'ป้ายเส้นทางครบ 6 แบบ · แผงรอผลิตมีรายการของลูกค้า'
   })
 
   await step('release-goes-to-single-station', async () => {
@@ -238,6 +245,48 @@ try {
     return 'เย็บ → QC · พิมพ์ → รีด · DTF ลูกค้าส่งฟิล์มเริ่มได้ · DTF โรงงานจัดฟิล์ม: ไม่ติ๊กฟิล์มปล่อยไม่ได้ ติ๊กแล้วรีดฟิล์มเริ่มได้'
   })
 
+  await step('cut-sew-cut-then-sew', async () => {
+    const prod = id('prod1')
+    const [fixed, all] = [cases.find(c => c.no === 'SC889007'), cases.find(c => c.cutAll)]
+    const station = async j => (await sql('select current_station, qty from public.job_live where id = $1', [j.id]))[0]
+    await as(prod, 'public.start_in_queue($2::uuid, $3)', [fixed.id, 'ทดสอบงานบริการ'])
+    await as(prod, 'public.finish_station($2::uuid, $3)', [fixed.id, 'cut'])
+    if ((await station(fixed)).current_station !== 'sew') throw new Error('ตัดเสร็จแล้วไม่ไปเย็บ')
+    await as(prod, 'public.start_in_queue($2::uuid, $3)', [all.id, 'ทดสอบงานบริการ'])
+    let blocked = ''
+    try { await as(prod, 'public.finish_station($2::uuid, $3)', [all.id, 'cut']) } catch (e) { blocked = e.message }
+    if (!/จำนวน/.test(blocked)) throw new Error('ยังไม่นับแต่ส่งต่อได้ ' + blocked)
+    await sql('delete from public.job_material_photos where job_id = $1', [all.id])
+    for (const width of [375, 768, 1440]) {
+      await t.goto('prod1', `#/board?job=${all.id}`, width)
+      await waitFor(async () => /รอนับหลังตัด/.test(await dialogText()) && /ตัด \+ เย็บ/.test(await dialogText()), 'แผงงานบอกตัด + เย็บ และรอนับ', 10000)
+      if (await t.ev(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('ล้นที่ ' + width)
+      await t.screenshot(`cut-sew-drawer-${width}`)
+    }
+    await as(prod, 'public.record_cut_count($2::uuid, $3)', [all.id, 87])
+    await as(prod, 'public.finish_station($2::uuid, $3)', [all.id, 'cut'])
+    const done = await station(all)
+    if (done.current_station !== 'sew' || done.qty !== 87) throw new Error(JSON.stringify(done))
+    return 'ตัด → เย็บ · ตัดจนผ้าหมดต้องนับก่อน ไปเย็บด้วยยอด 87'
+  })
+
+  for (const w of [375, 768, 1440]) {
+    await step(`cut-sew-form-${w}`, async () => {
+      await fillForm('svc_cut_sew', 'SC889401', { garment: 'เสื้อโปโล', sizes: [{ label: 'สีกรม', q: {} }], cut_all: ['ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)'] }, w)
+      await t.waitText('ผ้าและการตัด')
+      const wide = await t.ev(() => document.documentElement.scrollWidth)
+      if (wide > w + 1) throw new Error('ล้นขวา ' + wide)
+      await t.screenshot(`cut-sew-form-${w}`, { fullPage: true })
+      if (w < 1440) return `ไม่ล้นที่ ${w}`
+      for (const copy of ['cust', 'fac']) {
+        await t.ev(c => { setCopy(c); togglePreview(true) }, copy)
+        await t.waitText('นับจำนวนหลังตัด')
+        await t.screenshot(`cut-sew-doc-${copy}`, { fullPage: true })
+      }
+      return 'ใบลูกค้าและใบโรงงานบอกนับจำนวนหลังตัด'
+    })
+  }
+
   await step('normal-product-service-routes-grouped', async () => {
     await t.goto('admin1', '#/', 1440)
     await t.clickButton('รับงานใหม่')
@@ -250,7 +299,7 @@ try {
       const route = [...dlg.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'normal'))
       return [...route.querySelectorAll('optgroup')].map(g => [...g.children].filter(o => !o.disabled).map(o => o.value))
     })
-    if (got.length !== 2 || !got[0].includes('normal') || got[0].includes('sew_only') || got[1].join() !== 'cut_only,sew_only,print_only,print_press_only,press_only,dtf_only') throw new Error(JSON.stringify(got))
+    if (got.length !== 2 || !got[0].includes('normal') || got[0].includes('sew_only') || got[1].join() !== 'cut_only,cut_sew,sew_only,print_only,print_press_only,press_only,dtf_only') throw new Error(JSON.stringify(got))
     return 'เสื้อยืดกรอกเอง: กลุ่มงานบริการเลือกได้ (เลือกแล้วสินค้าเป็นงานบริการ)'
   })
 
@@ -272,7 +321,7 @@ try {
       const route = [...document.querySelectorAll('[role="dialog"] select')].find(s => [...s.options].some(o => o.value === 'normal'))
       return [...route.options].filter(o => o.disabled).map(o => o.value)
     })
-    if (off.join() !== 'sew_only,print_only,print_press_only,press_only,dtf_only') throw new Error(off.join())
+    if (off.join() !== 'cut_sew,sew_only,print_only,print_press_only,press_only,dtf_only') throw new Error(off.join())
     return 'ใบเสื้อยืดจากฟอร์ม: เส้นทางงานบริการกดไม่ได้ + บอกเหตุผล · ตัดอย่างเดียวยังเลือกได้'
   })
 
@@ -334,9 +383,7 @@ try {
 
   for (const w of [375, 768]) {
     await step(`form-${w}`, async () => {
-      await fillForm('svc_dtf', 'SC889099', { film_source: 'ลูกค้าส่งฟิล์มมาเอง' })
-      await t.goto('admin1', '', w, '/confirmation')
-      await t.waitText('ใบยืนยันการผลิต')
+      await fillForm('svc_dtf', 'SC889099', { film_source: 'ลูกค้าส่งฟิล์มมาเอง' }, w)
       const wide = await t.ev(() => document.documentElement.scrollWidth)
       if (wide > w + 1) throw new Error('ล้นขวา ' + wide)
       await t.screenshot(`service-form-${w}`, { fullPage: true })

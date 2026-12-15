@@ -848,6 +848,7 @@ function itemsSec(unit, x={}){
     ...(x.after||[]),
   ]};
 }
+const CUT_ALL_FIELD = hint => C('cut_all','วิธีนับจำนวน',[CUT_ALL],{ hint });
 function packSec(opts, extra=[]){
   return { title:'แพ็คกิ้ง', fields:[ R('pack','วิธีแพ็ค',opts,{ other:true }), ...extra, T('box_note','หมายเหตุการแพ็ค / จัดส่ง',{ wide:true }) ] };
 }
@@ -1385,7 +1386,7 @@ const PRODUCTS = {
       C('services','บริการที่ต้องการ',['พิมพ์ผ้าซับลิเมชั่น (ผ้าเมตร)','ตัดผ้าเลเซอร์','ตัดสกรีนผ้า','สกรีน DTF','สกรีน UV DTF','รีดแพค','แซกรางดุม / ติดกระดุม','พิมพ์/สกรีนผ้าหลังตัดเย็บ','พิมพ์หนัง','พิมพ์/ตัดเฟล็ก'],{ req:true, other:true }),
       A('material','วัสดุ / ชิ้นงานที่ลูกค้าส่งมา',{ req:true, hint:'ชนิด สี จำนวนที่รับเข้า สภาพ' }),
       N('meters','จำนวนหลา (ถ้าเป็นผ้าหลา)','หลา') ]},
-    itemsSec('ชิ้น',{ nameLabel:'รายการ / ลาย', round:true, before:[ C('cut_all','วิธีนับจำนวน',[CUT_ALL],{ hint:'ติ๊กเมื่อลูกค้าให้ตัดจนผ้าหมด · ไม่ต้องใส่จำนวน (รู้ยอดคร่าวๆ ใส่เป็นยอดประมาณได้) · สถานีตัดนับแล้วบันทึกจำนวนจริงเข้าระบบ ไม่ต้องทำใบแก้' }) ], hint:'ขนาดงานพิมพ์หรือขนาดชิ้นงาน · ชิ้นทรงกลมใส่ Ø เส้นผ่าศูนย์กลาง ไม่ต้องใส่กว้าง × สูง' }),
+    itemsSec('ชิ้น',{ nameLabel:'รายการ / ลาย', round:true, before:[ CUT_ALL_FIELD('ติ๊กเมื่อลูกค้าให้ตัดจนผ้าหมด · ไม่ต้องใส่จำนวน (รู้ยอดคร่าวๆ ใส่เป็นยอดประมาณได้) · สถานีตัดนับแล้วบันทึกจำนวนจริงเข้าระบบ ไม่ต้องทำใบแก้') ], hint:'ขนาดงานพิมพ์หรือขนาดชิ้นงาน · ชิ้นทรงกลมใส่ Ø เส้นผ่าศูนย์กลาง ไม่ต้องใส่กว้าง × สูง' }),
     { title:'รายละเอียดงาน', fields:[ A('work_detail','รายละเอียดการทำงาน',{ req:true, hint:'ตำแหน่ง อุณหภูมิ/เวลา (ถ้ามี) เงื่อนไขพิเศษ' }), COLOR_MATCH ]},
     packSec(['ส่งคืนตามที่รับมา','พับใส่ถุง','ม้วน']),
   ]},
@@ -1426,6 +1427,27 @@ const GARMENT_NAMES = Object.values(PRODUCTS).filter(x=>x.cat==='garment').map(x
 // ชื่อสินค้าเสื้อผ้าหลายตัวเป็นชื่อกลุ่ม (เช่น "เสื้อกีฬา / เสื้อองค์กรพิมพ์ลาย") · ตัวเลือกเปลี่ยนตามสินค้าที่เลือก
 const garmentParts=v=>String(v.garment||'').replace(/\s*\([^)]*\)/g,'').trim().split(' / ').filter(Boolean);
 const GARMENT_KIND={ ...R('garment_kind','ชนิดเสื้อที่เย็บ',[],{ other:true, hint:'ใบที่ส่งลูกค้าแสดงชนิดนี้', when:v=>garmentParts(v).length>1 }), get options(){ return garmentParts(scope('p')); } };
+const sewnKind=v=>garmentParts(v).length>1?String((v.garment_kind===OTHER?v.garment_kind__other:v.garment_kind)||''):garmentParts(v)[0]||'';
+const SEW_NECK_LABELS=labelSecWithNeck(v=>!/^กางเกง/.test(sewnKind(v)));
+const GARMENT_FORMS=['svc_sew','svc_cut_sew'];
+const SEW_SEC=()=>({ title:'การเย็บ', fields:[ R('thread_owner','ด้าย',['โรงงานใช้ด้ายของโรงงาน','ลูกค้าส่งด้ายมา'],{ keepStd:true }), THREAD,
+  A('sew_detail','จุดที่ต้องเย็บ / วิธีเย็บที่ลูกค้ากำหนด',{ req:true, hint:'ตะเข็บ ริม ชาย การติดคอ ฯลฯ' }), PIPING ]});
+const CUT_SEW_SIZES=sizeSec(['ไซซ์ผู้ใหญ่','ไซซ์เด็ก'],'ตัว',{ measure:v=>/^กางเกง/.test(sewnKind(v))?'pants':/ชุด/.test(sewnKind(v))?'set':'top' });
+PRODUCTS.svc_cut_sew = { cat:'service', name:'ตัด + เย็บ (ลูกค้าส่งผ้ามา)', unit:'ตัว', route:'ตัด → เย็บ → QC + Packing', sections:[
+  { title:'สินค้า', fields:[
+    R('garment','สินค้าที่จะตัดเย็บ',GARMENT_NAMES,{ hint:'ฝ่ายผลิตจ่ายจักรตามสินค้านี้ · เปลี่ยนหลังรับงานไม่ได้ · ไม่มีในรายการ = ใช้ "งานบริการอื่นๆ"' }),
+    GARMENT_KIND,
+    T('garment_style','แบบ / ทรง',{ wide:true, ph:'เช่น คอกลม แขนสั้น ทรงตรง' }) ]},
+  { title:'ผ้าและการตัด', fields:[
+    T('fabric_kind','ผ้าของลูกค้า: ชนิด / สี / หน้าผ้า',{ req:true, wide:true, ph:'เช่น คอตตอน 100% สีกรม หน้าผ้า 60 นิ้ว' }),
+    R('pattern_owner','แพทเทิร์น',['ใช้แพทเทิร์นของโรงงาน','ลูกค้าส่งแพทเทิร์น / ไฟล์ตัดมา','ถอดแบบจากตัวอย่างของลูกค้า']),
+    A('cut_detail','รายละเอียดการตัด',{ wide:true, ph:'เช่น แนวผ้า ทิศทางลาย · ตัดจนผ้าหมดให้บอกไซซ์และสัดส่วน เช่น S:M:L = 1:2:1 (ไม่บังคับ)' }) ]},
+  { ...CUT_SEW_SIZES, fields:[ CUT_ALL_FIELD('ติ๊กเมื่อลูกค้าให้ตัดจนผ้าหมด · ใส่แค่ชื่อแบบ / สี ไม่ต้องใส่จำนวน (รู้ยอดคร่าวๆ ใส่เป็นยอดประมาณได้) · สถานีตัดนับแล้วบันทึกจำนวนจริงเข้าระบบ ไม่ต้องทำใบแก้'), ...CUT_SEW_SIZES.fields ] },
+  SUPPLY({ spareUnit:'หลา' }),
+  SEW_SEC(),
+  SEW_NECK_LABELS,
+  GARMENT_PACK,
+]};
 PRODUCTS.svc_sew = { cat:'service', name:'เย็บอย่างเดียว (ลูกค้าส่งชิ้นส่วนที่ตัดแล้ว)', unit:'ตัว', route:'เย็บ → QC + Packing', sections:[
   { title:'สินค้า', fields:[
     R('garment','สินค้าที่จะเย็บ',GARMENT_NAMES,{ hint:'ฝ่ายผลิตจ่ายจักรตามสินค้านี้ · ไม่มีในรายการ = ใช้ "งานบริการอื่นๆ"' }),
@@ -1433,9 +1455,8 @@ PRODUCTS.svc_sew = { cat:'service', name:'เย็บอย่างเดี�
     T('garment_style','แบบ / ทรง',{ wide:true, ph:'เช่น คอกลม แขนสั้น ทรงตรง' }) ]},
   SERVICE_SIZES('จำนวนชุดชิ้นส่วนแยกตามไซซ์'),
   SUPPLY({ spareUnit:'ชุด', bySize:true }),
-  { title:'การเย็บ', fields:[ R('thread_owner','ด้าย',['โรงงานใช้ด้ายของโรงงาน','ลูกค้าส่งด้ายมา'],{ keepStd:true }), THREAD,
-    A('sew_detail','จุดที่ต้องเย็บ / วิธีเย็บที่ลูกค้ากำหนด',{ req:true, hint:'ตะเข็บ ริม ชาย การติดคอ ฯลฯ' }), PIPING ]},
-  labelSecWithNeck(v=>!/^กางเกง/.test(garmentParts(v).length>1?String(v.garment_kind||''):garmentParts(v)[0]||'')),
+  SEW_SEC(),
+  SEW_NECK_LABELS,
   GARMENT_PACK,
 ]};
 PRODUCTS.svc_print = { cat:'service', name:'พิมพ์อย่างเดียว (ส่งกระดาษ / รีดลงผ้าลูกค้า)', unit:'หลา', route:'ส่งกระดาษ: พิมพ์ → QC + Packing · รีดลงผ้าลูกค้า: พิมพ์ → รีด → QC + Packing', sections:[
@@ -1500,7 +1521,7 @@ Object.values(PRODUCTS).forEach(P=>P.sections.forEach(sec=>sec.fields.forEach(f=
 })));
 
 // ใบลูกค้าต้องบอกสินค้าชนิดเดียว ไม่ใช่ชื่อกลุ่ม (เช่น "ป้ายผ้า / ฉากผ้า") · สินค้าที่มีช่องชนิดอยู่แล้วใช้ช่องนั้น ที่เหลือให้แอดมินเลือก
-const TYPE_FIELD={ svc_sew:'garment_kind', scarf:'item', premium:'item', kids:'item', pet:'item', yan:'yan_type', pillow:'type', hat:'style', kajood:'style', bag:'usage' };
+const TYPE_FIELD={ svc_sew:'garment_kind', svc_cut_sew:'garment_kind', scarf:'item', premium:'item', kids:'item', pet:'item', yan:'yan_type', pillow:'type', hat:'style', kajood:'style', bag:'usage' };
 const baseName=n=>n.replace(/\s*\([^)]*\)/g,'').trim();
 Object.entries(PRODUCTS).forEach(([k,P])=>{
   if(TYPE_FIELD[k]||P.cat==='service'||!baseName(P.name).includes(' / ')) return;
@@ -1510,7 +1531,7 @@ Object.entries(PRODUCTS).forEach(([k,P])=>{
 function productType(v){
   const id=TYPE_FIELD[state.product], f=id&&allFields().find(x=>x.id===id);
   let t=f&&visible(f,v)?(v[id]===OTHER?String(v[id+'__other']||'').trim():valText(f,v)):'';
-  if(!t&&state.product==='svc_sew') t=garmentParts(v).join(' / ');
+  if(!t&&GARMENT_FORMS.includes(state.product)) t=garmentParts(v).join(' / ');
   return prod().cat==='service'&&t?baseName(prod().name)+' · '+t:t||baseName(prod().name);
 }
 
@@ -1746,7 +1767,7 @@ function moveImgToFirst(idx){
 }
 const sampleLocked=(f,s)=>s==='h'&&f.id==='sample'&&revising()&&!!jobBase()?.h?.sample;
 // ช่องที่กำหนดขั้นตอนผลิตของใบงานบริการ · ฐานข้อมูลไม่ยอมให้ใบแก้เปลี่ยน
-const SERVICE_KIND_FIELDS={ svc_print:'print_output', svc_dtf:'film_source', svc_uvdtf:'uv_unit' };
+const SERVICE_KIND_FIELDS={ svc_sew:'garment', svc_cut_sew:'garment', svc_print:'print_output', svc_dtf:'film_source', svc_uvdtf:'uv_unit' };
 const serviceLocked=(f,s)=>s==='p'&&revising()&&SERVICE_KIND_FIELDS[state.product]===f.id&&jobBase()?.product===state.product;
 // ช่องเวลาของเบราว์เซอร์แสดง AM/PM ตามภาษาเครื่อง จึงให้เลือกชั่วโมง 00–23 เอง
 const HOURS=[...Array(24)].map((_,i)=>String(i).padStart(2,'0'));
@@ -1876,7 +1897,7 @@ function fieldHTML(f,s,v){
 
 function updateTotals(){
   const v=scope('p'), P=prod(), t=totalQty();
-  $('#qtyBadge').textContent=`${P.name.split(' ')[0]} · ${cutAll(v)&&!t?CUT_ALL_QTY:'รวม '+qtyText()}`;
+  $('#qtyBadge').textContent=`${P.name.split(/ \(| \/ /)[0]} · ${cutAll(v)&&!t?CUT_ALL_QTY:'รวม '+qtyText()}`;
   const st=allFields().find(f=>f.type==='sizeTable'&&visible(f,v));
   if(st){
     const cols=sizeCols(v), rs=rows(v,st.id);
@@ -2465,8 +2486,8 @@ function systemCopy(){
     part.sizes=part.sizes.map(r=>({ ...r, q:Object.fromEntries(Object.entries(r.q||{}).filter(([k])=>cols.has(k))) })); }
   const head={...state.h};
   HEADER.flatMap(sec=>sec.fields).forEach(f=>{ if(!visible(f,head)||(naAllowed(f)&&isNA(f,head))) drop(head,f); });
-  // หน้าระบบรับงานเย็บอย่างเดียวด้วยรหัสสินค้าเสื้อผ้า (สูตรจักร) · ฐานข้อมูลเทียบรหัสนี้กับงาน
-  if(state.product==='svc_sew') part.garment_code=Object.keys(PRODUCTS).find(k=>PRODUCTS[k].cat==='garment'&&PRODUCTS[k].name===part.garment)||'';
+  // หน้าระบบรับงานเย็บอย่างเดียว / ตัด + เย็บ ด้วยรหัสสินค้าเสื้อผ้า (สูตรจักร) · ฐานข้อมูลเทียบรหัสนี้กับงาน
+  if(GARMENT_FORMS.includes(state.product)) part.garment_code=Object.keys(PRODUCTS).find(k=>PRODUCTS[k].cat==='garment'&&PRODUCTS[k].name===part.garment)||'';
   return { h:head, p:{ [state.product]:part } };
 }
 function saveToSystem(){
@@ -2664,7 +2685,7 @@ function fieldIssue(f,v){
       case 'dims': bad=f.req&&f.parts.some((p,i)=>i<2&&!(num(v[f.id+'_'+i])>0)); break;
       case 'sizeTable': { const cols=sizeCols(v), rs=rows(v,f.id);
         const tot=r=>cols.reduce((a,c)=>a+num(r.q[c]),0);
-        if(!rs.some(r=>tot(r)>0)){ bad=true; why='ยังไม่มีจำนวน'; }
+        if(!rs.some(r=>tot(r)>0)){ bad=!cutAll(v)||!rs.some(r=>String(r.label??'').trim()); why=cutAll(v)?'ใส่ชื่อแบบ / สีอย่างน้อย 1 แถว':'ยังไม่มีจำนวน'; }
         else if(rs.some(r=>tot(r)>0&&!String(r.label??'').trim())){ bad=true; why='ใส่ชื่อแบบ/สีให้ทุกแถวที่มีจำนวน'; }
         break; }
       case 'itemTable': { const rs=rows(v,f.id,!!f.none);
@@ -2782,8 +2803,8 @@ function lineSummary(){
     if(!visible(f,v)||(naAllowed(f)&&isNA(f,v))||LINE_SKIP.has(f.id)||f.id===typeId) return;
     if(f.type==='sizeTable'){
       const cols=sizeCols(v);
-      rows(v,f.id).forEach(r=>{ const q=cols.filter(c=>num(r.q?.[c])>0); if(!q.length) return;
-        const sum=q.reduce((a,c)=>a+num(r.q[c]),0), label=oneLine(r.label||'');
+      rows(v,f.id).forEach(r=>{ const q=cols.filter(c=>num(r.q?.[c])>0), label=oneLine(r.label||''); if(!q.length){ if(cutAll(v)&&label) out.push('- '+label); return; }
+        const sum=q.reduce((a,c)=>a+num(r.q[c]),0);
         out.push(`- ${label?label+': ':''}${q.map(c=>`${c} ${num(r.q[c])}`).join(', ')}${q.length>1?` (รวม ${sum})`:''}`); });
       return;
     }
@@ -2867,12 +2888,12 @@ function renderDoc(){
     let body='';
     fs.forEach(f=>{
       if(f.type==='sizeTable'){
-        const all=sizeCols(v), rs=rows(v,f.id).filter(r=>all.some(c=>num(r.q[c])>0));
+        const all=sizeCols(v), about=cutAll(v), rs=rows(v,f.id).filter(r=>all.some(c=>num(r.q[c])>0)||about&&String(r.label??'').trim());
         const cols=all.filter(c=>rs.some(r=>num(r.q[c])>0));
         const pic=rs.some(r=>imgName(+r.img));
-        if(rs.length) body+=`<table class="dt"><thead><tr><th>${esc(f.rowLabel||'แบบ / สี')}</th>${pic?'<th>รูป</th>':''}${cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>รวม</th></tr></thead><tbody>`+
-          rs.map(r=>`<tr><td class="l">${esc(r.label)}</td>${pic?`<td>${imgName(+r.img)?'รูป '+(+r.img):''}</td>`:''}${cols.map(c=>`<td>${num(r.q[c])||''}</td>`).join('')}<td><b>${cols.reduce((a,c)=>a+num(r.q[c]),0)}</b></td></tr>`).join('')+
-          `</tbody><tfoot><tr><td>รวม</td>${pic?'<td></td>':''}${cols.map(c=>`<td>${rs.reduce((a,r)=>a+num(r.q[c]),0)}</td>`).join('')}<td>${totalQty()}</td></tr></tfoot></table>`;
+        if(rs.length) body+=`<table class="dt"><thead><tr><th>${esc(f.rowLabel||'แบบ / สี')}</th>${pic?'<th>รูป</th>':''}${cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>${about?'จำนวนโดยประมาณ':'รวม'}</th></tr></thead><tbody>`+
+          rs.map(r=>`<tr><td class="l">${esc(r.label)}</td>${pic?`<td>${imgName(+r.img)?'รูป '+(+r.img):''}</td>`:''}${cols.map(c=>`<td>${num(r.q[c])||''}</td>`).join('')}<td><b>${cols.reduce((a,c)=>a+num(r.q[c]),0)||(about?'':0)}</b></td></tr>`).join('')+
+          `</tbody><tfoot><tr><td>รวม</td>${pic?'<td></td>':''}${cols.map(c=>`<td>${rs.reduce((a,r)=>a+num(r.q[c]),0)}</td>`).join('')}<td>${about&&!totalQty()?CUT_ALL_QTY:totalQty()}</td></tr></tfoot></table>`;
         const chart=sizeChart(f,v), fin=f.fin, fl=fin&&fin.on(v)?finShown(fin,v).filter(z=>cols.includes(z)&&fin.parts.some((_,i)=>fin.val(v,z,i))):[];
         if(rs.length&&fl.length) body+=`<div class="tlabel">ขนาดสำเร็จ (${fin.unit})</div><table class="dt"><thead><tr><th>ไซซ์</th>${fin.parts.map(p=>`<th>${p}</th>`).join('')}</tr></thead><tbody>`+
           fl.map(z=>`<tr><td><b>${z}</b></td>${fin.parts.map((_,i)=>`<td>${esc(fin.val(v,z,i))}</td>`).join('')}</tr>`).join('')+`</tbody></table>`;
@@ -2909,7 +2930,7 @@ function renderDoc(){
         mockTable=coDocHTML();
       }
     });
-    if(forCustomer){ custKV+=kvItems(simple.filter(f=>f.id!==TYPE_FIELD[state.product]&&!(state.product==='svc_sew'&&f.id==='garment')),v,true,true); custTables+=body; return; }
+    if(forCustomer){ custKV+=kvItems(simple.filter(f=>f.id!==TYPE_FIELD[state.product]&&!(GARMENT_FORMS.includes(state.product)&&f.id==='garment')),v,true,true); custTables+=body; return; }
     if(sec.fields.length===1&&sec.fields[0].id==='kind'){ kindKV=kvItems(simple,v); return; }
     optFields.push(...simple);
     body=kvHTML(simple,v)+body;

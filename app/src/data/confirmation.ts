@@ -155,7 +155,7 @@ export function syncConfirmationSpec(draft: ReceiveDraft, productName: string): 
     due_date: draft.due || s.h.due_date,
     sample: draft.needsSample === null ? s.h.sample : !draft.needsSample ? SAMPLE_TEXT.no : draft.develop ? SAMPLE_TEXT.develop : SAMPLE_TEXT.yes,
   }
-  // ใบงานบริการเก็บคำตอบไว้ที่ชนิดใบ (svc_*) แม้งานเย็บอย่างเดียวใช้รหัสสินค้าเสื้อผ้า
+  // ใบงานบริการเก็บคำตอบไว้ที่ชนิดใบ (svc_*) แม้งานเย็บอย่างเดียว / ตัด + เย็บ ใช้รหัสสินค้าเสื้อผ้า
   if (serviceRoute(s)) {
     const own = s.p[s.product]
     return { ...s, h, p: isRecord(own) ? { [s.product]: { ...own, spare: draft.spare > 0 ? draft.spare : '' } } : s.p }

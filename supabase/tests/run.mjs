@@ -39,8 +39,8 @@ await db.exec('update public.production_settings set materials_check = false')
 
 const count = async t => (await db.query(`select count(*)::int n from public.${t}`)).rows[0].n
 ok('สถานี 9 สถานี', await count('stations') === 9)
-ok('เส้นทาง 19 เส้น (รวมงานบริการ 5)', await count('routes') === 19)
-ok('ลำดับสถานีในเส้นทาง 71 แถว', await count('route_stations') === 71)
+ok('เส้นทาง 20 เส้น (รวมงานบริการ 6)', await count('routes') === 20)
+ok('ลำดับสถานีในเส้นทาง 74 แถว', await count('route_stations') === 74)
 {
   const ends = (await db.query(`select r.code, (select rs.station_code from public.route_stations rs where rs.route_code = r.code order by rs.seq desc limit 1) last from public.routes r`)).rows
   const notQc = ends.filter(r => r.last !== 'qc_pack').map(r => r.code)
@@ -308,6 +308,8 @@ const { purchaseOrderTests } = await import('./purchase-orders.mjs')
 await purchaseOrderTests({ db, ok })
 const { jobCostTests } = await import('./job-costs.mjs')
 await jobCostTests({ db, ok })
+const { cutSewTests } = await import('./cut-sew.mjs')
+await cutSewTests({ db, ok })
 
 // ---- เดินงานครบทุกเส้นทางด้วยค่าตั้งค่าเดียวกับระบบจริง (ธุรกรรมเดียว · rollback ตอนจบ) ----
 const { flowR8Tests } = await import('./flow-r8.mjs')

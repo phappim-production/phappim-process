@@ -829,7 +829,7 @@ test('ฟอร์มใบยืนยัน: ไฟล์ที่บันท
 })
 
 test('ฟอร์มใบยืนยัน: ชุดไซซ์ "อื่นๆ" พิมพ์ไซซ์เองได้ · เป็นคอลัมน์ในตารางจำนวน · นับยอด · ส่งเข้าระบบครบ', () => {
-  for (const product of ['tshirt', 'svc_sew']) {
+  for (const product of ['tshirt', 'svc_sew', 'svc_cut_sew']) {
     const { api, v } = filled(product)
     v.size_sets = ['ไซซ์เด็ก', 'อื่นๆ']
     v.size_sets__other = 'เด็ก 2XL, 10 ปี,\n12 ปี , เด็ก M'
@@ -1540,10 +1540,80 @@ test('ฟอร์มใบยืนยัน: ติ๊ก "ตัดจนผ�
   assert.equal(out.summary.qty, 0)
 })
 
-test('ฟอร์มใบยืนยัน: ตัวเลือก "ตัดจนผ้าลูกค้าหมด" มีเฉพาะงานบริการอื่นๆ', () => {
+test('ฟอร์มใบยืนยัน: ตัวเลือก "ตัดจนผ้าลูกค้าหมด" มีเฉพาะใบที่โรงงานตัดผ้าของลูกค้า', () => {
   const { api } = filled('service')
   const with_ = Object.keys(api.PRODUCTS).filter(k => api.PRODUCTS[k].sections.some(s => s.fields.some(f => f.id === 'cut_all')))
-  assert.deepEqual(with_, ['service'])
+  assert.deepEqual(with_, ['service', 'svc_cut_sew'])
+})
+
+const cutSewSheet = () => {
+  const b = filled('svc_cut_sew')
+  Object.assign(b.v, { garment: b.api.PRODUCTS.polo.name, fabric_kind: 'คอตตอน สีกรม หน้าผ้า 60 นิ้ว', size_sets: ['ไซซ์ผู้ใหญ่'],
+    supplied: [{ item: 'ผ้าคอตตอน', qty: '80', unit: 'หลา' }], supply_date: '2026-11-30' })
+  return b
+}
+
+test('ฟอร์มใบยืนยัน: ใบตัด + เย็บ ส่งรหัสสินค้าที่เย็บ ผ้า และจำนวนเข้าระบบ · PDF บอกผ้าของลูกค้าทั้งสองฉบับ', () => {
+  const { api, els, store, v } = cutSewSheet()
+  v.sizes = [{ label: 'สีกรม', q: { M: '10', L: '20' } }]
+  for (const copy of ['cust', 'fac']) {
+    api.setCopy(copy)
+    api.renderDoc()
+    const doc = els.get('#doc').innerHTML
+    assert.match(doc, /ตัด \+ เย็บ/, copy)
+    assert.match(doc, /คอตตอน สีกรม หน้าผ้า 60 นิ้ว/, copy)
+    assert.match(doc, /ผ้าคอตตอน/, copy)
+    assert.match(doc, /<th>รวม<\/th>/, copy)
+  }
+  api.saveToSystem()
+  const out = sent(store)
+  assert.equal(out.product, 'svc_cut_sew')
+  assert.equal(out.p.svc_cut_sew.garment_code, 'polo')
+  assert.equal(out.summary.qty, 30)
+})
+
+test('ฟอร์มใบยืนยัน: ใบตัด + เย็บ ตัดจนผ้าหมด ไม่ต้องใส่จำนวน แต่ต้องมีชื่อแบบ / สี · ยอดประมาณแยกไซซ์ใส่ได้', () => {
+  const { api, els, store, g, v } = cutSewSheet()
+  v.sizes = [{ label: 'สีกรม', q: {} }]
+  const sizeIssue = () => api.validate().find(m => m.id === 'fld_p_sizes')
+  assert.match(sizeIssue().why, /ยังไม่มีจำนวน/)
+  api.saveToSystem()
+  assert.equal(store.has(OUTBOX), false)
+  assert.ok(g.alerts.length > 0)
+
+  v.cut_all = ['ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)']
+  api.rerender()
+  assert.equal(els.get('#qtyBadge').textContent, 'ตัด + เย็บ · นับจำนวนหลังตัด')
+  assert.equal(sizeIssue(), undefined)
+  v.sizes[0].label = ' '
+  assert.match(sizeIssue().why, /ใส่ชื่อแบบ \/ สี/)
+  v.sizes[0].label = 'สีกรม'
+  for (const copy of ['cust', 'fac']) {
+    api.setCopy(copy)
+    api.renderDoc()
+    const doc = els.get('#doc').innerHTML
+    assert.match(doc, /<td class="l">สีกรม<\/td><td><b><\/b><\/td>/, copy)
+    assert.match(doc, /รวม<\/td><td>นับจำนวนหลังตัด<\/td>/, copy)
+    assert.doesNotMatch(doc, /ประมาณ 0|>0 ตัว/, copy)
+  }
+  assert.match(api.lineSummary(), /- สีกรม$/m)
+  assert.match(api.lineSummary(), /จำนวนทั้งหมด นับจำนวนหลังตัด$/m)
+
+  v.sizes = [{ label: 'สีกรม', q: { M: '10', L: '20' } }]
+  api.renderDoc()
+  assert.match(els.get('#doc').innerHTML, /<th>จำนวนโดยประมาณ<\/th>/)
+  assert.match(api.lineSummary(), /นับจำนวนหลังตัด \(ประมาณ 30 ตัว\)/)
+  v.sizes = [{ label: 'สีกรม', q: {} }]
+  api.saveToSystem()
+  assert.equal(sent(store).summary.qty, 0)
+})
+
+test('ฟอร์มใบยืนยัน: ใบตัด + เย็บ เลือกกางเกง ตารางขนาดเป็นเอว / สะโพก / ขา · เลือกเสื้อเป็นอก / ตัว / แขน', () => {
+  const { api, v } = cutSewSheet()
+  v.size_chart = 'กำหนดขนาดเอง (ตามตารางด้านล่าง)'
+  assert.deepEqual(measureColIds(api, v), ['size', 'chest', 'length', 'sleeve'])
+  v.garment = Object.values(api.PRODUCTS).find(p => p.cat === 'garment' && p.name.startsWith('กางเกง') && !p.name.replace(/\s*\([^)]*\)/g, '').includes(' / ')).name
+  assert.deepEqual(measureColIds(api, v), ['size', 'waist', 'hip', 'leg'])
 })
 
 const shownIds = (api, v) => new Set(api.allFields().filter(f => api.visible(f, v)).map(f => f.id))

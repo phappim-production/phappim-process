@@ -9,7 +9,7 @@ import { confirmationPath, draftFromConfirmation, FORM_LOCK_REASON, isFormDraft,
 import { draftLabel, formDataFromDraft, INBOX_KEY, type DraftRow } from '../data/confirmationDrafts'
 import { formInSameWindow, openFormWindow } from '../lib/install'
 import { specMockups } from '../data/jobMockups'
-import { CUSTOMER_FABRIC_HINT, CUT_ALL_HINT, SERVICE_GROUP, SERVICE_ROUTES, SERVICE_ROUTE_HINT, pickProduct, pickRoute, routeOptionLabel, customerFabric, cutAllFabric, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from '../data/service'
+import { CUSTOMER_FABRIC_HINT, CUT_ALL_HINT, SERVICE_GROUP, SERVICE_ROUTES, SERVICE_ROUTE_HINT, pickProduct, pickRoute, picksGarment, routeOptionLabel, customerFabric, cutAllFabric, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from '../data/service'
 import { ROUTES, STATION_NAME, flatPair, routeFitsCategory, type RouteCode } from '../proto/model'
 import type { SewFloor } from '../proto/capacity'
 import { dueDateWarning, shortDate, thaiFullDate, yearOutOfRange } from '../proto/format'
@@ -139,7 +139,7 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
     ...need(!draft.no.trim(), 'no', 'เลขที่ใบยืนยัน'), ...need(!draft.customer.trim(), 'customer', 'ชื่อลูกค้า'),
     ...need(!product, 'product', 'ประเภทสินค้า'), ...need(draft.qty <= 0 && !cutAll, 'qty', 'จำนวน'),
     ...need(!!yearProblem, 'form', `ปีของ${yearProblem}ในใบยืนยัน (${FORM_LOCK_REASON})`),
-    ...need(draft.spec.product === 'svc_sew' && !specProduct(draft.spec), 'form', 'สินค้าที่จะเย็บ (เลือกในฟอร์มใบยืนยัน)'),
+    ...need(picksGarment(draft.spec) && !specProduct(draft.spec), 'form', 'สินค้าที่จะเย็บ (เลือกในฟอร์มใบยืนยัน)'),
   ]
   const missingDue = [...need(!draft.due, 'due', 'กำหนดส่ง'), ...need(yearOutOfRange(draft.due), 'due', 'ปีของกำหนดส่ง (ใช้ ค.ศ.)')]
   const missing = [

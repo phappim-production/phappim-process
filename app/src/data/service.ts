@@ -6,7 +6,7 @@ type Spec = Record<string, unknown>
 const isRecord = (v: unknown): v is Spec => typeof v === 'object' && v !== null && !Array.isArray(v)
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
-export const SERVICE_ROUTES: readonly RouteCode[] = ['sew_only', 'print_only', 'print_press_only', 'press_only', 'dtf_only']
+export const SERVICE_ROUTES: readonly RouteCode[] = ['cut_sew', 'sew_only', 'print_only', 'print_press_only', 'press_only', 'dtf_only']
 const PRINT_ON_FABRIC = 'พิมพ์แล้วรีดลงผ้าของลูกค้า'
 const FILM_CUSTOMER = 'ลูกค้าส่งฟิล์มมาเอง'
 
@@ -18,6 +18,7 @@ function part(spec: Spec, form: string): Spec {
 
 export function serviceRoute(spec: Spec): RouteCode | null {
   switch (spec.product) {
+    case 'svc_cut_sew': return 'cut_sew'
     case 'svc_sew': return 'sew_only'
     case 'svc_print': return part(spec, 'svc_print').print_output === PRINT_ON_FABRIC ? 'print_press_only' : 'print_only'
     case 'svc_press': return 'press_only'
@@ -27,14 +28,17 @@ export function serviceRoute(spec: Spec): RouteCode | null {
   }
 }
 
-/** null = ใบเย็บอย่างเดียวที่ยังไม่ได้เลือกสินค้า */
+const GARMENT_FORMS = ['svc_sew', 'svc_cut_sew']
+export const picksGarment = (spec: Spec) => typeof spec.product === 'string' && GARMENT_FORMS.includes(spec.product)
+
+/** null = ใบที่ต้องเลือกสินค้าที่จะเย็บ แต่ยังไม่ได้เลือก */
 export function specProduct(spec: Spec): string | null {
   if (typeof spec.product !== 'string') return null
-  if (spec.product !== 'svc_sew') return spec.product
-  return text(part(spec, 'svc_sew').garment_code) || null
+  if (!picksGarment(spec)) return spec.product
+  return text(part(spec, spec.product).garment_code) || null
 }
 
-export const SERVICE_ROUTE_HINT = 'ใบนี้เป็นสินค้าผลิตทั้งตัว · งานที่ลูกค้าส่งของมา เย็บ / พิมพ์ / รีด / DTF อย่างเดียว ให้ทำใบงานบริการในฟอร์มใบยืนยัน (ระบบเลือกเส้นทางให้เอง)'
+export const SERVICE_ROUTE_HINT = 'ใบนี้เป็นสินค้าผลิตทั้งตัว · งานที่ลูกค้าส่งของมา (ตัด + เย็บ หรือ เย็บ / พิมพ์ / รีด / DTF อย่างเดียว) ให้ทำใบงานบริการในฟอร์มใบยืนยัน (ระบบเลือกเส้นทางให้เอง)'
 // ตัดอย่างเดียวใช้ได้กับสินค้าทุกชนิด จึงไม่อยู่ใน SERVICE_ROUTES แต่แสดงในกลุ่มเดียวกันให้หาเจอ
 export const SERVICE_GROUP: readonly RouteCode[] = ['cut_only', ...SERVICE_ROUTES]
 export const routeOptionLabel = (r: RouteCode) => r === 'cut_only' ? `ตัดอย่างเดียว (${ROUTES.cut_only.name})` : ROUTES[r].name
@@ -48,7 +52,7 @@ export function pickProduct(cur: { product: string, route: RouteCode | null }, p
   const dropRoute = product !== 'service' && !!cur.route && SERVICE_ROUTES.includes(cur.route)
   return { product, route: dropRoute ? null : cur.route }
 }
-export const CUSTOMER_FABRIC_HINT = 'ลูกค้าส่งผ้ามาเอง: ผ้าผืนที่ต้องตัดใช้เส้นทาง "ไม่มีงานพิมพ์" (ตัด → เย็บ) · ผ้าที่ตัดมาแล้วเย็บอย่างเดียว ให้ทำใบ "เย็บอย่างเดียว" ในหมวดงานบริการของฟอร์มใบยืนยันแทนใบนี้'
+export const CUSTOMER_FABRIC_HINT = 'ลูกค้าส่งผ้ามาเอง: ให้ทำใบในหมวดงานบริการของฟอร์มใบยืนยันแทนใบนี้ · ผ้าผืนที่ต้องตัดแล้วเย็บ = ใบ "ตัด + เย็บ" · ผ้าที่ตัดมาแล้ว = ใบ "เย็บอย่างเดียว" · ถ้าใช้ใบนี้ต่อ ให้เลือกเส้นทาง "ไม่มีงานพิมพ์" (ตัด → เย็บ)'
 
 export function customerFabric(spec: Spec): boolean {
   if (serviceRoute(spec) || typeof spec.product !== 'string') return false
