@@ -238,7 +238,7 @@ export function ReceiveDialog({ item, suppliers, pricing, busy, run, onClose, on
     e.preventDefault()
     const bad = qtyProblem(qty, `จำนวน${unit}ที่รับ`, { whole: paper || isWhole(item.kind), max: paper ? MAX_ROLLS : MAX_QTY })
       ?? (pricing && !supplier.trim() ? 'ใส่ชื่อร้านที่ซื้อ' : null)
-      ?? (pricing ? qtyProblem(price, `ราคาต่อ${unit} (บาท)`, { zero: true }) : null)
+      ?? (pricing ? qtyProblem(price, `ราคาต่อ${unit}ก่อน VAT (บาท)`, { zero: true }) : null)
     if (bad || n === null) { setProblem(bad ?? ''); return }
     const got = paper ? `${fmtQty(n)} ${unit} (${fmtQty(meters ?? 0)} ${unitOf(item.kind)})` : `${fmtQty(n)} ${unit}`
     setProblem('')
@@ -280,7 +280,7 @@ export function ReceiveDialog({ item, suppliers, pricing, busy, run, onClose, on
           )}
         </Field>
         {pricing ? (
-          <Field label={`ราคาต่อ${unit} (บาท)`} hint={n !== null && p !== null ? `รวม ${fmtQty(Math.round(n * p * 100) / 100)} บาท · ฝ่ายผลิตไม่เห็นราคา` : 'ฝ่ายผลิตไม่เห็นราคา'}>
+          <Field label={`ราคาต่อ${unit}ก่อน VAT (บาท)`} hint={n !== null && p !== null ? `รวม ${fmtQty(Math.round(n * p * 100) / 100)} บาท · ฝ่ายผลิตไม่เห็นราคา` : 'ฝ่ายผลิตไม่เห็นราคา'}>
             {id => numberInput(id, price, setPrice)}
           </Field>
         ) : (

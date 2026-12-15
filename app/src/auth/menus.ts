@@ -45,6 +45,7 @@ export const ROUTES: Record<string, Route> = {
   '#/patterns': { page: 'patterns' },
   '#/cut-order': { page: 'cutOrder' },
   '#/purchase': { page: 'purchase' },
+  '#/expenses': { page: 'expenses' },
 }
 
 export function routeOf(path: string): Route {

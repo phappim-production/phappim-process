@@ -117,6 +117,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
     await rpc('admin', 'mark_po_ordered', [orderedPo.id, poEta])
     const [orderedLine] = await rows('select id from public.purchase_order_lines where po_id = $1', [orderedPo.id])
     const buyers = [...production, 'admin', 'buyer']
+    const expense = await rpc('admin', 'add_job_expense', [queued, 'shipping', 10, '2026-11-01'])
     const rowsToTest = {
       save_confirmation_draft: [admin, [data]],
       cancel_confirmation_draft: [admin, [draft]],
@@ -216,6 +217,10 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       mark_po_ordered: [buyers, [pendingPo.id, poEta]],
       receive_po_line: [buyers, [orderedLine.id]],
       set_po_price: [['owner', 'admin', 'buyer'], [orderedLine.id, 10]],
+      add_job_expense: [['owner', 'admin', 'buyer'], [queued, 'shipping', 10, '2026-11-01']],
+      void_job_expense: [['owner', 'admin', 'buyer'], [expense, reason]],
+      job_cost_gaps: [['owner', 'admin', 'buyer', 'manager'], [queued]],
+      job_costs: [['owner', 'manager'], ['active']],
     }
     const probes = [...Object.keys(roster), 'anon']
     const discrepancies = []
@@ -243,7 +248,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 98)
+    assert.equal(result.length, 102)
     assert.deepEqual(discrepancies.filter(item => item.actor === 'buyer'), [])
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())

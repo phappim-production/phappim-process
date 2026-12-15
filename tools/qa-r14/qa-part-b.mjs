@@ -10,8 +10,8 @@ const WIDTHS = [375, 412, 768, 1440]
 
 const ROLE_PAGES = {
   owner: ['#/admin', '#/users', '#/roles', '#/assign', '#/audit', '#/settings', '#/production', '#/deliveries', '#/board', '#/reports', '#/inbox', '#/system'],
-  manager: ['#/', '#/deliveries', '#/jobs', '#/board', '#/reports', '#/reviews', '#/inbox', '#/system'],
-  admin1: ['#/', '#/deliveries', '#/jobs', '#/production-queue', '#/board', '#/reports', '#/inbox', '#/system'],
+  manager: ['#/', '#/deliveries', '#/jobs', '#/board', '#/reports', '#/reviews', '#/expenses', '#/inbox', '#/system'],
+  admin1: ['#/', '#/expenses', '#/deliveries', '#/jobs', '#/production-queue', '#/board', '#/reports', '#/inbox', '#/system'],
   prod1: ['#/dept', '#/queue', '#/deliveries', '#/board', '#/issues', '#/reports', '#/inbox', '#/system'],
   sup1: ['#/dept', '#/queue', '#/deliveries', '#/board', '#/issues', '#/reports', '#/inbox', '#/system'],
   qc: ['#/mine', '#/board', '#/history', '#/report', '#/inbox', '#/system'],

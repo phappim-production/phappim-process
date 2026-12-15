@@ -111,4 +111,6 @@ it('จัดซื้อ: เมนูใบจัดซื้อ สต็อ�
     expect(canOpenPage('purchasing', page), page).toBe(false)
   }
   expect(ROLES.filter(r => canOpenPage(r, 'purchase')).sort()).toEqual(['admin', 'manager', 'owner', 'production', 'purchasing', 'supervisor'])
+  expect(routeOf('#/expenses')).toEqual({ page: 'expenses' })
+  expect(ROLES.filter(r => canOpenPage(r, 'expenses')).sort()).toEqual(['admin', 'manager', 'owner', 'purchasing'])
 })

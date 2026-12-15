@@ -4,8 +4,8 @@ import { Card, DueLabel, Pill, ViewSwitch } from '../../components/ui'
 import type { Tone } from '../../components/tone'
 import { dangerBtn, fieldClass, primaryBtn, secondaryBtn } from '../../components/Dialog'
 import { DateTimeInput } from '../../components/DateTimeInput'
-import { IconCart, IconCheck, IconClipboard, IconPencil, IconPrinter, IconSearch, IconX } from '../../components/icons'
-import { canIssuePurchase, canOrderPurchase, canSeePurchasePrice, canSetPurchasePrice, type EmployeeRole } from '../../auth/access'
+import { IconCalculator, IconCart, IconCheck, IconClipboard, IconPencil, IconPrinter, IconSearch, IconX } from '../../components/icons'
+import { canAddExpense, canIssuePurchase, canOrderPurchase, canSeePurchasePrice, canSetPurchasePrice, type EmployeeRole } from '../../auth/access'
 import { isJobId } from '../../data/useFactoryData'
 import { boardStatics, staffNames } from '../../data/lookups'
 import { fromBangkokInput, toBangkokInput } from '../../data/materialsCheck'
@@ -18,6 +18,7 @@ import {
   MAX_PO_LINES, PO_STAGE_LABEL, poLineText, poMatchesQuery, poStage, poTotal, qtyText, receivePoLine, setPoPrice, sortPurchaseOrders, thaiDateTime, updatePurchaseOrder,
   type DraftLine, type PoJob, type PoMaterial, type PoStage, type PurchaseOrder,
 } from '../../data/purchase'
+import { ExpenseLink } from '../expenses/ExpenseLink'
 import { PoSheet } from './PoSheet'
 import './poSheet.css'
 
@@ -180,6 +181,7 @@ function ListView({ data, role, busy, run, notice }: { data: Ready; role: Employ
           {shown.map(o => <PoCard key={o.id} po={o} data={data} role={role} busy={busy} run={run} showJob now={now} />)}
         </div>
       )}
+      {canAddExpense(role) && <a href="#/expenses" className={`${secondaryBtn} justify-self-start`}><IconCalculator className="size-5" />บันทึกค่าใช้จ่ายของงานอื่น</a>}
     </>
   )
 }
@@ -219,7 +221,10 @@ function JobView({ data, job, role, busy, run, notice }: { data: Ready; job: PoJ
       <div className="grid gap-3">
         {data.orders.map(o => <PoCard key={o.id} po={o} data={data} role={role} busy={busy} run={run} now={now} />)}
       </div>
-      <a href="#/purchase" className={`${secondaryBtn} justify-self-start`}>ดูใบจัดซื้อทั้งหมด</a>
+      <div className="flex flex-wrap gap-2">
+        <ExpenseLink jobId={job.id} role={role} />
+        <a href="#/purchase" className={secondaryBtn}>ดูใบจัดซื้อทั้งหมด</a>
+      </div>
     </>
   )
 }
@@ -285,7 +290,7 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
             priceMode={canPrice ? 'edit' : canSeePurchasePrice(role) ? 'view' : 'none'} pricing={pricing} busy={busy} run={run} />
         ))}
       </ul>
-      {canSeePurchasePrice(role) && total !== null && <p className="font-semibold">รวมราคา {baht(total)} บาท</p>}
+      {canSeePurchasePrice(role) && total !== null && <p className="font-semibold">รวมราคาก่อน VAT {baht(total)} บาท</p>}
 
       {mode === 'order' && <OrderForm po={po} busy={busy} run={run} onDone={() => setMode('idle')} />}
       {mode === 'cancel' && <CancelForm po={po} busy={busy} run={run} onDone={() => setMode('idle')} />}
@@ -301,6 +306,7 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
             <button type="button" className={secondaryBtn} onClick={() => void copy()}><IconClipboard className="size-5" />{copied ? 'คัดลอกแล้ว · วางใน LINE ได้เลย' : 'คัดลอกข้อความ LINE'}</button>
             <button type="button" className={secondaryBtn} onClick={() => void print()}><IconPrinter className="size-5" />พิมพ์ใบจัดซื้อ</button>
           </>)}
+          {showJob && po.job && <ExpenseLink jobId={po.job.id} role={role} />}
           {canIssue && (stage === 'pending' || stage === 'ordered') && (
             blocksCancel
               ? <span className="self-center text-sm text-muted">ได้รับของแล้วบางรายการ ยกเลิกใบไม่ได้</span>
@@ -367,8 +373,8 @@ function PriceInput({ line: l, busy, run }: { line: PurchaseOrder['lines'][numbe
       if (invalid || !changed) return
       void run(async () => setPoPrice(l.id, parsed), parsed === null ? `ลบราคา "${l.name}" แล้ว` : `บันทึกราคา "${l.name}" ${baht(parsed)} บาท`)
     }}>
-      <label htmlFor={id} className="sr-only">ราคารวมของ {l.name} (บาท)</label>
-      <input id={id} inputMode="decimal" autoComplete="off" value={value} placeholder="ราคา (บาท)" aria-invalid={invalid}
+      <label htmlFor={id} className="sr-only">ราคารวมของ {l.name} ก่อน VAT (บาท)</label>
+      <input id={id} inputMode="decimal" autoComplete="off" value={value} placeholder="ราคาก่อน VAT" aria-invalid={invalid}
         onChange={e => setValue(asciiDigits(e.target.value).replace(/[^\d.,]/g, '').slice(0, 14))} className={`${fieldClass} flex-1 text-right`} />
       <button type="submit" disabled={busy || invalid || !changed} className={secondaryBtn}>บันทึก</button>
       {problem && <span role="alert" className="basis-full text-sm text-danger">{problem}</span>}
