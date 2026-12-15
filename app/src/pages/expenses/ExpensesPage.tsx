@@ -6,8 +6,8 @@ import { IconAlertCircle, IconCalculator, IconCart, IconCheck, IconPlus, IconSea
 import { CostGroups, CostPills } from '../../components/JobCostDetail'
 import { Card, CardHeader } from '../../components/ui'
 import {
-  addExpense, baht, draftForGap, emptyDraft, EXPENSE_CATEGORIES, EXPENSE_LABEL, EXPENSE_SEARCH_LIMIT, expenseProblem, expenseTotal, GAP_LABEL,
-  loadExpenseJob, loadExpenses, loadGaps, searchExpenseJobs, thaiDay, voidExpense,
+  addExpense, baht, draftForGap, emptyDraft, EXPENSE_CATEGORIES, EXPENSE_LABEL, EXPENSE_SEARCH_LIMIT, expenseProblem, expenseTotal, GAP_LABEL, gapChoices, linkGap,
+  loadExpenseJob, loadExpenses, loadGaps, pricedElsewhere, searchExpenseJobs, thaiDay, voidExpense,
   type CostGap, type Expense, type ExpenseDraft, type ExpenseJob,
 } from '../../data/expenses'
 import { costText, loadJobCosts, pieceText, type JobCostSummary } from '../../data/jobCosts'
@@ -17,7 +17,7 @@ import { requestSlot } from '../../data/requestId'
 import { bangkokDate } from '../../data/stock'
 import { isJobId } from '../../data/useFactoryData'
 
-type Ready = { today: string; job: ExpenseJob; gaps: CostGap[]; expenses: Expense[]; names: Map<string, string>; cost: JobCostSummary | null }
+type Ready = { today: string; job: ExpenseJob; gaps: CostGap[]; expenses: Expense[]; names: Map<string, string>; cost: JobCostSummary | 'failed' | null }
 type Load = { status: 'loading' } | { status: 'missing' } | { status: 'error'; message: string } | { status: 'ready'; data: Ready; refreshError: string | null }
 type Notice = { ok: boolean; text: string } | null
 type Editing = { key: string; title: string; draft: ExpenseDraft } | null
@@ -104,7 +104,7 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
       try {
         const [job, gaps, expenses, names, cost] = await Promise.all([
           loadExpenseJob(jobId), loadGaps(jobId), loadExpenses(jobId), staffNames.get().catch(() => new Map<string, string>()),
-          seesCost ? loadJobCosts({ job: jobId }).then(list => list[0] ?? null) : null,
+          seesCost ? loadJobCosts({ job: jobId }).then(list => list[0] ?? null).catch(() => 'failed' as const) : null,
         ])
         if (live) setLoad(job ? { status: 'ready', data: { today: bangkokDate(new Date()), job, gaps, expenses, names, cost }, refreshError: null } : { status: 'missing' })
       } catch (e) {
@@ -153,7 +153,7 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
   const voided = expenses.filter(e => e.voidedAt)
   const open = (next: NonNullable<Editing>) => { setNotice(null); setEditing(next) }
   const form = editing && (
-    <ExpenseForm key={editing.key} title={editing.title} initial={editing.draft} today={today} busy={busy}
+    <ExpenseForm key={editing.key} title={editing.title} initial={editing.draft} gaps={gaps} jobId={job.id} today={today} busy={busy}
       onCancel={() => setEditing(null)} onSave={d => save(d, `บันทึก${d.category ? EXPENSE_LABEL[d.category] : ''} ${d.amount} บาทแล้ว`)} />
   )
   const formPlaced = editing?.key === 'new' || gaps.some(g => gapKey(g) === editing?.key)
@@ -171,7 +171,8 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
       )}
       {notice && <p role={notice.ok ? 'status' : 'alert'} className={`sticky top-2 z-10 rounded-xl p-3 font-semibold shadow-sm ${notice.ok ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger'}`}>{notice.text}</p>}
 
-      {cost && (
+      {cost === 'failed' && <p role="alert" className="text-danger">โหลดต้นทุนรวมของงานไม่สำเร็จ · บันทึกค่าใช้จ่ายได้ตามปกติ</p>}
+      {cost && cost !== 'failed' && (
         <Card className="grid gap-1.5 p-4 sm:px-5" data-cost-total>
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <h2 className="text-lg font-bold">ต้นทุนรวมของงาน</h2>
@@ -214,7 +215,11 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
           <ul className="grid gap-2">
             {active.map(e => (
               <ExpenseRow key={e.id} expense={e} names={names} canVoid={canAdd} busy={busy}
-                onVoid={reason => run(async () => voidExpense(e.id, reason), `ยกเลิก${EXPENSE_LABEL[e.category]} ${baht(e.amount)} บาทแล้ว`)} />
+                onVoid={async reason => {
+                  const ok = await run(async () => voidExpense(e.id, reason), `ยกเลิก${EXPENSE_LABEL[e.category]} ${baht(e.amount)} บาทแล้ว`)
+                  if (ok) slot.clear()
+                  return ok
+                }} />
             ))}
           </ul>
           {active.length > 0 && <p className="text-right text-lg font-bold tabular-nums">รวม {baht(expenseTotal(active))} บาท</p>}
@@ -261,8 +266,8 @@ function GapActions({ gap, jobId, role, today, busy, onPrice, onFree }: {
   if (gap.source === 'po') return <a href={`#/purchase?id=${jobId}`} className={`${secondaryBtn} justify-self-start`}>ใส่ราคาที่ใบจัดซื้อ</a>
   if (gap.source === 'stock') {
     return canManageStock(role)
-      ? <a href="#/stock" className={`${secondaryBtn} justify-self-start`}>ใส่ราคารับเข้าที่หน้าสต็อก</a>
-      : <p className="text-muted">แอดมินใส่ราคารับเข้าที่หน้าสต็อก</p>
+      ? <a href="#/stock" className={`${secondaryBtn} justify-self-start`}>ใส่ราคาที่หน้าสต็อก</a>
+      : <p className="text-muted">แอดมินใส่ราคาที่หน้าสต็อก</p>
   }
   const draft = draftForGap(gap, today)
   if (!draft) return null
@@ -274,12 +279,15 @@ function GapActions({ gap, jobId, role, today, busy, onPrice, onFree }: {
   )
 }
 
-function ExpenseForm({ title, initial, today, busy, onSave, onCancel }: {
-  title: string; initial: ExpenseDraft; today: string; busy: boolean; onSave: (d: ExpenseDraft) => Promise<void>; onCancel: () => void
+function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCancel }: {
+  title: string; initial: ExpenseDraft; gaps: CostGap[]; jobId: string; today: string; busy: boolean; onSave: (d: ExpenseDraft) => Promise<void>; onCancel: () => void
 }) {
   const [draft, setDraft] = useState(initial)
   const [touched, setTouched] = useState(false)
-  const problem = expenseProblem(draft)
+  const [answered, setAnswered] = useState(false)
+  const choices = initial.category ? [] : gapChoices(gaps, draft.category)
+  const elsewhere = initial.category ? [] : pricedElsewhere(gaps, draft.category)
+  const problem = expenseProblem(draft) ?? (choices.length && !answered ? 'เลือกว่าเป็นค่าของรายการไหน' : null)
   const amountId = useId(), dateId = useId()
   const set = (p: Partial<ExpenseDraft>) => setDraft(d => ({ ...d, ...p }))
   function submit(e: FormEvent) {
@@ -294,10 +302,30 @@ function ExpenseForm({ title, initial, today, busy, onSave, onCancel }: {
       {!initial.category && (
         <div role="group" aria-label="หมวด" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {EXPENSE_CATEGORIES.map(c => (
-            <button key={c} type="button" aria-pressed={draft.category === c} onClick={() => set({ category: c })}
+            <button key={c} type="button" aria-pressed={draft.category === c} onClick={() => { setAnswered(false); setDraft(d => linkGap({ ...d, category: c }, null)) }}
               className={`min-h-12 rounded-xl border px-2 font-semibold ${draft.category === c ? 'border-brand bg-brand text-white' : 'border-line bg-card hover:bg-brand-soft'}`}>{EXPENSE_LABEL[c]}</button>
           ))}
         </div>
+      )}
+      {choices.length > 0 && (
+        <div role="group" aria-label="เป็นค่าของรายการไหน" className="grid gap-2">
+          <p className="font-medium">เป็นค่าของรายการไหน</p>
+          {[...choices, null].map(g => {
+            const on = answered && (g ? (g.source === 'outsource' ? draft.run : draft.material) === g.ref : draft.run === null && draft.material === null)
+            return (
+              <button key={g ? gapKey(g) : 'none'} type="button" aria-pressed={on} onClick={() => { setAnswered(true); setDraft(d => linkGap(d, g)) }}
+                className={`min-h-12 rounded-xl border px-3 py-2 text-left font-semibold [overflow-wrap:anywhere] ${on ? 'border-brand bg-brand text-white' : 'border-line bg-card hover:bg-brand-soft'}`}>
+                {g ? [gapName(g), g.source === 'outsource' && g.detail].filter(Boolean).join(' · ') : 'รายการอื่น ไม่อยู่ในนี้'}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {elsewhere.length > 0 && (
+        <p className="rounded-xl bg-warn-soft p-3 text-warn [overflow-wrap:anywhere]">
+          ถ้าเป็นค่าของ <span className="font-semibold">{elsewhere.map(g => g.item ?? GAP_LABEL[g.source]).join(', ')}</span> อย่าใส่ที่นี่ จะนับเงินซ้ำ ·{' '}
+          {elsewhere.some(g => g.source === 'po') ? <a href={`#/purchase?id=${jobId}`} className="font-semibold underline">ใส่ราคาที่ใบจัดซื้อ</a> : 'ให้แอดมินใส่ราคาที่หน้าสต็อก'}
+        </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid content-start gap-1">

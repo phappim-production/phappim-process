@@ -72,6 +72,8 @@ export function StockHistory({ data, today, itemId, onItem, prices, canVoid, can
               const job = m.job_id ? data.jobs.get(m.job_id) : undefined
               const price = data.prices.get(m.id)
               const waitingPrice = unpriced.has(m.id)
+              const fix = data.priceFixes.get(m.id)
+              const priceUnit = item ? (m.type === 'receive' ? receiveUnit(item.kind) : unit) : ''
               const blocker = canVoid ? voidBlocker(m, data.moves, item, can, waitingPrice) : null
               const isVoided = voided.has(m.id)
               const origin = m.void_of ? data.moves.find(x => x.id === m.void_of) : undefined
@@ -103,8 +105,10 @@ export function StockHistory({ data, today, itemId, onItem, prices, canVoid, can
                           {waitingPrice && !isVoided && <span className="font-semibold text-warn"> · รอแอดมินใส่ราคา</span>}
                         </p>
                       )}
-                      {waitingPrice && !isVoided && onPrice && (
-                        <button type="button" className={`${secondaryBtn} justify-self-start`} onClick={() => onPrice(m)}>ใส่ราคา</button>
+                      {m.type === 'count' && prices && price !== undefined && <p className="text-sm">ราคายอดตั้งต้น {fmtQty(price)} บาท/{priceUnit}</p>}
+                      {fix && <p className="text-sm text-muted">แก้ราคาจาก {fmtQty(fix.old_price)} บาท/{priceUnit} เมื่อ {when(fix.at)} น. · {fix.reason}</p>}
+                      {onPrice && item && !isVoided && (waitingPrice || price !== undefined) && (
+                        <button type="button" className={`${secondaryBtn} justify-self-start`} onClick={() => onPrice(m)}>{waitingPrice ? 'ใส่ราคา' : 'แก้ราคา'}</button>
                       )}
                       {m.type === 'receive' && prices && (
                         <BillPhotos photos={data.photos.get(m.id) ?? []} canEdit={can.receive && !isVoided} busy={busy}

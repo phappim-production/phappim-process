@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { ETA_COLUMNS, JOB_COLUMNS, loadRows, PLAN_COLUMNS, toFactoryData, type BoardRows, type FactoryData } from './boardLoad'
-import { isNothing, mergePlans, NOTHING, plan, planFor, returnPlan, WATCH, type Plan } from './boardPlan'
+import { isNothing, mergePlans, NOTHING, planFor, returnPlan, tickPlan, WATCH, type Plan } from './boardPlan'
 import { createSettler } from './settle'
 import { withMockups } from './mockups'
 import { invalidateStatic } from './staticCache'
@@ -160,10 +160,21 @@ export function useFactoryData() {
     }
     // ต่อกลับ = อาจพลาดการเปลี่ยนระหว่างนั้น โหลดใหม่ทั้งบอร์ดและรายละเอียดงานที่เปิดอยู่
     const catchUp = () => { touchJob('all'); soon('full') }
+    const setLive = (live: boolean) => { channelLive.current = live; setChannelOk(live) }
+    // SUBSCRIBED มาก่อนที่ฐานข้อมูลเริ่มส่งการเปลี่ยนจริง · โหลดก่อนข้อความยืนยันจะพลาดการเปลี่ยนระหว่างนั้น
+    let confirm: ReturnType<typeof setTimeout> | undefined
+    channel = channel.on('system', {}, message => {
+      if (message.extension !== 'postgres_changes') return
+      clearTimeout(confirm)
+      setLive(message.status === 'ok')
+      if (message.status === 'ok') catchUp()
+    })
     channel.subscribe(status => {
-      channelLive.current = status === 'SUBSCRIBED'
-      setChannelOk(status === 'SUBSCRIBED')
-      if (status === 'SUBSCRIBED') catchUp()
+      setLive(status === 'SUBSCRIBED')
+      clearTimeout(confirm)
+      if (status !== 'SUBSCRIBED') return
+      if (rows.current) clearTimeout(timer)
+      confirm = setTimeout(catchUp, CONFIRM_WAIT_MS)
     })
     const online = () => catchUp()
     const offline = () => { loadOk.current = false; setFetchOk(false) }
@@ -176,14 +187,16 @@ export function useFactoryData() {
       touchJob('all')
       soon(next)
     }
-    // เวลาผลิตเดินเองโดยไม่มีใครกด → โหลดเฉพาะสถานะเวลาทุก 5 นาที
-    const tick = setInterval(() => { if (document.visibilityState === 'visible') void load(plan(['sla'])) }, 5 * 60 * 1000)
+    const tick = setInterval(() => { if (document.visibilityState === 'visible') void load(tickPlan(channelLive.current)) }, 5 * 60 * 1000)
+    const leftover = setInterval(() => { if (document.visibilityState === 'visible' && !running.current && !isNothing(pending.current)) void load() }, LEFTOVER_RETRY_MS)
     window.addEventListener('online', online)
     window.addEventListener('offline', offline)
     document.addEventListener('visibilitychange', visible)
     return () => {
       clearTimeout(timer)
+      clearTimeout(confirm)
       clearInterval(tick)
+      clearInterval(leftover)
       window.removeEventListener('online', online)
       window.removeEventListener('offline', offline)
       document.removeEventListener('visibilitychange', visible)
@@ -204,6 +217,8 @@ export function useFactoryData() {
 
 const SETTLE_FALLBACK_MS = 1200
 const REJOIN_WAIT_MS = 1500
+const CONFIRM_WAIT_MS = 2000
+const LEFTOVER_RETRY_MS = 30_000
 let lastWriteAt = Infinity
 
 export type RpcResult<T> = { ok: true; data: T } | { ok: false; reason: string }

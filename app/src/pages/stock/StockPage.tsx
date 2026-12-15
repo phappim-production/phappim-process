@@ -14,7 +14,7 @@ import {
 import { CountDialog, IssueDialog, ItemDialog, OpenPackDialog, ReceiveDialog, ReturnDialog, VoidDialog, type Run } from './StockDialogs'
 import { StockHistory } from './StockHistory'
 import { StockReport } from './StockReport'
-import { KindsDialog, OrderDialog, PriceDialog, UnpricedBar } from './StockManage'
+import { FixPriceDialog, KindsDialog, OrderDialog, PriceDialog, UnpricedBar } from './StockManage'
 import { useStock, type Unpriced } from './useStock'
 import { kindIcon, LEVEL_BAR, LEVEL_EDGE, LEVEL_NUMBER } from './stockVisuals'
 import { KindIcon } from './KindIcon'
@@ -23,7 +23,7 @@ type View = StockKind | 'history' | 'report'
 type Filter = 'all' | 'need' | 'ok' | 'uncounted'
 type Open =
   | { kind: 'item'; item: StockItem | null } | { kind: 'count' | 'receive' | 'issue' | 'open' | 'order'; item: StockItem }
-  | { kind: 'void' | 'return'; move: StockMove } | { kind: 'price'; entry: Unpriced } | { kind: 'kinds' } | null
+  | { kind: 'void' | 'return'; move: StockMove } | { kind: 'price'; entry: Unpriced } | { kind: 'fix-price'; move: StockMove; price: number } | { kind: 'kinds' } | null
 type Icon = ComponentType<{ className?: string }>
 
 const isKind = (v: View): v is StockKind => v !== 'history' && v !== 'report'
@@ -38,7 +38,8 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
   const [view, setView] = useState<View>('fabric')
   const [filter, setFilter] = useState<Filter>('all')
   const [historyItem, setHistoryItem] = useState<number | 'all'>('all')
-  const { state, refresh } = useStock(prices, view === 'history' && historyItem !== 'all' ? historyItem : null)
+  const manage = canManageStock(role)
+  const { state, refresh } = useStock(prices, view === 'history' && historyItem !== 'all' ? historyItem : null, manage)
   const [showInactive, setShowInactive] = useState(false)
   const [open, setOpen] = useState<Open>(null)
   const [busy, setBusy] = useState(false)
@@ -47,7 +48,6 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
   const canCount = canCountStock(role)
   const issue = canIssueStock(role)
   const receive = canReceiveStock(role)
-  const manage = canManageStock(role)
   const warn = useCallback((text: string) => setNotice({ ok: false, text }), [])
 
   const run: Run = useCallback(async (name, args, done, onFail) => {
@@ -82,12 +82,18 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
   const today = bangkokDate(loadedAt)
   const priceEntry = open?.kind === 'price' ? open.entry : null
   const priceItem = priceEntry ? itemOf(priceEntry.item_id) : undefined
-  const openPrice = (m: StockMove) => { const entry = data.unpriced.find(u => u.move_id === m.id); if (entry) setOpen({ kind: 'price', entry }) }
+  const openPrice = (m: StockMove) => {
+    const entry = data.unpriced.find(u => u.move_id === m.id)
+    const price = data.prices.get(m.id)
+    if (entry) setOpen({ kind: 'price', entry })
+    else if (price !== undefined) setOpen({ kind: 'fix-price', move: m, price })
+  }
+  const fixItem = open?.kind === 'fix-price' ? itemOf(open.move.item_id) : undefined
 
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><IconPackage className="size-7" /></span>
+        <span className="hidden size-12 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand sm:grid"><IconPackage className="size-7" /></span>
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-bold whitespace-nowrap text-ink sm:text-2xl">สต็อกวัตถุดิบ</h1>
           <p className="text-sm text-muted">อัปเดต {stamp(loadedAt)} น.</p>
@@ -141,6 +147,7 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
         <PriceDialog entry={priceEntry} item={priceItem} suppliers={data.suppliers} receiver={priceEntry.by ? data.names.get(priceEntry.by) ?? 'ไม่ทราบชื่อ' : 'ระบบ'}
           busy={busy} run={run} onClose={close} onWarn={warn} />
       )}
+      {open?.kind === 'fix-price' && fixItem && <FixPriceDialog move={open.move} item={fixItem} price={open.price} busy={busy} run={run} onClose={close} />}
       {open?.kind === 'issue' && <IssueDialog item={open.item} busy={busy} run={run} onClose={close} />}
       {open?.kind === 'open' && <OpenPackDialog item={open.item} busy={busy} run={run} onClose={close} />}
       {open?.kind === 'void' && <VoidDialog move={open.move} item={itemOf(open.move.item_id)} busy={busy} run={run} onClose={close} />}

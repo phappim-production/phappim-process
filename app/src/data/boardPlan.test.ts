@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agedPlan, CORE, FULL_MAX_AGE_MS, isNothing, mergePlans, NOTHING, plan, planFor, returnPlan, SHORT_AWAY_MS, UNSIGNALLED_MAX_AGE_MS, WATCH, type Plan } from './boardPlan'
+import { agedPlan, CORE, FULL_MAX_AGE_MS, isNothing, mergePlans, NOTHING, plan, planFor, returnPlan, SHORT_AWAY_MS, tickPlan, UNSIGNALLED_MAX_AGE_MS, WATCH, type Plan } from './boardPlan'
 import { coveredAfter, jobsToAsk, replaceJobs } from './boardLoad'
 
 const parts = (p: Plan) => p === 'full' ? 'full' : [...p.keys()].sort()
@@ -58,6 +58,14 @@ describe('เลือกส่วนของบอร์ดที่ต้อ�
     expect(returnPlan({ ...near, awayMs: SHORT_AWAY_MS })).toBe('full')
     expect(returnPlan({ ...near, live: false })).toBe('full')
     expect(returnPlan({ ...near, loadOk: false })).toBe('full')
+  })
+})
+
+describe('ตรวจซ้ำทุก 5 นาที', () => {
+  it('ต่ออยู่ตรวจสถานะงานซ้ำกันสัญญาณหาย · หลุดอยู่โหลดทั้งบอร์ด เวลาอัปเดตจึงเป็นของข้อมูลจริง', () => {
+    expect(parts(tickPlan(true))).toEqual(['jobs', 'sla'])
+    expect(scope(tickPlan(true), 'jobs')).toBe('all')
+    expect(tickPlan(false)).toBe('full')
   })
 })
 

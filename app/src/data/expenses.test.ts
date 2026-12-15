@@ -1,10 +1,36 @@
 import { describe, expect, it } from 'vitest'
-import { baht, draftForGap, emptyDraft, expenseArgs, expenseProblem, expenseTotal, thaiDay, type CostGap, type Expense } from './expenses'
+import { baht, draftForGap, emptyDraft, expenseArgs, expenseProblem, expenseTotal, gapChoices, linkGap, pricedElsewhere, thaiDay, type CostGap, type Expense } from './expenses'
 
 const today = '2026-12-15'
 const gap = (over: Partial<CostGap>): CostGap => ({ source: 'outsource', ref: 7, item: 'ตัด', detail: 'บริษัท ก', qty: 100, unit: 'ตัว', at: null, ...over })
 const expense = (amount: number, voidedAt: string | null = null): Expense => ({
   id: 1, category: 'shipping', item: null, amount, spentOn: today, payee: null, note: null, by: null, voidedAt, voidedBy: null, voidReason: null,
+})
+
+describe('ฟอร์มบันทึกเองเมื่อมีรายการรอราคา', () => {
+  const run = gap({ source: 'outsource', ref: 7, detail: 'บริษัท ก' })
+  const cloth = gap({ source: 'material', ref: 8, item: 'ซิป', detail: null })
+  const order = gap({ source: 'po', ref: 9, item: 'กระดุม' })
+  const shelf = gap({ source: 'stock', ref: 3, item: 'ผ้าจูติ' })
+  const film = gap({ source: 'film', ref: null, detail: null })
+  const all = [run, cloth, order, shelf, film]
+  it('ถามว่าเป็นค่าของรายการไหนเฉพาะหมวดที่ผูกรายการได้', () => {
+    expect(gapChoices(all, 'outsource')).toEqual([run])
+    expect(gapChoices(all, 'material')).toEqual([cloth])
+    for (const c of ['film', 'shipping', 'labor', 'other', ''] as const) expect(gapChoices(all, c)).toEqual([])
+  })
+  it('เตือนของที่ต้องใส่ราคาที่ใบจัดซื้อหรือหน้าสต็อก', () => {
+    expect(pricedElsewhere(all, 'material')).toEqual([order, shelf])
+    expect(pricedElsewhere(all, 'film')).toEqual([order])
+    expect(pricedElsewhere(all, 'shipping')).toEqual([])
+  })
+  it('ผูกรายการแล้วเปลี่ยนใจได้ ไม่แตะผู้รับเงิน', () => {
+    const d = emptyDraft('2026-12-15')
+    expect(linkGap(d, run)).toMatchObject({ run: 7, material: null, payee: '' })
+    expect(linkGap({ ...d, payee: 'ลุงดำ' }, run).payee).toBe('ลุงดำ')
+    expect(linkGap(linkGap(d, run), cloth)).toMatchObject({ run: null, material: 8 })
+    expect(linkGap(linkGap(d, cloth), null)).toMatchObject({ run: null, material: null })
+  })
 })
 
 describe('ค่าใช้จ่ายของงาน', () => {

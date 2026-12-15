@@ -192,6 +192,17 @@ try {
     await okLayout()
   })
 
+  await step('typing-does-not-jump', async () => {
+    const top = () => t.ev(() => Math.max(document.scrollingElement.scrollTop, ...[...document.querySelectorAll('main')].map(m => m.scrollTop)))
+    const type = async text => { await t.fillInput('main input', text); await new Promise(r => setTimeout(r, 250)) }
+    await open('manager', `${COSTS}&job=${empty}`, SIZES[0])
+    await waitFor(() => t.ev(id => !!document.querySelector(`[data-cost-detail="${id}"]`), empty), 'งานจากลิงก์')
+    await type('780001')
+    const before = await top()
+    await type('78')
+    assert.ok(Math.abs(await top() - before) < 50, `จอกระโดดจาก ${before} ไป ${await top()}`)
+  })
+
   await step('csv', async () => {
     await open('manager', `${COSTS}&days=90`, SIZES[0])
     await t.waitText('SC780004')
@@ -235,6 +246,37 @@ try {
     await t.clickButton('ลองอีกครั้ง')
     await t.waitText('SC780001')
     tab.logs.length = 0
+  })
+
+  await step('refresh-on-return', async () => {
+    await open('manager', COSTS, SIZES[0])
+    await t.waitText('SC780001')
+    const back = () => t.ev(() => document.dispatchEvent(new Event('visibilitychange')))
+    await spend(empty, 'shipping', 42)
+    await back()
+    await waitFor(async () => /42 บาท/.test(await rowText(empty)), 'ยอดใหม่หลังกลับมาที่จอ')
+    await t.setOffline(true)
+    await back()
+    await t.waitText('อัปเดตข้อมูลล่าสุดไม่สำเร็จ')
+    assert.equal((await shown()).length, 3, 'รายการเดิมหายเมื่อเน็ตหลุด')
+    await okLayout()
+    await t.setOffline(false)
+    await t.clickButton('ลองอีกครั้ง')
+    await waitFor(() => t.ev(() => !document.body.innerText.includes('อัปเดตข้อมูลล่าสุดไม่สำเร็จ')), 'โหลดใหม่สำเร็จ')
+    tab.logs.length = 0
+  })
+
+  await step('expenses-page-without-total', async () => {
+    await tab.send('Network.enable')
+    await tab.send('Network.setBlockedURLs', { urls: ['*rpc/job_costs*'] })
+    try {
+      await open('owner', `#/expenses?id=${full}`, SIZES[0])
+      await t.waitText('โหลดต้นทุนรวมของงานไม่สำเร็จ')
+      await t.waitText('300.50 บาท')
+      await okLayout()
+    } finally { await tab.send('Network.setBlockedURLs', { urls: [] }) }
+    tab.logs.length = 0
+    return 'ยังบันทึกค่าใช้จ่ายได้'
   })
 
   await step('empty', async () => {

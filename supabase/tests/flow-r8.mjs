@@ -168,7 +168,7 @@ export async function flowR8Tests({ db, ok }) {
         issue_purchase_order: [id, [{ material_id: Number((await one('select min(id) id from public.job_materials where job_id=$1', [id])).id ?? 0), qty: 1, unit: 'ชิ้น' }]],
         update_purchase_order: [0, []], cancel_purchase_order: [0, reason], mark_po_ordered: [0, '2099-01-07'],
         receive_po_line: [0], set_po_price: [0, 1],
-        add_job_expense: [id, 'shipping', 1, '2026-11-01'], void_job_expense: [0, reason], job_cost_gaps: [id], job_costs: ['active'],
+        add_job_expense: [id, 'shipping', 1, '2026-11-01'], void_job_expense: [0, reason], job_cost_gaps: [id], job_costs: ['active'], fix_stock_cost: [0, 1, reason], stock_opening_unpriced: [],
       }
       assert.deepEqual(functions.filter(name => !Object.hasOwn(args, name)), [])
       for (const name of functions) {

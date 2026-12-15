@@ -4,7 +4,7 @@ import { Pill } from '../../components/ui'
 import { IconCalculator, IconCalendar, IconLayers, IconPencil, IconPlus } from '../../components/icons'
 import {
   fmtQty, itemLabel, orderState, parseQty, qtyProblem, receiveUnit, stockKinds, unitOf,
-  type StockItem, type StockKindInfo,
+  type StockItem, type StockKindInfo, type StockMove,
 } from '../../data/stock'
 import { uploadBills } from '../../data/stockBills'
 import { PickBills } from './BillPhotos'
@@ -131,7 +131,7 @@ export function PriceDialog({ entry, item, suppliers, receiver, busy, run, onClo
   const [uploading, setUploading] = useState(false)
   const [problem, setProblem] = useState('')
   const listId = useId()
-  const unit = receiveUnit(item.kind)
+  const unit = entry.opening ? unitOf(item.kind) : receiveUnit(item.kind)
   const per = entry.rolls ?? entry.qty
   const p = parseQty(price)
   const known = [...suppliers].sort((a, b) => Number(b.supplier) - Number(a.supplier) || a.name.localeCompare(b.name, 'th'))
@@ -159,14 +159,14 @@ export function PriceDialog({ entry, item, suppliers, receiver, busy, run, onClo
   }
 
   return (
-    <Dialog title="ใส่ราคารับเข้า" icon={IconCalculator} onClose={() => { if (!busy && !uploading) onClose() }}>
+    <Dialog title={entry.opening ? 'ใส่ราคายอดตั้งต้น' : 'ใส่ราคารับเข้า'} icon={IconCalculator} onClose={() => { if (!busy && !uploading) onClose() }}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <p className="rounded-xl bg-paper px-3 py-2">
-          รับ <span className="font-bold tabular-nums">{fmtQty(per)} {unit}</span>
+          {entry.opening ? 'ยอดตั้งต้นที่นับได้' : 'รับ'} <span className="font-bold tabular-nums">{fmtQty(per)} {unit}</span>
           {entry.rolls !== null && ` (${fmtQty(entry.qty)} ${unitOf(item.kind)})`} · โดย {receiver} · {stamp(entry.at)} น.
         </p>
-        <Field label={`ราคาต่อ${unit}ก่อน VAT (บาท)`} hint={p !== null ? `รวม ${fmtQty(Math.round(per * p * 100) / 100)} บาท · ใส่แล้วแก้ไม่ได้ ถ้าผิดให้ยกเลิกรายการรับเข้าแล้วรับใหม่` : 'ใส่แล้วแก้ไม่ได้ ถ้าผิดให้ยกเลิกรายการรับเข้าแล้วรับใหม่'}>
+        <Field label={`ราคาต่อ${unit}ก่อน VAT (บาท)`} hint={p !== null ? `รวม ${fmtQty(Math.round(per * p * 100) / 100)} บาท · ใช้คิดต้นทุนของงานที่เบิก` : entry.opening ? 'ใส่ราคาที่ซื้อมา ถ้าจำไม่ได้ใช้ราคาล่าสุดของร้าน · ใช้คิดต้นทุนของงานที่เบิก' : 'ใช้คิดต้นทุนของงานที่เบิก'}>
           {id => <input id={id} value={price} onChange={e => setPrice(e.target.value)} inputMode="decimal" autoComplete="off" className={`${fieldClass} tabular-nums`} />}
         </Field>
         {!entry.supplied && (
@@ -179,9 +179,48 @@ export function PriceDialog({ entry, item, suppliers, receiver, busy, run, onClo
             )}
           </Field>
         )}
-        <PickBills files={bills} onChange={setBills} disabled={busy || uploading} />
+        {!entry.opening && <PickBills files={bills} onChange={setBills} disabled={busy || uploading} />}
         <Problem text={problem} />
         <Actions busy={busy || uploading} busyLabel={uploading ? 'กำลังอัปโหลดรูป…' : 'กำลังบันทึก…'} label="บันทึกราคา" onClose={onClose} />
+      </form>
+    </Dialog>
+  )
+}
+
+export function FixPriceDialog({ move, item, price, busy, run, onClose }: {
+  move: StockMove; item: StockItem; price: number; busy: boolean; run: Run; onClose: () => void
+}) {
+  const [next, setNext] = useState('')
+  const [reason, setReason] = useState('')
+  const [problem, setProblem] = useState('')
+  const unit = move.type === 'receive' ? receiveUnit(item.kind) : unitOf(item.kind)
+  const per = move.rolls ?? move.qty
+  const p = parseQty(next)
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    const bad = qtyProblem(next, `ราคาใหม่ต่อ${unit}ก่อน VAT (บาท)`, { zero: true })
+      ?? (p === price ? 'ราคานี้เท่าเดิมอยู่แล้ว' : !reason.trim() ? 'ใส่เหตุผลที่แก้ราคา' : null)
+    if (bad) { setProblem(bad); return }
+    setProblem('')
+    if (await run('fix_stock_cost', { p_move: move.id, p_unit_price: p, p_reason: reason }, `แก้ราคา ${itemLabel(item)} เป็น ${fmtQty(p ?? 0)} บาท/${unit} แล้ว`, setProblem)) onClose()
+  }
+
+  return (
+    <Dialog title="แก้ราคา" icon={IconPencil} onClose={() => { if (!busy) onClose() }}>
+      <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
+        <Current item={item} />
+        <p className="rounded-xl bg-paper px-3 py-2">
+          {move.type === 'receive' ? 'รับ' : 'ยอดตั้งต้น'} {fmtQty(per)} {unit} · {stamp(move.at)} น. · ราคาเดิม <span className="font-bold tabular-nums">{fmtQty(price)} บาท/{unit}</span>
+        </p>
+        <Field label={`ราคาใหม่ต่อ${unit}ก่อน VAT (บาท)`} hint={`${p !== null ? `รวม ${fmtQty(Math.round(per * p * 100) / 100)} บาท · ` : ''}ต้นทุนของงานที่เบิกของรอบนี้ไปแล้วเปลี่ยนตาม · ระบบเก็บราคาเดิมไว้`}>
+          {id => <input id={id} value={next} onChange={e => setNext(e.target.value)} inputMode="decimal" autoComplete="off" className={`${fieldClass} tabular-nums`} />}
+        </Field>
+        <Field label="เหตุผลที่แก้" hint="เช่น พิมพ์ผิด · ร้านแก้บิล">
+          {id => <input id={id} value={reason} onChange={e => setReason(e.target.value)} maxLength={200} className={fieldClass} />}
+        </Field>
+        <Problem text={problem} />
+        <Actions busy={busy} label="บันทึกราคาใหม่" onClose={onClose} />
       </form>
     </Dialog>
   )
@@ -239,7 +278,7 @@ export function UnpricedBar({ list, items, names, onPick }: {
               <button type="button" onClick={() => onPick(u)} className="flex min-h-12 w-full items-center gap-3 rounded-xl bg-card/80 px-3 py-2 text-left hover:bg-card">
                 <span className="grid min-w-0 flex-1">
                   <span className="font-semibold break-words">{itemLabel(item)}</span>
-                  <span className="text-sm text-muted">รับ {fmtQty(u.rolls ?? u.qty)} {receiveUnit(item.kind)} · {u.by ? names.get(u.by) ?? 'ไม่ทราบชื่อ' : 'ระบบ'} · {stamp(u.at)} น.</span>
+                  <span className="text-sm text-muted">{u.opening ? `ยอดตั้งต้น ${fmtQty(u.qty)} ${unitOf(item.kind)}` : `รับ ${fmtQty(u.rolls ?? u.qty)} ${receiveUnit(item.kind)}`} · {u.by ? names.get(u.by) ?? 'ไม่ทราบชื่อ' : 'ระบบ'} · {stamp(u.at)} น.</span>
                 </span>
                 <span className="shrink-0 font-semibold text-brand underline">ใส่ราคา</span>
               </button>

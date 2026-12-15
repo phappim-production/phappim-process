@@ -1,6 +1,6 @@
 import { canAddExpense, type EmployeeRole } from '../auth/access'
 import { baht } from '../data/expenses'
-import { COST_GROUP_LABEL, gapTitle, lineName, pieceText, type CostLine, type JobCostSummary } from '../data/jobCosts'
+import { COST_GROUP_LABEL, gapTitle, isSplit, lineName, pieceText, type CostLine, type JobCostSummary } from '../data/jobCosts'
 import { qtyText } from '../data/purchase'
 import { secondaryBtn } from './Dialog'
 import { Pill } from './ui'
@@ -14,10 +14,11 @@ export function CostGroups({ cost }: { cost: JobCostSummary }) {
 }
 
 export function CostPills({ cost }: { cost: JobCostSummary }) {
-  if (!cost.gaps.length && !cost.repeated.size && !cost.estimated && !cost.job.develop) return null
+  if (!cost.gaps.length && !cost.repeated.size && !cost.estimated && !cost.job.develop && !isSplit(cost.job)) return null
   return (
     <span className="flex flex-wrap gap-1.5">
       {cost.job.develop && <Pill tone="neutral">งาน Develop</Pill>}
+      {isSplit(cost.job) && <Pill tone="neutral">แบ่งงาน · ไม่คิดต่อชิ้น</Pill>}
       {cost.gaps.length > 0 && <Pill tone="warn">ยังขาดราคา {cost.gaps.length} รายการ</Pill>}
       {cost.repeated.size > 0 && <Pill tone="warn">ตรวจว่าซ้ำไหม {cost.repeated.size} รายการ</Pill>}
       {cost.estimated && <Pill tone="neutral">มีราคาประมาณ</Pill>}
@@ -27,12 +28,12 @@ export function CostPills({ cost }: { cost: JobCostSummary }) {
 
 function priceLink(line: CostLine, job: string, role: EmployeeRole): { href: string; text: string } | null {
   if (!canAddExpense(role)) return null
-  if (line.source === 'stock') return { href: '#/stock', text: 'ไปใส่ราคารับเข้า' }
+  if (line.source === 'stock') return { href: '#/stock', text: 'ไปใส่ราคาที่หน้าสต็อก' }
   if (line.source === 'po') return { href: `#/purchase?id=${job}`, text: 'ไปใส่ราคาในใบ' }
   return { href: `#/expenses?id=${job}`, text: 'ไปใส่ราคา' }
 }
 
-const whoPrices = (line: CostLine) => line.source === 'stock' ? 'แอดมินใส่ราคารับเข้าที่หน้าสต็อก' : line.source === 'po' ? 'จัดซื้อใส่ราคาในใบจัดซื้อ' : 'แอดมินหรือจัดซื้อใส่ราคา'
+const whoPrices = (line: CostLine) => line.source === 'stock' ? 'แอดมินใส่ราคาที่หน้าสต็อก' : line.source === 'po' ? 'จัดซื้อใส่ราคาในใบจัดซื้อ' : 'แอดมินหรือจัดซื้อใส่ราคา'
 
 function lineNote(line: CostLine): string {
   const each = line.source === 'stock' && line.amount !== null && line.qty ? ` × ${pieceText(line.amount / line.qty)} บาท` : ''
@@ -45,7 +46,8 @@ export function JobCostDetail({ cost, role }: { cost: JobCostSummary; role: Empl
   const { job, gaps, groups, repeated } = cost
   return (
     <div className="grid gap-4" data-cost-detail={job.id}>
-      {job.split_from && <p className="text-muted">แบ่งมาจากใบ {job.split_from} · ของที่จ่ายก่อนแบ่งนับอยู่ที่ใบเดิม</p>}
+      {job.split_from && <p className="text-muted">แบ่งมาจากใบ {job.split_from} · ของที่จ่ายก่อนแบ่งนับอยู่ที่ใบเดิม จึงไม่คิดต่อชิ้น</p>}
+      {job.split_to.length > 0 && <p className="text-muted">แบ่งบางส่วนไปใบ {job.split_to.join(', ')} · ต้นทุนของใบนี้รวมของที่จ่ายก่อนแบ่งด้วย จึงไม่คิดต่อชิ้น</p>}
       {cost.status === 'none' && <p className="text-muted">ยังไม่มีของที่เบิก ใบจัดซื้อที่สั่งแล้ว หรือค่าใช้จ่ายที่บันทึกของงานนี้</p>}
       {gaps.length > 0 && (
         <section className="grid gap-2 rounded-xl bg-warn-soft p-3">
@@ -85,7 +87,7 @@ export function JobCostDetail({ cost, role }: { cost: JobCostSummary; role: Empl
                   {(line.estimated || repeated.has(line)) && (
                     <span className="mt-1 flex flex-wrap gap-1.5">
                       {repeated.has(line) && <Pill tone="warn">ตรวจว่าซ้ำไหม</Pill>}
-                      {line.estimated && <Pill tone="neutral" wrap>ราคาประมาณ · บางรอบที่รับเข้ายังไม่มีราคา</Pill>}
+                      {line.estimated && <Pill tone="neutral" wrap>ราคาประมาณ · บางรอบที่รับเข้ายังไม่มีราคาหรือถูกยกเลิก</Pill>}
                     </span>
                   )}
                 </div>

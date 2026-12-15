@@ -8,7 +8,7 @@ const stock = (item: string, amount: number | null = 600) => line({ source: 'sto
 const po = (item: string, amount: number | null = 900) => line({ source: 'po', category: 'material', item, amount, detail: 'SC1 · ร้านผ้า ก' })
 const job = (lines: CostLine[], over: Partial<JobCost> = {}) => summarizeJob({
   id: 'a', no: 'SC790001', customer: 'ลูกค้า ก', job: 'เสื้อวิ่ง', product: 'tshirt', qty: 100, unit: 'ตัว', phase: 'done', develop: false,
-  finished_at: '2026-12-10T18:30:00Z', split_from: null, lines, ...over,
+  finished_at: '2026-12-10T18:30:00Z', split_from: null, split_to: [], lines, ...over,
 })
 
 describe('ยอดของงาน', () => {
@@ -36,7 +36,34 @@ describe('ยอดของงาน', () => {
   })
 })
 
+describe('งานที่แบ่งใบ', () => {
+  it('ไม่คิดต่อชิ้นทั้งใบเดิมและใบที่แบ่ง และไม่เอาไปเฉลี่ย แต่ยังนับยอดรวม', () => {
+    const whole = job([line({ amount: 1000 })], { id: 'w', qty: 60, split_to: ['SC1-2'] })
+    const part = job([line({ amount: 100 })], { id: 'p', qty: 40, split_from: 'SC1' })
+    const other = job([line({ amount: 500 })], { id: 'o', qty: 100 })
+    expect([whole.perPiece, part.perPiece, other.perPiece]).toEqual([null, null, 5])
+    expect(costTotals([whole, part, other])).toMatchObject({ total: 1600, average: 5, averageJobs: 1 })
+    expect(jobsCsv([whole])).toContain('SC1-2')
+  })
+})
+
 describe('รายการที่อาจนับซ้ำ', () => {
+  it('ค่าวัตถุดิบที่พิมพ์เองเทียบใบจัดซื้อจากหมายเหตุหรือยอดที่เท่ากัน', () => {
+    expect(repeatedLines([po('กระดุมสีทอง'), line({ category: 'material', detail: 'ร้าน ก · กระดุมสีทอง', amount: 50 })]).size).toBe(2)
+    expect(repeatedLines([po('กระดุมสีทอง', 900), line({ category: 'material', detail: 'ร้าน ก', amount: 900 })]).size).toBe(2)
+    expect(repeatedLines([po('กระดุมสีทอง', 900), line({ category: 'material', detail: 'ร้าน ก', amount: 50 })]).size).toBe(0)
+    expect(repeatedLines([po('กระดุมสีทอง', 900), line({ category: 'shipping', amount: 900 })]).size).toBe(0)
+  })
+  it('ค่าฟิล์มกับฟิล์มในใบจัดซื้อ', () => {
+    expect(repeatedLines([po('ฟิล์ม DTF'), line({ category: 'film', amount: 300 })]).size).toBe(2)
+    expect(repeatedLines([po('กระดุม'), line({ category: 'film', amount: 300 })]).size).toBe(0)
+  })
+  it('ใส่ค่าจ้างให้รอบส่งแล้วใส่ซ้ำแบบไม่ผูกในวันเดียวกัน', () => {
+    const linked = line({ category: 'outsource', item: 'ตัด', detail: 'บริษัท ก', amount: 2000 })
+    expect(repeatedLines([linked, line({ category: 'outsource', amount: 2000, ref: 2 })]).size).toBe(2)
+    expect(repeatedLines([linked, line({ category: 'outsource', amount: 500, ref: 2 })]).size).toBe(0)
+    expect(repeatedLines([linked, line({ category: 'outsource', item: 'ปัก', amount: 2000, ref: 2 })]).size).toBe(0)
+  })
   it('ชื่อของตรงกันแม้เว้นวรรคหรือเขียนสีไม่เหมือนกัน', () => {
     expect(sameItem('ผ้าจูติ · ขาว', 'ผ้าจูติ ขาว')).toBe(true)
     expect(sameItem('ผ้าจูติ · ขาว', 'ผ้าจูติ สีขาว 30 หลา')).toBe(true)
