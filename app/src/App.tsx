@@ -225,7 +225,7 @@ function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile
             <main className="flex-1 overflow-y-auto">
               <Suspense fallback={<p role="status" className="p-5 text-muted"><Tr th="กำลังโหลด…" /></p>}>
                 {page === 'system' && <AccountPage name={profile.name} role={profile.role} roleLabel={roleLabel} email={email} />}
-                {page === 'reports' && <ReportsPage />}
+                {page === 'reports' && <ReportsPage role={profile.role} />}
                 {page === 'settings' && <SettingsPage key={path} tab={route.settingsTab} />}
                 {page === 'inbox' && <InboxPage inbox={inbox} />}
                 {page === 'sysOverview' && <SystemOverviewPage />}

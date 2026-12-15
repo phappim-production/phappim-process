@@ -216,7 +216,7 @@ export async function rpc<T = unknown>(name: string, args: Record<string, unknow
   if (!read) lastWriteAt = Date.now()
   try {
     const reply = await withTimeout(signal => client.rpc(name, args).abortSignal(signal), RPC_TIMEOUT_MS)
-    if (reply.timedOut) return { ok: false, reason: SLOW_REPLY }
+    if (reply.timedOut) return { ok: false, reason: read ? 'ระบบตอบช้าเกินไป ลองอีกครั้ง' : SLOW_REPLY }
     const { data, error } = reply.value
     if (error) return { ok: false, reason: thaiError(error.message) }
     if (!read && typeof args.p_job === 'string') touchJob(args.p_job)

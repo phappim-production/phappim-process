@@ -154,3 +154,4 @@ export const canSeePurchasePrice = (role: EmployeeRole) => canSetPurchasePrice(r
 // ตรงกับ add_job_expense / void_job_expense และ RLS ของ job_expenses
 export const canAddExpense = (role: EmployeeRole) => role === 'owner' || role === 'admin' || role === 'purchasing'
 export const canSeeExpenses = (role: EmployeeRole) => canAddExpense(role) || role === 'manager'
+export const canSeeJobCosts = (role: EmployeeRole) => role === 'owner' || role === 'manager'
