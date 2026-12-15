@@ -107,7 +107,7 @@ export function StationHeader({ station, jobs, stations, machines, onPick }: {
           </h2>
         </div>
         {machines && (
-          <span className={`ml-auto shrink-0 rounded-xl px-2.5 py-1 text-center font-semibold sm:px-3 sm:py-1.5 ${machines.full ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok'}`}>
+          <span className={`ml-auto flex shrink-0 items-baseline gap-1.5 rounded-xl px-2.5 py-1 text-center font-semibold sm:block sm:px-3 sm:py-1.5 ${machines.full ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok'}`}>
             {t('เครื่อง {used}/{total}', { used: machines.used.length, total: machines.total })}
             <span className="block text-sm font-medium">{machines.full ? t('เต็ม') : t('ว่าง {n}', { n: machines.total - machines.used.length })}</span>
           </span>

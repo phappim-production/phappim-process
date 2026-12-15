@@ -1,11 +1,12 @@
 export const DELAY_REPORT_ID = 'delay-report'
+export const QC_RECORD_ID = 'qc-record'
 
 // รายละเอียดงานโหลดทีละส่วน (รูป · PDF) ดันฟอร์มลง จึงรอให้ฟอร์มขึ้นแล้วเลื่อนซ้ำจนตำแหน่งนิ่ง (ไม่เกิน 4 วิ)
-export function scrollToDelayReport() {
+export function scrollToSection(id: string) {
   const until = Date.now() + 4000
   let lastTop: number | null = null
   const tick = () => {
-    const el = document.getElementById(DELAY_REPORT_ID)
+    const el = document.getElementById(id)
     if (el) {
       el.scrollIntoView({ block: 'start' })
       const top = Math.round(el.getBoundingClientRect().top)
@@ -16,3 +17,6 @@ export function scrollToDelayReport() {
   }
   setTimeout(tick, 150)
 }
+
+export const scrollToDelayReport = () => scrollToSection(DELAY_REPORT_ID)
+export const scrollToQcRecord = () => scrollToSection(QC_RECORD_ID)

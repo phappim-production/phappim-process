@@ -825,7 +825,10 @@ async function runA3(ctx) {
     assert.equal(seesPrint, false)
     await t.screenshot('a3-staff-mobile-375')
 
-    await t.clickButton(/ตัด/, { inside: 'nav[aria-label="เลือกสถานี"]' })
+    // พนักงานสถานีเดียวบนมือถือเปิดที่สถานีตนเลย ไม่มีแถบเลือกสถานี
+    if (await t.ev(() => !!document.querySelector('nav[aria-label="เลือกสถานี"]')?.getClientRects().length)) {
+      await t.clickButton(/ตัด/, { inside: 'nav[aria-label="เลือกสถานี"]' })
+    }
     await t.clickButton('เริ่มตัดงาน')
     await t.waitText('กำลังทำ 1 งาน')
 
