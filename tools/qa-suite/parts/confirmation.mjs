@@ -112,7 +112,7 @@ export async function runConfirmationTests(client, browser, fixtures, { seed = 1
       const was = viewOnly
       viewOnly = true
       renderDoc()
-      const factory = document.querySelectorAll('#doc .optimg').length
+      const factory = document.querySelectorAll('#doc .d-opts img').length
       viewOnly = false
       renderDoc()
       const customer = document.querySelectorAll('#doc .optimg').length

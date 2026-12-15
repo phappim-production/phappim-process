@@ -1075,6 +1075,7 @@ async function runA5(ctx) {
     await openJobDirect(t, 'manager', doneId)
     const hasCancelOnDone = await t.ev(() => document.body.innerText.includes('ยกเลิกงานนี้'))
     assert.equal(hasCancelOnDone, false)
+    await t.goto('manager', '#/', 1440); await t.waitText('ภาพรวมการผลิต')
     return 'ผู้บริหาร: 5 หน้า + รับทราบ + ยกเลิก queued/sew/hold + กันยกเลิก out/done'
   })
 }

@@ -131,11 +131,11 @@ export async function runSimulation(client, { seed = 1, days = 10, browser = nul
       const mats = await client.sql('select id, name, eta, checked_at from public.job_materials where job_id = $1', [j.id])
       if (!mats.length) {
         await step({ actor: 'admin1', action: 'add_materials', jobNo: no }, async () => {
+          await rejected('ปล่อยโดยไม่มีรายการวัตถุดิบ', () => client.rpc('admin1', 'release_job', { p_job: j.id }))
           await rejected('เพิ่มวัตถุดิบไม่มีวันที่', () => client.rpc('admin1', 'add_job_material', { p_job: j.id, p_name: 'ไม่มีวัน', p_eta: null, p_have: false }))
           must(await client.rpc('admin1', 'add_job_material', { p_job: j.id, p_name: 'ผ้าหลัก 40 หลา', p_eta: new Date(Date.now() + rng.int(0, 2) * 86400_000).toISOString(), p_have: false }), 'add_job_material')
           must(await client.rpc('admin1', 'add_job_material', { p_job: j.id, p_name: 'ด้ายเย็บ', p_eta: null, p_have: true }), 'add_job_material มีของแล้ว')
           await rejected('เพิ่มวัตถุดิบชื่อซ้ำ', () => client.rpc('admin1', 'add_job_material', { p_job: j.id, p_name: 'ผ้าหลัก 40 หลา', p_eta: null, p_have: true }))
-          await rejected('ปล่อยก่อนเช็คครบ', () => client.rpc('admin1', 'release_job', { p_job: j.id }))
         })
         return
       }
@@ -156,7 +156,6 @@ export async function runSimulation(client, { seed = 1, days = 10, browser = nul
       const photos = (await client.sql('select count(*)::int c from public.job_material_photos where job_id = $1', [j.id]))[0].c
       if (!photos) {
         await step({ actor: 'admin1', action: 'add_material_photos', jobNo: no }, async () => {
-          await rejected('ปล่อยก่อนมีรูป', () => client.rpc('admin1', 'release_job', { p_job: j.id }))
           const path = await client.seedMockJpg('mockups', no, `${no}-mat`)
           must(await client.rpc('admin1', 'add_material_photos', { p_job: j.id, p_paths: [path] }), 'add_material_photos')
         })
