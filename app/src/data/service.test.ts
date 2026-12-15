@@ -7,6 +7,7 @@ const spec = (product: string, part: Record<string, unknown> = {}) => ({ product
 
 describe('ใบงานบริการกำหนดเส้นทางผลิต', () => {
   it.each([
+    ['svc_cut_sew', {}, 'cut_sew'],
     ['svc_sew', {}, 'sew_only'],
     ['svc_print', { print_output: 'ส่งกระดาษให้ลูกค้า (ลูกค้ารีดเอง)' }, 'print_only'],
     ['svc_print', { print_output: 'พิมพ์แล้วรีดลงผ้าของลูกค้า' }, 'print_press_only'],
@@ -20,7 +21,8 @@ describe('ใบงานบริการกำหนดเส้นทาง�
     expect(serviceRoute(spec('tshirt'))).toBeNull()
     expect(serviceRoute(spec('service'))).toBeNull()
   })
-  it('เส้นทางสถานีเดียวแล้ว QC (พิมพ์ + รีดมี 2 สถานี)', () => {
+  it('เส้นทางสถานีเดียวแล้ว QC (ตัด + เย็บ และพิมพ์ + รีดมี 2 สถานี)', () => {
+    expect(ROUTES.cut_sew.stations).toEqual(['cut', 'sew', 'qc_pack'])
     expect(ROUTES.sew_only.stations).toEqual(['sew', 'qc_pack'])
     expect(ROUTES.print_press_only.stations).toEqual(['print', 'press', 'qc_pack'])
     expect(ROUTES.dtf_only.stations).toEqual(['dtf_press', 'qc_pack'])
@@ -31,6 +33,8 @@ describe('เย็บอย่างเดียวใช้รหัสสิ�
   it('รหัสสินค้ามาจาก garment_code · ยังไม่เลือก = null', () => {
     expect(specProduct(spec('svc_sew', { garment_code: 'polo' }))).toBe('polo')
     expect(specProduct(spec('svc_sew', { garment_code: '' }))).toBeNull()
+    expect(specProduct(spec('svc_cut_sew', { garment_code: 'tshirt' }))).toBe('tshirt')
+    expect(specProduct(spec('svc_cut_sew'))).toBeNull()
     expect(specProduct(spec('svc_print'))).toBe('svc_print')
   })
   it('หน้ารับงาน: สินค้า = เสื้อผ้า · เส้นทางตั้งให้ · สเปกยังเป็นใบ svc_sew (แก้ใบภายหลังได้)', () => {
@@ -42,6 +46,28 @@ describe('เย็บอย่างเดียวใช้รหัสสิ�
     expect(synced.product).toBe('svc_sew')
     expect(Object.keys(synced.p as object)).toEqual(['svc_sew'])
     expect((synced.p as Record<string, Record<string, unknown>>).svc_sew.spare).toBe(2)
+  })
+})
+
+describe('ใบตัด + เย็บ (ลูกค้าส่งผ้ามา)', () => {
+  const cutSew = (part: Record<string, unknown> = {}) => ({ ...spec('svc_cut_sew', { garment: 'เสื้อโปโล', garment_code: 'polo', supply_date: '2026-12-20', supplied: [{ item: 'ผ้าคอตตอน', qty: 80, unit: 'หลา', note: 'สีกรม' }], ...part }),
+    h: { doc_no: 'SC-CS-1', customer: 'ลูกค้า', due_date: '2027-01-15' } })
+  it('หน้ารับงาน: สินค้า = เสื้อผ้าที่จะเย็บ · เส้นทางตั้งให้ · สเปกยังเป็นใบ svc_cut_sew', () => {
+    const d = draftFromConfirmation(cutSew({ sizes: [{ q: { M: 10 } }] }))!
+    expect([d.product, d.route, d.qty]).toEqual(['polo', 'cut_sew', 10])
+    const synced = syncConfirmationSpec({ ...d, spare: 2, needsSample: false }, 'เสื้อโปโล')
+    expect(synced.product).toBe('svc_cut_sew')
+    expect((synced.p as Record<string, Record<string, unknown>>).svc_cut_sew.garment_code).toBe('polo')
+  })
+  it('ผ้าของลูกค้าไปอยู่ในรายการเช็คของตอนรอผลิต พร้อมวันที่ของจะถึง', () => {
+    expect(suppliedChecklist(cutSew())).toEqual([{ name: 'ผ้าคอตตอน 80 หลา (สีกรม)', eta: new Date('2026-12-20T17:00:00+07:00') }])
+  })
+  it('ตัดจนผ้าหมด = จำนวนรอนับ · ไม่ขึ้นคำแนะนำให้เปลี่ยนเส้นทาง', () => {
+    expect(cutAllFabric(cutSew({ cut_all: ['ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)'] }))).toBe(true)
+    expect(customerFabric(cutSew())).toBe(false)
+  })
+  it('การ์ดงานบอก ตัด + เย็บ และสินค้าที่เย็บ', () => {
+    expect(serviceLabel({ route: 'cut_sew', product: 'เสื้อโปโล', productCode: 'polo' })).toEqual({ service: 'ตัด + เย็บ', product: 'เสื้อโปโล' })
   })
 })
 
@@ -120,7 +146,7 @@ describe('เส้นทางงานบริการ', () => {
     for (const r of [...SERVICE_ROUTES, 'cut_only' as const]) expect(ROUTES[r].stations.at(-1)).toBe('qc_pack')
   })
   it('กลุ่มงานบริการมี ตัด / เย็บ / พิมพ์ / พิมพ์ + รีด / รีด / DTF อย่างเดียว · ตัดแสดงชื่อ ตัดอย่างเดียว', () => {
-    expect(SERVICE_GROUP).toEqual(['cut_only', 'sew_only', 'print_only', 'print_press_only', 'press_only', 'dtf_only'])
+    expect(SERVICE_GROUP).toEqual(['cut_only', 'cut_sew', 'sew_only', 'print_only', 'print_press_only', 'press_only', 'dtf_only'])
     expect(routeOptionLabel('cut_only')).toBe('ตัดอย่างเดียว (ตัดงานลูกค้า)')
     expect(routeOptionLabel('print_only')).toBe(ROUTES.print_only.name)
   })

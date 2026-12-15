@@ -88,6 +88,7 @@
 | `emb_dtf` ปัก + DTF · `emb_dtf_flat` ปัก + DTF ผ้าผืน | ตัด → ส่งปัก → รีดฟิล์ม → เย็บ → QC + Packing (ปักก่อนแล้วค่อยรีดฟิล์ม) · ผ้าผืน: ตัด → ส่งปัก → เย็บ → รีดฟิล์ม → QC + Packing · เลือกตามหมวดสินค้าเหมือนคู่ DTF (`20261231310000` · trigger `jobs_guard_flat_dtf`) |
 | `plain` ไม่มีงานพิมพ์ | ตัด → เย็บ → QC + Packing |
 | `cut_only` ตัดงานลูกค้า | ตัด → QC + Packing |
+| `cut_sew` ตัด + เย็บ (ใบ `svc_cut_sew` · ลูกค้าส่งผ้ามา) | ตัด → เย็บ → QC + Packing · งานใช้รหัสสินค้าเสื้อผ้าที่เลือกในใบเหมือน `sew_only` · เลือกตัดจนผ้าหมด (นับหลังตัด) ได้ |
 | `sew_only` เย็บอย่างเดียว (ใบ `svc_sew`) | เย็บ → QC + Packing · งานใช้รหัสสินค้าเสื้อผ้าที่เลือกในใบ (`garment_code` · สูตรจักร) แต่สเปกยังเป็น `svc_sew` |
 | `print_only` / `print_press_only` (ใบ `svc_print`) | พิมพ์ → QC + Packing · พิมพ์ → รีด → QC + Packing (ตาม `print_output`) |
 | `press_only` (ใบ `svc_press`) · `dtf_only` (ใบ `svc_dtf`) | รีด → QC + Packing · รีดฟิล์ม → QC + Packing (ใช้ฟิล์ม · ลูกค้าส่งฟิล์มเอง = ระบบตั้งได้รับฟิล์มตอนรับงาน) |

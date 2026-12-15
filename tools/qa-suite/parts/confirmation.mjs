@@ -240,7 +240,7 @@ export async function runConfirmationTests(client, browser, fixtures, { seed = 1
         state.pickOpen = false
         Object.assign(state.h, { doc_no: 'AUD-1', customer: 'ลูกค้า', job_name: 'งาน', admin: 'น้ำ', delivery: 'ลูกค้ามารับสินค้าเอง' })
         const v = scope('p')
-        if (k === 'svc_sew') v.garment = 'เสื้อกีฬา / เสื้อองค์กรพิมพ์ลาย'
+        if (GARMENT_FORMS.includes(k)) v.garment = 'เสื้อกีฬา / เสื้อองค์กรพิมพ์ลาย'
         for (let pass = 0; pass < 3; pass++) for (const sec of allSecs()) for (const f of sec.fields) if (visible(f, v) && v[f.id] === undefined) fill(f, v)
         renderDoc()
         const doc = document.querySelector('#doc'), text = doc.innerText
@@ -249,7 +249,7 @@ export async function runConfirmationTests(client, browser, fixtures, { seed = 1
         const problems = []
         for (const sec of allSecs()) for (const f of sec.fields) {
           if (!visible(f, v) || ['images', 'sizeTable', 'itemTable', 'placements'].includes(f.type)) continue
-          const sees = customerSees(f, sec) && f.id !== TYPE_FIELD[k] && !(k === 'svc_sew' && f.id === 'garment')
+          const sees = customerSees(f, sec) && f.id !== TYPE_FIELD[k] && !(GARMENT_FORMS.includes(k) && f.id === 'garment')
           if (!sees && (text.includes('QV' + f.id + 'QV') || (shownLabels.has(label(f)) && !customerLabels.has(label(f))))) problems.push('ภายในหลุด ' + f.id)
           if (sees && valText(f, v) && !shownLabels.has(label(f)) && !text.includes('QV' + f.id + 'QV')) problems.push('ไม่แสดง ' + f.id)
         }
