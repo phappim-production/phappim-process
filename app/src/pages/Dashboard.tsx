@@ -52,7 +52,7 @@ import type { OverviewView } from '../auth/menus'
 import { IconInbox } from '../components/icons'
 import { qtyWord } from '../data/cutCount'
 import { ClaimPill } from '../components/ClaimTag'
-import { sentBackByQc } from '../data/claims'
+import { claimStations, sentBackByQc } from '../data/claims'
 
 type Filter = 'all' | 'overdue' | 'hold' | 'film' | 'doneToday'
 type View = FactoryView
@@ -711,7 +711,7 @@ export function JobDrawer({ job: j, now, onClose, actions, history, cutOrder }: 
 
   // งานเคลมใช้ม็อคอัพและผังโลโก้ของงานเดิม
   const sheetId = encodeURIComponent(j.claim?.sheetId ?? j.id)
-  const stations = ROUTES[j.route].stations
+  const stations = claimStations(j.claim, ROUTES[j.route].stations, j.station)
   const curIdx = j.station ? stations.indexOf(j.station) : -1
   const since = durationWord(now.getTime() - j.since.getTime())
   const plan = planPill(j, now)
@@ -738,7 +738,7 @@ export function JobDrawer({ job: j, now, onClose, actions, history, cutOrder }: 
         <header ref={head} className="sticky top-0 z-10 border-b border-line bg-card px-5 pt-5 pb-4">
           <div className="flex items-start gap-2">
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h2 className="text-xl font-bold tracking-tight">{j.no}</h2>
                 <RouteBadge route={j.route} />
                 {j.claim && <ClaimPill />}

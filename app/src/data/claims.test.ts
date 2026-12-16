@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ADVICE_NAME, claimBase, claimedQty, claimMatches, claimStage, claimSteps, daysLate, DECISION_NAME, decideProblem, decisionBlock, GOODS, GOODS_NAME, inspectProblem, inTab, isClaimNo, joinClaims,
+import { ADVICE_NAME, claimBase, claimedQty, claimMatches, claimStage, claimStations, claimSteps, daysLate, DECISION_NAME, decideProblem, decisionBlock, GOODS, GOODS_NAME, inspectProblem, inTab, isClaimNo, joinClaims,
   nextClaimNo, returnCounts, sentBackByQc, sortClaims, stageWord, STEPS, SYMPTOM_NAME, toClaimJob, toClaimRow, toJobClaim, whenWord, type Claim, type ClaimJob } from './claims'
 import { toJobs, type JobRow } from './live'
 import { eventLine, type EventRow, type Names } from './history'
@@ -94,7 +94,8 @@ describe('ตรวจก่อนบันทึก', () => {
 describe('ข้อมูลเคลมบนงาน', () => {
   const row: JobRow = {
     id: 'm1', confirmation_no: 'SC1-C1', customer_name: 'ร้าน ก', product_type_code: 'tshirt', job_name: 'เสื้อวิ่ง', qty: 3, unit: 'ตัว', due_date: '2026-12-20',
-    phase: 'production', route_code: 'normal', station_seq: 3, station_status: 'queued', sample_round: 0, is_rework: true, is_on_hold: false, stage_entered_at: '2026-12-16T03:00:00Z', confirmation_pdf_path: null,
+    phase: 'production', route_code: 'normal', current_station: 'sew', station_status: 'queued', sample_round: 0, is_rework: true, rework_qty: 3, hold_reason: null, finished_at: null,
+    stage_entered_at: '2026-12-16T03:00:00Z', materials_waiting_depts: null, dtf_film_eta: null, dtf_film_received_at: null, sew_count: 0,
   }
   it('งานเคลมไม่แสดงเงื่อนไขตัวอย่างของใบเดิม และรู้ว่าม็อคอัพอยู่งานแรก', () => {
     const payload = { id: 7, no: 'SC1-C2', job_id: 'm0', job_no: 'SC1-C1', sheet_id: 'j1', decision: 'fix', symptoms: ['peel', 'ไม่รู้จัก'], photos: ['a.jpg', 3] }
@@ -126,7 +127,7 @@ describe('ประวัติและกล่องจดหมาย', () =
     expect(line('claim_return_undone', { claim: 'SC1-C1', reason: 'กดผิด' }).detail).toBe('กดผิด')
     expect(line('claim_cancelled', { claim: 'SC1-C1', reason: 'แจ้งผิดงาน' }).title).toBe('ยกเลิกใบเคลม SC1-C1')
     expect(line('received', { claim: 'SC1-C1', claim_of: 'SC1', qty: 3 })).toMatchObject({ title: 'เปิดงานผลิตจากใบเคลม SC1-C1', detail: 'งานเดิม SC1 · 3 ตัว' })
-    expect(line('released', { claim: 'SC1-C1' }, 'sew').title).toContain('เริ่มแก้ที่')
+    expect(line('released', { claim: 'SC1-C1' }, 'sew').title).toBe('เข้าคิวแก้ที่สถานีsew')
   })
   it('กดแจ้งเตือนเปิดใบเคลมที่ถูกใบ', () => {
     expect(['claim:new:12', 'claim:inspected:3:99', 'develop:4', null].map(claimIdOf)).toEqual([12, 3, null, null])
@@ -137,4 +138,12 @@ it('ชื่ออาการ ผลตรวจ ผลตัดสิน แ�
   const names = [...Object.values(SYMPTOM_NAME), ...Object.values(GOODS_NAME), ...GOODS.map(g => g[1]), ...Object.values(ADVICE_NAME), ...Object.values(DECISION_NAME), ...STEPS]
   const words = [claim(), claim({ goods: 'coming' }), claim({ status: 'inspected' }), decided('fix'), decided('remake'), decided('reject'), claim({ status: 'closed' }), claim({ status: 'closed', decision: 'reject' }), claim({ status: 'cancelled' })].map(c => stageWord(c).text.th)
   expect([...names, ...words, STATION_NAME.sew].filter(th => !(th in MY))).toEqual([])
+})
+
+it('งานแก้ของเดิมแสดงเฉพาะสถานีที่แก้กับ QC · ผลิตใหม่แสดงครบ', () => {
+  const all = ['print', 'press', 'cut', 'sew', 'qc_pack']
+  expect(claimStations({ decision: 'fix', start: 'sew' }, all)).toEqual(['sew', 'qc_pack'])
+  expect(claimStations({ decision: 'fix', start: 'sew' }, all, 'cut')).toEqual(['cut', 'sew', 'qc_pack'])
+  expect(claimStations({ decision: 'remake', start: null }, all)).toEqual(all)
+  expect(claimStations(null, all)).toEqual(all)
 })

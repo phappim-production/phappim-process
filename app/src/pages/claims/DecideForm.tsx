@@ -45,7 +45,7 @@ export function DecideForm({ claim: c, now, onDone }: { claim: Claim; now: Date;
     if (!r.ok) { setError(r.reason); return }
     request.clear()
     onDone(decision === 'reject' ? `บันทึกไม่รับเคลม ${c.no} แล้ว · แจ้งแอดมินแล้ว`
-      : decision === 'fix' ? `ส่ง ${c.no} เข้า${STATION_NAME[station!]}แล้ว` : `เปิดงาน ${c.no} แล้ว · รอเช็ควัตถุดิบ`)
+      : decision === 'fix' ? `ส่ง ${c.no} เข้าคิวสถานี${STATION_NAME[station!]}แล้ว` : `เปิดงาน ${c.no} แล้ว · รอเช็ควัตถุดิบ`)
   }
 
   return (
@@ -78,7 +78,7 @@ export function DecideForm({ claim: c, now, onDone }: { claim: Claim; now: Date;
       )}
       {taking && (
         <div className="grid gap-0.5 rounded-xl bg-paper p-3">
-          <b>เปิดงาน {c.no} · {decision === 'fix' ? `แก้ ${defective} ${c.unit}${station ? ` เริ่มที่${STATION_NAME[station]}` : ''}` : `ผลิตใหม่ ${defective} ${c.unit}`}</b>
+          <b>เปิดงาน {c.no} · {decision === 'fix' ? `แก้ ${defective} ${c.unit}${station ? ` เริ่มที่สถานี${STATION_NAME[station]}` : ''}` : `ผลิตใหม่ ${defective} ${c.unit}`}</b>
           {fine > 0 && <span className="text-muted">อีก {fine.toLocaleString('th-TH')} {c.unit}ที่ไม่พบปัญหา เก็บไว้ส่งคืนพร้อมกัน</span>}
         </div>
       )}

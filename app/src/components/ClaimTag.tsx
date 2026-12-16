@@ -9,7 +9,7 @@ import { IconImage, IconReturn } from './icons'
 // แดง ส้ม ฟ้า เขียว มีความหมายตายตัวแล้ว ป้ายงานเคลมจึงใช้สีดำ
 export function ClaimPill({ big }: { big?: boolean }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 bg-ink font-bold text-white ${big ? 'rounded-xl px-3 py-1.5 text-base' : 'rounded-full px-2.5 py-0.5 text-xs'}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1.5 bg-ink font-bold whitespace-nowrap text-white ${big ? 'rounded-xl px-3 py-1.5 text-base' : 'rounded-full px-2.5 py-0.5 text-xs'}`}>
       <IconReturn className={big ? 'size-5 shrink-0' : 'size-4 shrink-0'} /><Tr th="งานเคลม" />
     </span>
   )

@@ -30,7 +30,7 @@ export type Claim = ClaimRow & { job: ClaimJob | null; made: ClaimJob[]; madeIds
 
 // ใช้ในป้ายและการ์ดที่สถานี · sheetId = งานแรกสุดที่มีม็อคอัพกำกับสเปก (เคลมซ้ำของงานเคลมก็ย้อนถึงใบแรก)
 export type JobClaim = {
-  id: number; no: string; jobId: string; jobNo: string; sheetId: string; decision: ClaimDecision | null
+  id: number; no: string; jobId: string; jobNo: string; sheetId: string; decision: ClaimDecision | null; start: StationCode | null
   symptoms: ClaimSymptom[]; detail: string; finding: string; sizes: string; photos: string[]
 }
 
@@ -90,7 +90,7 @@ export function toJobClaim(v: unknown): JobClaim | null {
   if (typeof v !== 'object' || v === null) return null
   const r = v as Record<string, unknown>
   return {
-    id: Number(r.id), no: str(r.no), jobId: str(r.job_id), jobNo: str(r.job_no), sheetId: str(r.sheet_id) || str(r.job_id), decision: pick(r.decision, DECISIONS),
+    id: Number(r.id), no: str(r.no), jobId: str(r.job_id), jobNo: str(r.job_no), sheetId: str(r.sheet_id) || str(r.job_id), decision: pick(r.decision, DECISIONS), start: stationOrNull(r.station),
     symptoms: symptomsOf(r.symptoms), detail: str(r.detail), finding: str(r.finding), sizes: str(r.sizes),
     photos: Array.isArray(r.photos) ? r.photos.filter((p): p is string => typeof p === 'string') : [],
   }
@@ -197,6 +197,9 @@ export function claimedQty(claims: readonly Pick<ClaimRow, 'status' | 'decision'
 export const isClaimNo = (no: string) => /-C\d+(-\d+)*$/i.test(no.trim())
 // งานเคลมที่แก้ของเดิมเข้าสถานีเป็นงานแก้ตั้งแต่แรก · มีเหตุผลเมื่อ QC ส่งกลับอีกรอบ
 export const sentBackByQc = (j: Pick<Job, 'rework' | 'claim'>) => !!j.rework && !(j.claim && !j.rework.reason)
+// งานแก้ของเดิมทำที่สถานีเดียวแล้วไป QC จึงไม่แสดงสถานีอื่นว่าต้องทำหรือทำแล้ว
+export const claimStations = <T extends string>(claim: Pick<JobClaim, 'decision' | 'start'> | null | undefined, stations: readonly T[], now?: StationCode | null): T[] =>
+  stations.filter((s, i) => claim?.decision !== 'fix' || !claim.start || s === claim.start || s === now || i === stations.length - 1)
 export const claimBase = (no: string) => no.replace(/-C\d+(-\d+)*$/, '')
 
 // ตรงกับ private.next_claim_no · เลขจริงออกตอนบันทึก

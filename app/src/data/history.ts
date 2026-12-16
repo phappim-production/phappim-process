@@ -123,7 +123,7 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
       return { title: word('ยกเลิกคืนวัตถุดิบ: {item}', { item: str(p.item) }), tone: 'warn',
         detail: joined(word('{qty} {unit}', { qty: num(p.qty), unit: stockUnit(p.unit) }), reason) }
     case 'released':
-      if (p.claim && e.station_code) return { title: word('เริ่มแก้ที่{station}', { station: { th: st } }), detail: word('งานเคลม {no}', { no: str(p.claim) }), tone: 'ok' }
+      if (p.claim && e.station_code) return { title: word('เข้าคิวแก้ที่สถานี{station}', { station: { th: st } }), detail: word('งานเคลม {no}', { no: str(p.claim) }), tone: 'ok' }
       if (p.manual === true && p.outsource === true) return {
         title: word('ปล่อยเข้าไลน์การผลิต'), tone: 'ok',
         detail: word('ส่งออกบริษัทภายนอก · ไม่ต้องเช็ควัตถุดิบ'),

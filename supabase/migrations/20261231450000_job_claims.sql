@@ -396,6 +396,10 @@ begin
     end if;
     update public.job_claims set status = 'decided', decision = p_decision, decision_reason = v_reason, start_station = case when v_fix then p_station end,
       promised_on = p_promised, decided_by = auth.uid(), decided_at = now() where id = c.id;
+  end if;
+  perform private.log(c.job_id, 'claim_decided', j.phase, case when v_fix then p_station end,
+    jsonb_build_object('claim', c.claim_no, 'decision', p_decision, 'qty', c.defective_qty, 'promised', case when p_decision <> 'reject' then p_promised end, 'reason', v_reason));
+  if p_decision <> 'reject' then
     insert into public.jobs (confirmation_no, confirmation_rev, customer_name, job_name, product_type_code, qty, unit, due_date, route_code, spec,
                              confirmation_pdf_path, mockup_path, phase, needs_sample, created_by, claim_id,
                              first_piece_ok, is_rework, rework_qty, dtf_film_ordered_at, dtf_film_received_at)
@@ -413,8 +417,6 @@ begin
       perform private.release_if_ready(v_job);
     end if;
   end if;
-  perform private.log(c.job_id, 'claim_decided', j.phase, case when v_fix then p_station end,
-    jsonb_build_object('claim', c.claim_no, 'decision', p_decision, 'qty', c.defective_qty, 'promised', case when p_decision <> 'reject' then p_promised end, 'reason', v_reason));
   perform private.claim_notify('claim_decided', c.id, 'claim:decided:' || c.id || ':' || p_decision,
     case p_decision when 'reject' then 'ไม่รับเคลม ' || c.claim_no when 'fix' then 'งานเคลม ' || c.claim_no || ' แก้ของเดิม' else 'งานเคลม ' || c.claim_no || ' ผลิตใหม่' end,
     case when p_decision = 'reject' then format('%s · เหตุผล: %s%s', j.customer_name, v_reason, case when c.received_qty > 0 then ' · ส่งของคืนลูกค้าแล้วกดปิดใบ' else '' end)

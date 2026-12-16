@@ -11,7 +11,7 @@ import { qrMatrix, qrSvgPath } from './qr'
 import { sampleText } from './sampleText'
 import { printWhenFontsReady } from '../../lib/printFonts'
 import { qtyText } from '../../data/cutCount'
-import { SYMPTOM_NAME, toJobClaim } from '../../data/claims'
+import { claimStations, SYMPTOM_NAME, toJobClaim } from '../../data/claims'
 import './label.css'
 
 type LabelJob = Pick<JobRow, 'id' | 'confirmation_no' | 'customer_name' | 'job_name' | 'product_type_code' |
@@ -72,6 +72,7 @@ async function loadLabel(jobId: string, signal: AbortSignal): Promise<Label | nu
 function LabelSheet({ label, printedOn }: { label: Label; printedOn: string }) {
   const { job, product, route, stations, qr, mockupUrl } = label
   const claim = toJobClaim(job.claim)
+  const steps = claimStations(claim, stations.map(s => s.station_code))
   return (
     <article className="job-label-sheet">
       <header className={`job-label-heading${mockupUrl ? ' has-mockup' : ''}`}>
@@ -106,8 +107,8 @@ function LabelSheet({ label, printedOn }: { label: Label; printedOn: string }) {
           <th scope="col">ลายเซ็น</th>
         </tr></thead>
         <tbody>
-          {stations.map(({ seq, name }) => (
-            <tr key={seq}><th scope="row">{seq}. {name}</th><td /><td /><td /></tr>
+          {stations.filter(s => steps.includes(s.station_code)).map(({ seq, name }, i) => (
+            <tr key={seq}><th scope="row">{i + 1}. {name}</th><td /><td /><td /></tr>
           ))}
           {stations.length === 0 && <tr><td colSpan={4}>ยังไม่ได้กำหนดสถานี</td></tr>}
         </tbody>

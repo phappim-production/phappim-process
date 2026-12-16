@@ -81,14 +81,16 @@ export function ClaimDetail({ claim: c, names, role, now, onSaved }: { claim: Cl
         </>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-2">
-          <div className="grid gap-4">
+          <div className="grid gap-4 max-lg:contents">
             <ClaimFacts claim={c} extra={data} />
             {c.inspectedAt && <InspectResult claim={c} extra={data} names={names} />}
-            <OriginalJob claim={c} extra={data} />
+            <div className="max-lg:order-1"><OriginalJob claim={c} extra={data} /></div>
           </div>
-          <div className="grid gap-4">
-            <Actions claim={c} role={role} now={now} onSaved={text => void saved(text)} onInspectAgain={() => { setNotice(null); setAgain(true) }} />
-            <History claim={c} extra={data} names={names} />
+          <div className="grid gap-4 max-lg:contents">
+            <div className={`grid gap-4 ${stage === 'return' && canReceiveClaim(role) ? 'max-lg:-order-1' : ''}`}>
+              <Actions claim={c} role={role} now={now} onSaved={text => void saved(text)} onInspectAgain={() => { setNotice(null); setAgain(true) }} />
+            </div>
+            <div className="max-lg:order-2"><History claim={c} extra={data} names={names} /></div>
           </div>
         </div>
       )}
