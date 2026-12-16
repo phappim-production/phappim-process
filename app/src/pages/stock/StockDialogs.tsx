@@ -251,7 +251,7 @@ export function ReceiveDialog({ item, suppliers, pricing, busy, run, onClose, on
       if (!up.ok) { setProblem(up.reason); return }
       paths = up.paths
     }
-    const done = `รับ ${itemLabel(item)} ${got} เข้าสต็อกแล้ว${pricing ? '' : ' · รอแอดมินใส่ราคา'}`
+    const done = `รับ ${itemLabel(item)} ${got} เข้าสต็อกแล้ว${pricing ? '' : ' · รอใส่ราคา'}`
     const r = await run('receive_stock', {
       p_item: item.id, p_qty: paper ? null : n, p_rolls: paper ? n : null, p_supplier: supplier.trim() || null, p_unit_price: pricing ? p : null, p_note: note,
     }, done, setProblem)

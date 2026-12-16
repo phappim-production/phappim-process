@@ -106,16 +106,16 @@ try {
     await fill('จำนวนที่รับ (ลัง)', '2')
     await t.waitText('ลังละ 72 ม้วน · รวม 144 ม้วน')
     await t.clickButton('บันทึกรับเข้า', { exact: true, inside: '[role="dialog"]' })
-    await t.waitText('รับ เทปใส · 2 นิ้ว 2 ลัง (144 ม้วน) เข้าสต็อกแล้ว · รอแอดมินใส่ราคา')
+    await t.waitText('รับ เทปใส · 2 นิ้ว 2 ลัง (144 ม้วน) เข้าสต็อกแล้ว · รอใส่ราคา')
     assert.equal(await onHand(tape), 194)
     assert.equal((await sql(`select count(*)::int n from public.stock_costs c join public.stock_moves m on m.id = c.move_id where m.item_id = $1`, [tape]))[0].n, 0)
   })
 
   await step('production-history-shows-waiting-price-and-can-void', async () => {
     await tabButton('ประวัติ')
-    await t.waitText('รอแอดมินใส่ราคา')
+    await t.waitText('รอใส่ราคา')
     const canVoid = await t.ev(() => {
-      const li = [...document.querySelectorAll('li')].find(x => x.textContent.includes('รับเข้า · เทปใส') && x.textContent.includes('รอแอดมินใส่ราคา'))
+      const li = [...document.querySelectorAll('li')].find(x => x.textContent.includes('รับเข้า · เทปใส') && x.textContent.includes('รอใส่ราคา'))
       const b = li && [...li.querySelectorAll('button')].find(x => x.textContent.includes('ยกเลิกรายการ'))
       return b ? !b.disabled : null
     })

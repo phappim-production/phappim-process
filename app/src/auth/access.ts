@@ -118,6 +118,8 @@ export const canCountStock = (role: EmployeeRole) => canUseStock(role) || role =
 export const canReceiveStock = (role: EmployeeRole) => canCountStock(role)
 export const canManageStock = (role: EmployeeRole) => role === 'admin' || role === 'owner'
 export const canIssueStock = (role: EmployeeRole) => role === 'production' || role === 'qc' || role === 'owner'
+// ตรงกับ set_stock_cost / fix_stock_cost / stock_opening_unpriced · รูปบิลยังเป็นของแอดมิน (add_stock_photos)
+export const canPriceStock = (role: EmployeeRole) => role === 'admin' || role === 'manager' || role === 'owner'
 export const canSeeStockPrice = (role: EmployeeRole) => role === 'admin' || role === 'manager' || role === 'owner'
 
 // ตรงกับ save / take / finish / cancel_develop_order · ยกเลิกได้เฉพาะคนสั่งหรือผู้บริหาร
@@ -133,7 +135,7 @@ export const ROLE_CAN: Record<EmployeeRole, string[]> = {
   production: ['เริ่ม / เสร็จ / พักงาน ทุกสถานีผลิต', 'จ่ายจักร จองจักร และแจ้งจักรเสีย', 'แทรกงานด่วนเข้าคิว (ต้องใส่เหตุผล)'],
   supervisor: ['เริ่ม / เสร็จ / พักงาน ในเฟสที่ดูแล', 'แทรกงานด่วนเข้าคิว (ต้องใส่เหตุผล)'],
   qc: ['ตรวจ QC + Packing และบันทึกจำนวนผ่าน', 'ส่งชิ้นที่ไม่ผ่านกลับไปแก้', 'นับ เบิก คืน และรับวัตถุดิบเข้าในหน้าสต็อก'],
-  manager: ['ดูภาพรวมและรายงานทั้งโรงงาน', 'แทรกงานด่วนเข้าคิว (ต้องใส่เหตุผล)'],
+  manager: ['ดูภาพรวมและรายงานทั้งโรงงาน', 'ใส่ราคาในใบจัดซื้อ ค่าใช้จ่ายของงาน และสต็อก', 'แทรกงานด่วนเข้าคิว (ต้องใส่เหตุผล)'],
   staff: ['เริ่ม / เสร็จ / พักงาน เฉพาะสถานีที่เจ้าของจับคู่ให้', 'รายงานปัญหาของงานที่สถานีตัวเอง'],
   purchasing: ['รับใบจัดซื้อจากแอดมิน / ฝ่ายผลิต แล้วสั่งของกับร้าน', 'บันทึกวันที่ของจะถึง และติ๊กว่าได้รับของแล้ว', 'ใส่ราคาที่ซื้อ · ดูสต็อกวัตถุดิบ'],
 }
@@ -148,10 +150,10 @@ export const canIssueCutOrder = (role: EmployeeRole) => role === 'owner' || role
 export const canSeePurchase = (role: EmployeeRole) => ['owner', 'manager', 'admin', 'production', 'supervisor', 'purchasing'].includes(role)
 export const canIssuePurchase = (role: EmployeeRole) => role === 'owner' || role === 'admin' || role === 'production'
 export const canOrderPurchase = (role: EmployeeRole) => canIssuePurchase(role) || role === 'purchasing'
-export const canSetPurchasePrice = (role: EmployeeRole) => role === 'owner' || role === 'admin' || role === 'purchasing'
-export const canSeePurchasePrice = (role: EmployeeRole) => canSetPurchasePrice(role) || role === 'manager'
+export const canSetPurchasePrice = (role: EmployeeRole) => ['owner', 'manager', 'admin', 'purchasing'].includes(role)
+export const canSeePurchasePrice = (role: EmployeeRole) => canSetPurchasePrice(role)
 
 // ตรงกับ add_job_expense / void_job_expense และ RLS ของ job_expenses
-export const canAddExpense = (role: EmployeeRole) => role === 'owner' || role === 'admin' || role === 'purchasing'
-export const canSeeExpenses = (role: EmployeeRole) => canAddExpense(role) || role === 'manager'
+export const canAddExpense = (role: EmployeeRole) => ['owner', 'manager', 'admin', 'purchasing'].includes(role)
+export const canSeeExpenses = (role: EmployeeRole) => canAddExpense(role)
 export const canSeeJobCosts = (role: EmployeeRole) => role === 'owner' || role === 'manager'

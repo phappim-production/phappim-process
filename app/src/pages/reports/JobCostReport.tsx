@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { EmployeeRole } from '../../auth/access'
 import { fieldClass, secondaryBtn } from '../../components/Dialog'
 import { IconAlertCircle, IconCalculator, IconChart, IconChevronRight, IconDownload, IconSearch } from '../../components/icons'
 import { CostGroups, CostPills, JobCostDetail } from '../../components/JobCostDetail'
@@ -30,7 +29,7 @@ function saveCsv(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-export function JobCostReport({ role }: { role: EmployeeRole }) {
+export function JobCostReport() {
   const [view, setView] = useState<CostView>(() => readCostView(window.location.hash))
   const [load, setLoad] = useState<Load | null>(null)
   const [nonce, setNonce] = useState(0)
@@ -82,13 +81,13 @@ export function JobCostReport({ role }: { role: EmployeeRole }) {
       )}
       {current?.status === 'ready' && (current.list.length === 0
         ? <Card><CardHeader icon={IconCalculator} title={EMPTY[scope]} sub={scope === 'active' ? undefined : 'ลองเลือกช่วงที่ยาวขึ้น'} /></Card>
-        : <CostList key={key} list={current.list} view={view} role={role} fileKey={[query.scope, query.from, query.to].filter(Boolean).join('_')} onOpen={job => setView(v => ({ ...v, job }))} />)}
+        : <CostList key={key} list={current.list} view={view} fileKey={[query.scope, query.from, query.to].filter(Boolean).join('_')} onOpen={job => setView(v => ({ ...v, job }))} />)}
     </>
   )
 }
 
-function CostList({ list, view, role, fileKey, onOpen }: {
-  list: JobCostSummary[]; view: CostView; role: EmployeeRole; fileKey: string; onOpen: (job: string) => void
+function CostList({ list, view, fileKey, onOpen }: {
+  list: JobCostSummary[]; view: CostView; fileKey: string; onOpen: (job: string) => void
 }) {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<CostSort>('total')
@@ -129,7 +128,7 @@ function CostList({ list, view, role, fileKey, onOpen }: {
         <>
           <ul ref={rows} className="grid gap-2">
             {found.slice(0, reach).map(cost => (
-              <CostRow key={cost.job.id} cost={cost} role={role} open={view.job === cost.job.id}
+              <CostRow key={cost.job.id} cost={cost} open={view.job === cost.job.id}
                 onToggle={() => onOpen(view.job === cost.job.id ? '' : cost.job.id)} />
             ))}
           </ul>
@@ -152,7 +151,7 @@ function CostList({ list, view, role, fileKey, onOpen }: {
   )
 }
 
-function CostRow({ cost, role, open, onToggle }: { cost: JobCostSummary; role: EmployeeRole; open: boolean; onToggle: () => void }) {
+function CostRow({ cost, open, onToggle }: { cost: JobCostSummary; open: boolean; onToggle: () => void }) {
   const { job } = cost
   return (
     <li data-cost-job={job.id} className="scroll-mt-4 rounded-2xl border border-line bg-card shadow-card">
@@ -169,7 +168,7 @@ function CostRow({ cost, role, open, onToggle }: { cost: JobCostSummary; role: E
       </button>
       {open && (
         <div className="grid gap-4 border-t border-line p-4">
-          <JobCostDetail cost={cost} role={role} />
+          <JobCostDetail cost={cost} />
           <div className="flex flex-wrap gap-2">
             <a href={`#/board?job=${encodeURIComponent(job.id)}`} className={secondaryBtn}>รายละเอียดงาน</a>
             <a href={`#/expenses?id=${encodeURIComponent(job.id)}`} className={secondaryBtn}>ค่าใช้จ่ายที่บันทึก</a>

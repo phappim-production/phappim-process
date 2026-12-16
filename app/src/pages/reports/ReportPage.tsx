@@ -51,7 +51,7 @@ export default function ReportPage({ role }: { role: EmployeeRole }) {
         <ViewSwitch label="รายงาน" variant="sub" value={tab} options={tabs}
           onChange={next => { window.location.hash = next === 'costs' ? '#/reports?tab=costs' : '#/reports' }} />
       )}
-      {tab === 'costs' ? <JobCostReport role={role} /> : <PeriodReport key={period} period={period} />}
+      {tab === 'costs' ? <JobCostReport /> : <PeriodReport key={period} period={period} />}
     </div>
   )
 }

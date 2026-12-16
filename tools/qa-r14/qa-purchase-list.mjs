@@ -140,9 +140,9 @@ try {
     await open('manager', '#/purchase', SIZES[0])
     const m = await t.ev(() => document.body.innerText)
     const edit = await t.ev(() => [...document.querySelectorAll('button')].filter(b => /^(ใส่|แก้)ราคา$/.test(b.textContent)).length + document.querySelectorAll('input[placeholder="ราคาก่อน VAT"]').length)
-    assert.ok(m.includes('1,250.5 บาท') && edit === 0, 'ผู้บริหารต้องเห็นราคาแต่แก้ไม่ได้')
+    assert.ok(m.includes('1,250.5 บาท') && edit > 0, 'ผู้บริหารต้องเห็นราคาและแก้ได้')
     assert.ok((await layout()).over <= 1)
-    return 'ฝ่ายผลิตไม่เห็นราคา · ผู้บริหารดูได้อย่างเดียว'
+    return 'ฝ่ายผลิตไม่เห็นราคา · ผู้บริหารใส่ราคาได้'
   })
 } finally {
   await chrome.close()

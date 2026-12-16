@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ComponentType } from 'react'
-import { canCountStock, canIssueStock, canManageStock, canReceiveStock, canSeeStockPrice, canUseStock, type EmployeeRole } from '../../auth/access'
+import { canCountStock, canIssueStock, canManageStock, canPriceStock, canReceiveStock, canSeeStockPrice, canUseStock, type EmployeeRole } from '../../auth/access'
 import { Card, Pill } from '../../components/ui'
 import { TONE } from '../../components/tone'
 import { primaryBtn, secondaryBtn } from '../../components/Dialog'
@@ -42,7 +42,8 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
   const [filter, setFilter] = useState<Filter>('all')
   const [historyItem, setHistoryItem] = useState<number | 'all'>('all')
   const manage = canManageStock(role)
-  const { state, refresh } = useStock(prices, view === 'history' && historyItem !== 'all' ? historyItem : null, manage)
+  const pricing = canPriceStock(role)
+  const { state, refresh } = useStock(prices, view === 'history' && historyItem !== 'all' ? historyItem : null, pricing)
   const [showInactive, setShowInactive] = useState(false)
   const [open, setOpen] = useState<Open>(null)
   const [busy, setBusy] = useState(false)
@@ -124,7 +125,7 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
         </p>
       )}
 
-      {manage && <UnpricedBar list={data.unpriced} items={data.items} names={data.names} onPick={entry => setOpen({ kind: 'price', entry })} />}
+      {pricing && <UnpricedBar list={data.unpriced} items={data.items} names={data.names} onPick={entry => setOpen({ kind: 'price', entry })} />}
 
       <OrderAlert items={data.items} today={today} onPick={item => goTo(item.kind, 'need')} />
 
@@ -134,7 +135,7 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
         <StockReport />
       ) : view === 'history' ? (
         <StockHistory data={data} today={today} itemId={historyItem} onItem={setHistoryItem} prices={prices} canVoid={canCount}
-          can={{ receive: manage, issue, receiveUnpriced: receive }} onPrice={manage ? openPrice : null}
+          can={{ receive: manage, issue, receiveUnpriced: receive }} onPrice={pricing ? openPrice : null}
           onVoid={move => setOpen({ kind: 'void', move })} onReturn={move => setOpen({ kind: 'return', move })} busy={busy}
           onAttach={(move, paths) => run('add_stock_photos', { p_move: move, p_paths: paths }, `แนบรูปบิล ${paths.length} รูปแล้ว`, warn).then(Boolean)}
           onRemove={photo => run('remove_stock_photo', { p_id: photo.id }, 'ลบรูปบิลแล้ว', warn).then(Boolean)} />
@@ -152,7 +153,7 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
       {open?.kind === 'order' && <OrderDialog item={open.item} today={today} busy={busy} run={run} onClose={close} />}
       {open?.kind === 'kinds' && <KindsDialog items={data.items} busy={busy} run={run} onClose={close} />}
       {priceEntry && priceItem && (
-        <PriceDialog entry={priceEntry} item={priceItem} suppliers={data.suppliers} receiver={priceEntry.by ? data.names.get(priceEntry.by) ?? 'ไม่ทราบชื่อ' : 'ระบบ'}
+        <PriceDialog entry={priceEntry} item={priceItem} suppliers={data.suppliers} bills={manage} receiver={priceEntry.by ? data.names.get(priceEntry.by) ?? 'ไม่ทราบชื่อ' : 'ระบบ'}
           busy={busy} run={run} onClose={close} onWarn={warn} />
       )}
       {open?.kind === 'fix-price' && fixItem && <FixPriceDialog move={open.move} item={fixItem} price={open.price} busy={busy} run={run} onClose={close} />}

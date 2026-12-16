@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 export async function jobCostTests({ db, ok }) {
-  for (const file of ['20261231370000_job_costs.sql', '20261231380000_job_cost_fixes.sql', '20261231400000_expense_receipts.sql']) {
+  for (const file of ['20261231370000_job_costs.sql', '20261231380000_job_cost_fixes.sql', '20261231400000_expense_receipts.sql', '20261231420000_manager_prices.sql']) {
     try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
     catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
   }
@@ -51,7 +51,7 @@ export async function jobCostTests({ db, ok }) {
     await db.exec('update public.production_settings set materials_check = true')
 
     const a = await receive('SC-COST-A')
-    for (const [who, uid] of [['ฝ่ายผลิต', U.prod], ['ผู้บริหาร', U.mgr], ['QC', U.qc], ['พนักงานสถานี', U.staff], ['ผู้ควบคุมงาน', U.sup]]) {
+    for (const [who, uid] of [['ฝ่ายผลิต', U.prod], ['QC', U.qc], ['พนักงานสถานี', U.staff], ['ผู้ควบคุมงาน', U.sup]]) {
       await reject(`${who}บันทึกค่าใช้จ่ายไม่ได้`, uid, add(a, 'shipping', 100), /บทบาทของคุณ/)
     }
     await reject('บัญชีที่ปิดใช้บันทึกค่าใช้จ่ายไม่ได้', U.off, add(a, 'shipping', 100), /บัญชีที่ใช้งานอยู่/)
@@ -193,7 +193,7 @@ export async function jobCostTests({ db, ok }) {
     const f = await receive('SC-FIX-PRICE')
     await call(U.prod, `public.issue_stock(${typo}, 30, '${f}')`)
     await call(U.admin, `public.count_stock(${typo}, 70)`)
-    for (const [who, uid] of [['ฝ่ายผลิต', U.prod], ['จัดซื้อ', U.buy], ['ผู้บริหาร', U.mgr], ['QC', U.qc], ['พนักงานสถานี', U.staff]]) {
+    for (const [who, uid] of [['ฝ่ายผลิต', U.prod], ['จัดซื้อ', U.buy], ['QC', U.qc], ['พนักงานสถานี', U.staff]]) {
       await reject(`${who}แก้ราคาสต็อกไม่ได้`, uid, `public.fix_stock_cost(${wrong}, 50, 'พิมพ์ผิด')`, /บทบาทของคุณ/)
     }
     await reject('แก้ราคาต้องมีเหตุผล', U.admin, `public.fix_stock_cost(${wrong}, 50, ' ')`, /ใส่เหตุผล/)

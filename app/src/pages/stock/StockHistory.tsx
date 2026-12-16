@@ -102,7 +102,7 @@ export function StockHistory({ data, today, itemId, onItem, prices, canVoid, can
                         <p className="text-sm">
                           {m.rolls && item ? `${fmtQty(m.rolls)} ${receiveUnit(item.kind)} · ` : ''}ร้าน {supplier ?? '-'}
                           {prices && price !== undefined && item && ` · ${fmtQty(price)} บาท/${receiveUnit(item.kind)} · รวม ${fmtQty(Math.round(price * (m.rolls ?? m.qty) * 100) / 100)} บาท`}
-                          {waitingPrice && !isVoided && <span className="font-semibold text-warn"> · รอแอดมินใส่ราคา</span>}
+                          {waitingPrice && !isVoided && <span className="font-semibold text-warn"> · รอใส่ราคา</span>}
                         </p>
                       )}
                       {m.type === 'count' && prices && price !== undefined && <p className="text-sm">ราคายอดตั้งต้น {fmtQty(price)} บาท/{priceUnit}</p>}
