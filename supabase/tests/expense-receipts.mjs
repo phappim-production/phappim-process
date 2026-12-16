@@ -62,6 +62,17 @@ export async function expenseReceiptTests({ db, ok }) {
     await call(U.buy, `public.void_job_expense(${inc}, 'ใส่ผิด')`); await call(U.buy, `public.void_job_expense(${shared}, 'ใส่ผิด')`)
     await pass('ยกเลิกแล้วใส่ใบเดิมใหม่ได้', U.buy, add(a, 1070, `, p_vat_included => true, p_payee => 'ร้านฟิล์ม', p_receipt_no => 'IV-69001', p_receipt_path => '${PHOTO}'`))
 
+    const slip = await pass('เก็บชื่อผู้โอนจากสลิป', U.mgr, add(b, 93, `, p_payee => 'ร้านขนส่ง', p_payer => ' นายทดสอบ ก*** ', p_receipt_no => 'A0000000000000001'`))
+    const payer = async id => (await one('select payer from public.job_expenses where id = $1', [id])).payer
+    same('ตัดช่องว่างหัวท้ายชื่อผู้โอน', await payer(slip), 'นายทดสอบ ก***')
+    same('ไม่ใส่ผู้โอน = ว่าง', await payer(ex), null)
+    same('ผู้โอนเป็นช่องว่าง = ว่าง', await payer(await pass('ผู้โอนเป็นช่องว่าง', U.buy, add(b, 5, `, p_payer => '  '`))), null)
+    await reject('ชื่อผู้โอนยาวเกิน', U.buy, add(b, 10, `, p_payer => repeat('ก', 81)`), /ชื่อผู้โอนยาวเกิน 80/)
+    await reject('สลิปเดิมใช้กับงานอื่นถูกเตือน', U.buy, add(a, 93, `, p_receipt_no => 'A0000000000000001'`), /SC-RCPT-B/)
+    for (const who of ['prod', 'qc', 'staff']) await reject(`${who} บันทึกพร้อมผู้โอนไม่ได้`, U[who], add(b, 10, `, p_payer => 'ก'`), /บทบาทของคุณ/)
+    same('มีฟังก์ชันบันทึกค่าใช้จ่ายแบบเดียว', (await one("select count(*)::int n from pg_proc where proname = 'add_job_expense'")).n, 1)
+    same('ไม่ล็อกอินเรียกบันทึกไม่ได้', (await one("select has_function_privilege('anon', oid, 'execute') x from pg_proc where proname = 'add_job_expense'")).x, false)
+
     const other = (extra = '') => add(b, 60, extra).replace("'shipping'", "'other'")
     const named = await pass('หมวดอื่น ๆ ตั้งชื่อรายการเอง', U.buy, other(`, p_item => ' ค่าที่จอดรถ '`))
     same('เก็บชื่อรายการที่ตั้งเอง', (await one('select item from public.job_expenses where id = $1', [named])).item, 'ค่าที่จอดรถ')

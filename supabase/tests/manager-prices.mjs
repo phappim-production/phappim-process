@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 
 export async function managerPriceTests({ db, ok }) {
-  const file = '20261231420000_manager_prices.sql'
-  try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
-  catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
+  for (const file of ['20261231420000_manager_prices.sql', '20261231430000_expense_payer.sql']) {
+    try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
+    catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
+  }
 
   const roles = { admin: 'admin', prod: 'production', buy: 'purchasing', mgr: 'manager', qc: 'qc', sup: 'supervisor' }
   const U = Object.fromEntries(Object.keys(roles).map((k, i) => [k, `00000000-0000-0000-0000-00000000bd0${i + 1}`]))

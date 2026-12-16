@@ -5,7 +5,7 @@ const today = '2026-12-15'
 const gap = (over: Partial<CostGap>): CostGap => ({ source: 'outsource', ref: 7, item: 'ตัด', detail: 'บริษัท ก', qty: 100, unit: 'ตัว', at: null, ...over })
 const expense = (amount: number, voidedAt: string | null = null): Expense => ({
   id: 1, category: 'shipping', item: null, amount, spentOn: today, payee: null, note: null, by: null, voidedAt, voidedBy: null, voidReason: null,
-  receiptNo: null, receiptPath: null, receiptAmount: amount, vatIncluded: false,
+  payer: null, receiptNo: null, receiptPath: null, receiptAmount: amount, vatIncluded: false,
 })
 
 describe('ฟอร์มบันทึกเองเมื่อมีรายการรอราคา', () => {
@@ -62,7 +62,7 @@ describe('ค่าใช้จ่ายของงาน', () => {
   })
   it('ส่งเลขไทยเป็นตัวเลข และช่องว่างเป็นค่าว่าง', () => {
     expect(expenseArgs('j', { ...emptyDraft(today), category: 'shipping', amount: '๑,๒๕๐.๕', payee: ' ', note: ' ด่วน ' }))
-      .toEqual({ p_job: 'j', p_category: 'shipping', p_amount: 1250.5, p_spent_on: today, p_payee: null, p_note: 'ด่วน', p_run: null, p_material: null,
+      .toEqual({ p_job: 'j', p_category: 'shipping', p_amount: 1250.5, p_spent_on: today, p_payee: null, p_payer: null, p_note: 'ด่วน', p_run: null, p_material: null,
         p_vat_included: null, p_receipt_no: null, p_receipt_path: null, p_receipt_shared: false, p_item: null })
   })
   it('ส่งยอดในใบตามที่ใส่ ให้ฐานข้อมูลถอด VAT', () => {
