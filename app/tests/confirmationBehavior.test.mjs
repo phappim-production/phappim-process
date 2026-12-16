@@ -2293,3 +2293,64 @@ test('ฟอร์มใบยืนยัน: รูปม็อคอัพด
   assert.equal(api.smallImg({ name: 'จากระบบ', src: 'data:image/jpeg;base64,AA' }), false)
 })
 
+test('ฟอร์มใบยืนยัน: เปลี่ยนสินค้าที่เย็บ ล้างชนิดเสื้อของสินค้าเดิม ใบลูกค้าไม่แสดงชื่อเก่า', () => {
+  for (const product of ['svc_sew', 'svc_cut_sew']) {
+    const { api, v } = filled(product)
+    Object.assign(v, { garment: 'เสื้อกีฬา / เสื้อองค์กรพิมพ์ลาย', garment_kind: 'เสื้อองค์กรพิมพ์ลาย', garment_kind__other: 'อื่น' })
+    v.garment = 'เสื้อยืด'
+    api.allFields().find(f => f.id === 'garment').after(v)
+    assert.equal('garment_kind' in v || 'garment_kind__other' in v, false, product)
+  }
+})
+
+test('ฟอร์มใบยืนยัน: พิมพ์อย่างเดียว / DTF ต้องเลือกช่องที่กำหนดขั้นตอนผลิตก่อนบันทึก · กด "ไม่ระบุ" แทนไม่ได้', () => {
+  for (const [product, field, value] of [['svc_print', 'print_output', 'พิมพ์แล้วรีดลงผ้าของลูกค้า'], ['svc_dtf', 'film_source', 'โรงงานสั่งฟิล์ม']]) {
+    const { api, v } = filled(product)
+    const hard = () => api.validate().some(m => m.hard && m.id === `fld_p_${field}`)
+    assert.equal(hard(), true, product)
+    v[`${field}__na`] = true
+    assert.equal(hard(), true, `${product} ไม่ระบุ`)
+    delete v[`${field}__na`]
+    v[field] = value
+    assert.equal(hard(), false, `${product} เลือกแล้ว`)
+  }
+})
+
+test('ฟอร์มใบยืนยัน: งานเก่าที่รับไปแล้วโดยไม่เลือกช่องที่ถูกล็อก ยังแก้ใบต่อได้', () => {
+  const { api, s } = filled('svc_print')
+  s.job_no = s.h.doc_no
+  s.job_base = JSON.stringify({ product: 'svc_print' })
+  assert.equal(api.revising(), true)
+  assert.equal(api.validate().some(m => m.hard && m.id === 'fld_p_print_output'), false)
+})
+
+test('ฟอร์มใบยืนยัน: ชื่อไซซ์มีเครื่องหมายนิ้ว ช่องจำนวนที่ลูกค้าส่งมายังผูกกับไซซ์ถูกช่อง', () => {
+  const { api, v } = filled('svc_sew')
+  Object.assign(v, { garment: 'กางเกงขาสั้น', size_sets: ['อื่นๆ'], size_sets__other: '28", 30"', supplied: [{ item: 'ชิ้นหน้า', 'sz:28"': '20', unit: 'ชิ้น' }] })
+  const field = api.allFields().find(f => f.id === 'supplied')
+  const html = api.fieldHTML(field, 'p', v)
+  assert.equal(html.includes('data-c="sz:28""'), false)
+  assert.ok(html.includes('data-c="sz:28&quot;"'), html.slice(0, 400))
+  assert.match(html, /data-c="sz:28&quot;" value="20"/)
+})
+
+test('ฟอร์มใบยืนยัน: หน่วยของใบเย็บตามสินค้าที่เลือก ทั้งยอดรวมและช่องเผื่อเสียของใบตัด + เย็บ', () => {
+  for (const product of ['svc_sew', 'svc_cut_sew']) {
+    const { api, v } = filled(product)
+    const spare = () => (product === 'svc_sew' ? api.PRODUCTS[product].unit : api.allFields().find(f => f.id === 'spare').unit)
+    assert.deepEqual([api.PRODUCTS[product].unit, spare()], ['ตัว', 'ตัว'])
+    const setProduct = Object.values(api.PRODUCTS).find(p => p.cat === 'garment' && p.unit === 'ชุด')
+    v.garment = setProduct.name
+    v.sizes = [{ label: 'ฟ้า', q: { M: '5' } }]
+    assert.deepEqual([api.PRODUCTS[product].unit, spare()], ['ชุด', 'ชุด'], product)
+    assert.match(api.lineSummary(), /5 ชุด/)
+  }
+})
+
+test('ฟอร์มใบยืนยัน: กำหนดเวลาส่งจากใบเก่าที่มีโค้ด HTML ถูกแสดงเป็นข้อความธรรมดา', () => {
+  const { api, s, els } = filled()
+  s.h.due_time = '<img src=x onerror=alert(1)>'
+  api.setCopy('fac')
+  api.renderDoc()
+  assert.equal(els.get('#doc').innerHTML.includes('<img src=x'), false)
+})

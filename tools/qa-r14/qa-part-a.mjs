@@ -575,7 +575,7 @@ async function runA2(ctx) {
     await peer.waitText(/เครื่องเต็ม 1\/1/)
     await peer.screenshot('a2-press-full-blocked')
 
-    await t.clickButton('พักงาน')
+    await t.clickButton('พักงาน', { exact: true })
     await t.fillInput('input[placeholder*="ผ้าไม่พอ"]', 'ความร้อนรีดไม่นิ่ง')
     await t.clickButton('บันทึกพักงาน')
     await t.waitText('พักงานแล้ว · เวลาผลิตทั้งงานยังนับต่อ')

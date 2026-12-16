@@ -47,11 +47,18 @@ const EMPTY: BoardRows = {
 }
 
 const JOB_CHUNK = 100
-// ประวัติโตทุกวัน · ถามเฉพาะงานที่อยู่บนบอร์ด ทีละ 100 งาน (รายการยาวเกิน URL ไม่ได้ และ API ตัดที่ 1,000 แถว)
-async function forJobs(ids: string[], query: (part: string[]) => PromiseLike<Reply>): Promise<Reply> {
+const MAX_ROWS = 1000
+// ประวัติโตทุกวัน · ถามเฉพาะงานที่อยู่บนบอร์ด ทีละ 100 งาน (รายการยาวเกิน URL ไม่ได้) · API ตัดที่ 1,000 แถวโดยไม่แจ้ง ได้เต็มเพดานจึงแบ่งครึ่งแล้วถามใหม่
+export async function forJobs(ids: string[], query: (part: string[]) => PromiseLike<Reply>): Promise<Reply> {
+  const whole = async (part: string[]): Promise<Reply[]> => {
+    const reply = await query(part)
+    if (reply.error || ((reply.data ?? []) as unknown[]).length < MAX_ROWS || part.length === 1) return [reply]
+    const half = Math.ceil(part.length / 2)
+    return (await Promise.all([whole(part.slice(0, half)), whole(part.slice(half))])).flat()
+  }
   const parts: string[][] = []
   for (let i = 0; i < ids.length; i += JOB_CHUNK) parts.push(ids.slice(i, i + JOB_CHUNK))
-  const replies = await Promise.all(parts.map(query))
+  const replies = (await Promise.all(parts.map(whole))).flat()
   return replies.find(r => r.error) ?? { data: replies.flatMap(r => (r.data ?? []) as unknown[]), error: null }
 }
 
@@ -151,9 +158,24 @@ export async function loadRows(wanted: Plan, before: BoardRows | null): Promise<
   }
 }
 
+// ร้านที่เพิ่มจากเครื่องอื่นไม่มีสัญญาณมาบอก · เจอรหัสร้านที่ไม่รู้จักจึงโหลดรายชื่อใหม่ ครั้งเดียวต่อรหัส
+const askedVendors = new Set<number>()
+type Statics = Awaited<ReturnType<typeof boardStatics.get>>
+async function withNewVendors(statics: Statics, used: readonly (number | null | undefined)[]): Promise<Statics> {
+  const known = new Set(statics.vendors.map(v => v.id))
+  const missing = used.filter((id): id is number => typeof id === 'number' && !known.has(id) && !askedVendors.has(id))
+  if (!missing.length) return statics
+  boardStatics.invalidate()
+  const fresh = await boardStatics.get().catch(() => null)
+  if (!fresh) return statics
+  for (const id of missing) askedVendors.add(id)
+  return fresh
+}
+
 export async function toFactoryData(rows: BoardRows): Promise<FactoryData> {
   // ฐานข้อมูลที่ยังไม่มีคอลัมน์ machines (migration ยังไม่ลง) = ไม่จำกัดเครื่อง ไม่ทำให้หน้าโหลดไม่ขึ้น
-  const [statics, stationRows] = await Promise.all([boardStatics.get(), stationMachineRows.get().catch(() => [])])
+  const [cached, stationRows] = await Promise.all([boardStatics.get(), stationMachineRows.get().catch(() => [])])
+  const statics = await withNewVendors(cached, [...rows.outRuns, ...rows.requests].map(r => r.vendor_id))
   const vendors = toVendors(statics.vendors)
   const shared = sharedTypes(statics.types)
   let jobs = toJobs(rows.jobs, statics.products, rows.reworks, rows.sewEvents)

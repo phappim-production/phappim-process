@@ -464,7 +464,7 @@ function EditPo({ po, jobId, orders, busy, run, onDone }: { po: PurchaseOrder; j
   if (typeof materials === 'string') return <p role="alert" className="text-danger">โหลดรายการวัตถุดิบไม่สำเร็จ · {materials}</p>
   const initial: DraftLine[] = po.lines.flatMap(l => l.materialId ? [{ materialId: l.materialId, name: l.name, qty: String(l.qty), unit: l.unit, note: l.note ?? '' }] : [])
   return (
-    <DraftForm title={`แก้รายการใบ ${po.docNo}`} materials={buyableMaterials(materials, orders, po.id)} initial={initial} supplier={po.supplier ?? ''} note={po.note ?? ''} busy={busy}
+    <DraftForm title={`แก้รายการใบ ${po.docNo}`} hint="เปลี่ยนจำนวนหรือหน่วยแล้ว ราคาที่จัดซื้อใส่ไว้ของรายการนั้นจะถูกล้าง ให้จัดซื้อใส่ราคาใหม่" materials={buyableMaterials(materials, orders, po.id)} initial={initial} supplier={po.supplier ?? ''} note={po.note ?? ''} busy={busy}
       onCancel={onDone}
       onSubmit={async (lines, supplier, note) => {
         if (await run(async () => updatePurchaseOrder(po.id, lines, supplier, note), `แก้ใบ ${po.docNo} แล้ว`)) onDone()
@@ -472,8 +472,8 @@ function EditPo({ po, jobId, orders, busy, run, onDone }: { po: PurchaseOrder; j
   )
 }
 
-function DraftForm({ title, materials, initial, supplier: supplier0, note: note0, busy, onCancel, onSubmit }: {
-  title: string; materials: PoMaterial[]; initial: DraftLine[]; supplier: string; note: string; busy: boolean
+function DraftForm({ title, hint, materials, initial, supplier: supplier0, note: note0, busy, onCancel, onSubmit }: {
+  title: string; hint?: string; materials: PoMaterial[]; initial: DraftLine[]; supplier: string; note: string; busy: boolean
   onCancel: () => void; onSubmit: (lines: DraftLine[], supplier: string, note: string) => Promise<void>
 }) {
   const [lines, setLines] = useState<DraftLine[]>(initial)
@@ -505,6 +505,7 @@ function DraftForm({ title, materials, initial, supplier: supplier0, note: note0
       <div>
         <h2 className="text-lg font-bold">{title}</h2>
         <p className="text-muted">เลือกวัตถุดิบจากรายการของงานนี้ แล้วใส่จำนวนที่จะซื้อ · ของสต็อก ฟิล์ม และของที่ได้รับแล้วไม่ขึ้นที่นี่</p>
+        {hint && <p className="text-muted">{hint}</p>}
       </div>
       {all.length === 0 && <p className="text-muted">ไม่มีรายการที่ต้องซื้อ</p>}
       <datalist id={unitList}>{UNITS.map(u => <option key={u} value={u} />)}</datalist>

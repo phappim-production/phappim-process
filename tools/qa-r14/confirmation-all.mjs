@@ -23,7 +23,7 @@ try {
         if (document.body.classList.contains('preview')) togglePreview(false)
         state = fresh(); state.pickOpen = false; state.product = k
         Object.assign(state.h, { doc_no: 'SC69' + String(Math.floor(Math.random() * 9000) + 1000), job_name: 'งานตัวอย่าง ' + PRODUCTS[k].name, admin: 'น้ำ',
-          sample: 'ไม่ขึ้นตัวอย่าง', due_date: '2026-12-15', due_time: '10:00', customer: 'บริษัท ตัวอย่าง จำกัด', contact: 'คุณตัวอย่าง', phone: '080-000-0000' })
+          sample: 'ไม่ขึ้นตัวอย่าง', due_date: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10), due_time: '10:00', customer: 'บริษัท ตัวอย่าง จำกัด', contact: 'คุณตัวอย่าง', phone: '080-000-0000' })
         const fillText = f => f.type === 'date' ? '2026-12-01' : f.type === 'time' ? '10:00' : f.type === 'textarea' ? 'รายละเอียดตัวอย่างสำหรับ ' + f.label : 'ตัวอย่าง'
         for (let pass = 0; pass < 5; pass++) {
           layout().filter(sec => sec.fields).forEach(sec => {

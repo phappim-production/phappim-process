@@ -60,7 +60,9 @@ export function JobVariants({ job }: { job: Pick<Job, 'id' | 'unit'> & Partial<P
                   {v.sizes && <p className="break-words text-muted">{v.sizes}</p>}
                   {v.img && <p className="text-muted">{t('รูป {n}', { n: v.img })}</p>}
                 </div>
-                <span className="shrink-0 font-bold">{v.qty.toLocaleString('th-TH')} {t(job.unit)}</span>
+                {v.qty > 0
+                  ? <span className="shrink-0 font-bold">{v.estimated && `${t('ประมาณ')} `}{v.qty.toLocaleString('th-TH')} {t(job.unit)}</span>
+                  : <span className="shrink-0 text-muted">{t('นับหลังตัด')}</span>}
               </li>
             ))}
           </ul>

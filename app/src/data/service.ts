@@ -7,7 +7,9 @@ const isRecord = (v: unknown): v is Spec => typeof v === 'object' && v !== null 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
 export const SERVICE_ROUTES: readonly RouteCode[] = ['cut_sew', 'sew_only', 'print_only', 'print_press_only', 'press_only', 'dtf_only']
+const PRINT_PAPER = 'ส่งกระดาษให้ลูกค้า (ลูกค้ารีดเอง)'
 const PRINT_ON_FABRIC = 'พิมพ์แล้วรีดลงผ้าของลูกค้า'
+const FILM_FACTORY = 'โรงงานสั่งฟิล์ม'
 const FILM_CUSTOMER = 'ลูกค้าส่งฟิล์มมาเอง'
 
 function part(spec: Spec, form: string): Spec {
@@ -26,6 +28,13 @@ export function serviceRoute(spec: Spec): RouteCode | null {
     case 'svc_uvdtf': return 'outside'
     default: return null
   }
+}
+
+/** ช่องที่กำหนดขั้นตอนผลิตซึ่งใบยังไม่ได้เลือก · receive_job ปฏิเสธด้วยเงื่อนไขเดียวกัน */
+export function serviceChoiceMissing(spec: Spec): string | null {
+  if (spec.product === 'svc_print' && ![PRINT_PAPER, PRINT_ON_FABRIC].includes(text(part(spec, 'svc_print').print_output))) return 'ลูกค้าได้อะไรกลับ'
+  if (spec.product === 'svc_dtf' && ![FILM_FACTORY, FILM_CUSTOMER].includes(text(part(spec, 'svc_dtf').film_source))) return 'ฟิล์ม DTF (โรงงานสั่งหรือลูกค้าส่งมา)'
+  return null
 }
 
 const GARMENT_FORMS = ['svc_sew', 'svc_cut_sew']

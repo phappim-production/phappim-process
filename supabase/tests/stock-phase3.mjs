@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 
 export async function stockPhase3Tests({ db, ok }) {
   const file = '20261226000000_stock_phase3.sql'
+  // ไฟล์รุ่นหลังเพิ่มช่องรหัสคำขอให้คำสั่งสต็อก · รันไฟล์เดิมซ้ำจะได้ 2 แบบชนกัน
+  await db.exec('drop function if exists public.issue_stock(bigint, numeric, uuid, text, text, uuid), public.return_stock(bigint, numeric, text, uuid), public.receive_stock(bigint, numeric, int, text, numeric, text, uuid)')
   try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
   catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
   const U = {

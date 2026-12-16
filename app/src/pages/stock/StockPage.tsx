@@ -1,4 +1,4 @@
-import { useCallback, useState, type ComponentType } from 'react'
+import { useCallback, useEffect, useState, type ComponentType } from 'react'
 import { canCountStock, canIssueStock, canManageStock, canReceiveStock, canSeeStockPrice, canUseStock, type EmployeeRole } from '../../auth/access'
 import { Card, Pill } from '../../components/ui'
 import { TONE } from '../../components/tone'
@@ -7,6 +7,7 @@ import {
   IconAlert, IconAlertCircle, IconCalendar, IconChart, IconCheck, IconClipboardCheck, IconClock, IconHistory, IconIssue, IconLayers, IconPackage, IconPencil, IconPlus, IconTruck,
 } from '../../components/icons'
 import { rpc } from '../../data/useFactoryData'
+import { requestSlot } from '../../data/requestId'
 import {
   kindShort, LEVEL, stockKinds, unitOf, amountText, fmtQty, bangkokDate, gauge, itemLabel, levelText, needsOrder, openPack, orderState, packSizeText, qtyView, returnable, sortItems, stockLevel,
   type StockItem, type StockKind, type StockMove,
@@ -33,6 +34,8 @@ const stamp = (d: Date) => d.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok',
 const day = (iso: string) => new Date(iso).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short' })
 const needs = (i: StockItem) => stockLevel(i) === 'out' || stockLevel(i) === 'low'
 
+const GUARDED: ReadonlySet<string> = new Set(['receive_stock', 'issue_stock', 'return_stock'])
+
 export default function StockPage({ role }: { role: EmployeeRole }) {
   const prices = canSeeStockPrice(role)
   const [view, setView] = useState<View>('fabric')
@@ -50,19 +53,24 @@ export default function StockPage({ role }: { role: EmployeeRole }) {
   const receive = canReceiveStock(role)
   const warn = useCallback((text: string) => setNotice({ ok: false, text }), [])
 
+  const [request] = useState(requestSlot)
+  // เปิดกล่องใหม่ = รายการใหม่ ถึงกรอกเหมือนเดิมก็ต้องบันทึกเพิ่ม
+  useEffect(() => { request.clear() }, [open, request])
+
   const run: Run = useCallback(async (name, args, done, onFail) => {
     setBusy(true)
     setNotice(null)
     try {
-      const r = await rpc(name, args)
+      const r = await rpc(name, GUARDED.has(name) ? { ...args, p_request: request.idFor(JSON.stringify([name, args])) } : args)
       if (!r.ok) { onFail(r.reason); return null }
+      request.clear()
       setNotice({ ok: true, text: done })
       await refresh()
       return { data: r.data }
     } finally {
       setBusy(false)
     }
-  }, [refresh])
+  }, [refresh, request])
 
   if (state.status === 'loading') return <main className="p-5"><p role="status" className="text-muted">กำลังโหลดสต็อก…</p></main>
   if (state.status === 'error') {

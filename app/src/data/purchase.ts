@@ -55,11 +55,17 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
   }
 }
 
-// รายการ id ยาวทำให้ URL เกินขนาด · แบ่งดึงทีละชุด
+// รายการ id ยาวทำให้ URL เกินขนาด · แบ่งดึงทีละชุด · ได้เต็มเพดานแถว = อาจถูกตัด แบ่งครึ่งแล้วดึงใหม่
 async function byIds<T>(ids: readonly number[], fetch: (chunk: number[]) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+  const whole = async (chunk: number[]): Promise<T[]> => {
+    const got = await rows<T>(fetch(chunk))
+    if (got.length < PAGE || chunk.length === 1) return got
+    const half = Math.ceil(chunk.length / 2)
+    return (await Promise.all([whole(chunk.slice(0, half)), whole(chunk.slice(half))])).flat()
+  }
   const chunks: number[][] = []
   for (let i = 0; i < ids.length; i += ID_CHUNK) chunks.push(ids.slice(i, i + ID_CHUNK))
-  return (await Promise.all(chunks.map(c => rows<T>(fetch(c))))).flat()
+  return (await Promise.all(chunks.map(whole))).flat()
 }
 
 // ได้รับครบ = ทุกรายการในเช็คลิสต์ติ๊กแล้ว · งานเสร็จ/ยกเลิกแล้วแต่ยังได้ของไม่ครบ = ปิดตามงาน (ฐานข้อมูลไม่ให้ทำต่อ)

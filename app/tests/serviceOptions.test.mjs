@@ -21,3 +21,12 @@ test('ข้อความตัวเลือกที่กำหนดเ�
   assert.ok(cutSew.includes("when 'svc_cut_sew' then 'cut_sew:'") && cutSew.includes("when 'cut_sew' then 'cut_sew'"))
   assert.ok(web.includes("case 'svc_cut_sew': return 'cut_sew'"))
 })
+
+test('ตัวเลือกพิมพ์อย่างเดียว / DTF ที่ฐานข้อมูลยอมให้รับงาน ตรงกับฟอร์มและหน้าเว็บ', () => {
+  const form = read('../../production-confirmation.html')
+  const sql = read('../../supabase/migrations/20261231410000_bug_check_fixes.sql')
+  const web = read('../src/data/service.ts')
+  for (const words of ['ส่งกระดาษให้ลูกค้า (ลูกค้ารีดเอง)', 'พิมพ์แล้วรีดลงผ้าของลูกค้า', 'โรงงานสั่งฟิล์ม', 'ลูกค้าส่งฟิล์มมาเอง']) {
+    for (const [where, src] of [['ฟอร์ม', form], ['SQL', sql], ['หน้าเว็บ', web]]) assert.ok(src.includes(`'${words}'`), `${where}ไม่มี ${words}`)
+  }
+})

@@ -61,7 +61,7 @@ export async function runSecurityAudit(client, browser = null) {
         continue
       }
       if (pol.gate) {
-        const allowed = passesGate(acc, pol.gate)
+        const allowed = passesGate(acc, pol.gate, pol.stock)
         if (!allowed && !isDenied(r)) problems.push(`E5: ${key} ผ่านด่าน ${p.proname} (${r.ok ? 'สำเร็จ' : r.body?.code}): ${msg}`)
         if (allowed && isDenied(r) && ROLE_DENIED.test(msg)) problems.push(`E5: ${key} ควรผ่านด่าน ${p.proname} แต่ถูกปฏิเสธ: ${msg}`)
       } else if (pol.scope === 'active') {

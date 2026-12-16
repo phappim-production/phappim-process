@@ -58,3 +58,15 @@ test('รูปจากฟอร์มที่ฝาก IndexedDB อ่าน
   assert.deepEqual(formMockups([{ name: 'ก', ref: 'img-a-1' }, { name: 'ข', path: 'SC-1/a.jpg', ref: 'img-b-2' }, { name: 'ค', ref: 5 }]),
     [{ name: 'ก', ref: 'img-a-1' }, { name: 'ข', path: 'SC-1/a.jpg' }, { name: 'ค' }])
 })
+
+test('แบบในงาน: ตัดจนผ้าหมดแสดงแบบที่ยังไม่รู้จำนวน และบอกว่าจำนวนที่ใส่เป็นยอดประมาณ', () => {
+  const cut_all = ['ตัดจนผ้าลูกค้าหมด (นับจำนวนหลังตัด)']
+  const rows = [{ label: 'สีขาว', img: '1', q: {} }, { label: 'สีดำ', q: { M: 3 } }, { label: '', q: {} }]
+  assert.deepEqual(specVariants({ product: 'svc_cut_sew', p: { svc_cut_sew: { cut_all, sizes: rows } } }, 1), [
+    { name: 'สีขาว', color: '', sizes: '', qty: 0, img: 1, estimated: true },
+    { name: 'สีดำ', color: '', sizes: 'M 3', qty: 3, img: null, estimated: true },
+  ])
+  assert.deepEqual(specVariants({ product: 'service', p: { service: { cut_all, items: [{ name: 'ลาย A', color: 'แดง', qty: '' }, { name: '', qty: '' }] } } }, 0), [
+    { name: 'ลาย A', color: 'แดง', sizes: '', qty: 0, img: null, estimated: true },
+  ])
+})
