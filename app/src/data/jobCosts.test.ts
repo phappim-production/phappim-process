@@ -12,6 +12,15 @@ const job = (lines: CostLine[], over: Partial<JobCost> = {}) => summarizeJob({
 })
 
 describe('ยอดของงาน', () => {
+  it('งานที่ยังไม่นับหลังตัดและงานยกเลิกไม่คิดต่อชิ้น และไม่ถ่วงค่าเฉลี่ย แต่ยอดเงินยังนับ', () => {
+    const full = job([line({ amount: 1000 })])
+    const waiting = job([line({ amount: 5000 })], { id: 'p', qty: 1, qty_pending: true })
+    const cancelled = job([line({ amount: 700 })], { id: 'c', phase: 'cancelled' })
+    expect([full.perPiece, waiting.perPiece, cancelled.perPiece]).toEqual([10, null, null])
+    const totals = costTotals([full, waiting, cancelled])
+    expect([totals.total, totals.average, totals.averageJobs]).toEqual([6700, 10, 1])
+  })
+
   it('รวมเป็นสตางค์ ไม่มีเศษทศนิยมเพี้ยน', () => {
     expect(job([line({ amount: 0.1 }), line({ amount: 0.2, ref: 2 })]).total).toBe(0.3)
   })

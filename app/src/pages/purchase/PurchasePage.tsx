@@ -368,12 +368,12 @@ function PriceInput({ line: l, busy, run }: { line: PurchaseOrder['lines'][numbe
   const invalid = !!problem
   const changed = parsed !== l.price
   return (
-    <form className="flex flex-wrap items-center gap-2 sm:w-64" onSubmit={e => {
+    <form className="flex flex-wrap items-center gap-2 sm:w-64" data-unsaved={changed || undefined} onSubmit={e => {
       e.preventDefault()
       if (invalid || !changed) return
       void run(async () => setPoPrice(l.id, parsed), parsed === null ? `ลบราคา "${l.name}" แล้ว` : `บันทึกราคา "${l.name}" ${baht(parsed)} บาท`)
     }}>
-      <label htmlFor={id} className="sr-only">ราคารวมของ {l.name} ก่อน VAT (บาท)</label>
+      <label htmlFor={id} className="basis-full text-sm text-muted"><span className="sr-only">{l.name} · </span>ราคารวมทั้งรายการ ก่อน VAT (บาท)</label>
       <input id={id} inputMode="decimal" autoComplete="off" value={value} placeholder="ราคาก่อน VAT" aria-invalid={invalid}
         onChange={e => setValue(asciiDigits(e.target.value).replace(/[^\d.,]/g, '').slice(0, 14))} className={`${fieldClass} flex-1 text-right`} />
       <button type="submit" disabled={busy || invalid || !changed} className={secondaryBtn}>บันทึก</button>
@@ -406,7 +406,7 @@ function OrderForm({ po, busy, run, onDone }: { po: PurchaseOrder; busy: boolean
     if (ok) onDone()
   }
   return (
-    <form onSubmit={e => void submit(e)} className="grid gap-3 rounded-xl bg-paper p-3" data-po-form="order">
+    <form onSubmit={e => void submit(e)} className="grid gap-3 rounded-xl bg-paper p-3" data-po-form="order" data-unsaved>
       <p className="font-semibold">{changing ? 'เลื่อนวันของถึง / แก้ร้าน' : 'สั่งของกับร้านแล้ว · ใส่วันที่ของจะถึง'}</p>
       <div className="grid gap-1">
         <label htmlFor={etaId} className="font-medium">วันเวลาที่คาดว่าของจะถึง (เวลาไทย)</label>
@@ -435,7 +435,7 @@ function OrderForm({ po, busy, run, onDone }: { po: PurchaseOrder; busy: boolean
 function CancelForm({ po, busy, run, onDone }: { po: PurchaseOrder; busy: boolean; run: Run; onDone: () => void }) {
   const [reason, setReason] = useState('')
   return (
-    <form className="grid gap-3 rounded-xl bg-danger-soft/40 p-3" onSubmit={e => {
+    <form className="grid gap-3 rounded-xl bg-danger-soft/40 p-3" data-unsaved onSubmit={e => {
       e.preventDefault()
       if (!reason.trim()) return
       void run(async () => cancelPurchaseOrder(po.id, reason), `ยกเลิกใบ ${po.docNo} แล้ว`).then(ok => { if (ok) onDone() })
@@ -501,7 +501,7 @@ function DraftForm({ title, hint, materials, initial, supplier: supplier0, note:
   }
 
   return (
-    <form onSubmit={e => void submit(e)} className="grid gap-4 rounded-2xl border border-brand/30 bg-card p-4 shadow-card" data-po-form="draft">
+    <form onSubmit={e => void submit(e)} className="grid gap-4 rounded-2xl border border-brand/30 bg-card p-4 shadow-card" data-po-form="draft" data-unsaved>
       <div>
         <h2 className="text-lg font-bold">{title}</h2>
         <p className="text-muted">เลือกวัตถุดิบจากรายการของงานนี้ แล้วใส่จำนวนที่จะซื้อ · ของสต็อก ฟิล์ม และของที่ได้รับแล้วไม่ขึ้นที่นี่</p>

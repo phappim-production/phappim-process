@@ -7,7 +7,7 @@ export type CostLine = {
   qty: number | null; unit: string | null; amount: number | null; estimated: boolean; at: string | null
 }
 export type JobCost = {
-  id: string; no: string; customer: string; job: string; product: string | null; qty: number; unit: string; phase: string
+  id: string; no: string; customer: string; job: string; product: string | null; qty: number; qty_pending?: boolean; unit: string; phase: string
   develop: boolean; finished_at: string | null; split_from: string | null; split_to: string[]; lines: CostLine[]
 }
 
@@ -81,6 +81,9 @@ export function repeatedLines(lines: readonly CostLine[]): ReadonlySet<CostLine>
 // ของที่จ่ายก่อนแบ่งอยู่ที่ใบเดิมใบเดียว หารด้วยจำนวนของใบใดใบหนึ่งจึงไม่ใช่ต้นทุนต่อชิ้นจริง
 export const isSplit = (job: JobCost) => job.split_from !== null || job.split_to.length > 0
 
+// งานที่ยังไม่นับหลังตัดมีแค่จำนวนประมาณ · งานยกเลิกไม่มีชิ้นงาน
+const countsPieces = (job: JobCost) => job.qty > 0 && !job.qty_pending && job.phase !== 'cancelled' && !isSplit(job)
+
 export function summarizeJob(job: JobCost): JobCostSummary {
   const gaps = job.lines.filter(l => l.amount === null)
   const total = sum(job.lines)
@@ -90,7 +93,7 @@ export function summarizeJob(job: JobCost): JobCostSummary {
   }).filter(g => g.lines.length > 0)
   return {
     job, gaps, total, groups, status: job.lines.length === 0 ? 'none' : gaps.length ? 'partial' : 'complete',
-    perPiece: gaps.length < job.lines.length && job.qty > 0 && !isSplit(job) ? total / job.qty : null,
+    perPiece: gaps.length < job.lines.length && countsPieces(job) ? total / job.qty : null,
     estimated: job.lines.some(l => l.estimated), repeated: repeatedLines(job.lines),
   }
 }
@@ -109,7 +112,7 @@ export type CostTotals = {
 
 // เฉลี่ยเฉพาะงานที่ราคาครบ ไม่อย่างนั้นงานที่ยังไม่ใส่ราคาจะดึงให้ดูถูกกว่าจริง
 export function costTotals(list: readonly JobCostSummary[]): CostTotals {
-  const full = list.filter(s => s.status === 'complete' && !s.job.develop && !isSplit(s.job) && s.job.qty > 0)
+  const full = list.filter(s => s.status === 'complete' && !s.job.develop && countsPieces(s.job))
   const pieces = full.reduce((n, s) => n + s.job.qty, 0)
   return {
     jobs: list.length, total: list.reduce((n, s) => n + satang(s.total), 0) / 100,
@@ -159,13 +162,13 @@ const jobCells = ({ job }: JobCostSummary) => [job.no, job.customer, job.job]
 export function jobsCsv(list: readonly JobCostSummary[]): string {
   return toCsv([
     ['เลขงาน', 'ลูกค้า', 'ชื่องาน', 'งาน Develop', 'แบ่งจากใบ', 'แบ่งไปใบ', 'จำนวน', 'หน่วย', 'สถานะงาน', 'วันที่เสร็จ', ...COST_GROUPS.map(g => `${COST_GROUP_LABEL[g]} (บาท)`),
-      'รวมก่อน VAT (บาท)', 'ต่อชิ้น (บาท)', 'ความครบของราคา', 'ขาดราคา (รายการ)', 'มีราคาประมาณ', 'ตรวจว่าซ้ำไหม (รายการ)'],
+      'รวมก่อน VAT (บาท)', 'ต่อชิ้น (บาท)', 'ความครบของราคา', 'ขาดราคา (รายการ)', 'มีราคาประมาณ', 'ตรวจว่าซ้ำไหม (รายการ)', 'จำนวนรอนับหลังตัด'],
     ...list.map(s => [...jobCells(s), s.job.develop ? 'ใช่' : '', s.job.split_from, s.job.split_to.join(' ') || null, s.job.qty, s.job.unit, PHASE_LABEL(s.job.phase), csvDay(s.job.finished_at),
       ...COST_GROUPS.map(g => {
         const found = s.groups.find(x => x.group === g)
         return found && found.gaps < found.lines.length ? found.total : null
       }),
-      s.gaps.length === s.job.lines.length ? null : s.total, s.perPiece === null ? null : money(s.perPiece), STATUS_LABEL[s.status], s.gaps.length, s.estimated ? 'ใช่' : '', s.repeated.size]),
+      s.gaps.length === s.job.lines.length ? null : s.total, s.perPiece === null ? null : money(s.perPiece), STATUS_LABEL[s.status], s.gaps.length, s.estimated ? 'ใช่' : '', s.repeated.size, s.job.qty_pending ? 'ใช่' : '']),
   ])
 }
 

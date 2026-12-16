@@ -18,13 +18,14 @@ import { requestSlot } from '../../data/requestId'
 import { applyRead, clearFilled, confirmSlip, slipProblem, takeSlipValue, type SlipState } from '../../data/slipFill'
 import { closeSlipReader, readSlip } from '../../data/slipReader'
 import { bangkokDate } from '../../data/stock'
-import { isJobId } from '../../data/useFactoryData'
+import { isJobId, type RpcResult } from '../../data/useFactoryData'
 import { SlipReview } from './SlipReview'
 
-type Ready = { today: string; job: ExpenseJob; gaps: CostGap[]; expenses: Expense[]; names: Map<string, string>; cost: JobCostSummary | 'failed' | null }
+type Ready = { job: ExpenseJob; gaps: CostGap[]; expenses: Expense[]; names: Map<string, string>; cost: JobCostSummary | 'failed' | null }
 type Load = { status: 'loading' } | { status: 'missing' } | { status: 'error'; message: string } | { status: 'ready'; data: Ready; refreshError: string | null }
 type Notice = { ok: boolean; text: string } | null
-type Editing = { key: string; title: string; draft: ExpenseDraft } | null
+type Editing = { key: string; title: string; draft: ExpenseDraft; gap: CostGap | null } | null
+type SaveResult = 'saved' | 'refused' | 'unsure'
 
 const VAT_CHOICES: [VatChoice, string][] = [['included', 'รวม VAT แล้ว'], ['excluded', 'ไม่รวม VAT']]
 
@@ -112,7 +113,7 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
           loadExpenseJob(jobId), loadGaps(jobId), loadExpenses(jobId), staffNames.get().catch(() => new Map<string, string>()),
           seesCost ? loadJobCosts({ job: jobId }).then(list => list[0] ?? null).catch(() => 'failed' as const) : null,
         ])
-        if (live) setLoad(job ? { status: 'ready', data: { today: bangkokDate(new Date()), job, gaps, expenses, names, cost }, refreshError: null } : { status: 'missing' })
+        if (live) setLoad(job ? { status: 'ready', data: { job, gaps, expenses, names, cost }, refreshError: null } : { status: 'missing' })
       } catch (e) {
         const message = e instanceof Error ? e.message : 'โหลดไม่สำเร็จ'
         if (live) setLoad(prev => prev.status === 'ready' ? { ...prev, refreshError: message } : { status: 'error', message })
@@ -121,25 +122,33 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
     return () => { live = false }
   }, [jobId, nonce, seesCost])
 
+  const [today, setToday] = useState(() => bangkokDate(new Date()))
   useEffect(() => {
-    const onFocus = () => { if (document.visibilityState === 'visible') reload() }
+    const onFocus = () => { if (document.visibilityState === 'visible') { setToday(bangkokDate(new Date())); reload() } }
     document.addEventListener('visibilitychange', onFocus)
     return () => document.removeEventListener('visibilitychange', onFocus)
   }, [reload])
 
-  async function run(task: () => Promise<{ ok: true } | { ok: false; reason: string }>, ok: string) {
+  useEffect(() => {
+    const timer = window.setInterval(() => setToday(bangkokDate(new Date())), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  async function run(task: () => Promise<RpcResult<unknown>>, ok: string) {
     setBusy(true)
     setNotice(null)
     const r = await task()
     setBusy(false)
     setNotice(r.ok ? { ok: true, text: ok } : { ok: false, text: r.reason })
-    if (r.ok) reload()
-    return r.ok
+    if (r.ok || r.unsure) reload()
+    return r
   }
 
-  async function save(draft: ExpenseDraft, text: string) {
-    const ok = await run(async () => addExpense(jobId, draft, slot.idFor(JSON.stringify(draft))), text)
-    if (ok) { slot.clear(); setEditing(null) }
+  // กดยืนยัน "ไม่ซ้ำ" หลังรอบแรกไม่ได้คำตอบ ต้องใช้เลขคำขอเดิม ไม่อย่างนั้นบันทึกเป็น 2 รายการ
+  async function save(draft: ExpenseDraft, text: string): Promise<SaveResult> {
+    const r = await run(async () => addExpense(jobId, draft, slot.idFor(JSON.stringify({ ...draft, receiptShared: false }))), text)
+    if (r.ok) { slot.clear(); setEditing(null) }
+    return r.ok ? 'saved' : r.unsure ? 'unsure' : 'refused'
   }
 
   if (load.status === 'loading') return <><Title>ค่าใช้จ่ายของงาน</Title><p role="status" className="text-muted">กำลังโหลด…</p></>
@@ -154,7 +163,7 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
     )
   }
 
-  const { today, job, gaps, expenses, names, cost } = load.data
+  const { job, gaps, expenses, names, cost } = load.data
   const active = expenses.filter(e => !e.voidedAt)
   const voided = expenses.filter(e => e.voidedAt)
   const open = (next: NonNullable<Editing>) => { setNotice(null); setEditing(next) }
@@ -162,7 +171,9 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
     <ExpenseForm key={editing.key} title={editing.title} initial={editing.draft} gaps={gaps} jobId={job.id} today={today} busy={busy}
       onCancel={() => setEditing(null)} onSave={d => save(d, `บันทึก${d.category === 'other' ? d.item.trim() : d.category ? EXPENSE_LABEL[d.category] : ''} ${d.amount} บาท${d.vat === 'included' ? ' (รวม VAT) ' : ''}แล้ว`)} />
   )
-  const formPlaced = editing?.key === 'new' || gaps.some(g => gapKey(g) === editing?.key)
+  // คนอื่นใส่ราคารายการนี้ระหว่างที่ฟอร์มเปิดอยู่ ฟอร์มต้องไม่ย้ายที่ เพราะที่พิมพ์ไว้จะหาย
+  const kept = editing?.gap && !gaps.some(g => gapKey(g) === editing.key) ? editing.gap : null
+  const shownGaps = kept ? [...gaps, kept] : gaps
   return (
     <>
       <div className="grid gap-1">
@@ -184,21 +195,23 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
             <h2 className="text-lg font-bold">ต้นทุนรวมของงาน</h2>
             <p className="text-lg font-bold tabular-nums">{costText(cost)}{cost.perPiece !== null && <span className="font-normal text-muted"> · {pieceText(cost.perPiece)} บาท / {job.unit}</span>}</p>
           </div>
+          {cost.job.qty_pending && <p className="text-muted">รอนับหลังตัด จึงยังไม่คิดต่อชิ้น</p>}
           <CostGroups cost={cost} />
           <CostPills cost={cost} />
         </Card>
       )}
 
-      {gaps.length > 0 ? (
+      {shownGaps.length > 0 ? (
         <Card className="pb-4">
-          <CardHeader icon={IconAlertCircle} tone="warn" title={`ยังขาดราคา ${gaps.length} รายการ`} sub="ใส่ครบแล้วต้นทุนของงานจึงถูกต้อง" />
+          <CardHeader icon={IconAlertCircle} tone="warn" title={gaps.length ? `ยังขาดราคา ${gaps.length} รายการ` : 'รายการที่ระบบรู้มีราคาครบแล้ว'} sub="ใส่ครบแล้วต้นทุนของงานจึงถูกต้อง" />
           <ul className="grid gap-2 px-4 sm:px-5">
-            {gaps.map(g => (
+            {shownGaps.map(g => (
               <li key={gapKey(g)} data-gap={g.source} className="grid gap-2 rounded-xl border border-line p-3">
                 <GapText gap={g} />
+                {g === kept && <p role="status" className="font-semibold text-warn">รายการนี้ไม่ขาดราคาแล้ว อาจมีคนใส่ไปก่อน · ดูค่าใช้จ่ายที่บันทึกแล้วด้านล่างก่อนบันทึก</p>}
                 {editing?.key === gapKey(g) ? form : canAdd && (
                   <GapActions gap={g} jobId={job.id} role={role} today={today} busy={busy}
-                    onPrice={draft => open({ key: gapKey(g), title: `ใส่ราคา ${gapName(g)}`, draft })}
+                    onPrice={draft => open({ key: gapKey(g), title: `ใส่ราคา ${gapName(g)}`, draft, gap: g })}
                     onFree={draft => void save({ ...draft, amount: '0', note: 'ไม่มีค่าใช้จ่าย' }, `บันทึก "${gapName(g)}" ว่าไม่มีค่าใช้จ่ายแล้ว`)} />
                 )}
               </li>
@@ -207,9 +220,9 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
         </Card>
       ) : <p className="flex items-center gap-2 rounded-xl bg-ok-soft p-3 font-semibold text-ok"><IconCheck className="size-5 shrink-0" />รายการที่ระบบรู้มีราคาครบแล้ว</p>}
 
-      {canAdd && (editing?.key === 'new' || (editing && !formPlaced) ? <Card className="p-4">{form}</Card> : (
+      {canAdd && (editing?.key === 'new' ? <Card className="p-4">{form}</Card> : (
         <button type="button" className={`${primaryBtn} w-full sm:w-auto sm:justify-self-start`} disabled={busy}
-          onClick={() => open({ key: 'new', title: 'บันทึกค่าใช้จ่าย', draft: emptyDraft(today) })}>
+          onClick={() => open({ key: 'new', title: 'บันทึกค่าใช้จ่าย', draft: emptyDraft(today), gap: null })}>
           <IconPlus className="size-5" />บันทึกค่าใช้จ่าย
         </button>
       ))}
@@ -222,7 +235,7 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
             {active.map(e => (
               <ExpenseRow key={e.id} expense={e} names={names} canVoid={canAdd} busy={busy}
                 onVoid={async reason => {
-                  const ok = await run(async () => voidExpense(e.id, reason), `ยกเลิก${EXPENSE_LABEL[e.category]} ${baht(e.amount)} บาทแล้ว`)
+                  const { ok } = await run(async () => voidExpense(e.id, reason), `ยกเลิก${EXPENSE_LABEL[e.category]} ${baht(e.amount)} บาทแล้ว`)
                   if (ok) slot.clear()
                   return ok
                 }} />
@@ -286,9 +299,14 @@ function GapActions({ gap, jobId, role, today, busy, onPrice, onFree }: {
 }
 
 function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCancel }: {
-  title: string; initial: ExpenseDraft; gaps: CostGap[]; jobId: string; today: string; busy: boolean; onSave: (d: ExpenseDraft) => Promise<void>; onCancel: () => void
+  title: string; initial: ExpenseDraft; gaps: CostGap[]; jobId: string; today: string; busy: boolean; onSave: (d: ExpenseDraft) => Promise<SaveResult>; onCancel: () => void
 }) {
   const [{ draft, slip }, setForm] = useState<{ draft: ExpenseDraft; slip: SlipState | null }>({ draft: initial, slip: null })
+  const [defaultDate, setDefaultDate] = useState(initial.spentOn)
+  if (today !== defaultDate) {
+    setDefaultDate(today)
+    if (draft.spentOn === defaultDate && slip?.filled.spentOn === undefined) setForm(f => ({ ...f, draft: { ...f.draft, spentOn: today } }))
+  }
   const setDraft = (change: (d: ExpenseDraft) => ExpenseDraft) => setForm(f => ({ ...f, draft: change(f.draft) }))
   const [touched, setTouched] = useState(false)
   const [answered, setAnswered] = useState(false)
@@ -298,6 +316,7 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
   const [photoBusy, setPhotoBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   const sending = useRef(false)
+  const unanswered = useRef('')
   useEffect(() => {
     let live = true
     loadPastNames().then(names => { if (live) setPast(names) }).catch(() => undefined)
@@ -326,7 +345,7 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
     reader.current = mine
     const result = await readSlip(file, today, past, mine.signal)
     if (mine.signal.aborted) return
-    setForm(f => f.slip ? applyRead(f.draft, f.slip, result, initial.spentOn) : f)
+    setForm(f => f.slip ? applyRead(f.draft, f.slip, result, defaultDate) : f)
   }
   function changePhoto(picked: { path: string; file: File } | null) {
     if (gone.current) return
@@ -335,7 +354,7 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
     setFailed(null)
     const url = picked && URL.createObjectURL(picked.file)
     setForm(f => ({
-      draft: { ...(f.slip ? clearFilled(f.draft, f.slip.filled, initial.spentOn) : f.draft), receiptPath: picked?.path ?? null },
+      draft: { ...(f.slip ? clearFilled(f.draft, f.slip.filled, defaultDate) : f.draft), receiptPath: picked?.path ?? null },
       slip: picked && url ? { photo: url, file: picked.file, result: null, filled: {}, checkedAs: null } : null,
     }))
     if (picked) void startReading(picked.file)
@@ -350,20 +369,21 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
     sending.current = true
     setFailed(null)
     try {
-      if (hasReceipt(d) && !d.receiptShared) {
+      const key = JSON.stringify(d)
+      if (hasReceipt(d) && !d.receiptShared && unanswered.current !== key) {
         setChecking(true)
         const r = await receiptUses(d)
         setChecking(false)
         if (!r.ok) { setFailed(`ตรวจใบเสร็จซ้ำไม่สำเร็จ · ${r.reason}`); return }
         if (r.data?.length) { setUses(r.data); return }
       }
-      await onSave(d)
+      unanswered.current = await onSave(d) === 'unsure' ? key : ''
     } finally {
       sending.current = false
     }
   }
   return (
-    <form onSubmit={submit} className="grid gap-3" data-expense-form>
+    <form onSubmit={submit} className="grid gap-3" data-expense-form data-unsaved>
       <h2 className="text-lg font-bold [overflow-wrap:anywhere]">{title}</h2>
       {!initial.category && (
         <div role="group" aria-label="หมวด" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -405,7 +425,7 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
         <SlipReview slip={slip} draft={draft} past={past} disabled={locked}
           onUse={(field, value) => { setReceipt({}); setForm(f => f.slip ? takeSlipValue(f.draft, f.slip, field, value) : f) }}
           onConfirm={() => setForm(f => ({ ...f, slip: f.slip && confirmSlip(f.slip, f.draft) }))}
-          onRetry={() => { setForm(f => ({ ...f, slip: f.slip && { ...f.slip, result: null } })); void startReading(slip.file) }}
+          onRetry={() => { setForm(f => ({ ...f, slip: f.slip && { ...f.slip, result: null, checkedAs: null } })); void startReading(slip.file) }}
           onSkip={() => { reader.current?.abort(); setForm(f => ({ ...f, slip: f.slip && { ...f.slip, result: { kind: 'skipped' } } })) }} />
       )}
       <div className="grid gap-3 sm:grid-cols-2">

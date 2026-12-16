@@ -116,7 +116,7 @@ function StockEditor({ materialId, name, itemId, qty, stock, issued, busy, act, 
     if (await act('set_material_stock', { p_material_id: materialId, p_item: null, p_qty: null }, `"${name}" ไม่ตัดสต็อกแล้ว`, false)) onDone()
   }
   return (
-    <form onSubmit={e => void save(e)} className="grid gap-2 rounded-xl bg-paper p-2">
+    <form onSubmit={e => void save(e)} data-unsaved className="grid gap-2 rounded-xl bg-paper p-2">
       <p className="text-sm font-medium">ตัดสต็อกให้ "{name}" ตอนปล่อยเข้าไลน์</p>
       <StockPickFields stock={stock} itemId={pick} qtyText={text} keep={itemId} issued={issued}
         onItem={id => { setPick(id); setProblem('') }} onQty={t => { setText(t); setProblem('') }} />

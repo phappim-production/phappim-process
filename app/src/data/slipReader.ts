@@ -1,7 +1,7 @@
 import type { Line, Worker } from 'tesseract.js'
 import { KRUNGTHAI, slipAmount, slipDate, slipQr, thaiText, voteName, type NameReading, type SlipRead } from './slipText'
 
-export type SlipResult = { kind: 'slip'; read: SlipRead } | { kind: 'other-bank'; read: SlipRead } | { kind: 'not-slip' } | { kind: 'failed'; read: SlipRead | null }
+export type SlipResult = { kind: 'slip'; read: SlipRead } | { kind: 'other-bank'; read: SlipRead } | { kind: 'not-slip' } | { kind: 'many' } | { kind: 'failed'; read: SlipRead | null }
 export type PastPeople = { payees: readonly string[]; payers: readonly string[] }
 
 const SLIP_TIMEOUT_MS = 60_000
@@ -90,7 +90,7 @@ const joined = (lines: readonly Line[]) => lines.map(l => l.text).join(' ')
 
 type Corner = { x: number; y: number }
 type Found = { bank: string; ref: string; left: number; right: number; bottom: number; size: number }
-async function findQr(source: ImageBitmap): Promise<Found | null> {
+async function findQr(source: ImageBitmap): Promise<Found | 'many' | null> {
   const { default: jsQR } = await import('jsqr')
   for (const width of [Math.min(source.width, 1600), 1000, 700]) {
     const image = grayscale(source, full(source), width)
@@ -98,6 +98,15 @@ async function findQr(source: ImageBitmap): Promise<Found | null> {
     const code = pixels && jsQR(pixels.data, image.width, image.height, { inversionAttempts: 'dontInvert' })
     const slip = code && slipQr(code.data)
     if (!code || !slip) continue
+    const { topLeftCorner: a, topRightCorner: b, bottomLeftCorner: c, bottomRightCorner: d } = code.location
+    const g = image.getContext('2d')
+    if (g) {
+      const x = Math.min(a.x, b.x, c.x, d.x), y = Math.min(a.y, b.y, c.y, d.y)
+      g.fillStyle = '#fff'
+      g.fillRect(x, y, Math.max(a.x, b.x, c.x, d.x) - x, Math.max(a.y, b.y, c.y, d.y) - y)
+      const other = jsQR(g.getImageData(0, 0, image.width, image.height).data, image.width, image.height, { inversionAttempts: 'dontInvert' })
+      if (other && slipQr(other.data)) return 'many'
+    }
     const k = source.width / image.width
     const corner = (c: Corner) => ({ x: c.x * k, y: c.y * k })
     const tl = corner(code.location.topLeftCorner), tr = corner(code.location.topRightCorner), bl = corner(code.location.bottomLeftCorner), br = corner(code.location.bottomRightCorner)
@@ -151,6 +160,7 @@ async function read(file: Blob, today: string, past: PastPeople, stop: AbortSign
   try {
     const qr = await findQr(source)
     if (!qr) return { kind: 'not-slip' }
+    if (qr === 'many') return { kind: 'many' }
     const found: SlipRead = { bank: qr.bank, receiptNo: { value: qr.ref, sure: true }, amount: null, spentOn: null, payee: null, payer: null }
     onQr(structuredClone(found))
     if (qr.bank !== KRUNGTHAI) return { kind: 'other-bank', read: found }

@@ -90,7 +90,7 @@ function EtaEditor({ item, busy, act, onDone }: { item: MaterialItem; busy: bool
     if (await act('set_material_eta', { p_material_id: item.id, p_eta: eta.toISOString() }, `บันทึกวันที่คาดว่าได้รับ "${item.name}" แล้ว`, false)) onDone()
   }
   return (
-    <form onSubmit={e => void save(e)} className="grid gap-2 rounded-xl bg-paper p-2">
+    <form onSubmit={e => void save(e)} data-unsaved className="grid gap-2 rounded-xl bg-paper p-2">
       <label htmlFor={inputId} className="text-sm font-medium">วันเวลาที่คาดว่าจะได้รับ "{item.name}" (เวลาไทย)</label>
       <DateTimeInput id={inputId} label="วันเวลาที่คาดว่าจะได้รับ" value={value} onChange={v => { setValue(v); setProblem('') }} />
       <div className="flex flex-wrap gap-2">
