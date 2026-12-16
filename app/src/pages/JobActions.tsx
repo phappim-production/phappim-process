@@ -44,6 +44,7 @@ import { CustomerSignaturePanel } from './CustomerSignature'
 import { fromBangkokInput, toMaterialItem, type MaterialItem, type MaterialPhoto } from '../data/materialsCheck'
 import { DateInput, TimeInput } from '../components/DateTimeInput'
 import { CUT_COUNT_BLOCK, canRecordCutCount, cutCountBlocks } from '../data/cutCount'
+import { ClaimJobPanel, ClaimReturnState, OriginalClaims } from './claims/JobClaims'
 
 type Reason = { code: string; grp: string; name: string }
 type Lead = {
@@ -170,7 +171,10 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
   return (
     // แผงนี้อยู่ในรายละเอียดงานที่ตั้งตัวอักษรเล็ก แต่ข้อความหลักต้อง ≥ 16 px
     <div className="grid gap-4 text-base">
-      {j.developOrderId !== undefined ? (
+      {j.claim ? (<>
+        <ClaimJobPanel job={j} role={role} myStations={myStations} />
+        {d.pdfPath && <OpenPdf path={d.pdfPath} />}
+      </>) : j.developOrderId !== undefined ? (
         <DevelopSource orderId={j.developOrderId} source={d.developSource} review={j.phase === 'sample_review'} canOpen={canOpenPage(role, 'develop', myStations)} />
       ) : (<>
         <ReorderLinksLine job={j} version={version} />
@@ -185,7 +189,9 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
       </>)}
       {notice && <NoticeBox notice={notice} />}
       <OutsourcePanel job={j} vendors={vendors} role={role} now={now} refresh={refresh} onDone={text => setNotice({ ok: true, text: { th: text } })} />
-      {j.phase === 'done' && <Delivery job={j} admin={admin} busy={busy} now={now} act={act} />}
+      {j.phase === 'done' && j.claim && <ClaimReturnState job={j} canOpen={canOpenPage(role, 'claims', myStations)} />}
+      {j.delivered && !j.develop && <OriginalClaims job={j} role={role} myStations={myStations} version={version} />}
+      {j.phase === 'done' && !j.claim && <Delivery job={j} admin={admin} busy={busy} now={now} act={act} />}
       {j.phase === 'materials' && <MaterialsCheck job={j} items={d.materials} photos={d.photos} stock={d.stock} issued={d.issued} checkOn={d.checkOn} fabric={d.fabric} admin={admin} busy={busy} now={now} act={act} />}
       <PlanPanel key={`plan-${j.id}`} job={j} canEdit={planEditor} busy={busy} now={now} act={act} />
       {(j.phase === 'sample' || j.phase === 'sample_review' || j.phase === 'production') && (
@@ -219,7 +225,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
         <Station key={`station-${j.id}`} job={j} queueHead={queueHead} detail={d} canPress={canStation} canResume={canCloseIssue(role, st)} role={role} busy={busy} now={now} act={act} />
       )}
       {canCancelJob(role) && j.phase !== 'done' && <CancelJob job={j} busy={busy} act={act} onCancelled={onCancelled} />}
-      {!d.pdfPath && !admin && <p className="text-muted"><Tr th="ยังไม่มีใบยืนยันที่ลูกค้าเซ็น (แอดมินแนบทีหลัง)" /></p>}
+      {!d.pdfPath && !admin && !j.claim && <p className="text-muted"><Tr th="ยังไม่มีใบยืนยันที่ลูกค้าเซ็น (แอดมินแนบทีหลัง)" /></p>}
     </div>
   )
 }

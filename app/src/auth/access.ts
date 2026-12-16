@@ -11,7 +11,7 @@ export const ROLE_LABELS = {
 
 export type EmployeeRole = keyof typeof ROLE_LABELS
 export type PageKey = 'overview' | 'board' | 'reports' | 'settings' | 'system' | 'inbox' | 'label'
-  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words' | 'stock' | 'placement' | 'develop' | 'patterns' | 'cutOrder' | 'purchase' | 'expenses'
+  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words' | 'stock' | 'placement' | 'develop' | 'patterns' | 'cutOrder' | 'purchase' | 'expenses' | 'claims'
 
 export type FactoryView = 'overview' | 'board' | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries'
 export const FACTORY_VIEWS: readonly PageKey[] = ['overview', 'board', 'issues', 'report', 'history', 'queueAll', 'dept', 'reviews', 'deliveries']
@@ -93,6 +93,8 @@ export function canOpenPage(role: EmployeeRole, page: PageKey, stations: readonl
       return canSeePurchase(role)
     case 'expenses':
       return canSeeExpenses(role)
+    case 'claims':
+      return stockRole(role, stations) !== 'staff'
     default:
       return true
   }
@@ -131,11 +133,11 @@ export const canOpenProductionFromDevelop = (role: EmployeeRole) => role === 'ad
 // สิ่งที่แต่ละบทบาททำได้ในระบบ · ให้คนเพิ่งได้บัญชีรู้ทันทีว่าตัวเองมีหน้าที่อะไร (ฐานข้อมูลบังคับสิทธิ์จริงอีกชั้น)
 export const ROLE_CAN: Record<EmployeeRole, string[]> = {
   owner: ['ทำได้ทุกอย่างในระบบ', 'ตั้งค่าสถานี จักร สินค้า และบัญชีพนักงาน', 'ดูรายงานทั้งโรงงาน'],
-  admin: ['รับงานใหม่ และบันทึกใบยืนยันการผลิต', 'แนบใบที่ลูกค้าเซ็น (PDF / รูป) · บันทึกฟิล์ม / ผลตัวอย่าง', 'ตามงานและตอบลูกค้าว่างานถึงไหน'],
+  admin: ['รับงานใหม่ และบันทึกใบยืนยันการผลิต', 'แนบใบที่ลูกค้าเซ็น (PDF / รูป) · บันทึกฟิล์ม / ผลตัวอย่าง', 'รับเคลมจากลูกค้า และบันทึกส่งคืน', 'ตามงานและตอบลูกค้าว่างานถึงไหน'],
   production: ['เริ่ม / เสร็จ / พักงาน ทุกสถานีผลิต', 'จ่ายจักร จองจักร และแจ้งจักรเสีย', 'แทรกงานด่วนเข้าคิว (ต้องใส่เหตุผล)'],
   supervisor: ['เริ่ม / เสร็จ / พักงาน ในเฟสที่ดูแล', 'แทรกงานด่วนเข้าคิว (ต้องใส่เหตุผล)'],
-  qc: ['ตรวจ QC + Packing และบันทึกจำนวนผ่าน', 'ส่งชิ้นที่ไม่ผ่านกลับไปแก้', 'นับ เบิก คืน และรับวัตถุดิบเข้าในหน้าสต็อก'],
-  manager: ['ดูภาพรวมและรายงานทั้งโรงงาน', 'ใส่ราคาในใบจัดซื้อ ค่าใช้จ่ายของงาน และสต็อก', 'แทรกงานด่วนเข้าคิว (ต้องใส่เหตุผล)'],
+  qc: ['ตรวจ QC + Packing และบันทึกจำนวนผ่าน', 'ส่งชิ้นที่ไม่ผ่านกลับไปแก้', 'ตรวจของที่ลูกค้าส่งเคลม', 'นับ เบิก คืน และรับวัตถุดิบเข้าในหน้าสต็อก'],
+  manager: ['ดูภาพรวมและรายงานทั้งโรงงาน', 'ตัดสินงานเคลม: แก้ของเดิม ผลิตใหม่ หรือไม่รับเคลม', 'ใส่ราคาในใบจัดซื้อ ค่าใช้จ่ายของงาน และสต็อก', 'แทรกงานด่วนเข้าคิว (ต้องใส่เหตุผล)'],
   staff: ['เริ่ม / เสร็จ / พักงาน เฉพาะสถานีที่เจ้าของจับคู่ให้', 'รายงานปัญหาของงานที่สถานีตัวเอง'],
   purchasing: ['รับใบจัดซื้อจากแอดมิน / ฝ่ายผลิต แล้วสั่งของกับร้าน', 'บันทึกวันที่ของจะถึง และติ๊กว่าได้รับของแล้ว', 'ใส่ราคาที่ซื้อ · ดูสต็อกวัตถุดิบ'],
 }
@@ -157,3 +159,8 @@ export const canSeePurchasePrice = (role: EmployeeRole) => canSetPurchasePrice(r
 export const canAddExpense = (role: EmployeeRole) => ['owner', 'manager', 'admin', 'purchasing'].includes(role)
 export const canSeeExpenses = (role: EmployeeRole) => canAddExpense(role)
 export const canSeeJobCosts = (role: EmployeeRole) => role === 'owner' || role === 'manager'
+
+// ตรงกับ open / return / cancel_claim · inspect_claim (ส่งบทบาทที่ผ่าน stockRole แล้ว) · decide_claim
+export const canReceiveClaim = (role: EmployeeRole) => role === 'admin' || role === 'owner'
+export const canInspectClaim = (role: EmployeeRole) => role === 'qc' || role === 'owner'
+export const canDecideClaim = (role: EmployeeRole) => role === 'manager' || role === 'owner'

@@ -1,5 +1,6 @@
 import { baht, EXPENSE_LABEL, GAP_LABEL, type ExpenseCategory, type GapSource } from './expenses'
 import { rpc } from './useFactoryData'
+import { isClaimNo } from './claims'
 
 export type CostSource = GapSource | 'expense'
 export type CostLine = {
@@ -81,8 +82,8 @@ export function repeatedLines(lines: readonly CostLine[]): ReadonlySet<CostLine>
 // ของที่จ่ายก่อนแบ่งอยู่ที่ใบเดิมใบเดียว หารด้วยจำนวนของใบใดใบหนึ่งจึงไม่ใช่ต้นทุนต่อชิ้นจริง
 export const isSplit = (job: JobCost) => job.split_from !== null || job.split_to.length > 0
 
-// งานที่ยังไม่นับหลังตัดมีแค่จำนวนประมาณ · งานยกเลิกไม่มีชิ้นงาน
-const countsPieces = (job: JobCost) => job.qty > 0 && !job.qty_pending && job.phase !== 'cancelled' && !isSplit(job)
+// งานที่ยังไม่นับหลังตัดมีแค่จำนวนประมาณ · งานยกเลิกไม่มีชิ้นงาน · งานเคลมทำของเดิมซ้ำ ไม่ใช่ต้นทุนปกติต่อชิ้น
+const countsPieces = (job: JobCost) => job.qty > 0 && !job.qty_pending && job.phase !== 'cancelled' && !isSplit(job) && !isClaimNo(job.no)
 
 export function summarizeJob(job: JobCost): JobCostSummary {
   const gaps = job.lines.filter(l => l.amount === null)
@@ -161,9 +162,9 @@ const jobCells = ({ job }: JobCostSummary) => [job.no, job.customer, job.job]
 
 export function jobsCsv(list: readonly JobCostSummary[]): string {
   return toCsv([
-    ['เลขงาน', 'ลูกค้า', 'ชื่องาน', 'งาน Develop', 'แบ่งจากใบ', 'แบ่งไปใบ', 'จำนวน', 'หน่วย', 'สถานะงาน', 'วันที่เสร็จ', ...COST_GROUPS.map(g => `${COST_GROUP_LABEL[g]} (บาท)`),
+    ['เลขงาน', 'ลูกค้า', 'ชื่องาน', 'งาน Develop', 'งานเคลม', 'แบ่งจากใบ', 'แบ่งไปใบ', 'จำนวน', 'หน่วย', 'สถานะงาน', 'วันที่เสร็จ', ...COST_GROUPS.map(g => `${COST_GROUP_LABEL[g]} (บาท)`),
       'รวมก่อน VAT (บาท)', 'ต่อชิ้น (บาท)', 'ความครบของราคา', 'ขาดราคา (รายการ)', 'มีราคาประมาณ', 'ตรวจว่าซ้ำไหม (รายการ)', 'จำนวนรอนับหลังตัด'],
-    ...list.map(s => [...jobCells(s), s.job.develop ? 'ใช่' : '', s.job.split_from, s.job.split_to.join(' ') || null, s.job.qty, s.job.unit, PHASE_LABEL(s.job.phase), csvDay(s.job.finished_at),
+    ...list.map(s => [...jobCells(s), s.job.develop ? 'ใช่' : '', isClaimNo(s.job.no) ? 'ใช่' : '', s.job.split_from, s.job.split_to.join(' ') || null, s.job.qty, s.job.unit, PHASE_LABEL(s.job.phase), csvDay(s.job.finished_at),
       ...COST_GROUPS.map(g => {
         const found = s.groups.find(x => x.group === g)
         return found && found.gaps < found.lines.length ? found.total : null

@@ -20,6 +20,8 @@ import { Perforation, RouteTrack } from '../components/RouteTrack'
 import { requestSlot } from '../data/requestId'
 import { CUT_COUNT_BLOCK, cutCountBlocks, qtyWord } from '../data/cutCount'
 import { StationEtaForm, StationEtaLine } from './StationEta'
+import { ClaimNote, ClaimPill } from '../components/ClaimTag'
+import { sentBackByQc } from '../data/claims'
 
 export type QueueCall = (name: string, args: Record<string, unknown>, reload?: boolean) => Promise<{ ok: true } | { ok: false; reason: string }>
 
@@ -180,7 +182,8 @@ function QueueCard({ job: j, now, badge, first, onOpen, children, station, track
           {badge}
           <b className="font-display text-xl font-semibold">{j.no}</b>
           {j.phase === 'sample' && <Pill tone="info">{t(j.develop ? 'ตัวอย่าง · Develop' : 'ตัวอย่าง')}</Pill>}
-          {j.rework && <Pill tone="danger">{t('งานแก้ {qty} {unit}', { qty: j.rework.qty, unit: { th: j.unit } })}</Pill>}
+          {j.claim && <ClaimPill />}
+          {sentBackByQc(j) && j.rework && <Pill tone="danger">{t('งานแก้ {qty} {unit}', { qty: j.rework.qty, unit: { th: j.unit } })}</Pill>}
           <RevisionPill job={j} />
           {spec && <Pill tone={spec.rev > 1 ? 'danger' : 'warn'}>{spec.rev > 1 ? t('สเปกเปลี่ยน ฉบับ {rev} · ยังไม่รับทราบ', { rev: spec.rev }) : t('มีสเปกกำกับ · ยังไม่รับทราบ')}</Pill>}
           <IconChevronRight className="ml-auto size-5 text-muted" />
@@ -200,6 +203,7 @@ function QueueCard({ job: j, now, badge, first, onOpen, children, station, track
         {j.holdReason && <span className="text-base font-medium text-danger"><Tr inline th="สาเหตุ" />: {j.holdReason}</span>}
         </span>
       </button>
+      <ClaimNote job={j} />
       <StationMaterials job={j} now={now} />
       {station && <StationNoteList job={j} station={station} />}
       {track && children && <Perforation />}

@@ -27,6 +27,8 @@ export default function InboxPage({ inbox }: { inbox: Inbox }) {
     }
     if (item.kind === 'po_new' || item.kind === 'po_late' || item.kind === 'po_cancelled') {
       window.location.hash = item.jobId ? `#/purchase?id=${encodeURIComponent(item.jobId)}` : '#/purchase'
+    } else if (item.kind.startsWith('claim_')) {
+      window.location.hash = item.claimId ? `#/claims?id=${item.claimId}` : '#/claims'
     } else if (item.jobId) {
       window.location.hash = `#/board?job=${encodeURIComponent(item.jobId)}`
     } else if (item.kind === 'stock_low' || item.kind === 'stock_out') {

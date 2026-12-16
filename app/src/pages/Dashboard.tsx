@@ -51,6 +51,8 @@ import { myStationsOf } from '../proto/rolePages'
 import type { OverviewView } from '../auth/menus'
 import { IconInbox } from '../components/icons'
 import { qtyWord } from '../data/cutCount'
+import { ClaimPill } from '../components/ClaimTag'
+import { sentBackByQc } from '../data/claims'
 
 type Filter = 'all' | 'overdue' | 'hold' | 'film' | 'doneToday'
 type View = FactoryView
@@ -296,7 +298,7 @@ function DashboardView({ view, startTab, overviewView, today, role, myScope, dat
     <JobDrawer job={openJob} now={now} onClose={() => setOpenId(null)}
       actions={<JobActions key={`actions-${openJob.id}`} job={openJob} queueHead={queueHead(openJob, allJobs)} role={role} myStations={myScope.pressStations} version={openVersion} now={now} refresh={refresh} vendors={data.vendors} onCancelled={setClosedNotice} />}
       history={<JobHistory key={`history-${openJob.id}`} jobId={openJob.id} unit={openJob.unit} role={role} version={openVersion} now={now} onChanged={refresh} />}
-      cutOrder={<><CutOrderLink key={`cut-${openJob.id}`} jobId={openJob.id} role={role} phase={openJob.phase} version={openVersion} /><PurchaseLink key={`po-${openJob.id}`} jobId={openJob.id} role={role} phase={openJob.phase} version={openVersion} /><ExpenseLink jobId={openJob.id} role={role} /></>} />
+      cutOrder={<>{openJob.claim?.decision !== 'fix' && <CutOrderLink key={`cut-${openJob.id}`} jobId={openJob.id} role={role} phase={openJob.phase} version={openVersion} />}<PurchaseLink key={`po-${openJob.id}`} jobId={openJob.id} role={role} phase={openJob.phase} version={openVersion} /><ExpenseLink jobId={openJob.id} role={role} /></>} />
   )
   const approvals = (role === 'admin' || role === 'manager' || role === 'owner') && (
     <FirstPieceQueue jobs={allJobs} now={now} call={call} onOpen={setOpenId} />
@@ -626,13 +628,14 @@ function JobCard({ job: j, now, sampleTag, onOpen }: { job: Job; now: Date; samp
         <b className="text-lg">{j.no}</b>
         <span className="ml-auto text-sm"><DueLabel job={j} now={now} /></span>
       </span>
+      {j.claim && <span className="flex"><ClaimPill /></span>}
       <span className="truncate">{j.customer}</span>
       <span className="truncate text-sm text-muted">{productLine(j, tx)} · {tx(qtyWord(j).th, qtyWord(j).vars)}</span>
-      {(label || j.rework || plan) && (
+      {(label || sentBackByQc(j) || plan) && (
         <span className="mt-0.5 flex flex-wrap gap-1">
           {/* ป้ายเวลาผลิตใช้สีของตัวเอง (ส้ม/แดง) ไม่ใช้สีแถบ ซึ่งอาจแดงเพราะเลยกำหนดส่ง */}
           {label && <Pill wrap tone={j.sla && label === tx(SLA_LABEL[j.sla].text) ? SLA_LABEL[j.sla].tone : tone}><StatusIcon className="size-4 shrink-0" />{label}</Pill>}
-          {j.rework && <Pill tone="danger">{tx('งานแก้')}</Pill>}
+          {sentBackByQc(j) && <Pill tone="danger">{tx('งานแก้')}</Pill>}
           {plan && <Pill tone={plan.tone}>{tx(plan.text.th, plan.text.vars)}</Pill>}
           <RevisionPill job={j} />
         </span>
@@ -673,7 +676,7 @@ function CardStatus({ job: j, now }: { job: Job; now: Date }) {
     rows.push(<span key="o" className={late ? 'font-semibold text-danger' : 'text-info'}>{t(late ? 'ที่ {vendor} · คาดว่าของถึง {at} (เลยกำหนด)' : 'ที่ {vendor} · คาดว่าของถึง {at}', { vendor: j.out.vendor, at: day(j.out.backAt) })}</span>)
   }
   if (j.phase === 'sample_review') rows.push(<Pill key="r" tone="info" dot>{j.developOrderId !== undefined ? t('รอบันทึกผลที่ใบ R&D') : t('รอลูกค้ายืนยัน (รอบ {n})', { n: j.sampleRound })}</Pill>)
-  if (j.rework) rows.push(<span key="w" className="text-danger">{t('แก้ {qty} {unit} · {reason}', { qty: j.rework.qty, unit: { th: j.unit }, reason: j.rework.reason })}</span>)
+  if (sentBackByQc(j) && j.rework) rows.push(<span key="w" className="text-danger">{t('แก้ {qty} {unit} · {reason}', { qty: j.rework.qty, unit: { th: j.unit }, reason: j.rework.reason })}</span>)
 
   if (isWaitingFilm(j)) {
     const late = isFilmLate(j, now)
@@ -706,6 +709,8 @@ export function JobDrawer({ job: j, now, onClose, actions, history, cutOrder }: 
     return () => watch.disconnect()
   }, [])
 
+  // งานเคลมใช้ม็อคอัพและผังโลโก้ของงานเดิม
+  const sheetId = encodeURIComponent(j.claim?.sheetId ?? j.id)
   const stations = ROUTES[j.route].stations
   const curIdx = j.station ? stations.indexOf(j.station) : -1
   const since = durationWord(now.getTime() - j.since.getTime())
@@ -736,6 +741,7 @@ export function JobDrawer({ job: j, now, onClose, actions, history, cutOrder }: 
               <div className="flex items-center gap-2">
                 <h2 className="text-xl font-bold tracking-tight">{j.no}</h2>
                 <RouteBadge route={j.route} />
+                {j.claim && <ClaimPill />}
               </div>
               <p className="truncate text-muted">{j.customer}</p>
             </div>
@@ -747,11 +753,11 @@ export function JobDrawer({ job: j, now, onClose, actions, history, cutOrder }: 
               className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-line px-3 font-semibold text-brand hover:bg-brand-soft">
               <IconClipboard className="size-5 shrink-0" /><Tr th="พิมพ์ใบปะงาน" />
             </a>
-            <a href={'#/mockup?id=' + encodeURIComponent(j.id)}
+            <a href={'#/mockup?id=' + sheetId}
               className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-line px-3 font-semibold text-brand hover:bg-brand-soft">
               <IconImage className="size-5 shrink-0" /><Tr th="ม็อคอัพกำกับสเปก" />
             </a>
-            <a href={'#/placement?id=' + encodeURIComponent(j.id)}
+            <a href={'#/placement?id=' + sheetId}
               className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-line px-3 font-semibold text-brand hover:bg-brand-soft">
               <IconFilm className="size-5 shrink-0" /><Tr th="ผังวางโลโก้ DTF" />
             </a>
@@ -777,7 +783,7 @@ export function JobDrawer({ job: j, now, onClose, actions, history, cutOrder }: 
                 : <Tr th="ยังไม่มีรูปม็อคอัพ" />}
             </div>
           )}
-          <JobVariants job={j} />
+          <JobVariants job={j} original={!!j.claim} />
           <div className="rounded-2xl border border-line bg-card p-4 shadow-card">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
               <Info label="สินค้า">{j.product}</Info>

@@ -11,10 +11,11 @@ import { qrMatrix, qrSvgPath } from './qr'
 import { sampleText } from './sampleText'
 import { printWhenFontsReady } from '../../lib/printFonts'
 import { qtyText } from '../../data/cutCount'
+import { SYMPTOM_NAME, toJobClaim } from '../../data/claims'
 import './label.css'
 
 type LabelJob = Pick<JobRow, 'id' | 'confirmation_no' | 'customer_name' | 'job_name' | 'product_type_code' |
-  'qty' | 'count_after_cut' | 'cut_counted_at' | 'unit' | 'due_date' | 'route_code' | 'needs_sample' | 'develop' | 'sample_round' | 'phase' | 'mockup_path'>
+  'qty' | 'count_after_cut' | 'cut_counted_at' | 'unit' | 'due_date' | 'route_code' | 'needs_sample' | 'develop' | 'sample_round' | 'phase' | 'mockup_path' | 'claim'>
 type Station = { seq: number; station_code: string }
 type Label = {
   job: LabelJob
@@ -32,7 +33,7 @@ type LoadState =
 
 const day = new Intl.DateTimeFormat('th-TH-u-ca-buddhist', { dateStyle: 'medium', timeZone: 'Asia/Bangkok' })
 const quantity = new Intl.NumberFormat('th-TH')
-const columns = 'id, confirmation_no, customer_name, job_name, product_type_code, qty, count_after_cut, cut_counted_at, unit, due_date, route_code, needs_sample, develop, sample_round, phase, mockup_path'
+const columns = 'id, confirmation_no, customer_name, job_name, product_type_code, qty, count_after_cut, cut_counted_at, unit, due_date, route_code, needs_sample, develop, sample_round, phase, mockup_path, claim'
 
 async function loadLabel(jobId: string, signal: AbortSignal): Promise<Label | null> {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
@@ -70,11 +71,12 @@ async function loadLabel(jobId: string, signal: AbortSignal): Promise<Label | nu
 
 function LabelSheet({ label, printedOn }: { label: Label; printedOn: string }) {
   const { job, product, route, stations, qr, mockupUrl } = label
+  const claim = toJobClaim(job.claim)
   return (
     <article className="job-label-sheet">
       <header className={`job-label-heading${mockupUrl ? ' has-mockup' : ''}`}>
         <div className="min-w-0">
-          <p>ใบปะงาน</p>
+          <p>{claim ? 'ใบปะงาน · งานเคลม' : 'ใบปะงาน'}</p>
           <h1>{job.confirmation_no}</h1>
         </div>
         {mockupUrl && <img className="job-label-mockup" src={mockupUrl} alt={`รูปม็อคอัพงาน ${job.confirmation_no}`} />}
@@ -93,6 +95,8 @@ function LabelSheet({ label, printedOn }: { label: Label; printedOn: string }) {
         <div><dt>เส้นทาง</dt><dd>{route}</dd></div>
         <div><dt>ตัวอย่าง</dt><dd>{sampleText(job)}</dd></div>
         <div><dt>วันที่พิมพ์ใบ</dt><dd>{printedOn}</dd></div>
+        {claim && <div><dt>งานเดิม</dt><dd>{claim.jobNo}</dd></div>}
+        {claim && <div><dt>{claim.decision === 'remake' ? 'ผลิตใหม่ ของเดิมเสีย' : 'ต้องแก้'}</dt><dd>{[claim.symptoms.map(s => SYMPTOM_NAME[s]).join(' · '), claim.finding || claim.detail, claim.sizes && `ไซซ์ ${claim.sizes}`].filter(Boolean).join(' · ')}</dd></div>}
       </dl>
       <table className="job-label-stations" aria-label="ลำดับสถานี">
         <thead><tr>

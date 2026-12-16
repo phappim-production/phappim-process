@@ -1,20 +1,9 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { secondaryBtn } from '../../components/Dialog'
 import { IconCamera, IconX } from '../../components/icons'
-import { mockupThumbUrl, signMockups } from '../../data/mockups'
+import { mockupThumbUrl } from '../../data/mockups'
+import { useSignedPhotos } from '../../data/useSignedPhotos'
 import { MAX_DEVELOP_PHOTOS } from '../../data/develop'
-
-function useSignedPhotos(paths: readonly string[]): ReadonlyMap<string, string> {
-  const [urls, setUrls] = useState<ReadonlyMap<string, string>>(new Map())
-  const key = paths.join('|')
-  useEffect(() => {
-    let alive = true
-    const list = key ? key.split('|') : []
-    if (list.length) void signMockups(list).then(u => { if (alive) setUrls(u) })
-    return () => { alive = false }
-  }, [key])
-  return urls
-}
 
 export function PhotoStrip({ paths, label }: { paths: readonly string[]; label: string }) {
   const urls = useSignedPhotos(paths)

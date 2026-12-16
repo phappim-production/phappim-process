@@ -16,6 +16,8 @@ import {
   blockerSummary, pausesJob, type Booking, type Machine, type MachineState, type MachineStatus, type MachineType,
 } from '../proto/sewing'
 import { DateInput, TimeInput } from '../components/DateTimeInput'
+import { ClaimNote, ClaimPill } from '../components/ClaimTag'
+import { sentBackByQc } from '../data/claims'
 
 // ต้องทำตอนนี้: 1 แถว = 1 งาน = 1 สิ่งที่ต้องทำ เรียงตามคิว (ด่วนบอกด้วยสี)
 export function TodoPanel({ jobs, now, onOpen }: { jobs: Job[]; now: Date; onOpen: (id: string) => void }) {
@@ -164,7 +166,8 @@ export function SewingFloor({ jobs, machines, bookings = NO_BOOKINGS, needs, now
                         <Pill tone="warn" dot>รอเย็บ</Pill>
                         <span className="font-semibold">{job.no}</span><RouteBadge route={job.route} />
                         {job.phase === 'sample' && <Pill tone="info">ตัวอย่าง</Pill>}
-                        {job.rework && <Pill tone="danger">งานแก้ {job.rework.qty.toLocaleString('th-TH')}</Pill>}
+                        {job.claim && <ClaimPill />}
+                        {sentBackByQc(job) && job.rework && <Pill tone="danger">งานแก้ {job.rework.qty.toLocaleString('th-TH')}</Pill>}
                         <span className="text-sm"><DueLabel job={job} now={now} /></span>
                       </span>
                       <span className="mt-0.5 block truncate text-sm text-muted">{job.customer} · {job.product} {job.qty.toLocaleString('th-TH')} {job.unit}</span>
@@ -180,6 +183,7 @@ export function SewingFloor({ jobs, machines, bookings = NO_BOOKINGS, needs, now
                       )}
                       </span>
                     </button>
+                    {job.claim && <div className="w-full sm:order-last sm:basis-full"><ClaimNote job={job} /></div>}
                     {onStart && picking?.jobId !== job.id && (
                       <button onClick={() => setPicking({ jobId: job.id, codes: defaultPick(groupsOf(job)), reason: '', noted: false })} disabled={!check.ok || starting !== null}
                         title={check.ok ? undefined : check.reason}

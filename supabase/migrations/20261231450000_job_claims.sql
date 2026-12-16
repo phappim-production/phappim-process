@@ -112,6 +112,7 @@ select j.*,
     select jsonb_build_object('id', c.id, 'no', c.claim_no, 'job_id', c.job_id, 'decision', c.decision, 'symptoms', c.symptoms,
       'detail', c.detail, 'finding', c.finding, 'sizes', c.sizes, 'station', c.start_station,
       'job_no', (select o.confirmation_no from public.jobs o where o.id = c.job_id),
+      'sheet_id', coalesce((select o.id from public.jobs o where o.confirmation_no = regexp_replace(c.claim_no, '-C[0-9]+$', '')), c.job_id),
       'photos', (select coalesce(jsonb_agg(p.path order by p.kind desc, p.id), '[]'::jsonb) from public.job_claim_photos p where p.claim_id = c.id))
     from public.job_claims c where c.id = j.claim_id) end as claim
 from public.jobs j

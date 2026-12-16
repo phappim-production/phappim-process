@@ -15,6 +15,9 @@ import { pendingReviews } from '../proto/admin'
 import { loadReviews } from './admin/data'
 import type { QueueCall } from './StationQueue'
 import { qtyWord } from '../data/cutCount'
+import { ClaimPill } from '../components/ClaimTag'
+import { sentBackByQc, SYMPTOM_NAME } from '../data/claims'
+import { ClaimsToDecide } from './claims/JobClaims'
 
 type Notice = { ok: boolean; text: Word } | null
 
@@ -29,14 +32,15 @@ function JobRow({ job: j, now, onOpen, children }: { job: Job; now: Date; onOpen
             <b className="text-lg">{j.no}</b>
             {j.station && <Pill tone="neutral">{t(STATION_NAME[j.station])}</Pill>}
             {j.status && <Pill tone={j.status === 'hold' ? 'danger' : j.status === 'doing' ? 'info' : 'neutral'}>{t(STATUS_NAME[j.status])}</Pill>}
-            {j.rework && <Pill tone="danger">{t('งานแก้ {qty} {unit}', { qty: j.rework.qty, unit: { th: j.unit } })}</Pill>}
+            {j.claim && <ClaimPill />}
+            {sentBackByQc(j) && j.rework && <Pill tone="danger">{t('งานแก้ {qty} {unit}', { qty: j.rework.qty, unit: { th: j.unit } })}</Pill>}
             {j.sla && <Pill wrap tone={SLA_LABEL[j.sla].tone}>{t(SLA_LABEL[j.sla].text)}</Pill>}
             <IconChevronRight className="ml-auto size-5 text-muted" />
           </span>
           <span className="truncate">{j.customer} · {j.product} {t(qtyWord(j).th, qtyWord(j).vars)}</span>
           <span className="text-sm"><DueLabel job={j} now={now} /></span>
           {j.holdReason && <span className="font-medium text-danger">{t('สาเหตุ: {reason}', { reason: j.holdReason })}</span>}
-          {j.rework && <span className="font-medium text-danger">{t('ต้องแก้: {note}', { note: j.rework.reason })}</span>}
+          {j.rework && <span className="font-medium text-danger">{t('ต้องแก้: {note}', { note: j.rework.reason || (j.claim?.symptoms ?? []).map(s => t(SYMPTOM_NAME[s])).join(' · ') })}</span>}
         </span>
       </button>
       {children}
@@ -183,6 +187,7 @@ export function QueueAllView({ jobs, now, onOpen }: { jobs: Job[]; now: Date; on
                       <button type="button" onClick={() => onOpen(j.id)} className="flex min-h-12 w-full items-center gap-2 rounded-xl px-2 text-left hover:bg-paper">
                         <span className="w-8 shrink-0 text-center font-bold text-muted tabular-nums">{pos >= 0 ? pos + 1 : ''}</span>
                         <b className="shrink-0">{j.no}</b>
+                        {j.claim && <ClaimPill />}
                         <span className="min-w-0 flex-1 truncate text-muted">{j.customer}</span>
                         {j.status && j.status !== 'queued' && <Pill tone={j.status === 'hold' ? 'danger' : 'info'}>{t(STATUS_NAME[j.status])}</Pill>}
                         <span className="hidden shrink-0 text-sm sm:inline"><DueLabel job={j} now={now} /></span>
@@ -342,6 +347,7 @@ export function ReviewsView({ jobs, now, role, call, onOpen }: {
     <>
       <p className="text-muted">รายการที่ผู้บริหารควรรู้ · กดรับทราบแล้วรายการหายไป งานไม่หยุดรอ</p>
       <NoticeLine notice={notice} />
+      <ClaimsToDecide now={now} />
       <OutRequestList jobs={jobs} names={state.status === 'ready' ? state.data.names : undefined} onOpen={onOpen} />
       <IssuesView jobs={jobs} now={now} role={role} stations={null} call={call} onOpen={onOpen} heldOnly />
       {state.status === 'loading' && <Card className="p-5"><p role="status" className="text-muted">กำลังโหลดรายการ…</p></Card>}

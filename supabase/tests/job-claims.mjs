@@ -147,7 +147,7 @@ export async function jobClaimTests({ db, ok }) {
     const fixLive = await live(fix.id)
     same('เปิดงาน -C1 เฉพาะตัวที่เสีย ที่สถานีที่เลือก', [fix.confirmation_no, fix.qty, fix.phase, fixLive.current_station, fix.station_status, fix.is_rework, fix.rework_qty, fix.needs_sample], ['SC-CLM-A-C1', 3, 'production', 'sew', 'queued', true, 3, false])
     ok('ต่อท้ายคิว ไม่แซงงานอื่น', Number(fix.queue_seq) > Number(before.q))
-    same('งานที่สถานีได้ข้อมูลเคลมครบ', fixLive.claim, { id: c1, no: 'SC-CLM-A-C1', job_id: a, sizes: 'M 2 · L 2', detail: null, job_no: 'SC-CLM-A', photos: [photo(3), photo(2), photo(1)], finding: 'ด้ายขาดใต้วงแขน', station: 'sew', decision: 'fix', symptoms: ['seam'] })
+    same('งานที่สถานีได้ข้อมูลเคลมครบ', fixLive.claim, { id: c1, no: 'SC-CLM-A-C1', job_id: a, sheet_id: a, sizes: 'M 2 · L 2', detail: null, job_no: 'SC-CLM-A', photos: [photo(3), photo(2), photo(1)], finding: 'ด้ายขาดใต้วงแขน', station: 'sew', decision: 'fix', symptoms: ['seam'] })
     ok('แจ้งแอดมินและฝ่ายผลิต', (await mail('claim_decided', 'SC-CLM-A-C1'))[0]?.audience.join() === 'admin,production')
     ok('ตัวที่ไม่พบปัญหากลับไปเคลมได้อีก', (await one('select private.claimed_qty($1) n', [a])).n === 9)
 
@@ -196,7 +196,12 @@ export async function jobClaimTests({ db, ok }) {
     await reject('ตรวจใบที่ยกเลิกไม่ได้', U.qc, inspect(again, { got: 2, bad: 1 }), /ยกเลิกไปแล้ว/)
     await pass('ใบที่ยกเลิกแล้วไม่ขวางการยกเลิกส่งคืน', U.admin, `public.undo_claim_return(${c1}, 'กดผิด')`)
     await pass('ปิดใบ -C1 อีกครั้ง', U.admin, `public.return_claim(${c1})`)
-    ok('เลขของใบที่ยกเลิกไม่ถูกใช้ซ้ำ', (await claim(await call(U.admin, open(fix.id, { qty: 1 })))).claim_no === 'SC-CLM-A-C4')
+    const c4 = await call(U.admin, open(fix.id, { qty: 1 }))
+    ok('เลขของใบที่ยกเลิกไม่ถูกใช้ซ้ำ', (await claim(c4)).claim_no === 'SC-CLM-A-C4')
+    await call(U.qc, inspect(c4, { got: 1, bad: 1 }))
+    await call(U.mgr, decide(c4, 'fix'))
+    const refix = await live((await jobOf(c4)).id)
+    same('เคลมซ้ำของงานเคลมย้อนถึงม็อคอัพของงานแรก', [refix.claim.job_no, refix.claim.job_id, refix.claim.sheet_id], ['SC-CLM-A-C1', fix.id, a])
 
     // ผลิตใหม่
     await pass('ของที่กำลังส่งมาถึงแล้ว QC ตรวจ', U.qc, inspect(c2, { got: 6, bad: 6, advice: 'remake', station: 'cut' }))
