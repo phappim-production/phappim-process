@@ -150,6 +150,21 @@ try {
     await t.waitText('รอผู้บริหารตัดสิน')
   })
 
+  await step('qc-edit-keeps-photos', async () => {
+    const qcPhotos = async () => (await sql("select path from public.job_claim_photos where claim_id = $1 and kind = 'qc' order by id", [first])).map(p => p.path)
+    const before = await qcPhotos()
+    assert.equal(before.length, 1)
+    await open('qc', `#/claims?id=${first}`)
+    await t.clickButton('แก้ผลตรวจ')
+    await t.waitText('นับและตรวจ')
+    await waitFor(() => t.ev(() => (document.querySelector('button[aria-label="ไม่ใช้รูปที่ 1"]')?.parentElement.querySelector('img')?.naturalWidth ?? 0) > 0), 'รูปเดิมอยู่ในฟอร์ม')
+    await okLayout()
+    await t.screenshot('claims-inspect-edit-375', { fullPage: true })
+    await t.clickButton('ส่งผลตรวจให้ผู้บริหาร')
+    await t.waitText('ให้ผู้บริหารแล้ว', 15000)
+    assert.deepEqual(await qcPhotos(), before, 'แก้ผลตรวจแล้วรูปเดิมต้องอยู่ครบ')
+  })
+
   for (const size of SIZES) await step(`decide-screen-${size[0]}`, async () => {
     await open('manager', '#/reviews', size)
     await t.waitText('งานเคลมรอตัดสิน · 1')
@@ -247,6 +262,35 @@ try {
     await t.waitText('เข้าคิวสถานีตัดงานแล้ว')
   })
 
+  await step('change-date-and-reduce', async () => {
+    const j = await madeJob(cutFix)
+    await open('admin1', `#/claims?id=${cutFix}`)
+    await t.waitText('ผลตัดสิน')
+    assert.equal(await disabled('เปลี่ยนวันรับปากส่งคืน'), null, 'แอดมินไม่เห็นปุ่มของผู้บริหาร')
+    await open('manager', `#/claims?id=${cutFix}`)
+    await t.clickButton('เปลี่ยนวันรับปากส่งคืน')
+    await t.waitText('เลือกวันใหม่')
+    await t.fillInput('input[type="date"]', day(3))
+    await t.fillInput('input[placeholder^="เช่น ลูกค้าตกลงเลื่อน"]', 'ลูกค้าตกลงเลื่อน')
+    await okLayout()
+    await t.screenshot('claims-change-date-375', { fullPage: true })
+    await t.clickButton('ยืนยันวันใหม่')
+    await t.waitText('เปลี่ยนวันรับปากส่งคืน SC790102-C1 แล้ว')
+    const [due] = await sql('select due_date::text d from public.jobs where id = $1', [j.id])
+    assert.equal(due.d, day(3))
+    await t.clickButton('ลดจำนวน SC790102-C1')
+    await t.waitText('ทำต่อกี่ตัว')
+    assert.equal(await disabled('ยืนยันลดจำนวน'), true)
+    await t.fillInput('input[placeholder^="เช่น ผ้าขาด"]', 'ผ้าขาดซ่อมไม่ได้')
+    await okLayout()
+    await t.screenshot('claims-reduce-375', { fullPage: true })
+    await t.clickButton('ยืนยันลดจำนวน')
+    await t.waitText('ลดจำนวน SC790102-C1 เหลือ 2 ตัว แล้ว')
+    await t.waitText('1 ตัว · รับเคลมใหม่จากงานเดิมได้')
+    await t.waitText('ลดจำนวนงานเคลม SC790102-C1')
+    assert.equal((await madeJob(cutFix)).qty, 2)
+  })
+
   for (const lang of ['th', 'my']) await step(`cut-station-${lang}-375`, async () => {
     await open('staff_single', '#/board', PHONE, lang)
     await t.waitText('SC790102-C1')
@@ -267,6 +311,20 @@ try {
     await open('staff_single', `#/board?job=${j.id}`)
     await t.clickButton('เริ่มตัดงาน', { inside: '[role="dialog"]' })
     await waitFor(async () => { const [x] = await sql('select station_status from public.jobs where id = $1', [j.id]); return x.station_status === 'doing' }, 'เริ่มแก้แล้ว', 12000)
+  })
+
+  await step('qc-told-what-to-do-my-375', async () => {
+    const j = await madeJob(cutFix)
+    await sql("update public.jobs set station_seq = private.last_seq(route_code), station_status = 'doing' where id = $1", [j.id])
+    await open('staff_qc', `#/board?job=${j.id}`, PHONE, 'my')
+    await waitFor(() => t.ev(() => {
+      const b = [...document.querySelectorAll('[role="dialog"] button')].find(x => x.textContent.includes('ส่งกลับแก้'))
+      b?.click(); return !!b
+    }), 'ปุ่มส่งกลับแก้')
+    await t.waitText('แจ้งผู้บริหารให้ลดจำนวนที่ใบเคลม SC790102-C1')
+    await okLayout()
+    await t.screenshot('claims-qc-hint-my-375')
+    await open('staff_qc', '#/board')
   })
 
   await step('reject-flow', async () => {
@@ -357,8 +415,10 @@ try {
     }
   })
   await step('reports-ignore-claims', async () => {
+    await sql("insert into public.issues (job_id, reason, opened_at, closed_at) values ($1, 'ปัญหาของงานเคลมเท่านั้น', now() - interval '1 hour', now()), ($2, 'ปัญหาของงานปกติ', now() - interval '1 hour', now())", [(await madeJob(cutFix)).id, late])
     await open('manager', '#/reports', SIZES[2])
-    await t.waitText('รายงาน')
+    await t.waitText('ปัญหาของงานปกติ')
+    assert.equal((await text('main')).includes('ปัญหาของงานเคลมเท่านั้น'), false, 'ปัญหาของงานเคลมต้องไม่อยู่ในรายงาน')
     const [n] = await sql("select count(*)::int n from public.jobs where claim_id is not null and phase = 'done'")
     assert.ok(n.n >= 1)
     assert.equal(await t.ev(() => document.querySelector('main').innerText.includes('-C1')), false)

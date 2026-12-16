@@ -80,6 +80,8 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
       return { title: word('ตัดสินงานเคลม {no}: {what}', { no: str(p.claim), what: label(DECISION_NAME, p.decision) ?? '' }), tone: p.decision === 'reject' ? 'warn' : 'ok',
         detail: joined(p.decision !== 'reject' && word('{qty} {unit}', { qty: num(p.qty), unit: u }), p.promised ? word('รับปากส่งคืน {at}', { at: date(p.promised) }) : undefined, reason) }
     case 'claim_returned': return { title: word('ส่งคืนลูกค้าแล้ว {no}', { no: str(p.claim) }), detail: joined(Number(p.qty) > 0 && word('{qty} {unit}', { qty: num(p.qty), unit: u }), free(str(p.note))), tone: 'ok' }
+    case 'claim_date_changed': return { title: word('เปลี่ยนวันรับปากส่งคืน {no}', { no: str(p.claim) }), tone: 'warn', detail: joined(word('{from} → {at}', { from: date(p.from), at: date(p.to) }), reason) }
+    case 'claim_qty_reduced': return { title: word('ลดจำนวนงานเคลม {no}', { no: str(p.claim) }), tone: 'warn', detail: joined(word('{from} → {to} {unit}', { from: num(p.from), to: num(p.to), unit: u }), reason) }
     case 'claim_return_undone': return { title: word('ยกเลิกการส่งคืน {no}', { no: str(p.claim) }), detail: reason, tone: 'warn' }
     case 'claim_cancelled': return { title: word('ยกเลิกใบเคลม {no}', { no: str(p.claim) }), detail: reason, tone: 'warn' }
     case 'received':

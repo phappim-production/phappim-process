@@ -46,7 +46,7 @@ export function ClaimReturnState({ job: j, canOpen }: { job: Job; canOpen: boole
 }
 
 export function OriginalClaims({ job: j, role, myStations, version }: { job: Job; role: EmployeeRole; myStations: readonly StationCode[]; version: string | number }) {
-  const [claims, setClaims] = useState<ClaimRow[] | 'error' | null>(null)
+  const [claims, setClaims] = useState<Claim[] | 'error' | null>(null)
   const open = canOpenPage(role, 'claims', myStations)
   const { id, no } = j
   useEffect(() => {

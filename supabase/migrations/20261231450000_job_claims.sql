@@ -201,10 +201,11 @@ create trigger jobs_claim_closed after update of phase on public.jobs
   for each row when (new.claim_id is not null and new.phase in ('done', 'cancelled') and old.phase is distinct from new.phase)
   execute function private.claim_job_closed();
 
--- ใบที่ตัดสินแล้วนับเฉพาะตัวที่เสียจริง ตัวที่ไม่พบปัญหากลับไปเป็นของงานเดิม
+-- ใบที่รับแล้วนับเฉพาะตัวที่ทำให้จริง ตัวที่ไม่พบปัญหาหรือลดออกเคลมใหม่จากงานเดิมได้
 create or replace function private.claimed_qty(p_job uuid, p_except bigint default null) returns int
 language sql stable security definer set search_path = '' as $$
-  select coalesce(sum(case when c.decision = 'reject' then 0 when c.decision is not null then c.defective_qty else c.qty end), 0)::int
+  select coalesce(sum(case when c.decision = 'reject' then 0 when c.decision is not null then
+      (select coalesce(sum(j.qty), 0) from public.jobs j where j.claim_id = c.id and j.phase <> 'cancelled') else c.qty end), 0)::int
   from public.job_claims c where c.job_id = p_job and c.status <> 'cancelled' and c.id is distinct from p_except
 $$;
 
@@ -362,7 +363,7 @@ create or replace function public.decide_claim(p_claim bigint, p_decision text, 
   p_reason text default null, p_request uuid default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare c public.job_claims; j public.jobs; v_job uuid; v_seq int; v_left int; v_reason text := private.claim_text(p_reason, 500, 'เหตุผล');
-  v_fix boolean := p_decision = 'fix'; v_today date := (now() at time zone 'Asia/Bangkok')::date;
+  v_fix boolean := p_decision = 'fix'; v_today date := (now() at time zone 'Asia/Bangkok')::date; v_film boolean;
 begin
   perform private.require_role('manager');
   c := private.claim_lock(p_claim);
@@ -400,13 +401,15 @@ begin
   perform private.log(c.job_id, 'claim_decided', j.phase, case when v_fix then p_station end,
     jsonb_build_object('claim', c.claim_no, 'decision', p_decision, 'qty', c.defective_qty, 'promised', case when p_decision <> 'reject' then p_promised end, 'reason', v_reason));
   if p_decision <> 'reject' then
+    v_film := v_fix or private.service_kind(j.spec) = 'dtf:customer';
     insert into public.jobs (confirmation_no, confirmation_rev, customer_name, job_name, product_type_code, qty, unit, due_date, route_code, spec,
                              confirmation_pdf_path, mockup_path, phase, needs_sample, created_by, claim_id,
-                             first_piece_ok, is_rework, rework_qty, dtf_film_ordered_at, dtf_film_received_at)
+                             first_piece_ok, is_rework, rework_qty, dtf_film_ordered_at, dtf_film_eta, dtf_film_received_at)
     values (c.claim_no, j.confirmation_rev, j.customer_name, j.job_name, j.product_type_code, c.defective_qty, j.unit, p_promised, j.route_code, j.spec,
             j.confirmation_pdf_path, j.mockup_path, case when v_fix then 'production' else 'materials' end, false, auth.uid(), c.id,
             v_fix, v_fix, case when v_fix then c.defective_qty end,
-            case when v_fix then coalesce(j.dtf_film_ordered_at, now()) end, case when v_fix then coalesce(j.dtf_film_received_at, now()) end)
+            case when v_film then coalesce(j.dtf_film_ordered_at, now()) end, case when v_film then coalesce(j.dtf_film_eta, v_today) end,
+            case when v_film then coalesce(j.dtf_film_received_at, now()) end)
     returning id into v_job;
     perform private.log(v_job, 'received', case when v_fix then 'production' else 'materials' end, null,
       jsonb_build_object('route', j.route_code, 'qty', c.defective_qty, 'sample', false, 'claim', c.claim_no, 'claim_of', j.confirmation_no));
@@ -423,6 +426,59 @@ begin
       else format('%s · %s %s · ส่งคืน %s', j.customer_name, c.defective_qty, c.unit, private.thai_date(p_promised)) end,
     case when p_decision = 'reject' then array['admin'] else array['admin', 'production'] end);
   perform private.finish_request(p_request, '');
+end $$;
+
+create or replace function public.change_claim_date(p_claim bigint, p_promised date, p_reason text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare c public.job_claims; x public.jobs; v_reason text := private.claim_text(p_reason, 500, 'เหตุผล'); v_detail jsonb;
+begin
+  perform private.require_role('manager');
+  perform 1 from public.jobs where claim_id = p_claim order by id for update;
+  c := private.claim_lock(p_claim);
+  if c.status <> 'decided' or c.decision = 'reject' then perform private.stale('ใบเคลมนี้ไม่มีวันรับปากส่งคืนให้เปลี่ยน'); end if;
+  if p_promised is null then raise exception 'ใส่วันที่รับปากส่งคืนลูกค้า' using errcode = '23514'; end if;
+  if p_promised < (now() at time zone 'Asia/Bangkok')::date then raise exception 'วันที่รับปากส่งคืนต้องไม่ก่อนวันนี้' using errcode = '23514'; end if;
+  if p_promised = c.promised_on then raise exception 'วันที่รับปากส่งคืนเป็นวันนี้อยู่แล้ว เลือกวันใหม่' using errcode = '23514'; end if;
+  if v_reason is null then raise exception 'ใส่เหตุผลที่เปลี่ยนวันรับปากส่งคืน' using errcode = '23514'; end if;
+  v_detail := jsonb_build_object('claim', c.claim_no, 'from', c.promised_on, 'to', p_promised, 'reason', v_reason);
+  update public.job_claims set promised_on = p_promised where id = c.id;
+  for x in update public.jobs set due_date = p_promised where claim_id = c.id and phase <> 'cancelled' returning * loop
+    perform private.log(x.id, 'claim_date_changed', x.phase, private.station_at(x.route_code, x.station_seq), v_detail);
+  end loop;
+  perform private.log(c.job_id, 'claim_date_changed', 'done', null, v_detail);
+  perform private.claim_notify('claim_decided', c.id, 'claim:date:' || c.id || ':' || extract(epoch from clock_timestamp()), 'เปลี่ยนวันส่งคืนงานเคลม ' || c.claim_no,
+    format('จาก %s เป็น %s · เหตุผล: %s', private.thai_date(c.promised_on), private.thai_date(p_promised), v_reason), array['admin', 'production']);
+end $$;
+
+create or replace function public.reduce_claim_job(p_job uuid, p_qty int, p_reason text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare j public.jobs; v_reason text := private.claim_text(p_reason, 500, 'เหตุผล'); v_passed int; v_left int; v_at_qc boolean; v_no text;
+begin
+  perform private.require_role('manager');
+  j := private.lock_job(p_job);
+  if j.claim_id is null then raise exception 'งาน % ไม่ใช่งานเคลม · เปลี่ยนจำนวนที่ใบยืนยัน', j.confirmation_no using errcode = 'P0001'; end if;
+  if j.phase not in ('materials', 'production') then perform private.stale('งานนี้ผลิตเสร็จหรือยกเลิกไปแล้ว'); end if;
+  if p_qty is null or p_qty < 1 or p_qty >= j.qty then
+    raise exception 'จำนวนใหม่ต้องน้อยกว่า % % และอย่างน้อย 1 · ถ้าทำไม่ได้ทั้งหมด ให้ยกเลิกงานนี้', j.qty, j.unit using errcode = '23514';
+  end if;
+  if v_reason is null then raise exception 'ใส่เหตุผลที่ลดจำนวน เช่น ผ้าขาดซ่อมไม่ได้' using errcode = '23514'; end if;
+  if exists (select 1 from public.outsource_runs r where r.job_id = j.id and r.closed_at is null) then
+    raise exception 'งาน % อยู่ที่บริษัทภายนอก ลดจำนวนได้หลังรับของกลับ', j.confirmation_no using errcode = 'P0001';
+  end if;
+  v_passed := coalesce((select sum(q.passed) from public.qc_results q where q.job_id = j.id), 0);
+  v_left := p_qty - v_passed;
+  v_at_qc := private.station_at(j.route_code, j.station_seq) = 'qc_pack';
+  if v_left < 0 then raise exception 'QC ผ่านไปแล้ว % % ลดต่ำกว่านี้ไม่ได้', v_passed, j.unit using errcode = '23514'; end if;
+  if v_left = 0 and not coalesce(v_at_qc, false) then
+    raise exception 'งาน % กำลังแก้ตัวที่เหลืออยู่ · ให้สถานีกดเสร็จส่งกลับ QC ก่อน แล้วค่อยลดจำนวนเหลือ %', j.confirmation_no, p_qty using errcode = 'P0001';
+  end if;
+  update public.jobs set qty = p_qty, is_rework = is_rework and v_left > 0,
+    rework_qty = case when is_rework and v_left > 0 then least(rework_qty, v_left) end where id = j.id;
+  select claim_no into v_no from public.job_claims where id = j.claim_id;
+  perform private.log(j.id, 'claim_qty_reduced', j.phase, private.station_at(j.route_code, j.station_seq),
+    jsonb_build_object('claim', v_no, 'from', j.qty, 'to', p_qty, 'reason', v_reason));
+  perform private.claim_notify('claim_decided', j.claim_id, 'claim:qty:' || j.id || ':' || extract(epoch from clock_timestamp()), 'ลดจำนวนงานเคลม ' || j.confirmation_no,
+    format('จาก %s เหลือ %s %s · เหตุผล: %s · ตัวที่ลดออกรับเคลมใหม่จากงานเดิมได้', j.qty, p_qty, j.unit, v_reason), array['admin', 'production', 'qc']);
 end $$;
 
 create or replace function public.return_claim(p_claim bigint, p_note text default null, p_request uuid default null) returns void
@@ -633,8 +689,10 @@ revoke all on function private.is_claim_no(text), private.doc_no_case_check(text
 revoke all on function public.open_claim(uuid, date, int, text, text[], text, text, text[], uuid),
   public.inspect_claim(bigint, int, int, text, text, text, text[], uuid), public.decide_claim(bigint, text, text, date, text, uuid),
   public.return_claim(bigint, text, uuid), public.undo_claim_return(bigint, text), public.cancel_claim(bigint, text),
+  public.change_claim_date(bigint, date, text), public.reduce_claim_job(uuid, int, text),
   public.mark_delivered(uuid, text), public.undo_delivery(uuid, text), public.file_read_allowed(text, text[]) from public, anon;
 grant execute on function public.open_claim(uuid, date, int, text, text[], text, text, text[], uuid),
   public.inspect_claim(bigint, int, int, text, text, text, text[], uuid), public.decide_claim(bigint, text, text, date, text, uuid),
   public.return_claim(bigint, text, uuid), public.undo_claim_return(bigint, text), public.cancel_claim(bigint, text),
+  public.change_claim_date(bigint, date, text), public.reduce_claim_job(uuid, int, text),
   public.mark_delivered(uuid, text), public.undo_delivery(uuid, text), public.file_read_allowed(text, text[]) to authenticated;

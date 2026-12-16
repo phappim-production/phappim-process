@@ -10,7 +10,7 @@ import { uploadClaimPhotos } from './useClaims'
 import { Tr } from '../../i18n/Tr'
 import { useT, type Word } from '../../i18n/lang'
 
-export function InspectForm({ claim: c, keptPhotos, onDone }: { claim: Claim; keptPhotos: number; onDone: (text: Word) => void }) {
+export function InspectForm({ claim: c, photos, onDone }: { claim: Claim; photos: readonly string[]; onDone: (text: Word) => void }) {
   const t = useT()
   const none = c.goods === 'none'
   const [received, setReceived] = useState(none ? 0 : c.received ?? c.qty)
@@ -18,6 +18,7 @@ export function InspectForm({ claim: c, keptPhotos, onDone }: { claim: Claim; ke
   const [advice, setAdvice] = useState<ClaimAdvice | null>(c.advice)
   const [station, setStation] = useState<StationCode | null>(c.source)
   const [finding, setFinding] = useState(c.finding)
+  const [kept, setKept] = useState<readonly string[]>(photos)
   const [files, setFiles] = useState<File[]>([])
   const [request] = useState(requestSlot)
   const [busy, setBusy] = useState<'photos' | 'save' | null>(null)
@@ -43,7 +44,7 @@ export function InspectForm({ claim: c, keptPhotos, onDone }: { claim: Claim; ke
     setBusy('save')
     const args = {
       p_claim: c.id, p_received: received, p_defective: defective, p_station: advice === 'not_fault' ? null : station,
-      p_finding: finding.trim(), p_advice: advice, p_photos: up.paths,
+      p_finding: finding.trim(), p_advice: advice, p_photos: [...new Set([...kept, ...up.paths])],
     }
     const r = await rpc('inspect_claim', { ...args, p_request: request.idFor(JSON.stringify(args)) })
     setBusy(null)
@@ -96,7 +97,7 @@ export function InspectForm({ claim: c, keptPhotos, onDone }: { claim: Claim; ke
         </label>
         <div className="grid gap-1">
           <span className="font-semibold"><Tr th="รูปจาก QC (ไม่บังคับ)" /></span>
-          <PhotoInput label="รูปจาก QC" files={files} onFiles={setFiles} max={Math.max(0, MAX_CLAIM_PHOTOS - keptPhotos)} disabled={busy !== null} />
+          <PhotoInput label="รูปจาก QC" files={files} onFiles={setFiles} kept={kept} onKept={setKept} max={MAX_CLAIM_PHOTOS} disabled={busy !== null} />
         </div>
       </Card>
       {error && <p role="alert" className="rounded-xl bg-danger-soft p-3 font-semibold text-danger"><Tr th={error.th} vars={error.vars} /></p>}

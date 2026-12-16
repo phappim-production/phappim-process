@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ADVICE_NAME, claimBase, claimedQty, claimMatches, claimStage, claimStations, claimSteps, daysLate, DECISION_NAME, decideProblem, decisionBlock, GOODS, GOODS_NAME, inspectProblem, inTab, isClaimNo, joinClaims,
+import { ADVICE_NAME, claimBase, claimedQty, claimMatches, claimStage, claimStations, claimSteps, daysLate, DECISION_NAME, decideProblem, decisionBlock, GOODS, GOODS_NAME, inspectProblem, inTab, isClaimNo, joinClaims, leftOut,
   nextClaimNo, returnCounts, sentBackByQc, sortClaims, stageWord, STEPS, SYMPTOM_NAME, toClaimJob, toClaimRow, toJobClaim, whenWord, type Claim, type ClaimJob } from './claims'
 import { toJobs, type JobRow } from './live'
 import { eventLine, type EventRow, type Names } from './history'
@@ -46,7 +46,11 @@ describe('ขั้นของใบเคลม', () => {
 
 describe('จำนวนและเลขใบ', () => {
   it('ยอดที่เคลมไปแล้วไม่นับใบยกเลิกและใบที่ไม่รับ · หลังตัดสินนับเฉพาะตัวที่เสียจริง', () => {
-    expect(claimedQty([claim(), decided('fix'), decided('reject'), claim({ status: 'cancelled' })])).toBe(8)
+    expect(claimedQty([claim(), decided('fix', { made: [part()] }), decided('reject'), claim({ status: 'cancelled' })])).toBe(8)
+  })
+  it('ลดจำนวนหรือยกเลิกบางส่วน = ส่วนที่เหลือเคลมใหม่ได้', () => {
+    const cut = decided('fix', { made: [part({ qty: 2 })] })
+    expect([claimedQty([cut]), leftOut(cut), leftOut(decided('fix', { made: [part()] })), leftOut(decided('reject'))]).toEqual([2, 1, 0, 0])
   })
   it('เลขถัดไปนับจากใบแรกเสมอ', () => {
     expect([nextClaimNo('SC1', []), nextClaimNo('SC1-C1', ['SC1-C1']), nextClaimNo('SC1-C1-2', ['SC1-C1', 'SC1-C2'])]).toEqual(['SC1-C1', 'SC1-C2', 'SC1-C3'])

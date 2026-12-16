@@ -42,6 +42,9 @@ begin
 
   -- 1. งานทดสอบ
   alter table public.events disable trigger events_append_only;
+  update public.jobs set claim_id = null where confirmation_no like 'TEST-%' and claim_id is not null;
+  delete from public.job_claim_photos p using public.job_claims c where c.id = p.claim_id and c.claim_no like 'TEST-%';
+  delete from public.job_claims where claim_no like 'TEST-%';
   delete from public.jobs where confirmation_no like 'TEST-%';
   alter table public.events enable trigger events_append_only;
 

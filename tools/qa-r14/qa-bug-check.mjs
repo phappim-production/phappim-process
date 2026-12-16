@@ -82,16 +82,16 @@ try {
     })
 
     await step(`failed-job-message-survives-other-job-${width}`, async () => {
-      const [a, b] = [await doing(`SC-BC-C${width}`), await doing(`SC-BC-D${width}`)]
+      const [a, b] = [await doing(`SC-BC-E${width}`), await doing(`SC-BC-F${width}`)]
       await t.goto('prod1', '#/board?station=cut', width)
-      for (const no of [`SC-BC-C${width}`, `SC-BC-D${width}`]) await inCard(no, 'ตัดงานเสร็จ')
+      for (const no of [`SC-BC-E${width}`, `SC-BC-F${width}`]) await inCard(no, 'ตัดงานเสร็จ')
       await net('/rpc/finish_station', a, 'drop')
-      await inCard(`SC-BC-C${width}`, 'ยืนยัน')
-      const failed = () => t.ev(no => [...document.querySelectorAll('[role="alert"], [role="status"]')].some(x => x.textContent.includes(`${no}:`)), `SC-BC-C${width}`)
+      await inCard(`SC-BC-E${width}`, 'ยืนยัน')
+      const failed = () => t.ev(no => [...document.querySelectorAll('[role="alert"], [role="status"]')].some(x => x.textContent.includes(`${no}:`)), `SC-BC-E${width}`)
       await waitFor(failed, 'ข้อความผิดพลาดของงานแรก')
-      await inCard(`SC-BC-D${width}`, 'ยืนยัน')
+      await inCard(`SC-BC-F${width}`, 'ยืนยัน')
       await waitFor(async () => (await stationOf(b)) === 'sew', 'งานที่ 2 เสร็จ')
-      await waitFor(() => t.ev(no => ![...document.querySelectorAll('article')].some(x => x.textContent.includes(no)), `SC-BC-D${width}`), 'งานที่ 2 ออกจากคิว')
+      await waitFor(() => t.ev(no => ![...document.querySelectorAll('article')].some(x => x.textContent.includes(no)), `SC-BC-F${width}`), 'งานที่ 2 ออกจากคิว')
       assert.equal(await failed(), true, 'ข้อความของงานแรกถูกทับ')
       await t.screenshot(`bug-check-station-${width}`)
       await sql("update public.jobs set phase = 'cancelled' where id = any($1::uuid[])", [[a, b]]).catch(() => {})

@@ -49,6 +49,13 @@ export async function goliveCleanupTests({ db, ok }) {
     insert into public.confirmation_drafts (confirmation_no, data, status) values ('SC699004', '{"mockup_path":"draft/m.png","mockups":[{"path":"draft/2.png"}]}', 'draft');
   `)
 
+  await db.exec(`
+    with c as (insert into public.job_claims (claim_no, job_id, reported_on, delivered_on, qty, unit, symptoms, goods)
+      values ('TEST-GL-1-C1', '${testA}', current_date, current_date, 1, 'ตัว', '{seam}', 'here') returning id),
+    p as (insert into public.job_claim_photos (claim_id, kind, path) select id, 'customer', 'claim-photos/test.jpg' from c)
+    update public.jobs set claim_id = null where false;
+    update public.jobs set claim_id = (select id from public.job_claims where claim_no = 'TEST-GL-1-C1') where id = '${testB}';
+  `)
   const realBefore = await val(`select count(*)::int from public.jobs where confirmation_no not like 'TEST-%'`)
   const realEvents = await val(`select count(*)::int from public.events where job_id = $1`, [real])
   const realQueue = (await db.query(`select id, queue_seq from public.jobs where confirmation_no not like 'TEST-%' order by id`)).rows.map(r => `${r.id}:${r.queue_seq}`).join()
@@ -61,6 +68,7 @@ export async function goliveCleanupTests({ db, ok }) {
   const get = item => summary.find(r => r.รายการ.startsWith(item))?.ผล
 
   ok('ไม่เหลืองาน TEST- (รวมงานแบ่ง -2)', await val(`select count(*)::int from public.jobs where confirmation_no like 'TEST-%'`) === 0)
+  ok('ไม่เหลือใบเคลมของงาน TEST-', await val(`select count(*)::int from public.job_claims where claim_no like 'TEST-%'`) === 0)
   ok('งานจริงครบเท่าเดิม', await val(`select count(*)::int from public.jobs`) === realBefore)
   ok('งานจริงวันทดลองยังอยู่', await val(`select count(*)::int from public.jobs where id = $1`, [real]) === 1)
   ok('ประวัติ (events) งานจริงครบ', await val(`select count(*)::int from public.events where job_id = $1`, [real]) === realEvents)

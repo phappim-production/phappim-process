@@ -222,7 +222,7 @@ describe('งานแก้และสาเหตุที่รายงา�
   it('รายงานความล่าช้านับตามเวลาที่ส่งได้แม้ยังไม่มีงานเสร็จ และคงรหัสเก่าที่ไม่มีชื่อ', () => {
     const data = metrics({
       reasonCodes: [{ code: 'M1', name: 'เครื่องเสีย' }],
-      delays: [{ at: at('19'), reasons: ['M1', 'M1', 'OLD'] }, { at: at('21'), reasons: ['M1'] }, { at: at('18'), reasons: ['OLD'] }],
+      delays: [{ job_id: 'a', at: at('19'), reasons: ['M1', 'M1', 'OLD'] }, { job_id: 'a', at: at('21'), reasons: ['M1'] }, { job_id: 'a', at: at('18'), reasons: ['OLD'] }],
     })
     expect(data.summary.finished).toBe(0)
     expect(data.delays).toEqual([{ key: 'M1', label: 'เครื่องเสีย', count: 2 }, { key: 'OLD', label: 'OLD', count: 1 }])

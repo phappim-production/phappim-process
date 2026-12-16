@@ -4,7 +4,9 @@ import { STATION_NAME, type StationCode } from '../../proto/model'
 import { STATION_THEME } from '../../components/stationTheme'
 import { StationIcon } from '../../components/StationNav'
 import { digitsOnly, numericText } from '../../components/numericInput'
-import { IconCamera, IconMinus, IconPlus, IconX } from '../../components/icons'
+import { IconCamera, IconImage, IconMinus, IconPlus, IconX } from '../../components/icons'
+import { mockupThumbUrl } from '../../data/mockups'
+import { useSignedPhotos } from '../../data/useSignedPhotos'
 import { secondaryBtn } from '../../components/Dialog'
 import { Tr } from '../../i18n/Tr'
 import { useT } from '../../i18n/lang'
@@ -88,25 +90,44 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
   )
 }
 
-export function PhotoInput({ files, onFiles, max, disabled, label }: { files: File[]; onFiles: (f: File[]) => void; max: number; disabled: boolean; label: string }) {
+function PhotoTile({ src, name, n, disabled, onRemove }: { src: string | undefined; name: string; n: number; disabled: boolean; onRemove: () => void }) {
+  const t = useT()
+  const box = 'h-24 w-full rounded-xl border border-line sm:h-28'
+  return (
+    <li className="relative">
+      {src ? <img src={src} alt={`${name} ${n}`} className={`${box} object-cover`} />
+        : <span className={`${box} grid place-items-center bg-paper text-muted`}><IconImage className="size-6" /><span className="sr-only">{`${name} ${n}`}</span></span>}
+      <button type="button" disabled={disabled} aria-label={t('ไม่ใช้รูปที่ {n}', { n })} onClick={onRemove}
+        className="absolute -top-2 -right-2 grid size-12 place-items-center text-danger disabled:opacity-60">
+        <span className="grid size-8 place-items-center rounded-full border border-line bg-card"><IconX className="size-4" /></span>
+      </button>
+    </li>
+  )
+}
+
+const NO_PHOTOS: readonly string[] = []
+
+export function PhotoInput({ files, onFiles, kept = NO_PHOTOS, onKept, max, disabled, label }: {
+  files: File[]; onFiles: (f: File[]) => void; kept?: readonly string[]; onKept?: (paths: string[]) => void; max: number; disabled: boolean; label: string
+}) {
   const id = useId()
   const t = useT()
   const previews = useMemo(() => files.map(f => URL.createObjectURL(f)), [files])
   useEffect(() => () => previews.forEach(u => URL.revokeObjectURL(u)), [previews])
   const [dropped, setDropped] = useState(0)
-  const room = max - files.length
+  const urls = useSignedPhotos(kept)
+  const room = max - kept.length - files.length
   return (
     <div className="grid gap-2">
-      {files.length > 0 && (
+      {kept.length + files.length > 0 && (
         <ul className="grid grid-cols-3 gap-3">
+          {kept.map((path, i) => {
+            const url = urls.get(path)
+            return <PhotoTile key={path} src={url && mockupThumbUrl(url)} name={t(label)} n={i + 1} disabled={disabled} onRemove={() => { setDropped(0); onKept?.(kept.filter(p => p !== path)) }} />
+          })}
           {files.map((f, i) => (
-            <li key={`${f.name}-${i}-${f.size}`} className="relative">
-              <img src={previews[i]} alt={`${t(label)} ${i + 1}`} className="h-24 w-full rounded-xl border border-line object-cover sm:h-28" />
-              <button type="button" disabled={disabled} aria-label={t('ไม่ใช้รูปที่ {n}', { n: i + 1 })} onClick={() => { setDropped(0); onFiles(files.filter((_, j) => j !== i)) }}
-                className="absolute -top-2 -right-2 grid size-12 place-items-center text-danger disabled:opacity-60">
-                <span className="grid size-8 place-items-center rounded-full border border-line bg-card"><IconX className="size-4" /></span>
-              </button>
-            </li>
+            <PhotoTile key={`${f.name}-${i}-${f.size}`} src={previews[i]} name={t(label)} n={kept.length + i + 1} disabled={disabled}
+              onRemove={() => { setDropped(0); onFiles(files.filter((_, j) => j !== i)) }} />
           ))}
         </ul>
       )}

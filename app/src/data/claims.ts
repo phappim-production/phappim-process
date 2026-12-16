@@ -186,11 +186,16 @@ export function sortClaims(list: readonly Claim[], today: string): Claim[] {
   })
 }
 
+const madeQty = (c: Pick<Claim, 'made'>) => c.made.reduce((sum, j) => sum + j.qty, 0)
+// ตัวที่เสียจริงแต่ถูกลดออกหรือยกเลิกส่วนนั้น รับเคลมใหม่จากงานเดิมได้
+export const leftOut = (c: Pick<Claim, 'decision' | 'defective' | 'made' | 'status'>) =>
+  c.decision && c.decision !== 'reject' && c.status !== 'cancelled' && c.made.length ? Math.max(0, (c.defective ?? 0) - madeQty(c)) : 0
+
 // ตรงกับ private.claimed_qty
-export function claimedQty(claims: readonly Pick<ClaimRow, 'status' | 'decision' | 'qty' | 'defective'>[]): number {
+export function claimedQty(claims: readonly Pick<Claim, 'status' | 'decision' | 'qty' | 'made'>[]): number {
   return claims.reduce((sum, c) => {
     if (c.status === 'cancelled' || c.decision === 'reject') return sum
-    return sum + (c.decision ? c.defective ?? 0 : c.qty)
+    return sum + (c.decision ? madeQty(c) : c.qty)
   }, 0)
 }
 
@@ -272,7 +277,7 @@ export function decideProblem(d: DecideDraft, c: Pick<ClaimRow, 'goods' | 'defec
 }
 
 export function returnCounts(c: Pick<Claim, 'decision' | 'received' | 'defective' | 'made'>): { made: number; fine: number; total: number } {
-  const made = c.made.reduce((sum, j) => sum + j.qty, 0)
+  const made = madeQty(c)
   const fine = c.decision === 'reject' ? c.received ?? 0 : Math.max(0, (c.received ?? 0) - (c.defective ?? 0))
   return { made: c.decision === 'reject' ? 0 : made, fine, total: (c.decision === 'reject' ? 0 : made) + fine }
 }

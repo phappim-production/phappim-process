@@ -2,6 +2,8 @@ import { serviceLabel } from '../data/service'
 import { DONE_SEARCH_MIN, doneLabel, type DoneJobHit } from '../data/doneJobs'
 import { useDoneJobSearch } from '../data/useDoneJobSearch'
 import { matchBoardJobs } from '../data/jobSearch'
+import { sentBackByQc, SYMPTOM_NAME } from '../data/claims'
+import { ClaimPill } from './ClaimTag'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ROUTES, STATION_NAME, STATUS_NAME, isFilmLate, isWaitingFilm, type Job } from '../proto/model'
 import { duration, shortDate, stageSteps, stageText } from '../proto/format'
@@ -145,7 +147,8 @@ function JobStatus({ job: j, now, onOpen }: { job: Job; now: Date; onOpen: () =>
             <span className="text-lg font-bold">{j.no}</span>
             <RouteBadge route={j.route} />
             {j.sampleRound > 1 && j.phase !== 'done' && <Pill tone="info">ตัวอย่างรอบ {j.sampleRound}</Pill>}
-            {j.rework && <Pill tone="danger">งานแก้</Pill>}
+            {j.claim && <ClaimPill />}
+            {sentBackByQc(j) && <Pill tone="danger">งานแก้</Pill>}
           </div>
           <p className="truncate text-sm text-muted">{j.customer} · {j.product} {j.qty.toLocaleString('th-TH')} {j.unit} · เส้นทาง{ROUTES[j.route].short}</p>
         </div>
@@ -204,7 +207,8 @@ function Notes({ job: j, now }: { job: Job; now: Date }) {
   if (lastReport && j.station === 'sew' && j.status !== 'hold') {
     notes.push({ tone: 'warn', icon: IconAlert, text: `รายงานล่าสุด: ${lastReport.reason}` })
   }
-  if (j.rework) notes.push({ tone: 'danger', icon: IconAlert, text: `งานแก้ ${j.rework.qty} ${j.unit} · ${j.rework.reason}` })
+  if (j.claim && j.phase !== 'done') notes.push({ tone: 'danger', icon: IconAlert, text: `${j.claim.decision === 'remake' ? 'ผลิตใหม่ · ของเดิม' : 'ต้องแก้'}: ${j.claim.symptoms.map(s => SYMPTOM_NAME[s]).join(' · ')}` })
+  if (j.rework && sentBackByQc(j)) notes.push({ tone: 'danger', icon: IconAlert, text: `งานแก้ ${j.rework.qty} ${j.unit} · ${j.rework.reason}` })
   if (!notes.length) return null
   const cls = { danger: 'bg-danger-soft text-danger', warn: 'bg-warn-soft text-warn', info: 'bg-info-soft text-info' }
   return (

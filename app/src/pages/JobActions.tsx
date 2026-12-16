@@ -1110,6 +1110,7 @@ function QcPanel({ job: j, passed, busy, act }: { job: Job; passed: number; busy
               </select>
             </div>
             <input value={rework.reason} onChange={e => setRework({ ...rework, reason: e.target.value })} placeholder={t('สาเหตุ เช่น ตะเข็บหลุด')} aria-label={t('สาเหตุ')} className={fieldClass} />
+            {j.claim && <p className="rounded-xl bg-warn-soft p-3 text-warn"><Tr th="ตัวที่แก้ไม่ได้แล้ว ไม่ต้องส่งแก้ · แจ้งผู้บริหารให้ลดจำนวนที่ใบเคลม {no}" vars={{ no: j.claim.no }} /></p>}
             <div className="grid gap-2 sm:grid-cols-2">
               <button type="button" disabled={busy || !reworkQty || !rework.reason.trim()} className={dangerBtn}
                 onClick={async () => {

@@ -55,6 +55,13 @@ it('งานไม่ขึ้นตัวอย่าง: ไม่มีข�
   expect(stageSteps({ ...noSample, phase: 'production' as const, station: 'qc_pack' as const }).current).toBe(2)
 })
 
+it('งานเคลมแก้ของเดิม: แสดงแค่สถานีที่แก้กับ QC', () => {
+  const claim = { id: 1, no: 'SC1-C1', jobId: 'a', jobNo: 'SC1', sheetId: 'a', decision: 'fix' as const, start: 'sew' as const, symptoms: [], detail: '', finding: '', sizes: '', photos: [] }
+  const fix = { ...job, route: 'plain' as const, needsSample: false, claim, phase: 'production' as const, station: 'qc_pack' as const }
+  expect(stageSteps(fix)).toEqual({ steps: ['เย็บงาน', 'QC + Packing'], current: 1 })
+  expect(stageSteps({ ...fix, claim: { ...claim, decision: 'remake', start: null } }).steps).toEqual(['วัตถุดิบ', 'ตัดงาน', 'เย็บงาน', 'QC + Packing'])
+})
+
 const phases: [Phase, number, string][] = [
   ['materials', 0, 'รอผลิต · เช็ควัตถุดิบ'],
   ['sample', 1, 'ขึ้นตัวอย่าง รอบ 2 · เย็บงาน'],

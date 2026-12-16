@@ -9,7 +9,7 @@ import type { Word } from '../../i18n/word'
 
 type Row = Record<string, unknown>
 const JOB_FIELDS = 'id, confirmation_no, customer_name, job_name, product_type_code, qty, unit, route_code, phase, current_station, delivered_at, claim_id'
-const CLOSED_LIMIT = 100
+export const CLOSED_LIMIT = 100
 const ID_CHUNK = 100
 const RELOAD_DELAY_MS = 250
 const OPEN_STATUS = ['received', 'inspected', 'decided']
@@ -110,7 +110,7 @@ export async function loadClaimExtra(c: Pick<Claim, 'id' | 'no' | 'jobId' | 'mad
   return {
     customer: list.filter(p => p.kind === 'customer').map(p => p.path), qc: list.filter(p => p.kind === 'qc').map(p => p.path),
     siblings: ((siblings.data ?? []) as Row[]).map(toClaimRow),
-    events: [...mine, ...((made?.data ?? []) as EventRow[])].sort((a, b) => a.id - b.id),
+    events: [...mine, ...((made?.data ?? []) as EventRow[]).filter(e => e.type !== 'claim_date_changed')].sort((a, b) => a.id - b.id),
   }
 }
 
@@ -130,14 +130,14 @@ export async function searchDelivered(query: string, jobId: string | null, signa
   return ((data ?? []) as Row[]).map(r => ({ ...toClaimJob(r, products), mockup: typeof r.mockup_path === 'string' ? r.mockup_path : '' }))
 }
 
-export async function loadJobClaims(job: Pick<ClaimJob, 'id' | 'no'>): Promise<{ claims: ClaimRow[]; numbers: string[] }> {
+export async function loadJobClaims(job: Pick<ClaimJob, 'id' | 'no'>): Promise<{ claims: Claim[]; numbers: string[] }> {
   const [own, taken] = await Promise.all([
     db().from('job_claims').select('*').eq('job_id', job.id).order('id'),
     db().from('job_claims').select('claim_no').like('claim_no', `${claimBase(job.no)}-C%`),
   ])
   const failed = [own, taken].find(r => r.error)
   if (failed?.error) throw new Error(failed.error.message)
-  return { claims: ((own.data ?? []) as Row[]).map(toClaimRow), numbers: ((taken.data ?? []) as { claim_no: string }[]).map(r => r.claim_no) }
+  return { claims: await withJobs(((own.data ?? []) as Row[]).map(toClaimRow)), numbers: ((taken.data ?? []) as { claim_no: string }[]).map(r => r.claim_no) }
 }
 
 export async function loadWaitingDecision(): Promise<Claim[]> {

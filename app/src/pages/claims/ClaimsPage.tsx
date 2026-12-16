@@ -10,7 +10,7 @@ import { useT } from '../../i18n/lang'
 import { ClaimCard } from './ClaimCard'
 import { ClaimDetail } from './ClaimDetail'
 import { ReceiveClaim } from './ReceiveClaim'
-import { useClaims } from './useClaims'
+import { CLOSED_LIMIT, useClaims } from './useClaims'
 
 const TILES: readonly (readonly [ClaimTab, string, Tone])[] = [
   ['open', 'ยังไม่ปิดทั้งหมด', 'brand'], ['inspect', 'รอ QC ตรวจของคืน', 'warn'], ['decide', 'รอผู้บริหารตัดสิน', 'warn'],
@@ -104,6 +104,7 @@ function ClaimList({ claims, role, now }: { claims: Claim[]; role: EmployeeRole;
       {shown.length === 0 ? (
         <Card className="p-5"><p className="text-muted"><Tr th={searching ? 'ไม่พบงานเคลมตามคำค้นนี้' : tab === 'open' ? 'ไม่มีงานเคลมที่ยังไม่ปิด' : 'ไม่มีงานเคลมในขั้นนี้'} /></p></Card>
       ) : <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">{shown.map(c => <li key={c.id}><ClaimCard claim={c} today={today} /></li>)}</ul>}
+      {(searching || tab === 'closed') && closed >= CLOSED_LIMIT && <p className="text-muted"><Tr th="แสดงใบที่ปิดแล้ว {n} ใบล่าสุด · ใบเก่ากว่านี้เปิดจากงานเดิม" vars={{ n: closed }} /></p>}
       {(closed > 0 || tab === 'closed') && !searching && (
         <button type="button" className={`${secondaryBtn} justify-self-start`} onClick={() => setTab(tab === 'closed' ? 'open' : 'closed')}>
           {tab === 'closed' ? <Tr th="กลับไปใบที่ยังไม่ปิด" /> : <Tr th="ดูใบที่ปิดแล้ว {n} ใบ" vars={{ n: closed }} />}

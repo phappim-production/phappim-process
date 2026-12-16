@@ -9,14 +9,14 @@ import { eventWords } from '../../data/history'
 import { stationInfo } from '../../data/lookups'
 import { STATION_NAME, isStationCode } from '../../proto/model'
 import {
-  ADVICE_NAME, claimStage, claimSteps, daysBetween, DECISION_NAME, GOODS_NAME, stageWord, SYMPTOM_NAME, todayBangkok, whenWord, type Claim,
+  ADVICE_NAME, claimStage, claimSteps, daysBetween, DECISION_NAME, GOODS_NAME, stageWord, SYMPTOM_NAME, todayBangkok, whenWord, type Claim, leftOut,
 } from '../../data/claims'
 import { Tr } from '../../i18n/Tr'
 import { useLang, useT, type Word } from '../../i18n/lang'
 import { Fact, StationChip, StepBar } from './ClaimParts'
 import { DecideForm } from './DecideForm'
 import { InspectForm } from './InspectForm'
-import { ReasonAction, ReturnForm } from './ReturnPanels'
+import { ChangeDate, ReasonAction, ReduceQty, ReturnForm } from './ReturnPanels'
 import { loadClaimExtra, type ClaimExtra } from './useClaims'
 
 const day = (iso: string) => ({ at: new Date(`${iso}T12:00:00+07:00`) })
@@ -75,7 +75,7 @@ export function ClaimDetail({ claim: c, names, role, now, onSaved }: { claim: Cl
       {inspecting ? (
         <>
           <ClaimFacts claim={c} extra={data} />
-          {data ? <InspectForm key={c.id} claim={c} keptPhotos={data.qc.length} onDone={text => void saved(text)} />
+          {data ? <InspectForm key={c.id} claim={c} photos={data.qc} onDone={text => void saved(text)} />
             : !failed && <p role="status" className="text-muted"><Tr th="กำลังโหลด…" /></p>}
           <History claim={c} extra={data} names={names} />
         </>
@@ -186,6 +186,8 @@ function Actions({ claim: c, role, now, onSaved, onInspectAgain }: { claim: Clai
       {stage === 'decide' && !decider && <Waiting text={{ th: 'รอผู้บริหารตัดสิน' }} />}
       {stage === 'decide' && canInspectClaim(role) && <button type="button" className={`${secondaryBtn} justify-self-start`} onClick={onInspectAgain}><Tr th="แก้ผลตรวจ" /></button>}
       {c.decision && <Decision claim={c} />}
+      {decider && (stage === 'making' || (stage === 'return' && c.decision !== 'reject')) && <ChangeDate key={`p${c.id}/${c.promisedOn}`} claim={c} now={now} onDone={onSaved} />}
+      {decider && stage === 'making' && c.made.filter(j => j.phase !== 'done' && j.qty > 1).map(j => <ReduceQty key={`q${j.id}/${j.qty}`} job={j} onDone={onSaved} />)}
       {stage === 'return' && (admin ? <ReturnForm key={`r${c.id}`} claim={c} onDone={onSaved} /> : <Waiting text={{ th: 'รอแอดมินส่งคืนลูกค้า' }} />)}
       {changeable && (change
         ? <DecideForm key={`c${c.id}`} claim={c} now={now} onDone={text => { setChange(false); onSaved(text) }} />
@@ -212,11 +214,13 @@ function Decision({ claim: c }: { claim: Claim }) {
         {c.start && <Fact label="เริ่มแก้ที่สถานี"><Tr th={STATION_NAME[c.start]} /></Fact>}
         {c.promisedOn && <Fact label="รับปากส่งคืน"><Tr th="{at}" vars={{ at: day(c.promisedOn) }} /></Fact>}
         {c.reason && <Fact label="เหตุผล">{c.reason}</Fact>}
+        {leftOut(c) > 0 && <Fact label="ไม่ได้ทำให้"><Tr th="{n} {unit} · รับเคลมใหม่จากงานเดิมได้" vars={{ n: leftOut(c), unit: { th: c.unit } }} /></Fact>}
         {c.returnedAt && <Fact label="ส่งคืนแล้ว"><Tr inline th="{at} น." vars={{ at: moment(c.returnedAt) }} />{c.returnNote && ` · ${c.returnNote}`}</Fact>}
       </dl>
       {c.made.map(j => (
         <a key={j.id} href={`#/board?job=${encodeURIComponent(j.id)}`} className="flex min-h-12 flex-wrap items-center gap-2 rounded-xl border border-line px-4 py-2 hover:border-brand">
           <b>{j.no}</b>
+          <span><Tr inline th="{n} {unit}" vars={{ n: j.qty, unit: { th: j.unit } }} /></span>
           <span className="text-muted">{j.phase === 'done' ? <Tr inline th="QC ผ่านแล้ว" /> : j.phase === 'materials' ? <Tr inline th="รอเช็ควัตถุดิบ" /> : j.station ? <Tr inline th={STATION_NAME[j.station]} /> : null}</span>
           <span className="ml-auto inline-flex items-center gap-1 font-semibold text-brand"><Tr th="ดูงาน" /><IconChevronRight className="size-5" /></span>
         </a>

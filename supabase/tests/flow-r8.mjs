@@ -170,7 +170,7 @@ export async function flowR8Tests({ db, ok }) {
         receive_po_line: [0], set_po_price: [0, 1],
         add_job_expense: [id, 'shipping', 1, '2026-11-01'], expense_receipt_uses: ['R8'], void_job_expense: [0, reason], job_cost_gaps: [id], job_costs: ['active'], fix_stock_cost: [0, 1, reason], stock_opening_unpriced: [],
         open_claim: [id, day, 1, null, ['seam'], null, 'here', ['claim-photos/r8.jpg']], inspect_claim: [0, 1, 1, 'cut', reason, 'fix'], decide_claim: [0, 'reject', null, null, reason],
-        return_claim: [0], undo_claim_return: [0, reason], cancel_claim: [0, reason],
+        return_claim: [0], undo_claim_return: [0, reason], cancel_claim: [0, reason], change_claim_date: [0, '2099-01-07', reason], reduce_claim_job: [id, 1, reason],
       }
       assert.deepEqual(functions.filter(name => !Object.hasOwn(args, name)), [])
       for (const name of functions) {
