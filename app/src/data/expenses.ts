@@ -20,20 +20,20 @@ export const GAP_LABEL: Record<GapSource, string> = {
 export type Expense = {
   id: number; category: ExpenseCategory; item: string | null; amount: number; spentOn: string; payee: string | null; note: string | null
   by: string | null; voidedAt: string | null; voidedBy: string | null; voidReason: string | null
-  receiptNo: string | null; receiptPath: string | null; receiptAmount: number | null; vatIncluded: boolean | null
+  payer: string | null; receiptNo: string | null; receiptPath: string | null; receiptAmount: number | null; vatIncluded: boolean | null
 }
 export type ExpenseJob = { id: string; no: string; customer: string; jobName: string; qty: number; unit: string; phase: string }
 export type VatChoice = 'included' | 'excluded'
 export type ExpenseDraft = {
   category: ExpenseCategory | ''; amount: string; vat: VatChoice | ''; spentOn: string; payee: string; note: string; run: number | null; material: number | null
-  item: string; receiptNo: string; receiptPath: string | null; receiptShared: boolean
+  item: string; payer: string; receiptNo: string; receiptPath: string | null; receiptShared: boolean
 }
 export type ReceiptUse = { job: string; payee: string | null; amount: number; spentOn: string }
 
 export const MAX_EXPENSE = 100_000_000
 
 export const emptyDraft = (today: string): ExpenseDraft => ({
-  category: '', amount: '', vat: '', spentOn: today, payee: '', note: '', run: null, material: null, item: '', receiptNo: '', receiptPath: null, receiptShared: false,
+  category: '', amount: '', vat: '', spentOn: today, payee: '', note: '', run: null, material: null, item: '', payer: '', receiptNo: '', receiptPath: null, receiptShared: false,
 })
 
 // ต้องได้เท่ากับ add_job_expense ในฐานข้อมูล · คิดเป็นสตางค์กันเศษทศนิยมลอย
@@ -80,7 +80,7 @@ export const expenseArgs = (jobId: string, d: ExpenseDraft) => ({
   p_job: jobId, p_category: d.category, p_amount: parseAmount(d.amount), p_spent_on: d.spentOn,
   p_payee: d.payee.trim() || null, p_note: d.note.trim() || null, p_run: d.run, p_material: d.material,
   p_vat_included: d.vat ? d.vat === 'included' : null, p_receipt_no: d.receiptNo.trim() || null, p_receipt_path: d.receiptPath, p_receipt_shared: d.receiptShared,
-  p_item: d.category === 'other' ? d.item.trim() || null : null,
+  p_item: d.category === 'other' ? d.item.trim() || null : null, p_payer: d.payer.trim() || null,
 })
 
 export function expenseTotal(list: readonly Expense[]): number {
@@ -98,7 +98,7 @@ type JobRow = { id: string; confirmation_no: string; customer_name: string; job_
 type ExpenseRow = {
   id: number; category: ExpenseCategory; item: string | null; amount: number | string; spent_on: string; payee: string | null; note: string | null
   created_by: string | null; voided_at: string | null; voided_by: string | null; void_reason: string | null
-  receipt_no: string | null; receipt_path: string | null; receipt_amount: number | string | null; vat_included: boolean | null
+  payer: string | null; receipt_no: string | null; receipt_path: string | null; receipt_amount: number | string | null; vat_included: boolean | null
 }
 const toJob = (j: JobRow): ExpenseJob => ({ id: j.id, no: j.confirmation_no, customer: j.customer_name, jobName: j.job_name, qty: j.qty, unit: j.unit, phase: j.phase })
 
@@ -115,13 +115,13 @@ export async function loadExpenseJob(jobId: string): Promise<ExpenseJob | null> 
 
 export async function loadExpenses(jobId: string): Promise<Expense[]> {
   const { data, error } = await db().from('job_expenses')
-    .select('id, category, item, amount, spent_on, payee, note, created_by, voided_at, voided_by, void_reason, receipt_no, receipt_path, receipt_amount, vat_included')
+    .select('id, category, item, amount, spent_on, payee, note, created_by, voided_at, voided_by, void_reason, payer, receipt_no, receipt_path, receipt_amount, vat_included')
     .eq('job_id', jobId).order('id', { ascending: false })
   if (error) throw new Error(thaiError(error.message))
   return ((data ?? []) as ExpenseRow[]).map(e => ({
     id: e.id, category: e.category, item: e.item, amount: Number(e.amount), spentOn: e.spent_on, payee: e.payee, note: e.note,
     by: e.created_by, voidedAt: e.voided_at, voidedBy: e.voided_by, voidReason: e.void_reason,
-    receiptNo: e.receipt_no, receiptPath: e.receipt_path, receiptAmount: e.receipt_amount === null ? null : Number(e.receipt_amount), vatIncluded: e.vat_included,
+    payer: e.payer, receiptNo: e.receipt_no, receiptPath: e.receipt_path, receiptAmount: e.receipt_amount === null ? null : Number(e.receipt_amount), vatIncluded: e.vat_included,
   }))
 }
 
@@ -141,13 +141,13 @@ export async function searchExpenseJobs(query: string, signal: AbortSignal): Pro
   return ((data ?? []) as JobRow[]).map(toJob)
 }
 
-export type PastNames = { payees: string[]; items: string[] }
+export type PastNames = { payees: string[]; payers: string[]; items: string[] }
 export async function loadPastNames(): Promise<PastNames> {
-  const { data, error } = await db().from('job_expenses').select('category, item, payee').is('voided_at', null).order('id', { ascending: false }).limit(300)
+  const { data, error } = await db().from('job_expenses').select('category, item, payee, payer').is('voided_at', null).order('id', { ascending: false }).limit(300)
   if (error) throw new Error(thaiError(error.message))
-  const rows = (data ?? []) as Pick<ExpenseRow, 'category' | 'item' | 'payee'>[]
+  const rows = (data ?? []) as Pick<ExpenseRow, 'category' | 'item' | 'payee' | 'payer'>[]
   const names = (list: (string | null)[]) => [...new Set(list.filter(n => n !== null))]
-  return { payees: names(rows.map(r => r.payee)), items: names(rows.filter(r => r.category === 'other').map(r => r.item)) }
+  return { payees: names(rows.map(r => r.payee)), payers: names(rows.map(r => r.payer)), items: names(rows.filter(r => r.category === 'other').map(r => r.item)) }
 }
 
 const RECEIPT_FOLDER = 'expense-receipts'

@@ -24,6 +24,27 @@ function confirmationForm(): Plugin {
   }
 }
 
+// ตัวอ่านสลิปโหลดไฟล์ภาษาด้วยชื่อตายตัว (<ภาษา>.traineddata.gz) ใส่ hash ในชื่อไม่ได้ · เลขรุ่นอยู่ในโฟลเดอร์แทน
+const SLIP_LANG_DIR = '/slip-lang/1.0.0'
+const slipLanguage = (lang: string) => fileURLToPath(new URL(`./node_modules/@tesseract.js-data/${lang}/4.0.0_best_int/${lang}.traineddata.gz`, import.meta.url))
+function slipLanguages(): Plugin {
+  const files = ['tha', 'eng'].map(lang => ({ path: `${SLIP_LANG_DIR}/${lang}.traineddata.gz`, file: slipLanguage(lang) }))
+  return {
+    name: 'pp142-slip-languages',
+    configureServer(server) {
+      for (const f of files) {
+        server.middlewares.use(f.path, (_req, res) => {
+          res.setHeader('Content-Type', 'application/octet-stream')
+          res.end(readFileSync(f.file))
+        })
+      }
+    },
+    generateBundle() {
+      for (const f of files) this.emitFile({ type: 'asset', fileName: f.path.slice(1), source: readFileSync(f.file) })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   build: {
@@ -37,6 +58,7 @@ export default defineConfig({
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
             { name: 'supabase', test: /node_modules[\\/]@supabase[\\/]/ },
             { name: 'pdfjs', test: /node_modules[\\/]pdfjs-dist[\\/]/ },
+            { name: 'slip-reader', test: /node_modules[\\/](tesseract\.js|jsqr)[\\/]/ },
           ],
         },
       },
@@ -46,6 +68,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     confirmationForm(),
+    slipLanguages(),
     // ติดตั้งบนแท็บเล็ต/มือถือได้ (Add to Home Screen)
     VitePWA({
       registerType: 'prompt',
@@ -54,8 +77,8 @@ export default defineConfig({
       // ฟอร์มใบยืนยัน / หน้าเก็บสเปก / หน้าสลับบัญชีของระบบจำลอง เป็นหน้าแยก · workbox เทียบทั้ง path และ ?query จึงต้องรับ ?… ด้วย
       workbox: {
         navigateFallbackDenylist: [/^\/confirmation(\.html)?(\?|$)/, /^\/spec-check(\.html)?(\?|$)/, /^\/__qa\//],
-        // ตัวเปิด PDF ใช้เฉพาะแอดมินตอนตัดลายเซ็น ไม่ต้องให้ทุกเครื่องดาวน์โหลดเก็บไว้
-        globIgnores: ['**/assets/pdfjs-*.js', '**/assets/pdf.worker*'],
+        // ตัวเปิด PDF และตัวอ่านสลิปใช้เฉพาะบางคน ไม่ต้องให้ทุกเครื่องดาวน์โหลดเก็บไว้
+        globIgnores: ['**/assets/pdfjs-*.js', '**/assets/pdf.worker*', '**/assets/slip-reader-*.js', '**/assets/worker.min-*.js', '**/assets/tesseract-core*'],
         // ฟอนต์มาจาก Google ไม่อยู่ในไฟล์ของแอป · เก็บไว้ในเครื่องให้เปิดแอปตอนเน็ตช้า/หลุดแล้วตัวอักษรยังถูกแบบ
         runtimeCaching: [
           { urlPattern: /^https:\/\/fonts\.googleapis\.com\//, handler: 'StaleWhileRevalidate', options: { cacheName: 'google-fonts-css', expiration: { maxEntries: 8 } } },

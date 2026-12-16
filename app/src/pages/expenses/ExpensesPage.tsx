@@ -15,8 +15,11 @@ import { staffNames } from '../../data/lookups'
 import { mockupThumbUrl, signMockups } from '../../data/mockups'
 import { asciiDigits, parseAmount, qtyText, thaiDateTime } from '../../data/purchase'
 import { requestSlot } from '../../data/requestId'
+import { applyRead, clearFilled, confirmSlip, slipProblem, takeSlipValue, type SlipState } from '../../data/slipFill'
+import { closeSlipReader, readSlip } from '../../data/slipReader'
 import { bangkokDate } from '../../data/stock'
 import { isJobId } from '../../data/useFactoryData'
+import { SlipReview } from './SlipReview'
 
 type Ready = { today: string; job: ExpenseJob; gaps: CostGap[]; expenses: Expense[]; names: Map<string, string>; cost: JobCostSummary | 'failed' | null }
 type Load = { status: 'loading' } | { status: 'missing' } | { status: 'error'; message: string } | { status: 'ready'; data: Ready; refreshError: string | null }
@@ -285,10 +288,11 @@ function GapActions({ gap, jobId, role, today, busy, onPrice, onFree }: {
 function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCancel }: {
   title: string; initial: ExpenseDraft; gaps: CostGap[]; jobId: string; today: string; busy: boolean; onSave: (d: ExpenseDraft) => Promise<void>; onCancel: () => void
 }) {
-  const [draft, setDraft] = useState(initial)
+  const [{ draft, slip }, setForm] = useState<{ draft: ExpenseDraft; slip: SlipState | null }>({ draft: initial, slip: null })
+  const setDraft = (change: (d: ExpenseDraft) => ExpenseDraft) => setForm(f => ({ ...f, draft: change(f.draft) }))
   const [touched, setTouched] = useState(false)
   const [answered, setAnswered] = useState(false)
-  const [past, setPast] = useState<PastNames>({ payees: [], items: [] })
+  const [past, setPast] = useState<PastNames>({ payees: [], payers: [], items: [] })
   const [uses, setUses] = useState<ReceiptUse[]>([])
   const [checking, setChecking] = useState(false)
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -299,14 +303,43 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
     loadPastNames().then(names => { if (live) setPast(names) }).catch(() => undefined)
     return () => { live = false }
   }, [])
+  const reader = useRef<AbortController | null>(null)
+  const gone = useRef(false)
+  useEffect(() => {
+    gone.current = false
+    return () => { gone.current = true; reader.current?.abort(); closeSlipReader() }
+  }, [])
+  const photo = slip?.photo
+  useEffect(() => photo ? () => URL.revokeObjectURL(photo) : undefined, [photo])
+  const reading = !!slip && !slip.result
   const choices = initial.category ? [] : gapChoices(gaps, draft.category)
   const elsewhere = initial.category ? [] : pricedElsewhere(gaps, draft.category)
-  const problem = expenseProblem(draft) ?? (choices.length && !answered ? 'เลือกว่าเป็นค่าของรายการไหน' : null)
-  const amountId = useId(), dateId = useId(), payeeList = useId(), itemList = useId()
+  const problem = expenseProblem(draft) ?? (choices.length && !answered ? 'เลือกว่าเป็นค่าของรายการไหน' : null) ?? slipProblem(slip, draft)
+  const amountId = useId(), dateId = useId(), payeeList = useId(), payerList = useId(), itemList = useId()
   const set = (p: Partial<ExpenseDraft>) => setDraft(d => ({ ...d, ...p }))
   const setReceipt = (p: Partial<ExpenseDraft>) => { setUses([]); setFailed(null); set(p) }
   const typed = parseAmount(draft.amount)
-  const locked = busy || checking || photoBusy
+  const locked = busy || checking || photoBusy || reading
+  async function startReading(file: File) {
+    reader.current?.abort()
+    const mine = new AbortController()
+    reader.current = mine
+    const result = await readSlip(file, today, past, mine.signal)
+    if (mine.signal.aborted) return
+    setForm(f => f.slip ? applyRead(f.draft, f.slip, result, initial.spentOn) : f)
+  }
+  function changePhoto(picked: { path: string; file: File } | null) {
+    if (gone.current) return
+    reader.current?.abort()
+    setUses([])
+    setFailed(null)
+    const url = picked && URL.createObjectURL(picked.file)
+    setForm(f => ({
+      draft: { ...(f.slip ? clearFilled(f.draft, f.slip.filled, initial.spentOn) : f.draft), receiptPath: picked?.path ?? null },
+      slip: picked && url ? { photo: url, file: picked.file, result: null, filled: {}, checkedAs: null } : null,
+    }))
+    if (picked) void startReading(picked.file)
+  }
   function submit(e: FormEvent) {
     e.preventDefault()
     setTouched(true)
@@ -367,7 +400,14 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
           {elsewhere.some(g => g.source === 'po') ? <a href={`#/purchase?id=${jobId}`} className="font-semibold underline">ใส่ราคาที่ใบจัดซื้อ</a> : 'ให้แอดมินหรือผู้บริหารใส่ราคาที่หน้าสต็อก'}
         </p>
       )}
-      <ReceiptPhoto path={draft.receiptPath} disabled={busy || checking} onBusy={setPhotoBusy} onChange={receiptPath => setReceipt({ receiptPath })} />
+      <ReceiptPhoto path={draft.receiptPath} disabled={busy || checking} onBusy={setPhotoBusy} onChange={changePhoto} />
+      {slip && (
+        <SlipReview slip={slip} draft={draft} past={past} disabled={locked}
+          onUse={(field, value) => { setReceipt({}); setForm(f => f.slip ? takeSlipValue(f.draft, f.slip, field, value) : f) }}
+          onConfirm={() => setForm(f => ({ ...f, slip: f.slip && confirmSlip(f.slip, f.draft) }))}
+          onRetry={() => { setForm(f => ({ ...f, slip: f.slip && { ...f.slip, result: null } })); void startReading(slip.file) }}
+          onSkip={() => { reader.current?.abort(); setForm(f => ({ ...f, slip: f.slip && { ...f.slip, result: { kind: 'skipped' } } })) }} />
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid content-start gap-1">
           <label htmlFor={amountId} className="font-medium">จำนวนเงิน (บาท)</label>
@@ -388,12 +428,17 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
           <DateInput id={dateId} label="วันที่จ่าย" value={draft.spentOn} max={today} onChange={v => set({ spentOn: v })} />
         </div>
         <label className="grid content-start gap-1">
-          <span className="font-medium">บริษัท / ร้าน <span className="font-normal text-muted">(ไม่ใส่ก็ได้)</span></span>
+          <span className="font-medium">ผู้รับเงิน / ร้าน <span className="font-normal text-muted">(ไม่ใส่ก็ได้)</span></span>
           <input value={draft.payee} maxLength={80} list={payeeList} autoComplete="off" onChange={e => setReceipt({ payee: e.target.value })} placeholder="เช่น บริษัทขนส่ง" className={fieldClass} data-payee />
           <datalist id={payeeList}>{past.payees.map(p => <option key={p} value={p} />)}</datalist>
         </label>
         <label className="grid content-start gap-1">
-          <span className="font-medium">เลขที่ใบเสร็จ <span className="font-normal text-muted">(ไม่ใส่ก็ได้)</span></span>
+          <span className="font-medium">ผู้โอน <span className="font-normal text-muted">(ไม่ใส่ก็ได้)</span></span>
+          <input value={draft.payer} maxLength={80} list={payerList} autoComplete="off" onChange={e => set({ payer: e.target.value })} placeholder="ชื่อคนที่โอนเงิน" className={fieldClass} data-payer />
+          <datalist id={payerList}>{past.payers.map(p => <option key={p} value={p} />)}</datalist>
+        </label>
+        <label className="grid content-start gap-1">
+          <span className="font-medium">เลขที่ใบเสร็จ / เลขอ้างอิงสลิป <span className="font-normal text-muted">(ไม่ใส่ก็ได้)</span></span>
           <input value={draft.receiptNo} maxLength={40} autoComplete="off" onChange={e => setReceipt({ receiptNo: e.target.value })} placeholder="เช่น IV-69001" className={fieldClass} data-receipt-no />
         </label>
         <label className="grid content-start gap-1">
@@ -414,14 +459,14 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={locked} className={primaryBtn}>{busy ? 'กำลังบันทึก…' : checking ? 'กำลังตรวจใบซ้ำ…' : photoBusy ? 'รอรูปอัปโหลด…' : 'บันทึก'}</button>
+        <button type="submit" disabled={locked} className={primaryBtn}>{busy ? 'กำลังบันทึก…' : checking ? 'กำลังตรวจใบซ้ำ…' : photoBusy ? 'รอรูปอัปโหลด…' : reading ? 'กำลังอ่านสลิป…' : 'บันทึก'}</button>
         <button type="button" disabled={busy} className={secondaryBtn} onClick={onCancel}>ยกเลิก</button>
       </div>
     </form>
   )
 }
 
-function ReceiptPhoto({ path, disabled, onBusy, onChange }: { path: string | null; disabled: boolean; onBusy: (busy: boolean) => void; onChange: (path: string | null) => void }) {
+function ReceiptPhoto({ path, disabled, onBusy, onChange }: { path: string | null; disabled: boolean; onBusy: (busy: boolean) => void; onChange: (picked: { path: string; file: File } | null) => void }) {
   const inputId = useId()
   const [uploading, setUploading] = useState(false)
   const [problem, setProblem] = useState('')
@@ -431,7 +476,7 @@ function ReceiptPhoto({ path, disabled, onBusy, onChange }: { path: string | nul
     setUploading(true); onBusy(true)
     const up = await uploadReceipt(file)
     setUploading(false); onBusy(false)
-    if (up.ok) onChange(up.path)
+    if (up.ok) onChange({ path: up.path, file })
     else setProblem(up.reason)
   }
   return (
@@ -441,10 +486,11 @@ function ReceiptPhoto({ path, disabled, onBusy, onChange }: { path: string | nul
         <input id={inputId} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={off} data-receipt-file
           onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void pick(file) }} />
         <label htmlFor={inputId} aria-disabled={off} className={`${secondaryBtn} ${off ? 'pointer-events-none opacity-60' : 'cursor-pointer'}`}>
-          <IconCamera className="size-5 shrink-0" />{uploading ? 'กำลังอัปโหลดรูป…' : path ? 'เปลี่ยนรูป' : 'ถ่าย / เลือกรูปใบเสร็จ'}
+          <IconCamera className="size-5 shrink-0" />{uploading ? 'กำลังอัปโหลดรูป…' : path ? 'เปลี่ยนรูป' : 'ถ่าย / เลือกรูปสลิปหรือใบเสร็จ'}
         </label>
         {path && <button type="button" disabled={off} className="min-h-12 rounded-xl px-2 font-semibold text-danger underline disabled:opacity-60" onClick={() => onChange(null)}>เอารูปออก</button>}
       </div>
+      {!path && <p className="text-muted">สลิปโอนเงินกรุงไทย ระบบอ่านและกรอกให้ · รูปอื่นเก็บไว้เป็นหลักฐาน</p>}
       {problem && <p role="alert" className="text-danger">{problem}</p>}
     </div>
   )
@@ -473,7 +519,7 @@ function ExpenseRow({ expense: e, names, canVoid, busy, onVoid }: {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <p className="font-semibold">{EXPENSE_LABEL[e.category]}{e.item ? ` · ${e.item}` : ''}</p>
-          <p className="text-muted">{[e.payee, e.receiptNo ? `ใบเสร็จ ${e.receiptNo}` : null, e.vatIncluded && e.receiptAmount !== null ? `ในใบ ${baht(e.receiptAmount)} บาท รวม VAT` : null, e.note, `จ่าย ${thaiDay(e.spentOn)}`, who ? `บันทึกโดย ${who}` : null].filter(Boolean).join(' · ')}</p>
+          <p className="text-muted">{[e.payee, e.payer ? `ผู้โอน ${e.payer}` : null, e.receiptNo ? `ใบเสร็จ ${e.receiptNo}` : null, e.vatIncluded && e.receiptAmount !== null ? `ในใบ ${baht(e.receiptAmount)} บาท รวม VAT` : null, e.note, `จ่าย ${thaiDay(e.spentOn)}`, who ? `บันทึกโดย ${who}` : null].filter(Boolean).join(' · ')}</p>
         </div>
         <p className="shrink-0 text-lg font-bold tabular-nums">{baht(e.amount)} บาท</p>
       </div>
