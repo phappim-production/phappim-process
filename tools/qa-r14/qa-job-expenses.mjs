@@ -82,7 +82,7 @@ try {
       await open('buyer', `#/expenses?id=${job}`, size)
       await t.waitText('ยังขาดราคา 5 รายการ')
       assert.deepEqual((await gapSources()).sort(), ['film', 'material', 'outsource', 'po', 'stock'])
-      await t.waitText('แอดมินใส่ราคาที่หน้าสต็อก')
+      await t.waitText('แอดมินหรือผู้บริหารใส่ราคาที่หน้าสต็อก')
       await okLayout()
       await t.screenshot(`expenses-gaps-${size[0]}`, { fullPage: true })
     })
@@ -320,7 +320,7 @@ try {
   await step('other-roles', async () => {
     await open('manager', `#/expenses?id=${job}`, SIZES[0])
     await t.waitText('รวม 1,000 บาท')
-    assert.equal(await t.ev(() => [...document.querySelectorAll('main button')].filter(b => b.getClientRects().length).length), 0, 'ผู้บริหารดูอย่างเดียว')
+    await t.waitText('บันทึกค่าใช้จ่าย')
     await okLayout()
     for (const role of ['prod1', 'qc', 'sup1', 'staff_single']) {
       await open(role, `#/expenses?id=${job}`, SIZES[0])

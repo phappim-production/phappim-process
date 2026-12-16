@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { canAckMockup, canAddExpense, canSeeExpenses, canSeeJobCosts, canApproveMockup, canCloseIssue, canCountStock, canEditMockup, canIssueStock, canManageStock, canOpenPage, canReceiveStock, canSeeStockPrice, ROLE_LABELS, stockRole, type EmployeeRole } from './access'
+import { canAckMockup, canAddExpense, canSeeExpenses, canSeeJobCosts, canApproveMockup, canCloseIssue, canCountStock, canEditMockup, canIssueStock, canManageStock, canPriceStock, canOpenPage, canReceiveStock, canSeeStockPrice, ROLE_LABELS, stockRole, type EmployeeRole } from './access'
 import { cell, PERMISSIONS, ROLE_ORDER } from './permissions'
 
 const row = (key: string) => PERMISSIONS.find(p => p.key === key)!
@@ -24,6 +24,7 @@ it('ตารางสิทธิ์ค่าใช้จ่ายตรงก�
     expect(cell(row('job_costs'), role) !== false, role).toBe(canSeeJobCosts(role))
   }
   expect(ROLE_ORDER.filter(canSeeJobCosts)).toEqual(['owner', 'manager'])
+  expect(ROLE_ORDER.filter(canAddExpense)).toEqual(['owner', 'manager', 'admin', 'purchasing'])
 })
 
 it('ตารางสิทธิ์ม็อคอัพตรงกับที่หน้าเว็บใช้ · แอดมินอนุมัติใช้ผลิตเองได้', () => {
@@ -43,7 +44,10 @@ it('ตารางสิทธิ์สต็อกตรงกับที่�
     expect(cell(row('stock'), role) === true, role).toBe(canIssueStock(role))
     expect(cell(row('stock_receive'), role) !== false, role).toBe(canReceiveStock(role) || canSeeStockPrice(role))
     expect(cell(row('stock_manage'), role) === true, role).toBe(canManageStock(role))
+    expect(cell(row('stock_price'), role) === true, role).toBe(canPriceStock(role))
   }
+  expect(ROLE_ORDER.filter(canPriceStock)).toEqual(['owner', 'manager', 'admin'])
+  expect(canManageStock('manager') || canReceiveStock('manager') || canIssueStock('manager')).toBe(false)
   expect(canIssueStock('qc')).toBe(true)
   expect(canCountStock('staff') || canIssueStock('staff') || canOpenPage('staff', 'stock') || canOpenPage('staff', 'stock', ['cut', 'sew'])).toBe(false)
   expect(cell(row('stock'), 'staff')).toBe('คนประจำ QC + Packing')

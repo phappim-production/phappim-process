@@ -47,6 +47,6 @@ it('สิทธิ์ใบจัดซื้อตรงกับฐานข�
   const roles = Object.keys(ROLE_LABELS) as EmployeeRole[]
   expect(roles.filter(canIssuePurchase).sort()).toEqual(['admin', 'owner', 'production'])
   expect(roles.filter(canOrderPurchase).sort()).toEqual(['admin', 'owner', 'production', 'purchasing'])
-  expect(roles.filter(canSetPurchasePrice).sort()).toEqual(['admin', 'owner', 'purchasing'])
+  expect(roles.filter(canSetPurchasePrice).sort()).toEqual(['admin', 'manager', 'owner', 'purchasing'])
   expect(roles.filter(canSeePurchasePrice).sort()).toEqual(['admin', 'manager', 'owner', 'purchasing'])
 })

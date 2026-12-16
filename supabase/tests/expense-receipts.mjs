@@ -76,8 +76,8 @@ export async function expenseReceiptTests({ db, ok }) {
     await reject('รูปนอกโฟลเดอร์ใบเสร็จ', U.buy, add(b, 10, `, p_receipt_path => 'stock-bills/bill1.jpg'`), /อัปโหลดไม่สำเร็จ/)
 
     const upload = path => `public.file_upload_allowed('mockups', '${path}', 40, 'image/jpeg')`
-    for (const who of ['admin', 'buy', 'owner']) await pass(`${who} อัปโหลดรูปใบเสร็จได้`, U[who], upload(PHOTO))
-    for (const who of ['prod', 'mgr', 'qc', 'staff']) {
+    for (const who of ['admin', 'buy', 'mgr', 'owner']) await pass(`${who} อัปโหลดรูปใบเสร็จได้`, U[who], upload(PHOTO))
+    for (const who of ['prod', 'qc', 'staff']) {
       await reject(`${who} อัปโหลดรูปใบเสร็จไม่ได้`, U[who], upload(PHOTO), /บทบาทของคุณ/)
       await reject(`${who} ถามใบซ้ำไม่ได้`, U[who], `public.expense_receipt_uses('IV69001')`, /บทบาทของคุณ/)
     }

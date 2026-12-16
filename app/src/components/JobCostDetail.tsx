@@ -1,4 +1,3 @@
-import { canAddExpense, type EmployeeRole } from '../auth/access'
 import { baht } from '../data/expenses'
 import { COST_GROUP_LABEL, gapTitle, isSplit, lineName, pieceText, type CostLine, type JobCostSummary } from '../data/jobCosts'
 import { qtyText } from '../data/purchase'
@@ -26,14 +25,11 @@ export function CostPills({ cost }: { cost: JobCostSummary }) {
   )
 }
 
-function priceLink(line: CostLine, job: string, role: EmployeeRole): { href: string; text: string } | null {
-  if (!canAddExpense(role)) return null
+function priceLink(line: CostLine, job: string): { href: string; text: string } {
   if (line.source === 'stock') return { href: '#/stock', text: 'ไปใส่ราคาที่หน้าสต็อก' }
   if (line.source === 'po') return { href: `#/purchase?id=${job}`, text: 'ไปใส่ราคาในใบ' }
   return { href: `#/expenses?id=${job}`, text: 'ไปใส่ราคา' }
 }
-
-const whoPrices = (line: CostLine) => line.source === 'stock' ? 'แอดมินใส่ราคาที่หน้าสต็อก' : line.source === 'po' ? 'จัดซื้อใส่ราคาในใบจัดซื้อ' : 'แอดมินหรือจัดซื้อใส่ราคา'
 
 function lineNote(line: CostLine): string {
   const each = line.source === 'stock' && line.amount !== null && line.qty ? ` × ${pieceText(line.amount / line.qty)} บาท` : ''
@@ -42,7 +38,7 @@ function lineNote(line: CostLine): string {
   ].filter(Boolean).join(' · ')
 }
 
-export function JobCostDetail({ cost, role }: { cost: JobCostSummary; role: EmployeeRole }) {
+export function JobCostDetail({ cost }: { cost: JobCostSummary }) {
   const { job, gaps, groups, repeated } = cost
   return (
     <div className="grid gap-4" data-cost-detail={job.id}>
@@ -54,14 +50,14 @@ export function JobCostDetail({ cost, role }: { cost: JobCostSummary; role: Empl
           <h3 className="font-bold text-warn">ยังขาดราคา {gaps.length} รายการ · ยอดจริงอาจสูงกว่านี้</h3>
           <ul className="grid gap-2">
             {gaps.map((line, i) => {
-              const link = priceLink(line, job.id, role)
+              const link = priceLink(line, job.id)
               return (
                 <li key={i} data-cost-gap={line.source} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-card p-3">
                   <div className="min-w-0 flex-1 basis-52 [overflow-wrap:anywhere]">
                     <p className="font-semibold">{gapTitle(line)}</p>
-                    <p className="text-muted">{[lineNote(line), !link && whoPrices(line)].filter(Boolean).join(' · ')}</p>
+                    <p className="text-muted">{lineNote(line)}</p>
                   </div>
-                  {link && <a href={link.href} className={secondaryBtn}>{link.text}</a>}
+                  <a href={link.href} className={secondaryBtn}>{link.text}</a>
                 </li>
               )
             })}

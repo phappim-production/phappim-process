@@ -122,8 +122,8 @@ function KindForm({ kind, used, busy, run, onBack, onClose }: {
   )
 }
 
-export function PriceDialog({ entry, item, suppliers, receiver, busy, run, onClose, onWarn }: {
-  entry: Unpriced; item: StockItem; suppliers: Supplier[]; receiver: string; busy: boolean; run: Run; onClose: () => void; onWarn: (text: string) => void
+export function PriceDialog({ entry, item, suppliers, bills: canAttach, receiver, busy, run, onClose, onWarn }: {
+  entry: Unpriced; item: StockItem; suppliers: Supplier[]; bills: boolean; receiver: string; busy: boolean; run: Run; onClose: () => void; onWarn: (text: string) => void
 }) {
   const [price, setPrice] = useState('')
   const [supplier, setSupplier] = useState('')
@@ -179,7 +179,7 @@ export function PriceDialog({ entry, item, suppliers, receiver, busy, run, onClo
             )}
           </Field>
         )}
-        {!entry.opening && <PickBills files={bills} onChange={setBills} disabled={busy || uploading} />}
+        {canAttach && !entry.opening && <PickBills files={bills} onChange={setBills} disabled={busy || uploading} />}
         <Problem text={problem} />
         <Actions busy={busy || uploading} busyLabel={uploading ? 'กำลังอัปโหลดรูป…' : 'กำลังบันทึก…'} label="บันทึกราคา" onClose={onClose} />
       </form>

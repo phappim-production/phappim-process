@@ -200,11 +200,11 @@ try {
     await t.waitText('ยกเลิกเบิกวัตถุดิบ: ไมโครเรียบ · ขาว', 10000)
   })
 
-  await step('manager-read-only-with-price', async () => {
+  await step('manager-prices-only', async () => {
     await t.goto('manager', '#/stock', 1440)
     await t.waitText('ไมโครเรียบ · ขาว')
     const buttons = await t.ev(() => [...document.querySelectorAll('main button, button')].map(b => b.getAttribute('aria-label') || b.textContent.trim()))
-    assert.ok(!buttons.some(b => ['เบิก', 'นับ', 'แก้ไข', 'เพิ่มรายการ'].includes(b)), JSON.stringify(buttons))
+    assert.ok(!buttons.some(b => ['เบิก', 'นับ', 'รับเข้า', 'แก้ไข', 'เพิ่มรายการ', 'ชนิดของ'].includes(b)), JSON.stringify(buttons))
     await t.clickButton('ประวัติ', { exact: true })
     await t.waitText('85 บาท/หลา')
   })

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { canAddExpense, canManageStock, canSeeJobCosts, type EmployeeRole } from '../../auth/access'
+import { canAddExpense, canPriceStock, canSeeJobCosts, type EmployeeRole } from '../../auth/access'
 import { DateInput } from '../../components/DateTimeInput'
 import { dangerBtn, fieldClass, primaryBtn, secondaryBtn } from '../../components/Dialog'
 import { IconAlertCircle, IconCalculator, IconCamera, IconCart, IconCheck, IconPlus, IconSearch } from '../../components/icons'
@@ -268,9 +268,9 @@ function GapActions({ gap, jobId, role, today, busy, onPrice, onFree }: {
 }) {
   if (gap.source === 'po') return <a href={`#/purchase?id=${jobId}`} className={`${secondaryBtn} justify-self-start`}>ใส่ราคาที่ใบจัดซื้อ</a>
   if (gap.source === 'stock') {
-    return canManageStock(role)
+    return canPriceStock(role)
       ? <a href="#/stock" className={`${secondaryBtn} justify-self-start`}>ใส่ราคาที่หน้าสต็อก</a>
-      : <p className="text-muted">แอดมินใส่ราคาที่หน้าสต็อก</p>
+      : <p className="text-muted">แอดมินหรือผู้บริหารใส่ราคาที่หน้าสต็อก</p>
   }
   const draft = draftForGap(gap, today)
   if (!draft) return null
@@ -364,7 +364,7 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
       {elsewhere.length > 0 && (
         <p className="rounded-xl bg-warn-soft p-3 text-warn [overflow-wrap:anywhere]">
           ถ้าเป็นค่าของ <span className="font-semibold">{elsewhere.map(g => g.item ?? GAP_LABEL[g.source]).join(', ')}</span> อย่าใส่ที่นี่ จะนับเงินซ้ำ ·{' '}
-          {elsewhere.some(g => g.source === 'po') ? <a href={`#/purchase?id=${jobId}`} className="font-semibold underline">ใส่ราคาที่ใบจัดซื้อ</a> : 'ให้แอดมินใส่ราคาที่หน้าสต็อก'}
+          {elsewhere.some(g => g.source === 'po') ? <a href={`#/purchase?id=${jobId}`} className="font-semibold underline">ใส่ราคาที่ใบจัดซื้อ</a> : 'ให้แอดมินหรือผู้บริหารใส่ราคาที่หน้าสต็อก'}
         </p>
       )}
       <ReceiptPhoto path={draft.receiptPath} disabled={busy || checking} onBusy={setPhotoBusy} onChange={receiptPath => setReceipt({ receiptPath })} />

@@ -127,12 +127,11 @@ try {
     await t.screenshot('cost-report-expenses-375', { fullPage: true })
   })
 
-  await step('manager-reads-only', async () => {
+  await step('manager-gap-links-to-price', async () => {
     await open('manager', COSTS, SIZES[0])
     await t.waitText('SC780002')
     await toggle(film)
-    await t.waitText('แอดมินหรือจัดซื้อใส่ราคา')
-    assert.equal(await t.ev(() => [...document.querySelectorAll('[data-cost-gap] a')].length), 0)
+    await waitFor(() => t.ev(() => !!document.querySelector('[data-cost-gap="film"] a[href^="#/expenses"]')), 'ปุ่มไปใส่ราคาของผู้บริหาร')
     await tallShot('cost-report-gap-375', 375)
   })
 
