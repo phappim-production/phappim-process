@@ -62,6 +62,15 @@ export async function expenseReceiptTests({ db, ok }) {
     await call(U.buy, `public.void_job_expense(${inc}, 'ใส่ผิด')`); await call(U.buy, `public.void_job_expense(${shared}, 'ใส่ผิด')`)
     await pass('ยกเลิกแล้วใส่ใบเดิมใหม่ได้', U.buy, add(a, 1070, `, p_vat_included => true, p_payee => 'ร้านฟิล์ม', p_receipt_no => 'IV-69001', p_receipt_path => '${PHOTO}'`))
 
+    const other = (extra = '') => add(b, 60, extra).replace("'shipping'", "'other'")
+    const named = await pass('หมวดอื่น ๆ ตั้งชื่อรายการเอง', U.buy, other(`, p_item => ' ค่าที่จอดรถ '`))
+    same('เก็บชื่อรายการที่ตั้งเอง', (await one('select item from public.job_expenses where id = $1', [named])).item, 'ค่าที่จอดรถ')
+    ok('ชื่อรายการขึ้นในรายงานต้นทุน', (await call(U.mgr, `public.job_costs(p_job => '${b}')`))[0].lines.some(l => l.item === 'ค่าที่จอดรถ'))
+    await pass('หน้าเว็บรุ่นเดิมใส่เฉพาะหมายเหตุได้', U.buy, other(`, p_note => 'ค่าบล็อก'`))
+    await reject('หมวดอื่น ๆ ไม่มีชื่อและหมายเหตุ', U.buy, other(`, p_item => ' '`), /ชื่อรายการว่าเป็นค่าอะไร/)
+    await reject('ชื่อรายการยาวเกิน', U.buy, other(`, p_item => repeat('ก', 81)`), /ยาวเกิน 80/)
+    await reject('หมวดอื่นตั้งชื่อรายการเองไม่ได้', U.buy, add(b, 10, `, p_item => 'ค่าที่จอดรถ'`), /เฉพาะหมวดอื่น ๆ/)
+
     await reject('เลขที่ใบเสร็จยาวเกิน', U.buy, add(b, 10, `, p_receipt_no => repeat('9', 41)`), /ยาวเกิน 40/)
     await reject('รูปที่ยังไม่อัปโหลด', U.buy, add(b, 10, `, p_receipt_path => 'expense-receipts/none.jpg'`), /อัปโหลดไม่สำเร็จ/)
     await reject('รูปนอกโฟลเดอร์ใบเสร็จ', U.buy, add(b, 10, `, p_receipt_path => 'stock-bills/bill1.jpg'`), /อัปโหลดไม่สำเร็จ/)

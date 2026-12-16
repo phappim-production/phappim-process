@@ -7,8 +7,8 @@ import { CostGroups, CostPills } from '../../components/JobCostDetail'
 import { Card, CardHeader } from '../../components/ui'
 import {
   addExpense, baht, costBeforeVat, draftForGap, emptyDraft, EXPENSE_CATEGORIES, EXPENSE_LABEL, EXPENSE_SEARCH_LIMIT, expenseProblem, expenseTotal, GAP_LABEL, gapChoices, hasReceipt, linkGap,
-  loadExpenseJob, loadExpenses, loadGaps, loadPayees, pricedElsewhere, receiptUses, searchExpenseJobs, thaiDay, uploadReceipt, voidExpense,
-  type CostGap, type Expense, type ExpenseDraft, type ExpenseJob, type ReceiptUse, type VatChoice,
+  loadExpenseJob, loadExpenses, loadGaps, loadPastNames, pricedElsewhere, receiptUses, searchExpenseJobs, thaiDay, uploadReceipt, voidExpense,
+  type CostGap, type Expense, type ExpenseDraft, type ExpenseJob, type PastNames, type ReceiptUse, type VatChoice,
 } from '../../data/expenses'
 import { costText, loadJobCosts, pieceText, type JobCostSummary } from '../../data/jobCosts'
 import { staffNames } from '../../data/lookups'
@@ -157,7 +157,7 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
   const open = (next: NonNullable<Editing>) => { setNotice(null); setEditing(next) }
   const form = editing && (
     <ExpenseForm key={editing.key} title={editing.title} initial={editing.draft} gaps={gaps} jobId={job.id} today={today} busy={busy}
-      onCancel={() => setEditing(null)} onSave={d => save(d, `บันทึก${d.category ? EXPENSE_LABEL[d.category] : ''} ${d.amount} บาท${d.vat === 'included' ? ' (รวม VAT) ' : ''}แล้ว`)} />
+      onCancel={() => setEditing(null)} onSave={d => save(d, `บันทึก${d.category === 'other' ? d.item.trim() : d.category ? EXPENSE_LABEL[d.category] : ''} ${d.amount} บาท${d.vat === 'included' ? ' (รวม VAT) ' : ''}แล้ว`)} />
   )
   const formPlaced = editing?.key === 'new' || gaps.some(g => gapKey(g) === editing?.key)
   return (
@@ -232,7 +232,7 @@ function JobExpenses({ jobId, role }: { jobId: string; role: EmployeeRole }) {
               <ul className="hidden gap-2 group-open:grid">
                 {voided.map(e => (
                   <li key={e.id} className="rounded-xl bg-paper px-3 py-2 text-muted [overflow-wrap:anywhere]">
-                    <span className="line-through">{EXPENSE_LABEL[e.category]} {baht(e.amount)} บาท</span> · {e.voidReason}
+                    <span className="line-through">{EXPENSE_LABEL[e.category]}{e.category === 'other' && e.item ? ` · ${e.item}` : ''} {baht(e.amount)} บาท</span> · {e.voidReason}
                     {e.voidedAt && ` · ${thaiDateTime(e.voidedAt)} น.`}{e.voidedBy && names.get(e.voidedBy) ? ` · ${names.get(e.voidedBy)}` : ''}
                   </li>
                 ))}
@@ -288,7 +288,7 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
   const [draft, setDraft] = useState(initial)
   const [touched, setTouched] = useState(false)
   const [answered, setAnswered] = useState(false)
-  const [payees, setPayees] = useState<string[]>([])
+  const [past, setPast] = useState<PastNames>({ payees: [], items: [] })
   const [uses, setUses] = useState<ReceiptUse[]>([])
   const [checking, setChecking] = useState(false)
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -296,13 +296,13 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
   const sending = useRef(false)
   useEffect(() => {
     let live = true
-    loadPayees().then(list => { if (live) setPayees(list) }).catch(() => undefined)
+    loadPastNames().then(names => { if (live) setPast(names) }).catch(() => undefined)
     return () => { live = false }
   }, [])
   const choices = initial.category ? [] : gapChoices(gaps, draft.category)
   const elsewhere = initial.category ? [] : pricedElsewhere(gaps, draft.category)
   const problem = expenseProblem(draft) ?? (choices.length && !answered ? 'เลือกว่าเป็นค่าของรายการไหน' : null)
-  const amountId = useId(), dateId = useId(), payeeList = useId()
+  const amountId = useId(), dateId = useId(), payeeList = useId(), itemList = useId()
   const set = (p: Partial<ExpenseDraft>) => setDraft(d => ({ ...d, ...p }))
   const setReceipt = (p: Partial<ExpenseDraft>) => { setUses([]); setFailed(null); set(p) }
   const typed = parseAmount(draft.amount)
@@ -339,6 +339,13 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
               className={`min-h-12 rounded-xl border px-2 font-semibold ${draft.category === c ? 'border-brand bg-brand text-white' : 'border-line bg-card hover:bg-brand-soft'}`}>{EXPENSE_LABEL[c]}</button>
           ))}
         </div>
+      )}
+      {draft.category === 'other' && (
+        <label className="grid content-start gap-1">
+          <span className="font-medium">ชื่อรายการ</span>
+          <input value={draft.item} maxLength={80} list={itemList} autoComplete="off" onChange={e => set({ item: e.target.value })} placeholder="เช่น ค่าที่จอดรถ" className={fieldClass} data-item />
+          <datalist id={itemList}>{past.items.map(n => <option key={n} value={n} />)}</datalist>
+        </label>
       )}
       {choices.length > 0 && (
         <div role="group" aria-label="เป็นค่าของรายการไหน" className="grid gap-2">
@@ -383,14 +390,14 @@ function ExpenseForm({ title, initial, gaps, jobId, today, busy, onSave, onCance
         <label className="grid content-start gap-1">
           <span className="font-medium">บริษัท / ร้าน <span className="font-normal text-muted">(ไม่ใส่ก็ได้)</span></span>
           <input value={draft.payee} maxLength={80} list={payeeList} autoComplete="off" onChange={e => setReceipt({ payee: e.target.value })} placeholder="เช่น บริษัทขนส่ง" className={fieldClass} data-payee />
-          <datalist id={payeeList}>{payees.map(p => <option key={p} value={p} />)}</datalist>
+          <datalist id={payeeList}>{past.payees.map(p => <option key={p} value={p} />)}</datalist>
         </label>
         <label className="grid content-start gap-1">
           <span className="font-medium">เลขที่ใบเสร็จ <span className="font-normal text-muted">(ไม่ใส่ก็ได้)</span></span>
           <input value={draft.receiptNo} maxLength={40} autoComplete="off" onChange={e => setReceipt({ receiptNo: e.target.value })} placeholder="เช่น IV-69001" className={fieldClass} data-receipt-no />
         </label>
         <label className="grid content-start gap-1">
-          <span className="font-medium">หมายเหตุ <span className="font-normal text-muted">{draft.category === 'other' ? '(บอกว่าเป็นค่าอะไร)' : '(ไม่ใส่ก็ได้)'}</span></span>
+          <span className="font-medium">หมายเหตุ <span className="font-normal text-muted">(ไม่ใส่ก็ได้)</span></span>
           <input value={draft.note} maxLength={200} onChange={e => set({ note: e.target.value })} placeholder="เช่น ส่งด่วน" className={fieldClass} />
         </label>
       </div>

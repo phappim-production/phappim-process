@@ -124,7 +124,7 @@ try {
     await t.fillInput(AMOUNT, '300')
     await vat('ไม่รวม VAT')
     await submit()
-    await t.waitText('ต้องบอกในหมายเหตุว่าเป็นค่าอะไร')
+    await t.waitText('ใส่ชื่อรายการว่าเป็นค่าอะไร')
     await t.clickButton('ขนส่ง')
     await okLayout()
     await submit()
@@ -215,6 +215,24 @@ try {
       await okLayout()
     })
   }
+
+  await step('other-own-name', async () => {
+    await open('buyer', `#/expenses?id=${clean}`, SIZES[0])
+    for (const round of [1, 2]) {
+      await t.clickButton('บันทึกค่าใช้จ่าย')
+      await t.clickButton('อื่น ๆ', { inside: '[data-expense-form]' })
+      if (round === 2) await waitFor(() => t.ev(() => [...document.querySelectorAll('[data-expense-form] datalist option')].some(o => o.value === 'ค่าที่จอดรถ')), 'ชื่อรายการที่เคยใช้')
+      await t.fillInput('[data-item]', 'ค่าที่จอดรถ')
+      await t.fillInput(AMOUNT, String(round * 40))
+      await vat('ไม่รวม VAT')
+      await okLayout()
+      if (round === 1) await t.screenshot('expenses-other-375', { fullPage: true })
+      await submit()
+      await t.waitText(`บันทึกค่าที่จอดรถ ${round * 40} บาทแล้ว`)
+    }
+    await t.waitText('อื่น ๆ · ค่าที่จอดรถ')
+    assert.equal((await sql("select count(*)::int n from public.job_expenses where job_id = $1 and category = 'other' and item = 'ค่าที่จอดรถ'", [clean]))[0].n, 2)
+  })
 
   await step('receipt-already-used', async () => {
     await open('buyer', `#/expenses?id=${job}`, SIZES[0])

@@ -1,4 +1,4 @@
--- ใบเสร็จของค่าใช้จ่าย: ยอดรวม/ไม่รวม VAT (เก็บต้นทุนก่อน VAT เหมือนเดิม) · เลขที่ใบ · รูป · กันบันทึกใบเดิมซ้ำ
+-- ใบเสร็จของค่าใช้จ่าย: ยอดรวม/ไม่รวม VAT (เก็บต้นทุนก่อน VAT เหมือนเดิม) · เลขที่ใบ · รูป · กันบันทึกใบเดิมซ้ำ · หมวดอื่น ๆ ตั้งชื่อรายการเองได้
 -- add_job_expense รับค่าเพิ่ม หน้าเว็บรุ่นเดิมเรียกต่อได้
 
 alter table public.job_expenses add column if not exists receipt_no text check (char_length(receipt_no) <= 40);
@@ -38,10 +38,10 @@ end $$;
 drop function if exists public.add_job_expense(uuid, text, numeric, date, text, text, bigint, bigint, uuid);
 create or replace function public.add_job_expense(p_job uuid, p_category text, p_amount numeric, p_spent_on date,
   p_payee text default null, p_note text default null, p_run bigint default null, p_material bigint default null, p_request uuid default null,
-  p_vat_included boolean default null, p_receipt_no text default null, p_receipt_path text default null, p_receipt_shared boolean default false)
+  p_vat_included boolean default null, p_receipt_no text default null, p_receipt_path text default null, p_receipt_shared boolean default false, p_item text default null)
 returns bigint
 language plpgsql security definer set search_path = '' as $$
-declare v_id bigint; v_prev text; v_item text; v_payee text := nullif(btrim(coalesce(p_payee, '')), '');
+declare v_id bigint; v_prev text; v_item text := nullif(btrim(coalesce(p_item, '')), ''); v_payee text := nullif(btrim(coalesce(p_payee, '')), '');
   v_note text := nullif(btrim(coalesce(p_note, '')), ''); v_today date := (now() at time zone 'Asia/Bangkok')::date; r public.outsource_runs; m public.job_materials;
   v_receipt text := nullif(btrim(coalesce(p_receipt_no, '')), ''); v_net numeric; v_used text;
 begin
@@ -66,7 +66,9 @@ begin
   if p_spent_on < v_today - 730 then raise exception 'วันที่จ่ายย้อนหลังได้ไม่เกิน 2 ปี' using errcode = '23514'; end if;
   if char_length(v_payee) > 80 then raise exception 'ชื่อผู้รับเงินยาวเกิน 80 ตัวอักษร' using errcode = '23514'; end if;
   if char_length(v_note) > 200 then raise exception 'หมายเหตุยาวเกิน 200 ตัวอักษร' using errcode = '23514'; end if;
-  if p_category = 'other' and v_note is null then raise exception 'หมวดอื่น ๆ ต้องบอกในหมายเหตุว่าเป็นค่าอะไร' using errcode = '23514'; end if;
+  if v_item is not null and p_category <> 'other' then raise exception 'ตั้งชื่อรายการเองได้เฉพาะหมวดอื่น ๆ' using errcode = '23514'; end if;
+  if char_length(v_item) > 80 then raise exception 'ชื่อรายการยาวเกิน 80 ตัวอักษร' using errcode = '23514'; end if;
+  if p_category = 'other' and v_item is null and v_note is null then raise exception 'หมวดอื่น ๆ ต้องใส่ชื่อรายการว่าเป็นค่าอะไร' using errcode = '23514'; end if;
 
   if p_run is not null then
     select * into r from public.outsource_runs where id = p_run and job_id = p_job;
@@ -207,7 +209,7 @@ begin
 end $$;
 
 revoke all on function private.receipt_key(text), private.receipt_uses(text, text, text) from public, anon, authenticated;
-revoke all on function public.add_job_expense(uuid, text, numeric, date, text, text, bigint, bigint, uuid, boolean, text, text, boolean),
+revoke all on function public.add_job_expense(uuid, text, numeric, date, text, text, bigint, bigint, uuid, boolean, text, text, boolean, text),
   public.expense_receipt_uses(text, text, text), public.file_read_allowed(text, text[]) from public, anon;
-grant execute on function public.add_job_expense(uuid, text, numeric, date, text, text, bigint, bigint, uuid, boolean, text, text, boolean),
+grant execute on function public.add_job_expense(uuid, text, numeric, date, text, text, bigint, bigint, uuid, boolean, text, text, boolean, text),
   public.expense_receipt_uses(text, text, text), public.file_read_allowed(text, text[]) to authenticated;

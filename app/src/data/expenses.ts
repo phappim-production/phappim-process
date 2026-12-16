@@ -26,14 +26,14 @@ export type ExpenseJob = { id: string; no: string; customer: string; jobName: st
 export type VatChoice = 'included' | 'excluded'
 export type ExpenseDraft = {
   category: ExpenseCategory | ''; amount: string; vat: VatChoice | ''; spentOn: string; payee: string; note: string; run: number | null; material: number | null
-  receiptNo: string; receiptPath: string | null; receiptShared: boolean
+  item: string; receiptNo: string; receiptPath: string | null; receiptShared: boolean
 }
 export type ReceiptUse = { job: string; payee: string | null; amount: number; spentOn: string }
 
 export const MAX_EXPENSE = 100_000_000
 
 export const emptyDraft = (today: string): ExpenseDraft => ({
-  category: '', amount: '', vat: '', spentOn: today, payee: '', note: '', run: null, material: null, receiptNo: '', receiptPath: null, receiptShared: false,
+  category: '', amount: '', vat: '', spentOn: today, payee: '', note: '', run: null, material: null, item: '', receiptNo: '', receiptPath: null, receiptShared: false,
 })
 
 // ต้องได้เท่ากับ add_job_expense ในฐานข้อมูล · คิดเป็นสตางค์กันเศษทศนิยมลอย
@@ -65,6 +65,7 @@ export function linkGap(d: ExpenseDraft, gap: CostGap | null): ExpenseDraft {
 
 export function expenseProblem(d: ExpenseDraft): string | null {
   if (!d.category) return 'เลือกหมวดค่าใช้จ่าย'
+  if (d.category === 'other' && !d.item.trim()) return 'ใส่ชื่อรายการว่าเป็นค่าอะไร'
   if (!d.amount.trim()) return 'ใส่จำนวนเงิน'
   const n = parseAmount(d.amount)
   if (n === null) return 'จำนวนเงินต้องเป็นตัวเลข เช่น 1,250.50'
@@ -72,7 +73,6 @@ export function expenseProblem(d: ExpenseDraft): string | null {
   if (/\.\d{3,}$/.test(d.amount.trim())) return 'จำนวนเงินมีทศนิยมได้ไม่เกิน 2 ตำแหน่ง'
   if (n > 0 && !d.vat) return 'เลือกว่ายอดนี้รวม VAT หรือไม่รวม VAT'
   if (!d.spentOn) return 'เลือกวันที่จ่าย'
-  if (d.category === 'other' && !d.note.trim()) return 'หมวดอื่น ๆ ต้องบอกในหมายเหตุว่าเป็นค่าอะไร'
   return null
 }
 
@@ -80,6 +80,7 @@ export const expenseArgs = (jobId: string, d: ExpenseDraft) => ({
   p_job: jobId, p_category: d.category, p_amount: parseAmount(d.amount), p_spent_on: d.spentOn,
   p_payee: d.payee.trim() || null, p_note: d.note.trim() || null, p_run: d.run, p_material: d.material,
   p_vat_included: d.vat ? d.vat === 'included' : null, p_receipt_no: d.receiptNo.trim() || null, p_receipt_path: d.receiptPath, p_receipt_shared: d.receiptShared,
+  p_item: d.category === 'other' ? d.item.trim() || null : null,
 })
 
 export function expenseTotal(list: readonly Expense[]): number {
@@ -140,10 +141,13 @@ export async function searchExpenseJobs(query: string, signal: AbortSignal): Pro
   return ((data ?? []) as JobRow[]).map(toJob)
 }
 
-export async function loadPayees(): Promise<string[]> {
-  const { data, error } = await db().from('job_expenses').select('payee').not('payee', 'is', null).is('voided_at', null).order('id', { ascending: false }).limit(300)
+export type PastNames = { payees: string[]; items: string[] }
+export async function loadPastNames(): Promise<PastNames> {
+  const { data, error } = await db().from('job_expenses').select('category, item, payee').is('voided_at', null).order('id', { ascending: false }).limit(300)
   if (error) throw new Error(thaiError(error.message))
-  return [...new Set(((data ?? []) as { payee: string }[]).map(r => r.payee))]
+  const rows = (data ?? []) as Pick<ExpenseRow, 'category' | 'item' | 'payee'>[]
+  const names = (list: (string | null)[]) => [...new Set(list.filter(n => n !== null))]
+  return { payees: names(rows.map(r => r.payee)), items: names(rows.filter(r => r.category === 'other').map(r => r.item)) }
 }
 
 const RECEIPT_FOLDER = 'expense-receipts'
