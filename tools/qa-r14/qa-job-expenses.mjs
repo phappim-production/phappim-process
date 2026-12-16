@@ -1,9 +1,11 @@
 // ค่าใช้จ่ายของงาน: เปิดจากรายละเอียดงานและใบจัดซื้อ · ใส่ราคาที่ขาด · บันทึก/ยกเลิก · บทบาทที่ไม่เกี่ยวเปิดไม่ได้ · 375 / 768 / 1440 · ระบบจำลองในเครื่องเท่านั้น
 import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
 import { startLocalStack } from './server.mjs'
 import { openChrome, waitFor } from './chrome.mjs'
 import { createClient } from '../qa-suite/lib/client.mjs'
 
+const BILL = fileURLToPath(new URL('./demo-img/mockup-back.jpg', import.meta.url))
 const stack = await startLocalStack()
 if (!/^http:\/\/127\.0\.0\.1:/.test(stack.origin)) throw new Error('ต้องเป็นระบบในเครื่องเท่านั้น')
 const chrome = await openChrome({ origin: stack.origin, filesOrigin: stack.filesOrigin })
@@ -34,7 +36,7 @@ const receive = (no, customer, name, route) => call('admin1', 'receive_job', {
 const gapSources = () => t.ev(() => [...document.querySelectorAll('[data-gap]')].map(g => g.dataset.gap))
 const layout = () => t.ev(() => ({
   over: document.documentElement.scrollWidth - innerWidth,
-  small: [...document.querySelectorAll('main button, main input, main select, main summary, main a')].filter(b => b.getClientRects().length && b.getBoundingClientRect().height < 47.5).map(b => b.textContent || b.placeholder || b.tagName),
+  small: [...document.querySelectorAll('main button, main input:not([type=file]), main label[aria-disabled], main select, main summary, main a')].filter(b => b.getClientRects().length && b.getBoundingClientRect().height < 47.5).map(b => b.textContent || b.placeholder || b.tagName),
 }))
 async function open(role, hash, [width, height]) {
   await t.goto(role, hash, width)
@@ -54,6 +56,7 @@ const noticeSeen = () => waitFor(() => t.ev(() => {
   return b.top >= 0 && b.bottom <= innerHeight && document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) === n
 }), 'ข้อความผลบันทึกอยู่ในจอ')
 const AMOUNT = '[data-expense-form] input[inputmode="decimal"]'
+const vat = label => t.clickButton(label, { inside: '[data-expense-form]' })
 const SIZES = [[375, 812], [768, 1024], [1440, 900]]
 
 try {
@@ -93,6 +96,9 @@ try {
     await submit()
     await t.waitText('ใส่จำนวนเงิน')
     await t.fillInput(AMOUNT, '๒,๕๐๐.๕๐')
+    await submit()
+    await t.waitText('เลือกว่ายอดนี้รวม VAT หรือไม่รวม VAT')
+    await vat('ไม่รวม VAT')
     await okLayout()
     await t.screenshot('expenses-form-375', { fullPage: true })
     await submit()
@@ -116,8 +122,9 @@ try {
     await t.screenshot('expenses-new-375', { fullPage: true })
     await t.clickButton('อื่น ๆ')
     await t.fillInput(AMOUNT, '300')
+    await vat('ไม่รวม VAT')
     await submit()
-    await t.waitText('ต้องบอกในหมายเหตุว่าเป็นค่าอะไร')
+    await t.waitText('ใส่ชื่อรายการว่าเป็นค่าอะไร')
     await t.clickButton('ขนส่ง')
     await okLayout()
     await submit()
@@ -131,6 +138,7 @@ try {
     await t.clickButton('บันทึกค่าใช้จ่าย')
     await t.clickButton('ค่าแรงเหมา')
     await t.fillInput(AMOUNT, '700')
+    await vat('ไม่รวม VAT')
     await t.ev(() => { const f = document.querySelector('[data-expense-form]'); f.requestSubmit(); f.requestSubmit() })
     await t.waitText('บันทึกค่าแรงเหมา 700 บาทแล้ว')
     assert.equal((await sql("select count(*)::int n from public.job_expenses where job_id = $1 and category = 'labor'", [job]))[0].n, 1)
@@ -161,6 +169,7 @@ try {
     assert.equal(await t.ev(() => !!document.querySelector('[aria-label="เป็นค่าของรายการไหน"]')), false, 'วัตถุดิบไม่มีรายการรอราคาแล้ว ไม่ต้องถาม')
     await t.clickButton('จ้างบริษัทนอก', { inside: '[data-expense-form]' })
     await t.fillInput(AMOUNT, '2,500.50')
+    await vat('ไม่รวม VAT')
     await submit()
     await t.waitText('เลือกว่าเป็นค่าของรายการไหน')
     await okLayout()
@@ -174,6 +183,76 @@ try {
     await call('buyer', 'void_job_expense', { p_expense: rows[1].id, p_reason: 'คืนค่าเดิมให้ขั้นถัดไป' })
     await open('buyer', `#/expenses?id=${job}`, SIZES[0])
     await t.waitText('ยังขาดราคา 4 รายการ')
+  })
+
+  for (const size of SIZES) {
+    await step(`receipt-vat-${size[0]}`, async () => {
+      const no = `IV-69-${size[0]}`
+      await open('buyer', `#/expenses?id=${clean}`, size)
+      await t.clickButton('บันทึกค่าใช้จ่าย')
+      await t.clickButton('ขนส่ง', { inside: '[data-expense-form]' })
+      await t.fillInput(AMOUNT, '1,070')
+      await vat('รวม VAT แล้ว')
+      await t.waitText('นับเป็นต้นทุน 1,000 บาท (ถอด VAT 7% แล้ว)')
+      await t.fillInput('[data-payee]', 'ขนส่งตัวอย่าง')
+      await t.fillInput('[data-receipt-no]', no)
+      if (size[0] === 375) {
+        await t.uploadFiles('[data-receipt-file]', [BILL])
+        await waitFor(() => t.ev(() => document.querySelector('[data-expense-form] [data-receipt-photo] img')?.naturalWidth > 0), 'รูปใบเสร็จในฟอร์ม', 20000)
+      }
+      await okLayout()
+      await t.screenshot(`expenses-receipt-${size[0]}`, { fullPage: true })
+      await submit()
+      await t.waitText('บันทึกขนส่ง 1,070 บาท (รวม VAT) แล้ว')
+      await t.waitText(`ใบเสร็จ ${no}`)
+      await t.waitText('ในใบ 1,070 บาท รวม VAT')
+      const [row] = await sql('select amount::float8 amount, receipt_amount::float8 paid, vat_included vat, payee, receipt_path path from public.job_expenses where receipt_no = $1', [no])
+      assert.deepEqual([row.amount, row.paid, row.vat, row.payee], [1000, 1070, true, 'ขนส่งตัวอย่าง'])
+      if (size[0] === 375) {
+        assert.match(row.path, /^expense-receipts\/[A-Za-z0-9]+\.jpg$/)
+        await waitFor(() => t.ev(() => document.querySelector('[data-expense] [data-receipt-photo] img')?.naturalWidth > 0), 'รูปใบเสร็จในรายการ', 20000)
+      }
+      await okLayout()
+    })
+  }
+
+  await step('other-own-name', async () => {
+    await open('buyer', `#/expenses?id=${clean}`, SIZES[0])
+    for (const round of [1, 2]) {
+      await t.clickButton('บันทึกค่าใช้จ่าย')
+      await t.clickButton('อื่น ๆ', { inside: '[data-expense-form]' })
+      if (round === 2) await waitFor(() => t.ev(() => [...document.querySelectorAll('[data-expense-form] datalist option')].some(o => o.value === 'ค่าที่จอดรถ')), 'ชื่อรายการที่เคยใช้')
+      await t.fillInput('[data-item]', 'ค่าที่จอดรถ')
+      await t.fillInput(AMOUNT, String(round * 40))
+      await vat('ไม่รวม VAT')
+      await okLayout()
+      if (round === 1) await t.screenshot('expenses-other-375', { fullPage: true })
+      await submit()
+      await t.waitText(`บันทึกค่าที่จอดรถ ${round * 40} บาทแล้ว`)
+    }
+    await t.waitText('อื่น ๆ · ค่าที่จอดรถ')
+    assert.equal((await sql("select count(*)::int n from public.job_expenses where job_id = $1 and category = 'other' and item = 'ค่าที่จอดรถ'", [clean]))[0].n, 2)
+  })
+
+  await step('receipt-already-used', async () => {
+    await open('buyer', `#/expenses?id=${job}`, SIZES[0])
+    await t.clickButton('บันทึกค่าใช้จ่าย')
+    await t.clickButton('ขนส่ง', { inside: '[data-expense-form]' })
+    await t.fillInput(AMOUNT, '500')
+    await vat('ไม่รวม VAT')
+    await waitFor(() => t.ev(() => [...document.querySelectorAll('[data-expense-form] datalist option')].some(o => o.value === 'ขนส่งตัวอย่าง')), 'ร้านที่เคยจ่าย')
+    await t.fillInput('[data-receipt-no]', 'iv 69 375')
+    await submit()
+    await t.waitText('ใบเสร็จนี้อาจบันทึกไปแล้ว')
+    await t.waitText('งาน SC790002 · ขนส่งตัวอย่าง · 1,070 บาท')
+    assert.equal((await sql("select count(*)::int n from public.job_expenses where job_id = $1 and amount = 500", [job]))[0].n, 0)
+    await okLayout()
+    await t.screenshot('expenses-receipt-used-375', { fullPage: true })
+    await t.clickButton('ไม่ซ้ำ บันทึกรายการนี้')
+    await t.waitText('บันทึกขนส่ง 500 บาทแล้ว')
+    const [row] = await sql("select id from public.job_expenses where job_id = $1 and amount = 500", [job])
+    await call('buyer', 'void_job_expense', { p_expense: row.id, p_reason: 'คืนค่าเดิมให้ขั้นถัดไป' })
+    await sql('delete from public.job_expenses where job_id = $1', [clean])
   })
 
   await step('po-gap-link', async () => {
@@ -207,6 +286,7 @@ try {
     await t.clickButton('บันทึกค่าใช้จ่าย')
     await t.clickButton('ฟิล์ม')
     await t.fillInput(AMOUNT, '450')
+    await vat('ไม่รวม VAT')
     await t.setOffline(true)
     await submit()
     await noticeSeen()

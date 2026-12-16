@@ -168,7 +168,7 @@ export async function flowR8Tests({ db, ok }) {
         issue_purchase_order: [id, [{ material_id: Number((await one('select min(id) id from public.job_materials where job_id=$1', [id])).id ?? 0), qty: 1, unit: 'ชิ้น' }]],
         update_purchase_order: [0, []], cancel_purchase_order: [0, reason], mark_po_ordered: [0, '2099-01-07'],
         receive_po_line: [0], set_po_price: [0, 1],
-        add_job_expense: [id, 'shipping', 1, '2026-11-01'], void_job_expense: [0, reason], job_cost_gaps: [id], job_costs: ['active'], fix_stock_cost: [0, 1, reason], stock_opening_unpriced: [],
+        add_job_expense: [id, 'shipping', 1, '2026-11-01'], expense_receipt_uses: ['R8'], void_job_expense: [0, reason], job_cost_gaps: [id], job_costs: ['active'], fix_stock_cost: [0, 1, reason], stock_opening_unpriced: [],
       }
       assert.deepEqual(functions.filter(name => !Object.hasOwn(args, name)), [])
       for (const name of functions) {
@@ -428,6 +428,7 @@ export async function flowR8Tests({ db, ok }) {
       await db.exec(
         "alter table storage.buckets add column name text, add column public boolean, add column file_size_limit int, add column allowed_mime_types text[];" +
         "alter table storage.objects enable row level security;" +
+        "drop policy if exists mockups_read on storage.objects; drop policy if exists mockups_upload on storage.objects;" +
         "grant usage on schema storage to anon, authenticated;" +
         "grant select,insert on storage.objects to anon, authenticated;")
       for (const file of ['20261118000006_confirmation_pdfs.sql', '20261119170000_admin_receives_jobs.sql', '20261120110000_job_mockups.sql']) {
@@ -446,6 +447,17 @@ export async function flowR8Tests({ db, ok }) {
           if (['owner', 'admin'].includes(role)) assert.equal((await write()).affectedRows, 1)
           else await assert.rejects(write, { code: '42501' })
         }
+      }
+      const receipts = await readFile(new URL('../migrations/20261231400000_expense_receipts.sql', import.meta.url), 'utf8')
+      await db.exec(receipts.match(/^do \$\$[\s\S]+?^end \$\$;/m)[0])
+      await db.exec("insert into storage.objects values ('mockups', 'expense-receipts/r8.jpg')")
+      for (const role of Object.keys(actors)) {
+        const found = await as(role, "select name from storage.objects where name in ('r8-read', 'expense-receipts/r8.jpg') and bucket_id = 'mockups'")
+        const want = ['anon', 'disabled'].includes(role) ? 0 : ['owner', 'manager', 'admin', 'purchasing'].includes(role) ? 2 : 1
+        assert.equal(found.rows.length, want, role + ' read receipt')
+        const write = () => as(role, "insert into storage.objects values ('mockups', $1)", ['expense-receipts/' + role + '.jpg'])
+        if (['owner', 'admin', 'purchasing'].includes(role)) assert.equal((await write()).affectedRows, 1)
+        else await assert.rejects(write, { code: '42501' })
       }
     })
 
