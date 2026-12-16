@@ -183,6 +183,7 @@ export function PlanForm({ job: j, vendors, from, busy, now, refresh, title, sav
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState('')
   const [addError, setAddError] = useState('')
+  const [reloading, setReloading] = useState(false)
 
   const syncBack = (a: string, d: string) => {
     const ad = fromLocal(a)
@@ -195,6 +196,11 @@ export function PlanForm({ job: j, vendors, from, busy, now, refresh, title, sav
     : !b ? 'ใส่วันเวลาที่คาดว่าของถึงที่ต่อไป'
     : b < a ? 'วันของถึงที่ต่อไป ต้องไม่ก่อนวันของถึงบริษัท' : null
 
+  async function reloadVendors() {
+    setReloading(true)
+    invalidateStatic()
+    try { await refresh() } finally { setReloading(false) }
+  }
   async function addVendor() {
     const r = await rpc<number>('add_vendor', { p_name: newName.trim(), p_stations: span, p_contact: null })
     if (!r.ok) { setAddError(r.reason); return }
@@ -231,7 +237,12 @@ export function PlanForm({ job: j, vendors, from, busy, now, refresh, title, sav
               <ContactLinks phone={chosen.phone} mapUrl={chosen.mapUrl} />
             </div>
           )}
-          {pick === 'list' ? <p className="text-sm text-muted">ไม่มีบริษัทที่ต้องการ ให้แอดมินเพิ่มบริษัทก่อน</p> : adding ? (
+          {pick === 'list' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm text-muted">ไม่มีบริษัทที่ต้องการ ให้แอดมินเพิ่มบริษัทก่อน แล้วกดโหลดรายชื่อใหม่</p>
+              <button type="button" className={secondaryBtn} disabled={reloading} onClick={() => void reloadVendors()}>{reloading ? 'กำลังโหลด…' : 'โหลดรายชื่อใหม่'}</button>
+            </div>
+          ) : adding ? (
             <div className="grid gap-2">
               <div className="flex gap-2">
                 <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="ชื่อบริษัทใหม่" aria-label="ชื่อบริษัทใหม่" className={fieldClass} />

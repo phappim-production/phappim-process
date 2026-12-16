@@ -166,8 +166,10 @@ export function useFactoryData() {
     channel = channel.on('system', {}, message => {
       if (message.extension !== 'postgres_changes') return
       clearTimeout(confirm)
+      // ตั้งค่าไม่สำเร็จ ข้อความนี้มาซ้ำได้เรื่อยๆ · โหลดแทนครั้งเดียวตอนหลุด แล้วให้รอบปกติทำต่อ
+      const wasLive = channelLive.current
       setLive(message.status === 'ok')
-      if (message.status === 'ok') catchUp()
+      if (message.status === 'ok' || wasLive) catchUp()
     })
     channel.subscribe(status => {
       setLive(status === 'SUBSCRIBED')
@@ -236,6 +238,29 @@ export async function rpc<T = unknown>(name: string, args: Record<string, unknow
     if (error) return { ok: false, reason: thaiError(error.message) }
     if (!read && typeof args.p_job === 'string') touchJob(args.p_job)
     return { ok: true, data: data as T }
+  } catch (e) {
+    return { ok: false, reason: thaiError(e instanceof Error ? e.message : undefined) }
+  }
+}
+
+const RPC_PAGE = 1000
+// คำสั่งที่คืนเป็นตารางถูกตัดที่ 1,000 แถวโดยไม่แจ้ง · ต้องเรียงด้วยคอลัมน์ที่ไม่ซ้ำ ไม่งั้นแถวซ้ำหรือหายระหว่างหน้า
+export async function rpcRows(name: string, args: Record<string, unknown>, order: readonly { column: string; ascending?: boolean }[]): Promise<RpcResult<Record<string, unknown>[]>> {
+  if (!supabase) return { ok: false, reason: 'ยังไม่ได้ตั้งค่า Supabase' }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return { ok: false, reason: 'ไม่มีอินเทอร์เน็ต ต่อเน็ตแล้วกดอีกครั้ง' }
+  const client = supabase
+  const out: Record<string, unknown>[] = []
+  try {
+    for (;;) {
+      const reply = await withTimeout(signal => order.reduce((q, o) => q.order(o.column, { ascending: o.ascending ?? true, nullsFirst: false }), client.rpc(name, args))
+        .range(out.length, out.length + RPC_PAGE - 1).abortSignal(signal), RPC_TIMEOUT_MS)
+      if (reply.timedOut) return { ok: false, reason: 'ระบบตอบช้าเกินไป ลองอีกครั้ง' }
+      const { data, error } = reply.value
+      if (error) return { ok: false, reason: thaiError(error.message) }
+      const rows = (data ?? []) as Record<string, unknown>[]
+      out.push(...rows)
+      if (rows.length < RPC_PAGE) return { ok: true, data: out }
+    }
   } catch (e) {
     return { ok: false, reason: thaiError(e instanceof Error ? e.message : undefined) }
   }

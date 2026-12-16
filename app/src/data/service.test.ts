@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SERVICE_GROUP, SERVICE_ROUTES, SERVICE_ROUTE_HINT, pickProduct, pickRoute, routeOptionLabel, customerFabric, customerFilm, cutAllFabric, serviceLabel, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from './service'
+import { SERVICE_GROUP, SERVICE_ROUTES, SERVICE_ROUTE_HINT, pickProduct, pickRoute, routeOptionLabel, customerFabric, customerFilm, cutAllFabric, serviceChoiceMissing, serviceLabel, serviceRoute, serviceUnit, specProduct, suppliedChecklist } from './service'
 import { draftFromConfirmation, syncConfirmationSpec } from './confirmation'
 import { ROUTES } from '../proto/model'
 
@@ -164,5 +164,21 @@ describe('เส้นทางงานบริการ', () => {
   })
   it('คำอธิบายบอกให้ทำใบงานบริการในฟอร์ม', () => {
     expect(SERVICE_ROUTE_HINT).toMatch(/ใบงานบริการในฟอร์มใบยืนยัน/)
+  })
+})
+
+describe('ช่องที่กำหนดขั้นตอนผลิตยังไม่ได้เลือก', () => {
+  it.each([
+    ['svc_print', {}, 'ลูกค้าได้อะไรกลับ'],
+    ['svc_print', { print_output: 'ไม่ระบุ' }, 'ลูกค้าได้อะไรกลับ'],
+    ['svc_print', { print_output: 'ส่งกระดาษให้ลูกค้า (ลูกค้ารีดเอง)' }, null],
+    ['svc_print', { print_output: 'พิมพ์แล้วรีดลงผ้าของลูกค้า' }, null],
+    ['svc_dtf', {}, 'ฟิล์ม DTF (โรงงานสั่งหรือลูกค้าส่งมา)'],
+    ['svc_dtf', { film_source: 'โรงงานสั่งฟิล์ม' }, null],
+    ['svc_dtf', { film_source: 'ลูกค้าส่งฟิล์มมาเอง' }, null],
+    ['svc_press', {}, null],
+    ['tshirt', {}, null],
+  ])('%s %o → %s', (product, part, missing) => {
+    expect(serviceChoiceMissing(spec(product, part))).toBe(missing)
   })
 })

@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 
 export async function stockKindsTests({ db, ok }) {
   const file = '20261231150000_stock_kinds.sql'
+  // ไฟล์รุ่นหลังเพิ่มช่องรหัสคำขอให้คำสั่งสต็อก · รันไฟล์เดิมซ้ำจะได้ 2 แบบชนกัน
+  await db.exec('drop function if exists public.receive_stock(bigint, numeric, int, text, numeric, text, uuid)')
   try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
   catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
   const U = {

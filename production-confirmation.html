@@ -390,7 +390,7 @@ const OTHER = 'อื่นๆ';
 // ช่องที่ขาดแล้วเอกสารใช้ไม่ได้จริง (หัวทุกหน้า PDF + ระบบใช้หาใบ) · ช่องอื่นแค่เตือน เพราะบางงานไม่ต้องใส่
 const MUST_FILL=['doc_no','customer'];
 // ช่องที่ระบบใช้ตั้งค่างาน (เลขใบ ลูกค้า วันที่ ตัวอย่าง จำนวน เทคนิค) กด "ไม่ใช้กับงานนี้" ไม่ได้
-const NA_BLOCK=['doc_no','customer','job_name','issue_date','due_date','due_time','sample','delivery','size_sets','print_method','qty','spare'];
+const NA_BLOCK=['doc_no','customer','job_name','issue_date','due_date','due_time','sample','delivery','size_sets','print_method','qty','spare','garment','print_output','film_source','uv_unit'];
 const naAllowed=f=>f.req&&!NA_BLOCK.includes(f.id)&&!['sizeTable','images'].includes(f.type)&&!(f.type==='itemTable'&&f.cols.some(c=>c.sum));
 const isNA=(f,v)=>!!(v&&v[f.id+'__na']);
 const revising=()=>!!state.job_no&&state.job_no===String(state.h.doc_no||'').trim();
@@ -777,7 +777,8 @@ const IMG_COL = { c:'img', label:'รูป', t:'img', opt:true };
 const VARIANTS = unit => ({ id:'items', type:'itemTable', label:'แบบและจำนวน', req:true, addLabel:'+ เพิ่มแบบ',
   hint:'1 แถวต่อ 1 แบบ (ลาย / สี) · มีแบบเดียวใส่แถวเดียว · เลือกรูปม็อคอัพของแต่ละแบบในคอลัมน์ "รูป"',
   cols:[ { c:'name', label:'แบบ / ลาย', t:'text', opt:true }, { c:'color', label:'สี', t:'text', opt:true }, IMG_COL, { c:'qty', label:`จำนวน (${unit})`, t:'number', sum:true } ] });
-const SPARE = unit => N('spare','ผลิตเผื่อเสีย',unit,{ hint:'ไม่นับรวมในยอดส่งลูกค้า · ไม่พิมพ์ในใบที่ส่งลูกค้า' });
+const SPARE = unit => { const hint='ไม่นับรวมในยอดส่งลูกค้า · ไม่พิมพ์ในใบที่ส่งลูกค้า';
+  return typeof unit==='function'?Object.defineProperty(N('spare','ผลิตเผื่อเสีย','',{ hint }),'unit',{ get:unit, enumerable:true, configurable:true }):N('spare','ผลิตเผื่อเสีย',unit,{ hint }); };
 
 function printSec(methods, positions, x={}){
   return { title: x.title||'งานพิมพ์ / ตกแต่ง', fields:[
@@ -1428,14 +1429,17 @@ const GARMENT_NAMES = Object.values(PRODUCTS).filter(x=>x.cat==='garment').map(x
 const garmentParts=v=>String(v.garment||'').replace(/\s*\([^)]*\)/g,'').trim().split(' / ').filter(Boolean);
 const GARMENT_KIND={ ...R('garment_kind','ชนิดเสื้อที่เย็บ',[],{ other:true, hint:'ใบที่ส่งลูกค้าแสดงชนิดนี้', when:v=>garmentParts(v).length>1 }), get options(){ return garmentParts(scope('p')); } };
 const sewnKind=v=>garmentParts(v).length>1?String((v.garment_kind===OTHER?v.garment_kind__other:v.garment_kind)||''):garmentParts(v)[0]||'';
+// ชนิดเสื้อเดิมเป็นของสินค้าเดิม ถ้าค้างไว้ ใบที่ส่งลูกค้าจะแสดงชื่อสินค้าผิด
+const clearGarmentKind=v=>{ ['garment_kind','garment_kind__other','garment_kind__na'].forEach(k=>delete v[k]); };
+const garmentUnit=()=>{ let g=''; try{ g=GARMENT_FORMS.includes(state.product)?scope('p').garment:''; }catch(e){} return Object.values(PRODUCTS).find(x=>x.cat==='garment'&&x.name===g)?.unit||'ตัว'; };
 const SEW_NECK_LABELS=labelSecWithNeck(v=>!/^กางเกง/.test(sewnKind(v)));
 const GARMENT_FORMS=['svc_sew','svc_cut_sew'];
 const SEW_SEC=()=>({ title:'การเย็บ', fields:[ R('thread_owner','ด้าย',['โรงงานใช้ด้ายของโรงงาน','ลูกค้าส่งด้ายมา'],{ keepStd:true }), THREAD,
   A('sew_detail','จุดที่ต้องเย็บ / วิธีเย็บที่ลูกค้ากำหนด',{ req:true, hint:'ตะเข็บ ริม ชาย การติดคอ ฯลฯ' }), PIPING ]});
-const CUT_SEW_SIZES=sizeSec(['ไซซ์ผู้ใหญ่','ไซซ์เด็ก'],'ตัว',{ measure:v=>/^กางเกง/.test(sewnKind(v))?'pants':/ชุด/.test(sewnKind(v))?'set':'top' });
-PRODUCTS.svc_cut_sew = { cat:'service', name:'ตัด + เย็บ (ลูกค้าส่งผ้ามา)', unit:'ตัว', route:'ตัด → เย็บ → QC + Packing', sections:[
+const CUT_SEW_SIZES=sizeSec(['ไซซ์ผู้ใหญ่','ไซซ์เด็ก'],garmentUnit,{ measure:v=>/^กางเกง/.test(sewnKind(v))?'pants':/ชุด/.test(sewnKind(v))?'set':'top' });
+PRODUCTS.svc_cut_sew = { cat:'service', name:'ตัด + เย็บ (ลูกค้าส่งผ้ามา)', get unit(){ return garmentUnit(); }, route:'ตัด → เย็บ → QC + Packing', sections:[
   { title:'สินค้า', fields:[
-    R('garment','สินค้าที่จะตัดเย็บ',GARMENT_NAMES,{ hint:'ฝ่ายผลิตจ่ายจักรตามสินค้านี้ · เปลี่ยนหลังรับงานไม่ได้ · ไม่มีในรายการ = ใช้ "งานบริการอื่นๆ"' }),
+    R('garment','สินค้าที่จะตัดเย็บ',GARMENT_NAMES,{ after:clearGarmentKind, hint:'ฝ่ายผลิตจ่ายจักรตามสินค้านี้ · เปลี่ยนหลังรับงานไม่ได้ · ไม่มีในรายการ = ใช้ "งานบริการอื่นๆ"' }),
     GARMENT_KIND,
     T('garment_style','แบบ / ทรง',{ wide:true, ph:'เช่น คอกลม แขนสั้น ทรงตรง' }) ]},
   { title:'ผ้าและการตัด', fields:[
@@ -1448,9 +1452,9 @@ PRODUCTS.svc_cut_sew = { cat:'service', name:'ตัด + เย็บ (ลู�
   SEW_NECK_LABELS,
   GARMENT_PACK,
 ]};
-PRODUCTS.svc_sew = { cat:'service', name:'เย็บอย่างเดียว (ลูกค้าส่งชิ้นส่วนที่ตัดแล้ว)', unit:'ตัว', route:'เย็บ → QC + Packing', sections:[
+PRODUCTS.svc_sew = { cat:'service', name:'เย็บอย่างเดียว (ลูกค้าส่งชิ้นส่วนที่ตัดแล้ว)', get unit(){ return garmentUnit(); }, route:'เย็บ → QC + Packing', sections:[
   { title:'สินค้า', fields:[
-    R('garment','สินค้าที่จะเย็บ',GARMENT_NAMES,{ hint:'ฝ่ายผลิตจ่ายจักรตามสินค้านี้ · ไม่มีในรายการ = ใช้ "งานบริการอื่นๆ"' }),
+    R('garment','สินค้าที่จะเย็บ',GARMENT_NAMES,{ after:clearGarmentKind, hint:'ฝ่ายผลิตจ่ายจักรตามสินค้านี้ · ไม่มีในรายการ = ใช้ "งานบริการอื่นๆ"' }),
     GARMENT_KIND,
     T('garment_style','แบบ / ทรง',{ wide:true, ph:'เช่น คอกลม แขนสั้น ทรงตรง' }) ]},
   SERVICE_SIZES('จำนวนชุดชิ้นส่วนแยกตามไซซ์'),
@@ -1854,10 +1858,10 @@ function fieldHTML(f,s,v){
         :`<th>${esc(colLabel(c,f,v))}</th>`;
       b=`<div class="tbl-wrap"><table class="ft"><thead><tr>${cols.map(head).join('')}<th></th></tr></thead><tbody>`+
         rs.map((r,i)=>`<tr>${cols.map(c=>`<td class="${c.t!=='number'?'l':''}">`+(c.t==='select'
-            ? `<select data-t="${f.id}" data-r="${i}" data-c="${c.c}"><option value="">— เลือก —</option>${c.options.map(o=>`<option ${r[c.c]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`
+            ? `<select data-t="${f.id}" data-r="${i}" data-c="${esc(c.c)}"><option value="">— เลือก —</option>${c.options.map(o=>`<option ${r[c.c]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`
             : c.t==='img' ? imgCell(f.id,i,r[c.c])
             : c.std ? stdCell(f.id,i,c,r[c.c])
-            : `<input type="${c.t}" ${c.t==='number'?'min="0" step="any"':''} data-t="${f.id}" data-r="${i}" data-c="${c.c}" value="${esc(r[c.c])}"${c.auto&&suppliedSum(r,szs)!==null?' readonly title="รวมจากช่องไซซ์"':''}>`)+`</td>`).join('')}<td>${rs.length>1||!f.req?`<button class="btn x" data-act="delrow" data-id="${f.id}" data-r="${i}" title="ลบแถว">✕</button>`:''}</td></tr>`).join('')+
+            : `<input type="${c.t}" ${c.t==='number'?'min="0" step="any"':''} data-t="${f.id}" data-r="${i}" data-c="${esc(c.c)}" value="${esc(r[c.c])}"${c.auto&&suppliedSum(r,szs)!==null?' readonly title="รวมจากช่องไซซ์"':''}>`)+`</td>`).join('')}<td>${rs.length>1||!f.req?`<button class="btn x" data-act="delrow" data-id="${f.id}" data-r="${i}" title="ลบแถว">✕</button>`:''}</td></tr>`).join('')+
         `</tbody>${cols.some(c=>c.sum)?`<tfoot><tr>${cols.map((c,j)=>`<td>${j===0?'รวม':c.sum?'<span data-gt>0</span>':''}</td>`).join('')}<td></td></tr></tfoot>`:''}</table></div>`+
         `<div class="tbl-actions"><button class="btn small ghost" data-act="addrow" data-id="${f.id}">${f.addLabel||'+ เพิ่มรายการ'}</button>`+
         (f.extraCols?`<button type="button" class="btn small ghost" data-act="addmcol" data-key="${f.colsKey}">+ เพิ่มหัวข้อ</button>`:'')+
@@ -2719,8 +2723,10 @@ function validate(){
     const { bad, why, conflict }=fieldIssue(f,v);
     if(negativeIn(f,v)){ out.push({ id:`fld_${s}_${f.id}`, sec:sec.no, label:`${sec.title} › ${f.label}`, why:'มีขนาดหรือจำนวนติดลบ แก้เป็นค่าบวก', hard:true }); return; }
     const typeField=!viewOnly&&s==='p'&&f.id===TYPE_FIELD[state.product];
+    // ระบบตั้งขั้นตอนผลิตจากช่องนี้และเปลี่ยนหลังรับงานไม่ได้ · งานเก่าที่รับไปแล้วโดยไม่เลือก ช่องถูกล็อกจึงไม่บังคับ
+    const kindField=!viewOnly&&s==='p'&&SERVICE_KIND_FIELDS[state.product]===f.id&&!serviceLocked(f,s);
     // ขนาดที่ขัดกันเอง ฝ่ายผลิตไม่รู้ว่าจะทำแบบไหน → ต้องแก้ก่อนส่งออก และบอกเหตุผลใต้ช่องทันที
-    if(bad) out.push({ id:`fld_${s}_${f.id}`, sec:sec.no, label:`${sec.title} › ${f.label}`, why:typeField&&!v[f.id]?'เลือก 1 ชนิด · ใบที่ส่งลูกค้าแสดงชนิดนี้เป็นประเภทสินค้า':why, hard:(s==='h'&&MUST_FILL.includes(f.id))||typeField||conflict, live:conflict });
+    if(bad) out.push({ id:`fld_${s}_${f.id}`, sec:sec.no, label:`${sec.title} › ${f.label}`, why:typeField&&!v[f.id]?'เลือก 1 ชนิด · ใบที่ส่งลูกค้าแสดงชนิดนี้เป็นประเภทสินค้า':why, hard:(s==='h'&&MUST_FILL.includes(f.id))||typeField||kindField||conflict, live:conflict });
   }); });
   pieceFields().forEach(({ sec, f, values })=>{
     const where={ id:`fld_p_${f.id}`, sec:sec.no, label:`${sec.title} › ${f.label}`, hard:true };
@@ -2869,7 +2875,7 @@ function renderDoc(){
     <img class="logo" src="${COMPANY.logo}" alt="${esc(COMPANY.name)}">
     <div class="tt">ใบยืนยันการผลิต<small>${esc(forCustomer?productType(v):P.name)}${forCustomer?'':' · ฉบับโรงงาน'}</small></div>
     <div class="no"><span class="big">${esc(h.doc_no||'—')}</span>${num(h.rev)>0?`<span class="rev">แก้ไขครั้งที่ ${esc(h.rev)}</span>`:''}</div>
-    <div class="job"><span>ลูกค้า <b>${esc(h.customer||'—')}</b></span><span>งาน <b>${esc(h.job_name||'—')}</b></span><span>จำนวน <b>${qty}</b></span>${!forCustomer&&h.due_date?`<span>กำหนดส่งงาน <b>${dueText(h)}</b></span>`:''}</div>
+    <div class="job"><span>ลูกค้า <b>${esc(h.customer||'—')}</b></span><span>งาน <b>${esc(h.job_name||'—')}</b></span><span>จำนวน <b>${qty}</b></span>${!forCustomer&&h.due_date?`<span>กำหนดส่งงาน <b>${esc(dueText(h))}</b></span>`:''}</div>
   </div>`;
 
   const hk=(label,val,w)=>isNone(val)?'':`<div${w?' class="w"':''}><span>${label}</span><b>${esc(val)}</b></div>`;

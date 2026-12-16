@@ -313,7 +313,12 @@ export async function handleRest({ db, method, path, url, headers, bodyText }) {
           return { status: 204, body: null }
         }
         if (fn.returnsSet) {
-          const res = await pg.query(`SELECT * FROM ${callExpr}`, params)
+          const order = (url.searchParams.get('order') ?? '').split(',').filter(Boolean).map(term => {
+            const [col, ...mods] = term.split('.')
+            return `${ident(col)} ${mods.includes('desc') ? 'DESC' : 'ASC'}${mods.includes('nullslast') ? ' NULLS LAST' : ''}`
+          })
+          const cap = Math.min(1000, Number(url.searchParams.get('limit') ?? 1000))
+          const res = await pg.query(`SELECT * FROM ${callExpr}${order.length ? ` ORDER BY ${order.join(', ')}` : ''} LIMIT ${cap} OFFSET ${Number(url.searchParams.get('offset') ?? 0)}`, params)
           const rows = formatRows(res)
           if (wantSingle) {
             const checked = singleObjectCheck(rows, accept)

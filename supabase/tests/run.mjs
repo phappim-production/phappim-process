@@ -312,6 +312,8 @@ const { cutSewTests } = await import('./cut-sew.mjs')
 await cutSewTests({ db, ok })
 const { expenseReceiptTests } = await import('./expense-receipts.mjs')
 await expenseReceiptTests({ db, ok })
+const { bugCheckTests } = await import('./bug-check.mjs')
+await bugCheckTests({ db, ok })
 
 // ---- เดินงานครบทุกเส้นทางด้วยค่าตั้งค่าเดียวกับระบบจริง (ธุรกรรมเดียว · rollback ตอนจบ) ----
 const { flowR8Tests } = await import('./flow-r8.mjs')

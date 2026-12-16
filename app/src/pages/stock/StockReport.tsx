@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Card } from '../../components/ui'
 import { primaryBtn } from '../../components/Dialog'
-import { rpc } from '../../data/useFactoryData'
+import { rpcRows } from '../../data/useFactoryData'
 import {
   bangkokDate, fmtBaht, fmtQty, groupDiffs, groupUsage, monthLabel, toDiffRow, toUsageRow,
   type DiffMonth, type DiffRow, type UsageJob, type UsageRow,
@@ -30,10 +30,13 @@ export function StockReport() {
   const load = useCallback(async () => {
     const mine = ++seq.current
     setState({ status: 'loading' })
-    const r = await rpc<Record<string, unknown>[]>(mode === 'usage' ? 'stock_usage' : 'stock_count_diff', { p_from: from, p_to: to }, { read: true })
+    const r = mode === 'usage'
+      ? await rpcRows('stock_usage', { p_from: from, p_to: to }, [{ column: 'confirmation_no' }, { column: 'job_id' }, { column: 'item' }, { column: 'item_id' }])
+      : await rpcRows('stock_count_diff', { p_from: from, p_to: to },
+        [{ column: 'month', ascending: false }, { column: 'lost_cost', ascending: false }, { column: 'lost', ascending: false }, { column: 'item' }, { column: 'item_id' }])
     if (mine !== seq.current) return
     if (!r.ok) { setState({ status: 'error', message: r.reason }); return }
-    const rows = r.data ?? []
+    const rows = r.data
     setState(mode === 'usage'
       ? { status: 'ready', mode, jobs: groupUsage(rows.map(toUsageRow)) }
       : { status: 'ready', mode, months: groupDiffs(rows.map(toDiffRow)) })

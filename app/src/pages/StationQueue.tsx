@@ -38,26 +38,31 @@ export function StationQueue({ station, jobs, role, myStations = [], machines, o
   // งานที่บริษัทภายนอกกำลังทำสถานีนี้ (รวมงานที่ส่งออกหลายสถานีในรอบเดียว)
   const outside = jobs.filter(j => j.status === 'out' && j.out?.stations.includes(station)).sort((a, b) => a.out!.backAt.getTime() - b.out!.backAt.getTime())
   const [notice, setNotice] = useState<{ ok: boolean; text: Word; jobId?: string } | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
 
-  const running = useRef(false)
+  const running = useRef(new Map<string, Promise<boolean>>())
 
   // กดรัวในเฟรมเดียวกันก่อนปุ่มถูกปิด ต้องกันด้วย ref ไม่ใช่ state
   async function run(job: Job, steps: [string, Record<string, unknown>][], ok: Word) {
-    if (running.current) return false
-    running.current = true
-    try { return await runSteps(job, steps, ok) } finally { running.current = false }
+    if (running.current.has(job.id)) return false
+    const saving = runSteps(job, steps, ok)
+    running.current.set(job.id, saving)
+    setBusy(new Set(running.current.keys()))
+    try { return await saving } finally {
+      running.current.delete(job.id)
+      setBusy(new Set(running.current.keys()))
+    }
   }
+  // ข้อความผิดพลาดของงานอื่นต้องค้างไว้จนกดปิด ไม่ให้ผลของงานที่กดทีหลังทับ
+  const tell = (job: Job, next: typeof notice) => setNotice(shown => (shown && !shown.ok && shown.jobId !== job.id && (!next || next.ok) ? shown : next))
   async function runSteps(job: Job, steps: [string, Record<string, unknown>][], ok: Word) {
-    setBusy(job.id)
-    setNotice(null)
+    tell(job, null)
     for (const [i, [name, args]] of steps.entries()) {
       // หลายคำสั่งต่อกัน: โหลดบอร์ดใหม่ครั้งเดียวหลังคำสั่งสุดท้าย · ล้มกลางทางก็โหลดสิ่งที่บันทึกไปแล้ว
       const r = await call(name, { p_job: job.id, ...args }, i === steps.length - 1)
-      if (!r.ok) { if (i > 0) await reload?.(); setBusy(null); setNotice({ ok: false, text: { th: '{no}: {reason}', vars: { no: job.no, reason: { th: r.reason } } }, jobId: job.id }); return false }
+      if (!r.ok) { if (i > 0) await reload?.(); tell(job, { ok: false, text: { th: '{no}: {reason}', vars: { no: job.no, reason: { th: r.reason } } }, jobId: job.id }); return false }
     }
-    setBusy(null)
-    setNotice({ ok: true, text: ok })
+    tell(job, { ok: true, text: ok })
     return true
   }
   const name = STATION_NAME[station]
@@ -94,18 +99,22 @@ export function StationQueue({ station, jobs, role, myStations = [], machines, o
               : j.sla ? <Pill wrap tone={SLA_LABEL[j.sla].tone}><IconAlert className="size-4 shrink-0" />{t(SLA_LABEL[j.sla].text)}</Pill> : <Pill tone="info"><IconPlay className="size-4" />{t('กำลังทำ')}</Pill>}>
               {j.status === 'doing' && j.photos && (
                 <StationPhotoPanel job={j} gate={j.photos} canSend={canPress && !staffAtSew} now={now}
-                  send={async (fn, args) => (await run(j, [[fn, args]], w(fn === 'submit_first_piece' ? '{no} ส่งรูปชิ้นแรกแล้ว · รอแอดมินอนุมัติ' : '{no} ส่งรูปงานเสร็จแล้ว', { no: j.no })))
-                    ? { ok: true } : { ok: false, reason: '' }} />
+                  send={async (fn, args) => {
+                    // อัปโหลดรูปเสร็จระหว่างที่งานนี้กำลังบันทึกอย่างอื่น ต้องรอ ไม่งั้นรูปขึ้นแล้วแต่ไม่ได้ส่ง
+                    await running.current.get(j.id)
+                    const sent = await run(j, [[fn, args]], w(fn === 'submit_first_piece' ? '{no} ส่งรูปชิ้นแรกแล้ว · รอแอดมินอนุมัติ' : '{no} ส่งรูปงานเสร็จแล้ว', { no: j.no }))
+                    return sent ? { ok: true } : { ok: false, reason: '' }
+                  }} />
               )}
               {station !== 'outside' && (
-                <StationEtaLine job={j} now={now} canEdit={canPress} busy={busy === j.id}
+                <StationEtaLine job={j} now={now} canEdit={canPress} busy={busy.has(j.id)}
                   onSave={(finish, reason) => run(j, [['set_station_eta', { p_station: station, p_finish: finish, p_reason: reason }]],
                     reason ? w('{no} เลื่อนเวลาคาดว่าเสร็จแล้ว · แจ้งแอดมินแล้ว', { no: j.no }) : w('{no} บันทึกเวลาคาดว่าเสร็จแล้ว', { no: j.no }))} />
               )}
               {j.status === 'hold'
-                ? <HoldActions job={j} station={station} canResume={canCloseIssue(role, station)} busy={busy === j.id} run={run} />
-                : canPress && <WorkingActions job={j} station={station} busy={busy === j.id} run={run} onOpen={() => onOpen(j.id)} />}
-              {canNote && <NoteBox job={j} station={station} busy={busy === j.id} run={run} />}
+                ? <HoldActions job={j} station={station} canResume={canCloseIssue(role, station)} busy={busy.has(j.id)} run={run} />
+                : canPress && <WorkingActions job={j} station={station} busy={busy.has(j.id)} run={run} onOpen={() => onOpen(j.id)} />}
+              {canNote && <NoteBox job={j} station={station} busy={busy.has(j.id)} run={run} />}
             </QueueCard>
           ))}
         </section>
@@ -119,8 +128,8 @@ export function StationQueue({ station, jobs, role, myStations = [], machines, o
               <WaitingActions job={j} first={queue[0]} station={station} canPress={canPress} now={now}
               onSewStart={onSewStart}
               full={machines?.full ? { th: 'เครื่องเต็ม {used}/{total} ({jobs}) · รอให้งานเสร็จ หรือพักงานที่ติดปัญหาก่อน', vars: { used: machines.used.length, total: machines.total, jobs: machines.used.map(u => u.no).join(', ') } } : undefined} canInsert={canInsert && i > 0}
-                busy={busy === j.id} run={run} />
-              {canNote && <NoteBox job={j} station={station} busy={busy === j.id} run={run} />}
+                busy={busy.has(j.id)} run={run} />
+              {canNote && <NoteBox job={j} station={station} busy={busy.has(j.id)} run={run} />}
             </QueueCard>
           ))}
         </section>

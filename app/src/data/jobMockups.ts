@@ -1,9 +1,11 @@
 // รูปม็อคอัพทุกรูปและแบบ (ลาย / สี) ของงาน อ่านจากสเปกที่ฟอร์มใบยืนยันส่งมา · ไฟล์นี้ไม่พึ่ง React ให้ node test import ได้
 
+import { cutAllFabric } from './service.ts'
+
 export type JobMockup = { name: string; path: string }
 // ref = รูปเต็มขนาดที่ฟอร์มฝากไว้ใน IndexedDB (data/imageStore.ts) · data = ฟอร์มรุ่นก่อน / เครื่องที่ไม่มี IndexedDB
 export type FormMockup = { name: string; path?: string; data?: string; ref?: string }
-export type Variant = { name: string; color: string; sizes: string; qty: number; img: number | null }
+export type Variant = { name: string; color: string; sizes: string; qty: number; img: number | null; estimated?: true }
 
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -49,23 +51,28 @@ const imgNo = (v: unknown, total: number) => {
   return n >= 1 && n <= total ? n : null
 }
 
-/** แบบในงาน: ตารางไซซ์ของเสื้อผ้า (แถว = แบบ / สี) หรือตารางรายการ / ตารางแบบ · แถวที่ไม่มีจำนวนไม่นับ */
+/** แบบในงาน: ตารางไซซ์ของเสื้อผ้า (แถว = แบบ / สี) หรือตารางรายการ / ตารางแบบ · แถวที่ไม่มีจำนวนไม่นับ ยกเว้นงานตัดจนผ้าหมดที่ยังไม่รู้จำนวน */
 export function specVariants(spec: unknown, imageCount: number): Variant[] {
   const p = productPart(spec)
   if (!p) return []
+  const cutAll = isObj(spec) && cutAllFabric(spec)
+  const estimated = cutAll ? { estimated: true as const } : {}
+  const shown = (qty: number, name: string, img: number | null) => qty > 0 || (cutAll && (!!name || img !== null))
   if (Array.isArray(p.sizes) && p.sizes.length) {
     return p.sizes.flatMap(r => {
       if (!isObj(r) || !isObj(r.q)) return []
       const sizes = Object.entries(r.q).map(([s, q]) => [s, count(q)] as const).filter(([, q]) => q > 0)
       const qty = sizes.reduce((a, [, q]) => a + q, 0)
-      return qty > 0 ? [{ name: text(r.label), color: '', sizes: sizes.map(([s, q]) => `${s} ${q}`).join(' · '), qty, img: imgNo(r.img, imageCount) }] : []
+      const name = text(r.label), img = imgNo(r.img, imageCount)
+      return shown(qty, name, img) ? [{ name, color: '', sizes: sizes.map(([s, q]) => `${s} ${q}`).join(' · '), qty, img, ...estimated }] : []
     })
   }
   if (Array.isArray(p.items)) {
     return p.items.flatMap(r => {
       if (!isObj(r)) return []
       const qty = count(r.qty)
-      return qty > 0 ? [{ name: text(r.name), color: text(r.color), sizes: '', qty, img: imgNo(r.img, imageCount) }] : []
+      const name = text(r.name), img = imgNo(r.img, imageCount)
+      return shown(qty, name, img) ? [{ name, color: text(r.color), sizes: '', qty, img, ...estimated }] : []
     })
   }
   return []
