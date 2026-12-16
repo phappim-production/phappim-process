@@ -39,26 +39,42 @@ export function slipQr(text: string): { bank: string; ref: string } | null {
 // OCR แยก "ำ" เป็น "ํ" + "า" และบางครั้งสลับที่กับวรรณยุกต์
 export const thaiText = (s: string) => s.normalize('NFC').replace(/ํ([่-๋]?)า/g, '$1ำ').replace(/\s+/g, ' ').trim()
 
-type AmountReading = { value: string; dotted: boolean }
-// OCR อ่าน "30.00" เป็น "30 00" ได้ จึงต้องรู้ว่ารอบไหนเห็นจุดจริง · เลขที่เพี้ยนเป็นตัวอักษร (l50.00 · 1OO.00) = ไม่ใช้รอบนั้น
-function amountReading(line: string): AmountReading | null {
-  const text = thaiText(line).replace(/^.*นวนเงิน/, '')
-  const m = text.match(/^(?:[:.\-–_'"฿\s]*\s)?(\d{1,3}(?:,\d{3})*)(\s*\.\s*|\s+)(\d{2})[^\d๐-๙]*$/)
+const LOOKALIKE: Record<string, string> = { l: '1', I: '1', '|': '1', '!': '1', "'": '1', '[': '1', ']': '1', O: '0', o: '0', D: '0', S: '5', s: '5', Z: '2', z: '2', B: '8', G: '6', q: '9', g: '9' }
+const asDigits = (s: string) => s.replace(/[๐-๙]/g, d => String(d.charCodeAt(0) - 0x0e50)).replace(/[lI|!'[\]OoDSsZzBGqg]/g, c => LOOKALIKE[c] ?? c)
+
+type Round = { value: string; dotted: boolean; clean: boolean }
+// OCR อ่าน "30.00" เป็น "30 00" ได้ จึงต้องรู้ว่ารอบไหนเห็นจุดจริง
+function amountIn(text: string): Omit<Round, 'clean'> | null {
+  const m = text.match(/^\s*(\d{1,3}(?:,\d{3})*)(\s*\.\s*|\s+)(\d{2})[^\d๐-๙]*$/)
   return m ? { value: `${m[1].replace(/,/g, '')}.${m[3]}`, dotted: m[2].includes('.') } : null
 }
 
+// รอบที่ตัวเลขเพี้ยนเป็นตัวอักษร (l50.00) นับเป็นเสียงไม่ได้ แต่ต้องไม่ขัดกับรอบอื่น ไม่อย่างนั้นเว้นว่าง
 export function slipAmount(lines: readonly string[]): SlipValue | null {
-  const read = lines.map(amountReading).filter(r => r !== null)
-  if (read.length < 2 || !read.some(r => r.dotted) || read.some(r => r.value !== read[0].value) || Number(read[0].value) <= 0) return null
-  return { value: read[0].value.replace(/\.00$/, ''), sure: true }
+  const rounds: Round[] = []
+  for (const line of lines) {
+    const text = thaiText(line).replace(/^[^\d๐-๙]*?นวนเงิน/, '')
+    if (!/[\d๐-๙]/.test(text)) continue
+    const exact = amountIn(text), read = exact ?? amountIn(asDigits(text))
+    if (!read) return null
+    rounds.push({ ...read, clean: !!exact })
+  }
+  const clean = rounds.filter(r => r.clean)
+  if (clean.length < 2 || !clean.some(r => r.dotted) || rounds.some(r => r.value !== clean[0].value) || Number(clean[0].value) <= 0) return null
+  return { value: clean[0].value.replace(/\.00$/, ''), sure: true }
 }
 
 const MONTHS = ['มค', 'กพ', 'มีค', 'เมย', 'พค', 'มิย', 'กค', 'สค', 'กย', 'ตค', 'พย', 'ธค']
-function dateReading(line: string): string | null {
-  const m = thaiText(line).match(/(?<![ก-๙]|[A-Za-z\d๐-๙|!/\\()[\]]\s*)(\d{1,2})\s*([\u0e01-\u0e2e\u0e40][\u0e01-\u0e4c. ]{1,7}?)\s*(25\d{2})(?!\d)/)
-  const month = m ? MONTHS.indexOf(m[2].replace(/[. ]/g, '')) + 1 : 0
-  if (!m || !month) return null
-  const iso = `${Number(m[3]) - 543}-${String(month).padStart(2, '0')}-${m[1].padStart(2, '0')}`
+type DateParts = { day: number; month: number; year: number }
+// หน้าเลขวันต้องว่างหรือเป็นคำไทย · เครื่องหมายหรือตัวเดี่ยวติดหน้าอาจเป็นเลขที่เพี้ยน
+function dateIn(text: string): DateParts | null {
+  const m = text.match(/(\d{1,2})\s*([^\d]{1,9}?)\s*(25\d{2})(?!\d)/)
+  if (!m || !/(^|[ก-๎]{2}\s+)$/.test(text.slice(0, m.index))) return null
+  return { day: Number(m[1]), month: MONTHS.indexOf(m[2].replace(/[. ]/g, '')) + 1, year: Number(m[3]) - 543 }
+}
+
+function isoDate({ day, month, year }: DateParts): string | null {
+  const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
   const at = new Date(`${iso}T00:00:00Z`)
   return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === iso ? iso : null
 }
@@ -66,8 +82,18 @@ function dateReading(line: string): string | null {
 const DAY = 86_400_000
 // "มี.ค." ที่สระหายอ่านเป็น "ม.ค." ได้ · เดือนผิดทำให้วันห่างไปอย่างน้อย 28 วัน จึงเชื่อเฉพาะวันที่ใกล้วันนี้หรือตรงกับเลขอ้างอิง
 export function slipDate(lines: readonly string[], ref: string, today: string): SlipValue | null {
-  const read = lines.map(dateReading).filter(d => d !== null)
-  if (read.length < 2 || read.some(d => d !== read[0])) return null
+  const read: string[] = [], rounds: DateParts[] = []
+  for (const line of lines) {
+    const text = thaiText(line)
+    if (!/[\d๐-๙]/.test(text)) continue
+    const exact = dateIn(text), parts = exact ?? dateIn(asDigits(text))
+    if (!parts) return null
+    rounds.push(parts)
+    const iso = exact?.month ? isoDate(exact) : null
+    if (iso) read.push(iso)
+  }
+  const [first] = read
+  if (read.length < 2 || read.some(d => d !== first) || rounds.some(r => isoDate({ ...r, month: r.month || Number(first.slice(5, 7)) }) !== first)) return null
   const inRef = ref.match(/^[A-Z](20\d{2})(\d{2})(\d{2})\d{10,}$/)
   if (inRef && `${inRef[1]}-${inRef[2]}-${inRef[3]}` !== read[0]) return null
   const age = (Date.parse(today) - Date.parse(read[0])) / DAY
@@ -80,30 +106,43 @@ const nameKey = (s: string) => thaiText(s).replace(/[\s*]/g, '').toLowerCase()
 // ธนาคารปิดนามสกุลผู้โอนเป็น "พ***" · OCR เห็นดอกจันเป็นเครื่องหมายคำพูดบ้าง ติดกับชื่อบ้าง
 export function cleanName(raw: string): string {
   const text = thaiText(raw)
-  const masked = text.match(/^(.*?[ก-๙A-Za-z.])\s*([ก-ฮA-Z])\s*["“”'’*][\s"“”'’*]*$/)
+  const masked = text.match(/^(.*?[ก-๙A-Za-z.])\s*([ก-ฮA-Z])\s*["“”'’*]\s*["“”'’*][\s"“”'’*]*$/)
   return masked ? `${masked[1]} ${masked[2]}***` : text.replace(/[\s"“”'’*|]+$/, '')
+}
+
+type NameVote = { key: string; count: number; masked: number; confidence: number; spellings: Map<string, number> }
+const isMasked = (name: string) => name.endsWith('***')
+// จุดเปื้อนท้ายชื่อรอบเดียวทำให้ดูเหมือนมีดอกจัน จึงเชื่อดอกจันเมื่อเห็นอย่างน้อย 2 รอบ หรือเห็นทุกรอบ
+function spelling(v: NameVote): string {
+  const masked = v.masked >= 2 || v.masked === v.count
+  return [...v.spellings].filter(([name]) => isMasked(name) === masked).sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0][0]
+}
+function pastSpelling(v: NameVote, past: readonly string[]): string | null {
+  return past.find(p => v.spellings.has(p) && isMasked(p) === isMasked(spelling(v))) ?? past.find(p => nameKey(p) === v.key && (!isMasked(p) || v.masked > 0)) ?? null
 }
 
 export const SURE_VOTES = 4
 const KNOWN_VOTES = 3
 // สระและวรรณยุกต์ไทยอ่านผิดซ้ำกันได้เกือบทุกรอบ (เชิด/เช็ด) ชื่อไทยใหม่จึงให้คนตรวจเสมอ · ชื่อที่เคยบันทึกแล้วเชื่อได้
 export function voteName(readings: readonly NameReading[], past: readonly string[]): SlipValue | null {
-  const votes = new Map<string, { value: string; count: number; confidence: number }>()
+  const votes = new Map<string, NameVote>()
   for (const r of readings) {
     const value = cleanName(r.text), key = nameKey(value)
     if (key.length < 2 || value.length > 80 || !/[ก-ฮA-Za-z]/.test(key)) continue
-    const vote = votes.get(key) ?? { value, count: 0, confidence: 0 }
-    if (value.endsWith('***') || (!vote.value.endsWith('***') && value.length > vote.value.length)) vote.value = value
+    const vote = votes.get(key) ?? { key, count: 0, masked: 0, confidence: 0, spellings: new Map<string, number>() }
     vote.count++
+    if (isMasked(value)) vote.masked++
+    vote.spellings.set(value, (vote.spellings.get(value) ?? 0) + 1)
     vote.confidence += r.confidence
     votes.set(key, vote)
   }
-  const pastName = (v: { value: string }) => past.find(p => nameKey(p) === nameKey(v.value))
-  const [best, second] = [...votes.values()].sort((a, b) => b.count - a.count || Number(!!pastName(b)) - Number(!!pastName(a)) || b.confidence / b.count - a.confidence / a.count)
+  const known = (v: NameVote) => pastSpelling(v, past)
+  const [best, second] = [...votes.values()].sort((a, b) => b.count - a.count || Number(!!known(b)) - Number(!!known(a)) || b.confidence / b.count - a.confidence / a.count)
   if (!best) return null
-  const known = pastName(best)
-  if (known) return { value: known, sure: best.count >= KNOWN_VOTES && (second?.count ?? 0) <= 1 }
-  return { value: best.value, sure: best.count >= SURE_VOTES && !/[ก-ฮ]/.test(best.value) && similarName(best.value, past) === null }
+  const saved = known(best)
+  if (saved) return { value: saved, sure: best.count >= KNOWN_VOTES && (second?.count ?? 0) <= 1 }
+  const value = spelling(best)
+  return { value, sure: best.count >= SURE_VOTES && (best.masked === 0 || best.masked === best.count) && !/[ก-ฮ]/.test(value) && !past.some(p => nameKey(p) === best.key) && similarName(value, past) === null }
 }
 
 function distance(a: string, b: string): number {

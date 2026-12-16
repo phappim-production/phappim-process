@@ -300,6 +300,109 @@ try {
     return 'เน็ตหลุดแล้วบันทึกใหม่ได้แถวเดียว'
   })
 
+  const tabBack = () => t.ev(() => document.dispatchEvent(new Event('visibilitychange')))
+  const loseReply = () => t.ev(() => {
+    const real = window.fetch
+    window.fetch = async (...a) => {
+      const r = await real(...a)
+      if (!String(a[0]?.url ?? a[0]).includes('/rpc/add_job_expense')) return r
+      window.fetch = real
+      throw new TypeError('Failed to fetch')
+    }
+  })
+  const rowsOf = async no => (await sql('select count(*)::int n from public.job_expenses where receipt_no = $1', [no]))[0].n
+
+  await step('saved-but-no-reply-then-retry-is-one-row', async () => {
+    await open('buyer', `#/expenses?id=${clean}`, SIZES[0])
+    await t.clickButton('บันทึกค่าใช้จ่าย')
+    await t.clickButton('ฟิล์ม')
+    await t.fillInput(AMOUNT, '321')
+    await t.fillInput('[data-receipt-no]', 'LOST-0001')
+    await vat('ไม่รวม VAT')
+    await loseReply()
+    await submit()
+    await noticeSeen()
+    assert.equal(await rowsOf('LOST-0001'), 1, 'รอบแรกต้องบันทึกไปแล้ว')
+    assert.equal(await t.ev(s => document.querySelector(s)?.value, AMOUNT), '321', 'ฟอร์มต้องยังอยู่')
+    await submit()
+    await t.waitText('บันทึกฟิล์ม 321 บาทแล้ว')
+    assert.equal(await rowsOf('LOST-0001'), 1, 'บันทึกซ้ำ')
+  })
+
+  await step('no-reply-then-changed-amount-warns-first', async () => {
+    await t.clickButton('บันทึกค่าใช้จ่าย')
+    await t.clickButton('ฟิล์ม')
+    await t.fillInput(AMOUNT, '322')
+    await t.fillInput('[data-receipt-no]', 'LOST-0002')
+    await vat('ไม่รวม VAT')
+    await loseReply()
+    await submit()
+    await noticeSeen()
+    await t.fillInput(AMOUNT, '3220')
+    await submit()
+    await t.waitText('ใบเสร็จนี้อาจบันทึกไปแล้ว')
+    assert.equal(await rowsOf('LOST-0002'), 1)
+    await t.fillInput(AMOUNT, '322')
+    await submit()
+    await t.waitText('บันทึกฟิล์ม 322 บาทแล้ว')
+    assert.equal(await rowsOf('LOST-0002'), 1, 'แก้ตัวเลขไปมาแล้วบันทึกเป็น 2 รายการ')
+    tab.logs.length = 0
+  })
+
+  await step('new-day-moves-only-the-untouched-date', async () => {
+    const date = () => t.ev(() => document.querySelector('[data-expense-form] [data-date-input]')?.dataset.value)
+    const nextDay = () => t.ev(() => {
+      const Real = Date
+      window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + 86_400_000) } static now() { return Real.now() + 86_400_000 } }
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    const openForm = async () => { await open('buyer', `#/expenses?id=${clean}`, SIZES[0]); await t.clickButton('บันทึกค่าใช้จ่าย'); await t.clickButton('ฟิล์ม'); await t.fillInput(AMOUNT, '9') }
+    await openForm()
+    assert.equal(await date(), day(0))
+    await nextDay()
+    await waitFor(async () => await date() === day(1), 'วันที่เลื่อนตามวันใหม่')
+    assert.equal(await t.ev(s => document.querySelector(s).value, AMOUNT), '9', 'ค่าที่พิมพ์หาย')
+    await openForm()
+    await t.ev(() => {
+      for (const part of ['d', 'm']) {
+        const box = document.querySelector(`[data-expense-form] [data-part="${part}"]`)
+        const other = [...box.options].find(o => o.value && !o.disabled && o.value !== box.value)
+        if (!other) continue
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(box, other.value)
+        box.dispatchEvent(new Event('change', { bubbles: true }))
+        return
+      }
+    })
+    const chosen = await date()
+    assert.ok(chosen && chosen !== day(0))
+    await nextDay()
+    await new Promise(r => setTimeout(r, 800))
+    assert.equal(await date(), chosen, 'วันที่ที่คนเลือกต้องไม่เปลี่ยน')
+    assert.ok(await t.ev(() => !!document.querySelector('[data-unsaved]')), 'ฟอร์มต้องกันการโหลดรุ่นใหม่เอง')
+    await t.clickButton('ยกเลิก', { exact: true })
+    assert.ok(await t.ev(() => !document.querySelector('[data-unsaved]')), 'ปิดฟอร์มแล้วต้องอัปเดตได้')
+  })
+
+  await step('gap-priced-by-someone-else-keeps-the-form', async () => {
+    const late = await receive('SC790009', 'ร้านตัวอย่างต้นทุน', 'เสื้อพนักงานรุ่นสอง', 'plain')
+    const run = (await sql("insert into public.outsource_runs (job_id, vendor_id, from_seq, to_seq, stations, qty, arrive_at, lead_days, back_at) values ($1, $2, 1, 1, '{cut}', 10, now(), 1, now() + interval '2 days') returning id", [late, vendor]))[0].id
+    await open('buyer', `#/expenses?id=${late}`, SIZES[0])
+    await t.waitText('ยังขาดราคา')
+    assert.ok(await gapButton('outsource', 'ใส่ราคา'))
+    await t.fillInput(AMOUNT, '777')
+    await call('admin1', 'add_job_expense', { p_job: late, p_category: 'outsource', p_amount: 500, p_spent_on: day(0), p_run: run })
+    await tabBack()
+    await t.waitText('รายการนี้ไม่ขาดราคาแล้ว')
+    assert.equal(await t.ev(s => document.querySelector(s)?.value, AMOUNT), '777', 'ค่าที่พิมพ์หาย')
+    await okLayout()
+    await t.screenshot('expenses-gap-gone-375', { fullPage: true })
+    await vat('ไม่รวม VAT')
+    await submit()
+    await t.waitText('รอบส่งนี้ใส่ค่าจ้างแล้ว')
+    assert.equal((await sql('select count(*)::int n from public.job_expenses where job_id = $1', [late]))[0].n, 1)
+    tab.logs.length = 0
+  })
+
   await step('missing', async () => {
     await open('buyer', '#/expenses?id=00000000-0000-4000-8000-000000000000', SIZES[0])
     await t.waitText('ไม่พบงานนี้')

@@ -1,5 +1,5 @@
 // อ่านสลิปในหน้าค่าใช้จ่าย: กรอกให้ · ไม่ทับที่คนใส่ · ต้องตรวจก่อนบันทึก · รูปที่อ่านไม่ได้ไม่เดา · ระบบจำลองในเครื่องเท่านั้น
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { drawSlip } from './slip-fixture.mjs'
@@ -30,7 +30,7 @@ const pick = async (file, want = 'read') => {
   await t.uploadFiles('[data-receipt-file]', [file])
   await waitFor(() => t.ev(() => document.querySelector('[data-slip]')?.dataset.slip === 'reading'), 'เริ่มอ่าน', 20000, 20).catch(() => {})
   await waitFor(() => t.ev(() => { const s = document.querySelector('[data-slip]'); return s && s.dataset.slip !== 'reading' }), 'อ่านจบ', 90000)
-  assert.equal(await t.ev(() => document.querySelector('[data-slip]').dataset.slip), want)
+  assert.ok([want].flat().includes(await t.ev(() => document.querySelector('[data-slip]').dataset.slip)), `ผลอ่านต้องเป็น ${want}`)
 }
 const form = () => t.ev(amount => ({
   amount: document.querySelector(amount).value, no: document.querySelector('[data-receipt-no]').value, payee: document.querySelector('[data-payee]').value, payer: document.querySelector('[data-payer]').value,
@@ -143,6 +143,44 @@ try {
     await t.waitText('บันทึกขนส่ง 60 บาทแล้ว')
   })
 
+  await step('two-slips-in-one-photo-fill-nothing', async () => {
+    await open()
+    for (const [i, scale] of [1, 0.5].entries()) {
+      const a = await slip(`pair-a${i}`, { ref: 'A0000000000000301', amount: '10.00', date: day(0) }), b = await slip(`pair-b${i}`, { ref: 'A0000000000000302', amount: '20.00', date: day(0) })
+      const urls = [a, b].map(p => 'data:image/jpeg;base64,' + readFileSync(p).toString('base64'))
+      const both = await t.ev(async (src, k) => {
+        const pics = await Promise.all(src.map(async u => { const i = new Image(); i.src = u; await i.decode(); return i }))
+        const c = Object.assign(document.createElement('canvas'), { width: 984 * (1 + k), height: 1426 }), g = c.getContext('2d')
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(pics[0], 0, 0); g.drawImage(pics[1], 984, 0, 984 * k, 1426 * k)
+        return c.toDataURL('image/jpeg', 0.9)
+      }, urls, scale)
+      const file = join(dir, `pair${i}.jpg`)
+      writeFileSync(file, Buffer.from(both.split(',')[1], 'base64'))
+      await pick(file, ['many', 'not-slip'])
+      const f = await form()
+      assert.deepEqual([f.amount, f.no, f.payee, f.payer], ['', '', '', ''], 'เลือกสลิปให้เองไม่ได้')
+      await okLayout()
+    }
+  })
+
+  await step('sideways-photo-says-so', async () => {
+    await open()
+    const src = 'data:image/jpeg;base64,' + readFileSync(await slip('side', { ref: 'A0000000000000303', amount: '30.00', date: day(0) })).toString('base64')
+    const turned = await t.ev(async u => {
+      const i = new Image(); i.src = u; await i.decode()
+      const c = Object.assign(document.createElement('canvas'), { width: i.height, height: i.width }), g = c.getContext('2d')
+      g.translate(i.height, 0); g.rotate(Math.PI / 2); g.drawImage(i, 0, 0)
+      return c.toDataURL('image/jpeg', 0.9)
+    }, src)
+    const file = join(dir, 'turned.jpg')
+    writeFileSync(file, Buffer.from(turned.split(',')[1], 'base64'))
+    await pick(file)
+    const f = await form()
+    assert.deepEqual([f.amount, f.no, f.payee, f.payer], ['', 'A0000000000000303', '', ''])
+    await t.waitText('อ่านตัวหนังสือในสลิปไม่ออก')
+    await okLayout()
+  })
+
   await step('future-date-left-blank', async () => {
     await open()
     await pick(await slip('future', { ref: 'A0000000000000206', amount: '60.00', date: day(3) }))
@@ -160,10 +198,17 @@ try {
     await okLayout()
     await t.screenshot('slip-failed-375', { fullPage: true })
     await t.ev(() => { window.Worker = window.__Worker })
+    await t.fillInput(AMOUNT, '44')
+    await t.clickButton('ไม่รวม VAT', { inside: '[data-expense-form]' })
+    await t.clickButton('ตรวจแล้ว ตรงกับสลิป')
+    await t.waitText('ตรวจเทียบกับสลิปแล้ว')
     await t.clickButton('ลองอ่านอีกครั้ง')
     await waitFor(() => t.ev(() => document.querySelector('[data-slip]')?.dataset.slip === 'read'), 'อ่านซ้ำได้', 60000)
     f = await form()
     assert.deepEqual([f.amount, f.no], ['44', 'A0000000000000207'])
+    await submit()
+    await t.waitText('เทียบกับรูปสลิปก่อน')
+    assert.equal((await saved('A0000000000000207')).length, 0, 'อ่านใหม่แล้วต้องตรวจใหม่')
   })
 
   await step('reader-download-fails-fast-and-old-ref-is-dropped', async () => {

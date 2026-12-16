@@ -223,7 +223,8 @@ const CONFIRM_WAIT_MS = 2000
 const LEFTOVER_RETRY_MS = 30_000
 let lastWriteAt = Infinity
 
-export type RpcResult<T> = { ok: true; data: T } | { ok: false; reason: string }
+// unsure = คำสั่งบันทึกที่ไม่ได้คำตอบ อาจบันทึกไปแล้ว
+export type RpcResult<T> = { ok: true; data: T } | { ok: false; reason: string; unsure?: boolean }
 
 // คำสั่งอ่านอย่างเดียวไม่ต้องสั่งโหลดรายละเอียดงานใหม่ (touchJob)
 export async function rpc<T = unknown>(name: string, args: Record<string, unknown>, { read = false }: { read?: boolean } = {}): Promise<RpcResult<T>> {
@@ -233,13 +234,13 @@ export async function rpc<T = unknown>(name: string, args: Record<string, unknow
   if (!read) lastWriteAt = Date.now()
   try {
     const reply = await withTimeout(signal => client.rpc(name, args).abortSignal(signal), RPC_TIMEOUT_MS)
-    if (reply.timedOut) return { ok: false, reason: read ? 'ระบบตอบช้าเกินไป ลองอีกครั้ง' : SLOW_REPLY }
+    if (reply.timedOut) return { ok: false, reason: read ? 'ระบบตอบช้าเกินไป ลองอีกครั้ง' : SLOW_REPLY, unsure: !read }
     const { data, error } = reply.value
-    if (error) return { ok: false, reason: thaiError(error.message) }
+    if (error) return { ok: false, reason: thaiError(error.message), unsure: !read && !error.code }
     if (!read && typeof args.p_job === 'string') touchJob(args.p_job)
     return { ok: true, data: data as T }
   } catch (e) {
-    return { ok: false, reason: thaiError(e instanceof Error ? e.message : undefined) }
+    return { ok: false, reason: thaiError(e instanceof Error ? e.message : undefined), unsure: !read }
   }
 }
 

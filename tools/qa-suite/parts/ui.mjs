@@ -42,12 +42,12 @@ export async function runUiCrawler(browser, client, { quick = false } = {}) {
 
   for (const key of keys) {
     const acc = ACCOUNTS.find(a => a.key === key)
-    const hashes = [...new Set(roleMenu(acc.role).flatMap(g => g.items.map(i => i.hash)))]
+    const hashes = [...new Set(roleMenu(acc.role, acc.stations).flatMap(g => g.items.map(i => i.hash)))]
     for (const hash of hashes) for (const w of widths) await check(key, acc.role, hash, w)
     if (!quick || key === 'admin1') for (const w of widths) await check(key, acc.role, `#/board?job=${job}`, w)
 
     for (const [hash, route] of Object.entries(ROUTES)) {
-      if (canOpenPage(acc.role, route.page) || hash === '#/' || route.page === 'overview') continue
+      if (canOpenPage(acc.role, route.page, acc.stations) || hash === '#/' || route.page === 'overview') continue
       if (quick && !['#/settings', '#/users', '#/audit', '#/reports'].includes(hash)) continue
       const text = await check(key, acc.role, hash, 1440)
       if (!/เปิดหน้านี้ไม่ได้|หน้านี้สำหรับเจ้าของระบบ/.test(text)) issues.push(`${key} เปิด ${hash} ได้ (บทบาท ${acc.role} ไม่มีสิทธิ์)`)

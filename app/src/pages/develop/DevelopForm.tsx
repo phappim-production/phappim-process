@@ -312,7 +312,7 @@ export function DevelopForm({ products, base, copyFrom, today, onCancel, onSaved
   }
 
   return (
-    <div ref={top} className="mx-auto grid w-full max-w-3xl scroll-mt-4 gap-4 p-4 sm:p-6">
+    <div ref={top} data-unsaved className="mx-auto grid w-full max-w-3xl scroll-mt-4 gap-4 p-4 sm:p-6">
       <div>
         <h1 className="text-xl font-bold text-ink sm:text-2xl">{base ? `แก้ใบสั่งงาน ${base.doc_no}` : 'สั่งงาน R&D ใหม่'}</h1>
         <p className="text-muted">ใช้ภายใน ส่งให้ฝ่ายผลิตทำงาน R&amp;D · ไม่ส่งลูกค้า · ช่องที่ไม่รู้ เว้นว่างได้{copyFrom && ` · ตั้งต้นจากใบ ${copyFrom.doc_no}`}</p>

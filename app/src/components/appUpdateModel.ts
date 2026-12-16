@@ -15,6 +15,7 @@ export type AutoUpdateState = {
   needRefresh: boolean
   elapsedMs: number
   hasOpenDialog: boolean
+  hasUnsaved?: boolean
   isEditing: boolean
   updating?: boolean
   savingForm?: boolean
@@ -23,7 +24,7 @@ export type AutoUpdateState = {
 export function canAutoUpdate(state: AutoUpdateState): boolean {
   if (!state.needRefresh || state.updating) return false
   if (state.elapsedMs < AUTO_UPDATE_DELAY_MS) return false
-  if (state.hasOpenDialog || state.isEditing || state.savingForm) return false
+  if (state.hasOpenDialog || state.hasUnsaved || state.isEditing || state.savingForm) return false
   return true
 }
 

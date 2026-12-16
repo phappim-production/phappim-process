@@ -105,7 +105,7 @@ function CostList({ list, view, fileKey, onOpen }: {
         <div className="col-span-2 grid sm:col-span-1"><ReportTile icon={IconCalculator} tone="brand" label="ค่าใช้จ่ายรวม (บาท)" value={baht(totals.total)}
           note={incomplete ? `อย่างน้อยเท่านี้ · ${incomplete} งานยังไม่มีราคาครบ` : `จาก ${totals.jobs} งาน`} /></div>
         <ReportTile icon={IconChart} tone="brand" label="เฉลี่ยต่อชิ้น (บาท)" value={totals.average === null ? '—' : pieceText(totals.average)}
-          note={totals.averageJobs ? `จาก ${totals.averageJobs} งานที่ราคาครบ · ไม่รวมงาน Develop และงานที่แบ่งใบ` : 'ยังไม่มีงานที่ราคาครบ'} />
+          note={totals.averageJobs ? `จาก ${totals.averageJobs} งานที่ราคาครบ · ไม่รวมงาน Develop งานที่แบ่งใบ งานยกเลิก และงานที่รอนับหลังตัด` : 'ยังไม่มีงานที่ราคาครบ'} />
         <ReportTile icon={IconAlertCircle} tone={incomplete ? 'warn' : 'ok'} label="งานที่ราคายังไม่ครบ" value={`${incomplete} จาก ${totals.jobs}`}
           note={[totals.partial && `ขาดบางราคา ${totals.partial}`, totals.none && `ยังไม่มีข้อมูล ${totals.none}`, totals.repeated && `อาจนับซ้ำ ${totals.repeated}`].filter(Boolean).join(' · ') || 'ครบทุกงาน'} />
       </section>
@@ -161,8 +161,9 @@ function CostRow({ cost, open, onToggle }: { cost: JobCostSummary; open: boolean
           <span className={`text-right font-bold tabular-nums ${cost.status === 'none' ? 'text-muted' : ''}`}>{costText(cost)}</span>
           <IconChevronRight className={`mt-0.5 size-5 shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
         </span>
-        <span className="text-muted [overflow-wrap:anywhere]">{job.customer} · {job.job} · {qtyText(job.qty)} {job.unit}</span>
+        <span className="text-muted [overflow-wrap:anywhere]">{job.customer} · {job.job} · {job.qty_pending && 'ประมาณ '}{qtyText(job.qty)} {job.unit}</span>
         {cost.perPiece !== null && <span className="tabular-nums">{pieceText(cost.perPiece)} บาท / {job.unit}</span>}
+        {job.qty_pending && <span className="text-muted">รอนับหลังตัด จึงยังไม่คิดต่อชิ้น</span>}
         {!open && <CostGroups cost={cost} />}
         <CostPills cost={cost} />
       </button>

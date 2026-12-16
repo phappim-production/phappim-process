@@ -42,7 +42,8 @@ export function SlipReview({ onRetry, onSkip, ...fields }: SlipFieldsProps & { o
       </div>
     )
   }
-  if (result.kind === 'not-slip') return <p role="status" className="rounded-xl bg-paper p-3 text-muted" data-slip="not-slip">ไม่พบ QR ของสลิปธนาคารในรูปนี้ · รูปเก็บไว้แล้ว พิมพ์ข้อมูลเองด้านล่าง</p>
+  if (result.kind === 'many') return <p role="status" className="rounded-xl bg-warn-soft p-3 text-warn" data-slip="many">รูปนี้มีมากกว่า 1 สลิป ระบบจึงไม่กรอกให้ · เปลี่ยนเป็นรูปที่มีสลิปเดียว หรือพิมพ์ข้อมูลเองด้านล่าง</p>
+  if (result.kind === 'not-slip') return <p role="status" className="rounded-xl bg-paper p-3 text-muted" data-slip="not-slip">ไม่พบ QR ของสลิปธนาคารในรูปนี้ · รูปเก็บไว้แล้ว พิมพ์ข้อมูลเองด้านล่าง · ถ้าเป็นสลิป ให้ใช้รูปที่มีสลิปเดียวและเห็น QR เต็ม</p>
   if (result.kind === 'other-bank') {
     return (
       <div className="grid gap-3" data-slip="other-bank">
@@ -51,7 +52,14 @@ export function SlipReview({ onRetry, onSkip, ...fields }: SlipFieldsProps & { o
       </div>
     )
   }
-  return <div data-slip="read"><SlipFields {...fields} read={result.read} /></div>
+  const { amount, spentOn, payee, payer } = result.read
+  const blank = !amount && !spentOn && !payee && !payer
+  return (
+    <div className="grid gap-3" data-slip="read">
+      {blank && <p role="status" className="rounded-xl bg-warn-soft p-3 text-warn">อ่านตัวหนังสือในสลิปไม่ออก · ลองใช้รูปที่ตั้งตรงและชัด หรือพิมพ์ข้อมูลเอง</p>}
+      <SlipFields {...fields} read={result.read} />
+    </div>
+  )
 }
 
 function SlipFields({ slip, draft, past, disabled, read, onUse, onConfirm }: SlipFieldsProps & { read: SlipRead }) {

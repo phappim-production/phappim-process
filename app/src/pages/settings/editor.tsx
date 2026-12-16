@@ -131,7 +131,7 @@ function RecordEditor<Draft>({ controls, initial, fields, save }: {
         node.focus({ preventScroll: true })
         node.scrollIntoView({ block: 'nearest' })
       }
-    }} tabIndex={-1} noValidate onSubmit={event => void submit(event)}
+    }} tabIndex={-1} noValidate data-unsaved onSubmit={event => void submit(event)}
       className="mx-4 mb-4 rounded-xl border border-brand/25 bg-brand-soft p-3 outline-none sm:mx-5 sm:p-4">
       <fieldset disabled={controls.busy} className="grid min-w-0 gap-4">
         {fields(draft, change)}
