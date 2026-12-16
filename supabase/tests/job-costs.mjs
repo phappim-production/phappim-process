@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 export async function jobCostTests({ db, ok }) {
-  for (const file of ['20261231370000_job_costs.sql', '20261231380000_job_cost_fixes.sql']) {
+  for (const file of ['20261231370000_job_costs.sql', '20261231380000_job_cost_fixes.sql', '20261231400000_expense_receipts.sql']) {
     try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
     catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
   }

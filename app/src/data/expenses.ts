@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { doneJobFilter } from './doneJobs'
 import { thaiError } from './live'
+import { mockupProblem, shrinkImage, uploadMockup } from './mockups'
 import { parseAmount } from './purchase'
 import { rpc, type RpcResult } from './useFactoryData'
 
@@ -19,13 +20,26 @@ export const GAP_LABEL: Record<GapSource, string> = {
 export type Expense = {
   id: number; category: ExpenseCategory; item: string | null; amount: number; spentOn: string; payee: string | null; note: string | null
   by: string | null; voidedAt: string | null; voidedBy: string | null; voidReason: string | null
+  receiptNo: string | null; receiptPath: string | null; receiptAmount: number | null; vatIncluded: boolean | null
 }
 export type ExpenseJob = { id: string; no: string; customer: string; jobName: string; qty: number; unit: string; phase: string }
-export type ExpenseDraft = { category: ExpenseCategory | ''; amount: string; spentOn: string; payee: string; note: string; run: number | null; material: number | null }
+export type VatChoice = 'included' | 'excluded'
+export type ExpenseDraft = {
+  category: ExpenseCategory | ''; amount: string; vat: VatChoice | ''; spentOn: string; payee: string; note: string; run: number | null; material: number | null
+  receiptNo: string; receiptPath: string | null; receiptShared: boolean
+}
+export type ReceiptUse = { job: string; payee: string | null; amount: number; spentOn: string }
 
 export const MAX_EXPENSE = 100_000_000
 
-export const emptyDraft = (today: string): ExpenseDraft => ({ category: '', amount: '', spentOn: today, payee: '', note: '', run: null, material: null })
+export const emptyDraft = (today: string): ExpenseDraft => ({
+  category: '', amount: '', vat: '', spentOn: today, payee: '', note: '', run: null, material: null, receiptNo: '', receiptPath: null, receiptShared: false,
+})
+
+// ต้องได้เท่ากับ add_job_expense ในฐานข้อมูล · คิดเป็นสตางค์กันเศษทศนิยมลอย
+export function costBeforeVat(amount: number, vat: VatChoice | ''): number {
+  return vat === 'included' ? Math.round(Math.round(amount * 100) * 100 / 107) / 100 : amount
+}
 
 // สต็อกและใบจัดซื้อใส่ราคาที่หน้าของตัวเอง · ที่เหลือใส่เป็นค่าใช้จ่ายของงาน
 export function draftForGap(gap: CostGap, today: string): ExpenseDraft | null {
@@ -56,6 +70,7 @@ export function expenseProblem(d: ExpenseDraft): string | null {
   if (n === null) return 'จำนวนเงินต้องเป็นตัวเลข เช่น 1,250.50'
   if (n > MAX_EXPENSE) return 'จำนวนเงินสูงเกินไป (ไม่เกิน 100 ล้านบาท)'
   if (/\.\d{3,}$/.test(d.amount.trim())) return 'จำนวนเงินมีทศนิยมได้ไม่เกิน 2 ตำแหน่ง'
+  if (n > 0 && !d.vat) return 'เลือกว่ายอดนี้รวม VAT หรือไม่รวม VAT'
   if (!d.spentOn) return 'เลือกวันที่จ่าย'
   if (d.category === 'other' && !d.note.trim()) return 'หมวดอื่น ๆ ต้องบอกในหมายเหตุว่าเป็นค่าอะไร'
   return null
@@ -64,6 +79,7 @@ export function expenseProblem(d: ExpenseDraft): string | null {
 export const expenseArgs = (jobId: string, d: ExpenseDraft) => ({
   p_job: jobId, p_category: d.category, p_amount: parseAmount(d.amount), p_spent_on: d.spentOn,
   p_payee: d.payee.trim() || null, p_note: d.note.trim() || null, p_run: d.run, p_material: d.material,
+  p_vat_included: d.vat ? d.vat === 'included' : null, p_receipt_no: d.receiptNo.trim() || null, p_receipt_path: d.receiptPath, p_receipt_shared: d.receiptShared,
 })
 
 export function expenseTotal(list: readonly Expense[]): number {
@@ -81,6 +97,7 @@ type JobRow = { id: string; confirmation_no: string; customer_name: string; job_
 type ExpenseRow = {
   id: number; category: ExpenseCategory; item: string | null; amount: number | string; spent_on: string; payee: string | null; note: string | null
   created_by: string | null; voided_at: string | null; voided_by: string | null; void_reason: string | null
+  receipt_no: string | null; receipt_path: string | null; receipt_amount: number | string | null; vat_included: boolean | null
 }
 const toJob = (j: JobRow): ExpenseJob => ({ id: j.id, no: j.confirmation_no, customer: j.customer_name, jobName: j.job_name, qty: j.qty, unit: j.unit, phase: j.phase })
 
@@ -97,12 +114,13 @@ export async function loadExpenseJob(jobId: string): Promise<ExpenseJob | null> 
 
 export async function loadExpenses(jobId: string): Promise<Expense[]> {
   const { data, error } = await db().from('job_expenses')
-    .select('id, category, item, amount, spent_on, payee, note, created_by, voided_at, voided_by, void_reason')
+    .select('id, category, item, amount, spent_on, payee, note, created_by, voided_at, voided_by, void_reason, receipt_no, receipt_path, receipt_amount, vat_included')
     .eq('job_id', jobId).order('id', { ascending: false })
   if (error) throw new Error(thaiError(error.message))
   return ((data ?? []) as ExpenseRow[]).map(e => ({
     id: e.id, category: e.category, item: e.item, amount: Number(e.amount), spentOn: e.spent_on, payee: e.payee, note: e.note,
     by: e.created_by, voidedAt: e.voided_at, voidedBy: e.voided_by, voidReason: e.void_reason,
+    receiptNo: e.receipt_no, receiptPath: e.receipt_path, receiptAmount: e.receipt_amount === null ? null : Number(e.receipt_amount), vatIncluded: e.vat_included,
   }))
 }
 
@@ -121,6 +139,23 @@ export async function searchExpenseJobs(query: string, signal: AbortSignal): Pro
   if (error) throw new Error(thaiError(error.message))
   return ((data ?? []) as JobRow[]).map(toJob)
 }
+
+export async function loadPayees(): Promise<string[]> {
+  const { data, error } = await db().from('job_expenses').select('payee').not('payee', 'is', null).is('voided_at', null).order('id', { ascending: false }).limit(300)
+  if (error) throw new Error(thaiError(error.message))
+  return [...new Set(((data ?? []) as { payee: string }[]).map(r => r.payee))]
+}
+
+const RECEIPT_FOLDER = 'expense-receipts'
+// ตัวเลขในใบเสร็จต้องอ่านได้ จึงย่อน้อยกว่ารูปทั่วไป
+export async function uploadReceipt(file: File): Promise<{ ok: true; path: string } | { ok: false; reason: string }> {
+  const bad = mockupProblem(file)
+  return bad ? { ok: false, reason: bad } : uploadMockup(RECEIPT_FOLDER, await shrinkImage(file, 1600))
+}
+
+export const hasReceipt = (d: ExpenseDraft) => !!(d.receiptNo.trim() || d.receiptPath)
+export const receiptUses = (d: ExpenseDraft): Promise<RpcResult<ReceiptUse[]>> =>
+  rpc('expense_receipt_uses', { p_receipt_no: d.receiptNo.trim() || null, p_payee: d.payee.trim() || null, p_receipt_path: d.receiptPath }, { read: true })
 
 export const addExpense = (jobId: string, d: ExpenseDraft, requestId: string): Promise<RpcResult<number>> =>
   rpc('add_job_expense', { ...expenseArgs(jobId, d), p_request: requestId })

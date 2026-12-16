@@ -32,6 +32,7 @@ export const RPC_POLICY = {
   return_stock: { gate: ['production'] },
   stock_usage: { gate: ['admin', 'manager'] },
   add_job_expense: { gate: ['admin', 'purchasing'] },
+  expense_receipt_uses: { gate: ['admin', 'purchasing'] },
   void_job_expense: { gate: ['admin', 'purchasing'] },
   job_cost_gaps: { gate: ['admin', 'purchasing', 'manager'] },
   job_costs: { gate: ['manager'] },
