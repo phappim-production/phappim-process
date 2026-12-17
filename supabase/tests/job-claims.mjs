@@ -56,7 +56,7 @@ export async function jobClaimTests({ db, ok }) {
 
   await db.exec('begin')
   try {
-    await db.exec(readFileSync(new URL('../migrations/20261231450000_job_claims.sql', import.meta.url), 'utf8'))
+    for (const file of ['20261231450000_job_claims.sql', '20261231460000_claim_report.sql']) await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'))
     ok('รันไฟล์ฐานข้อมูลงานเคลมซ้ำได้', true)
     for (const [k, role] of Object.entries(roles)) {
       await db.query('insert into auth.users values ($1, $2)', [U[k], `claim-${k}@test`])
@@ -371,6 +371,49 @@ export async function jobClaimTests({ db, ok }) {
       const cost = async id => (await call(U.mgr, `public.job_costs(p_job => '${id}')`))[0].lines.filter(l => l.amount).length
       return [await cost(fix.id), await cost(a)]
     })(), [1, 0])
+
+    {
+      const report = (uid = U.mgr, from = day(-60), to = day(0)) => call(uid, `public.claim_report(${from}, ${to})`)
+      for (const k of ['owner', 'mgr']) await pass(`${k} ดูรายงานงานเคลมได้`, U[k], `public.claim_report(${day(-1)}, ${day(0)})`)
+      for (const k of ['admin', 'qc', 'prod', 'sup', 'buy', 'packer', 'idle']) await reject(`${k} ดูรายงานงานเคลมไม่ได้`, U[k], `public.claim_report(${day(-1)}, ${day(0)})`)
+      await reject('รายงานงานเคลมต้องมีช่วงวันที่', U.mgr, 'public.claim_report(null, null)', /เลือกช่วงวันที่/)
+      await reject('รายงานงานเคลมวันที่สลับ', U.mgr, `public.claim_report(${day(0)}, ${day(-1)})`, /ไม่ก่อนวันเริ่ม/)
+      await reject('รายงานงานเคลมเกิน 1 ปี', U.mgr, `public.claim_report(${day(-400)}, ${day(0)})`, /ไม่เกิน 1 ปี/)
+      const full = await report()
+      same('รายงานมีทุกใบที่แจ้งในช่วง', full.claims.map(c => c.id).sort((x, y) => x - y),
+        (await db.query(`select id from public.job_claims where reported_on between ${day(-60)} and ${day(0)} order by id`)).rows.map(r => Number(r.id)))
+      const fixJob = full.claims.flatMap(c => c.jobs).find(j => j.id === fix.id)
+      same('รายงานมีค่าใช้จ่ายของงานเคลม', fixJob.lines.filter(l => l.amount).map(l => [l.category, Number(l.amount)]), [['shipping', 50]])
+      const inDay = async () => (await report()).delivered.reduce((s, d) => [s[0] + d.qty, s[1] + d.claimed], [0, 0])
+      const before = await inDay()
+      const sent = await delivered('SC-CLM-RPT', 20, 4)
+      same('งานที่ส่งแล้วเพิ่มยอดส่ง', await inDay(), [before[0] + 20, before[1]])
+      const rc = Number(await call(U.admin, open(sent, { qty: 5 })))
+      same('ใบที่ยังไม่ตัดสินนับตามที่แจ้ง', await inDay(), [before[0] + 20, before[1] + 5])
+      await call(U.qc, inspect(rc, { got: 5, bad: 3 }))
+      await call(U.mgr, decide(rc, 'fix'))
+      same('ตัดสินแล้วนับเฉพาะตัวที่แก้ · งานเคลมไม่เพิ่มยอดส่ง', await inDay(), [before[0] + 20, before[1] + 3])
+      const redo = await one('select id from public.jobs where claim_id = $1', [rc])
+      await db.query("update public.jobs set phase = 'done', station_seq = null, station_status = null, finished_at = now() where id = $1", [redo.id])
+      await call(U.admin, `public.return_claim(${rc})`)
+      const again = Number(await call(U.admin, open(redo.id, { qty: 1 })))
+      same('ส่งคืนแล้วเคลมซ้ำ ไม่นับเป็นของส่งใหม่และไม่นับชิ้นเดิมสองครั้ง', await inDay(), [before[0] + 20, before[1] + 3])
+      const rows = (await report()).claims
+      same('ใบเคลมซ้ำอยู่ในรายงานพร้อมชื่อลูกค้า', [rows.find(c => c.id === again)?.jobs, rows.find(c => c.id === again)?.customer], [[], 'ลูกค้าทดสอบเคลม'])
+      same('นอกช่วงไม่แสดง', (await report(U.mgr, day(-60), day(-50))).claims.filter(c => c.id === rc || c.id === again), [])
+      const filmGap = async (no, decision) => {
+        const src = await delivered(no, 5, 1, 'dtf')
+        await db.query("update public.jobs set dtf_film_ordered_at = now(), dtf_film_received_at = now() where id = $1", [src])
+        const id = Number(await call(U.admin, open(src, { qty: 2 })))
+        await call(U.qc, inspect(id, { got: 2, bad: 2, advice: decision }))
+        await call(U.mgr, decide(id, decision))
+        const [job] = (await db.query('select id from public.jobs where claim_id = $1', [id])).rows
+        await db.query("update public.jobs set dtf_film_received_at = now() where id = $1", [job.id])
+        return (await call(U.mgr, `public.job_cost_gaps('${job.id}')`)).filter(l => l.source === 'film').length
+      }
+      same('แก้ของเดิมไม่ถามราคาฟิล์ม · ผลิตใหม่ยังถาม', [await filmGap('SC-CLM-FG1', 'fix'), await filmGap('SC-CLM-FG2', 'remake')], [0, 1])
+      ok('คนไม่ล็อกอินดูรายงานงานเคลมไม่ได้', (await one(`select has_function_privilege('anon', 'public.claim_report(date, date)', 'execute') x`)).x === false)
+    }
   } finally {
     await db.exec('rollback')
   }

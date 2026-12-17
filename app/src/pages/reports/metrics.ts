@@ -44,6 +44,7 @@ export type ReportRows = {
   stations: ReportStation[]
   routes: ReportRouteStep[]
   reasonCodes: ReportReason[]
+  claimJobs: number
 }
 
 export type Ranked = { key: string; label: string; count: number }
@@ -53,6 +54,7 @@ type StationTotal = { count: number; workMs: number; workDays: number; waitMs: n
 const timestamp = (value: string | null) => value === null ? NaN : Date.parse(value)
 const thaiMidnight = (day: string) => Date.parse(`${day}T00:00:00+07:00`)
 const within = (value: number, window: ReportWindow) => value >= window.start && value < window.end
+export const inWindow = (at: string | null, window: ReportWindow) => within(timestamp(at), window)
 
 export function reportWindow(period: Period, now: Date): ReportWindow {
   const today = thaiMidnight(thaiDay(now))
@@ -249,6 +251,7 @@ export function reportMetrics(rows: ReportRows, window: ReportWindow) {
       averageLeadDays: jobs.length ? jobs.reduce((sum, job) => sum + usedDays(job), 0) / jobs.length : null,
       reworkQty,
       develop: developJobs.length,
+      claimJobs: rows.claimJobs,
     },
     stations: stationTimes(rows, jobs),
     samples: {

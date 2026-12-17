@@ -12,7 +12,7 @@ const job: ReportJob = {
 
 function rows(overrides: Partial<ReportRows> = {}): ReportRows {
   return {
-    jobs: [], visits: [], issues: [], firstPieces: [], qc: [], samples: [], delays: [], stations: [], routes: [], reasonCodes: [],
+    jobs: [], visits: [], issues: [], firstPieces: [], qc: [], samples: [], delays: [], stations: [], routes: [], reasonCodes: [], claimJobs: 0,
     ...overrides,
   }
 }
@@ -117,7 +117,7 @@ describe('งานเสร็จ ผลตัวอย่าง และง�
 
   it('ช่วงว่างแสดงค่าที่คำนวณไม่ได้เป็น null และยอดนับเป็น 0', () => {
     const data = metrics({})
-    expect(data.summary).toEqual({ finished: 0, onTime: 0, onTimePct: null, withinLead: 0, leadJobs: 0, withinLeadPct: null, averageLeadDays: null, reworkQty: 0, develop: 0 })
+    expect(data.summary).toEqual({ finished: 0, onTime: 0, onTimePct: null, withinLead: 0, leadJobs: 0, withinLeadPct: null, averageLeadDays: null, reworkQty: 0, claimJobs: 0, develop: 0 })
     expect(data.samples.firstPassPct).toBeNull()
     expect(data.stations).toEqual({ items: [], bottleneck: null })
   })

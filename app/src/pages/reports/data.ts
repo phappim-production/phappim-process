@@ -4,6 +4,7 @@ import type {
   ReportDelay, ReportFirstPiece, ReportIssue, ReportJob, ReportQc, ReportReason, ReportRouteStep,
   ReportRows, ReportSample, ReportStation, ReportVisit, ReportWindow,
 } from './metrics'
+import { inWindow } from './metrics'
 
 const PAGE_SIZE = 500
 const JOB_BATCH = 100
@@ -45,10 +46,11 @@ export async function loadReport(window: ReportWindow, signal: AbortSignal): Pro
       .gte('at', start).lt('at', end).order('id').range(from, to).abortSignal(signal), signal),
     readAll<ReportIssue>((from, to) => db.from('issues').select('id,job_id,opened_at,closed_at,reason')
       .gte('opened_at', start).lt('opened_at', end).order('id').range(from, to).abortSignal(signal), signal),
-    readAll<{ id: string }>((from, to) => db.from('jobs').select('id').not('claim_id', 'is', null)
+    readAll<{ id: string; phase: string; finished_at: string | null }>((from, to) => db.from('jobs').select('id,phase,finished_at').not('claim_id', 'is', null)
       .order('id').range(from, to).abortSignal(signal), signal),
   ])
   const ofClaim = new Set(claimJobs.map(job => job.id))
+  const claimsDone = claimJobs.filter(job => job.phase === 'done' && inWindow(job.finished_at, window)).length
   const delays = allDelays.filter(report => !ofClaim.has(report.job_id))
   const periodIssues = allIssues.filter(issue => !ofClaim.has(issue.job_id))
 
@@ -81,5 +83,5 @@ export async function loadReport(window: ReportWindow, signal: AbortSignal): Pro
     for (const issue of jobIssues) issues.set(issue.id, issue)
   }
 
-  return { jobs, visits, issues: [...issues.values()], firstPieces, qc, samples, delays, stations, routes, reasonCodes }
+  return { jobs, visits, issues: [...issues.values()], firstPieces, qc, samples, delays, stations, routes, reasonCodes, claimJobs: claimsDone }
 }
