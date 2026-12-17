@@ -7,7 +7,14 @@ const SCOPES: readonly CostScope[] = ['done', 'active', 'cancelled']
 const DAYS: readonly Period[] = ['7', '30', '90']
 
 const params = (hash: string) => new URLSearchParams(hash.split('?')[1] ?? '')
-export const isCostTab = (hash: string) => hash.split('?')[0] === '#/reports' && params(hash).get('tab') === 'costs'
+export type ReportTab = 'production' | 'costs' | 'claims'
+export function reportTab(hash: string): ReportTab {
+  const tab = hash.split('?')[0] === '#/reports' ? params(hash).get('tab') : null
+  return tab === 'costs' || tab === 'claims' ? tab : 'production'
+}
+export const CLAIM_PERIODS = [['30', '30 วัน'], ['90', '90 วัน'], ['12m', '12 เดือน']] as const
+export type ClaimPeriod = typeof CLAIM_PERIODS[number][0]
+export const readClaimPeriod = (hash: string): ClaimPeriod => CLAIM_PERIODS.find(([p]) => p === params(hash).get('days'))?.[0] ?? '90'
 
 export function readCostView(hash: string): CostView {
   const q = params(hash)

@@ -103,9 +103,9 @@ function CostList({ list, view, fileKey, onOpen }: {
     <>
       <section aria-label="สรุปค่าใช้จ่าย" className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
         <div className="col-span-2 grid sm:col-span-1"><ReportTile icon={IconCalculator} tone="brand" label="ค่าใช้จ่ายรวม (บาท)" value={baht(totals.total)}
-          note={incomplete ? `อย่างน้อยเท่านี้ · ${incomplete} งานยังไม่มีราคาครบ` : `จาก ${totals.jobs} งาน`} /></div>
+          note={`${incomplete ? `อย่างน้อยเท่านี้ · ${incomplete} งานยังไม่มีราคาครบ` : `จาก ${totals.jobs} งาน`}${totals.claims ? ` · เป็นงานเคลม ${baht(totals.claims)} บาท` : ''}`} /></div>
         <ReportTile icon={IconChart} tone="brand" label="เฉลี่ยต่อชิ้น (บาท)" value={totals.average === null ? '—' : pieceText(totals.average)}
-          note={totals.averageJobs ? `จาก ${totals.averageJobs} งานที่ราคาครบ · ไม่รวมงาน Develop งานที่แบ่งใบ งานยกเลิก และงานที่รอนับหลังตัด` : 'ยังไม่มีงานที่ราคาครบ'} />
+          note={totals.averageJobs ? `จาก ${totals.averageJobs} งานที่ราคาครบ · ไม่รวมงาน Develop งานเคลม งานที่แบ่งใบ งานยกเลิก และงานที่รอนับหลังตัด` : 'ยังไม่มีงานที่ราคาครบ'} />
         <ReportTile icon={IconAlertCircle} tone={incomplete ? 'warn' : 'ok'} label="งานที่ราคายังไม่ครบ" value={`${incomplete} จาก ${totals.jobs}`}
           note={[totals.partial && `ขาดบางราคา ${totals.partial}`, totals.none && `ยังไม่มีข้อมูล ${totals.none}`, totals.repeated && `อาจนับซ้ำ ${totals.repeated}`].filter(Boolean).join(' · ') || 'ครบทุกงาน'} />
       </section>

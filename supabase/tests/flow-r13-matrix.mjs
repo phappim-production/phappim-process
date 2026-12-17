@@ -251,6 +251,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       void_job_expense: [['owner', 'admin', 'buyer'], [expense, reason]],
       job_cost_gaps: [['owner', 'admin', 'buyer', 'manager'], [queued]],
       job_costs: [['owner', 'manager'], ['active']],
+      claim_report: [['owner', 'manager'], ['2026-01-01', '2026-12-31']],
     }
     const probes = [...Object.keys(roster), 'anon']
     const discrepancies = []
@@ -278,7 +279,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 113)
+    assert.equal(result.length, 114)
     assert.deepEqual(discrepancies.filter(item => item.actor === 'buyer'), [])
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())

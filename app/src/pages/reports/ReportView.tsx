@@ -23,12 +23,13 @@ function duration(ms: number | null) {
 
 export function ReportView({ data }: { data: ReportMetrics }) {
   const { summary, samples } = data
+  const apart = [summary.develop > 0 && `งาน Develop ${integer.format(summary.develop)} งาน`, summary.claimJobs > 0 && `งานเคลม ${integer.format(summary.claimJobs)} งาน`].filter(Boolean)
 
   return (
     <>
       <section aria-label="สรุปงานเสร็จ" className="grid min-w-0 grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 2xl:grid-cols-5">
         <ReportTile icon={IconCheck} label="งานเสร็จ" value={integer.format(summary.finished)} tone="brand"
-          note={summary.develop ? `ไม่รวมงาน Develop ${integer.format(summary.develop)} งาน (นับแยก)` : 'งานผลิต'} />
+          note={apart.length ? `ไม่รวม${apart.join(' และ')} (นับแยก)` : 'งานผลิต'} />
         <ReportTile icon={IconChart} label="เสร็จทันกำหนด" value={percent(summary.onTimePct)}
           note={summary.finished ? `${integer.format(summary.onTime)} จาก ${integer.format(summary.finished)} งาน` : 'ยังไม่มีงานเสร็จ'}
           tone={summary.onTimePct === 100 ? 'ok' : summary.onTimePct === 0 ? 'danger' : 'brand'} />

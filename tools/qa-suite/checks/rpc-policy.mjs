@@ -44,6 +44,7 @@ export const RPC_POLICY = {
   void_job_expense: { gate: ['admin', 'purchasing', 'manager'] },
   job_cost_gaps: { gate: ['admin', 'purchasing', 'manager'] },
   job_costs: { gate: ['manager'] },
+  claim_report: { gate: ['manager'] },
 
   issue_purchase_order: { gate: ['admin', 'production'] },
   update_purchase_order: { gate: ['admin', 'production'] },

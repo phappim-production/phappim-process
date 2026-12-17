@@ -3,7 +3,8 @@ import { canSeeJobCosts, type EmployeeRole } from '../../auth/access'
 import { secondaryBtn } from '../../components/Dialog'
 import { Card, ViewSwitch } from '../../components/ui'
 import { IconChart } from '../../components/icons'
-import { isCostTab } from './costView'
+import { ClaimReportView } from './ClaimReportView'
+import { reportTab, type ReportTab } from './costView'
 import { loadReport } from './data'
 import { reportMetrics, reportWindow, type Period, type ReportMetrics, type ReportWindow } from './metrics'
 import { formatReportDate } from './format'
@@ -19,16 +20,20 @@ type LoadState =
   | { status: 'ready'; metrics: ReportMetrics }
   | { status: 'error'; message: string }
 
-type Tab = 'production' | 'costs'
-const tabs: readonly (readonly [Tab, string])[] = [['production', 'การผลิต'], ['costs', 'ค่าใช้จ่ายต่องาน']]
+const tabs: readonly (readonly [ReportTab, string])[] = [['production', 'การผลิต'], ['costs', 'ค่าใช้จ่ายต่องาน'], ['claims', 'เคลม']]
+const HEAD: Record<ReportTab, readonly [string, string]> = {
+  production: ['รายงานการผลิต', 'กำหนดส่ง เวลาต่อสถานี และสาเหตุงานล่าช้า'],
+  costs: ['ค่าใช้จ่ายต่องาน', 'เงินที่จ่ายเพื่องานนั้นโดยตรง · ราคาก่อน VAT · ไม่รวมค่าแรงประจำ ค่าไฟ ค่าเครื่อง'],
+  claims: ['รายงานงานเคลม', 'เคลมเพราะอะไร มาจากสถานีไหน และเสียเงินไปเท่าไร'],
+}
 
 export default function ReportPage({ role }: { role: EmployeeRole }) {
   const [period, setPeriod] = useState<Period>('30')
   const seesCosts = canSeeJobCosts(role)
-  const [tab, setTab] = useState<Tab>(() => seesCosts && isCostTab(window.location.hash) ? 'costs' : 'production')
+  const [tab, setTab] = useState<ReportTab>(() => seesCosts ? reportTab(window.location.hash) : 'production')
 
   useEffect(() => {
-    const onHash = () => setTab(seesCosts && isCostTab(window.location.hash) ? 'costs' : 'production')
+    const onHash = () => setTab(seesCosts ? reportTab(window.location.hash) : 'production')
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [seesCosts])
@@ -41,17 +46,17 @@ export default function ReportPage({ role }: { role: EmployeeRole }) {
             <IconChart className="size-6" />
           </span>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">{tab === 'costs' ? 'ค่าใช้จ่ายต่องาน' : 'รายงานการผลิต'}</h1>
-            <p className="mt-1 text-muted">{tab === 'costs' ? 'เงินที่จ่ายเพื่องานนั้นโดยตรง · ราคาก่อน VAT · ไม่รวมค่าแรงประจำ ค่าไฟ ค่าเครื่อง' : 'กำหนดส่ง เวลาต่อสถานี และสาเหตุงานล่าช้า'}</p>
+            <h1 className="text-2xl font-bold tracking-tight">{HEAD[tab][0]}</h1>
+            <p className="mt-1 text-muted">{HEAD[tab][1]}</p>
           </div>
         </div>
         {tab === 'production' && <ViewSwitch label="ช่วงรายงาน" value={period} onChange={setPeriod} options={periods} />}
       </header>
       {seesCosts && (
         <ViewSwitch label="รายงาน" variant="sub" value={tab} options={tabs}
-          onChange={next => { window.location.hash = next === 'costs' ? '#/reports?tab=costs' : '#/reports' }} />
+          onChange={next => { window.location.hash = next === 'production' ? '#/reports' : `#/reports?tab=${next}` }} />
       )}
-      {tab === 'costs' ? <JobCostReport /> : <PeriodReport key={period} period={period} />}
+      {tab === 'costs' ? <JobCostReport /> : tab === 'claims' ? <ClaimReportView /> : <PeriodReport key={period} period={period} />}
     </div>
   )
 }

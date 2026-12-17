@@ -23,7 +23,7 @@ describe('ยอดของงาน', () => {
   it('งานเคลมนับเงินแต่ไม่คิดต่อชิ้น และ CSV บอกว่าเป็นงานเคลม', () => {
     const claim = job([line({ amount: 300 })], { id: 'k', no: 'SC790001-C1', qty: 3 })
     expect(claim.perPiece).toBeNull()
-    expect(costTotals([job([line({ amount: 1000 })]), claim])).toMatchObject({ total: 1300, average: 10, averageJobs: 1 })
+    expect(costTotals([job([line({ amount: 1000 })]), claim])).toMatchObject({ total: 1300, average: 10, averageJobs: 1, claims: 300 })
     const [head, row] = jobsCsv([claim]).replace('\uFEFF', '').split('\r\n').map(r => r.split(','))
     expect(row[head.indexOf('งานเคลม')]).toBe('ใช่')
   })
@@ -58,7 +58,7 @@ describe('งานที่แบ่งใบ', () => {
     const part = job([line({ amount: 100 })], { id: 'p', qty: 40, split_from: 'SC1' })
     const other = job([line({ amount: 500 })], { id: 'o', qty: 100 })
     expect([whole.perPiece, part.perPiece, other.perPiece]).toEqual([null, null, 5])
-    expect(costTotals([whole, part, other])).toMatchObject({ total: 1600, average: 5, averageJobs: 1 })
+    expect(costTotals([whole, part, other])).toMatchObject({ total: 1600, average: 5, averageJobs: 1, claims: 0 })
     expect(jobsCsv([whole])).toContain('SC1-2')
   })
 })
@@ -118,7 +118,7 @@ describe('สรุปรวมและรายการงาน', () => {
   const develop = job([line({ amount: 900 })], { id: '4', no: 'SC4', qty: 1, develop: true })
   const list = [full, partial, none, develop]
   it('ต่อชิ้นเฉลี่ยเฉพาะงานผลิตที่ราคาครบ · ยอดรวมนับทุกงาน', () => {
-    expect(costTotals(list)).toEqual({ jobs: 4, total: 6900, partial: 1, none: 1, repeated: 0, average: 10, averageJobs: 1 })
+    expect(costTotals(list)).toEqual({ jobs: 4, total: 6900, partial: 1, none: 1, repeated: 0, average: 10, averageJobs: 1, claims: 0 })
     expect(costTotals([partial, none]).average).toBeNull()
   })
   it('เรียงสามแบบ', () => {

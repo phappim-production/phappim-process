@@ -108,7 +108,7 @@ export const pieceText = (n: number) => baht(Math.round(n * 100) / 100)
 
 export type CostTotals = {
   jobs: number; total: number; partial: number; none: number; repeated: number
-  average: number | null; averageJobs: number
+  average: number | null; averageJobs: number; claims: number
 }
 
 // เฉลี่ยเฉพาะงานที่ราคาครบ ไม่อย่างนั้นงานที่ยังไม่ใส่ราคาจะดึงให้ดูถูกกว่าจริง
@@ -120,6 +120,7 @@ export function costTotals(list: readonly JobCostSummary[]): CostTotals {
     partial: list.filter(s => s.status === 'partial').length, none: list.filter(s => s.status === 'none').length,
     repeated: list.filter(s => s.repeated.size > 0).length,
     average: pieces ? full.reduce((n, s) => n + s.total, 0) / pieces : null, averageJobs: full.length,
+    claims: list.filter(s => isClaimNo(s.job.no)).reduce((n, s) => n + satang(s.total), 0) / 100,
   }
 }
 

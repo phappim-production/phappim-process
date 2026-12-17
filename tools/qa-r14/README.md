@@ -88,6 +88,10 @@
   ```powershell
   node tools/qa-r14/qa-slip.mjs
   ```
+- รายงานงานเคลม (สรุป · สถานี · อาการ · รายเดือน · เงิน · บทบาทที่ไม่เกี่ยว · 375 / 768 / 1440 px):
+  ```powershell
+  node tools/qa-r14/qa-claim-report.mjs
+  ```
 - งานเคลมทั้งขั้นตอน (รับ → QC ตรวจ → ผู้บริหารตัดสิน → สถานี → ส่งคืน · ไม่รับ · ผลิตใหม่ · ไทย/พม่า · บทบาทที่ไม่เกี่ยว · 375 / 768 / 1440 px):
   ```powershell
   node tools/qa-r14/qa-claims.mjs
