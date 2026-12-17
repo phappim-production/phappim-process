@@ -5,6 +5,7 @@ import { jobSizeQty, normalizePatternData, type CutQty, type PatternRow } from '
 import type { Fabric } from '../proto/patternImport'
 import { rpc, type RpcResult } from './useFactoryData'
 import { thaiError } from './live'
+import { isClaimNo } from './claims'
 
 export type CutOrder = {
   seq: number; patternName: string; patternVersion: number; qty: CutQty; fabrics: Partial<Record<Fabric, string>>
@@ -62,7 +63,7 @@ export async function loadCutOrderPage(jobId: string): Promise<{ job: CutJob | n
   return {
     job: j && spec && {
       id: j.id, no: j.confirmation_no, customer: j.customer_name, jobName: j.job_name, qty: j.qty, unit: j.unit, due: j.due_date, phase: j.phase,
-      product: j.product_type_code, sizeQty: jobSizeQty(spec.qty, spec.otherSizes), fabric: spec.fabric,
+      product: j.product_type_code, sizeQty: isClaimNo(j.confirmation_no) ? {} : jobSizeQty(spec.qty, spec.otherSizes), fabric: spec.fabric,
     },
     orders: ((orders.data ?? []) as CutOrderDbRow[]).map(toCutOrder),
   }

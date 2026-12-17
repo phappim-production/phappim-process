@@ -32,7 +32,7 @@ function Thumb({ pic, size }: { pic: Pic | undefined; size: string }) {
 }
 
 // แสดงเมื่องานมีหลายแบบ หรือมีรูปมากกว่า 1 รูป · งานแบบเดียวรูปเดียวดูจากรูปด้านบนพอ
-export function JobVariants({ job }: { job: Pick<Job, 'id' | 'unit'> & Partial<Pick<Job, 'qty' | 'mockup'>> }) {
+export function JobVariants({ job, original }: { job: Pick<Job, 'id' | 'unit'> & Partial<Pick<Job, 'qty' | 'mockup'>>; original?: boolean }) {
   const t = useT()
   const [data, setData] = useState<Loaded | 'error' | null>(null)
   useEffect(() => {
@@ -50,17 +50,17 @@ export function JobVariants({ job }: { job: Pick<Job, 'id' | 'unit'> & Partial<P
     <div className="grid gap-4 rounded-2xl border border-line bg-card p-4 shadow-card">
       {variants.length > 0 && (
         <section>
-          <h3 className="mb-2 font-semibold"><Tr inline th="แบบในงานนี้ ({n} แบบ)" vars={{ n: variants.length }} /></h3>
+          <h3 className="mb-2 font-semibold"><Tr inline th={original ? 'แบบของงานเดิม ({n} แบบ)' : 'แบบในงานนี้ ({n} แบบ)'} vars={{ n: variants.length }} /></h3>
           <ul className="divide-y divide-line">
             {variants.map((v, i) => (
               <li key={i} className="flex items-center gap-3 py-2">
                 <Thumb pic={v.img ? pics[v.img - 1] : undefined} size="size-16" />
                 <div className="min-w-0 flex-1">
                   <p className="break-words font-semibold">{[v.name, v.color].filter(Boolean).join(' · ') || t('แบบที่ {n}', { n: i + 1 })}</p>
-                  {v.sizes && <p className="break-words text-muted">{v.sizes}</p>}
+                  {v.sizes && !original && <p className="break-words text-muted">{v.sizes}</p>}
                   {v.img && <p className="text-muted">{t('รูป {n}', { n: v.img })}</p>}
                 </div>
-                {v.qty > 0
+                {original ? null : v.qty > 0
                   ? <span className="shrink-0 font-bold">{v.estimated && `${t('ประมาณ')} `}{v.qty.toLocaleString('th-TH')} {t(job.unit)}</span>
                   : <span className="shrink-0 text-muted">{t('นับหลังตัด')}</span>}
               </li>

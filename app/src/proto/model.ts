@@ -1,4 +1,5 @@
 
+import type { JobClaim } from '../data/claims.ts'
 import type { SampleSpec } from './sampleSpec.ts'
 
 export type StationCode = 'outside' | 'print' | 'press' | 'cut' | 'dtf_press' | 'emb' | 'sew' | 'qc_pack'
@@ -117,6 +118,7 @@ export type Job = {
   specSheet?: { id: string; rev: number; acked: StationCode[] }
   photos?: PhotoGate         // ไม่มี = รอบนี้ไม่ต้องส่งรูป (ยังไม่เปิดใช้ หรือเริ่มก่อนเปิดใช้)
   revision?: JobRevision     // ไม่มี = ใบยืนยันยังไม่เคยแก้หลังรับงาน
+  claim?: JobClaim           // งานแก้หรือผลิตใหม่จากใบเคลม
 }
 
 export type JobRevision = { rev: number; at: Date; by: string | null; fields: string[]; summary: string[]; eventId: number; acked: StationCode[] }

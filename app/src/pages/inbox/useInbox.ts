@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { thaiError } from '../../data/live'
 import { rpc } from '../../data/useFactoryData'
-import { developIdOf, type InboxItem, type InboxKind } from './format'
+import { claimIdOf, developIdOf, type InboxItem, type InboxKind } from './format'
 
 type MessageRow = {
   id: number
@@ -52,6 +52,7 @@ async function loadInbox(): Promise<InboxItem[]> {
     kind: m.kind,
     jobId: m.job_id,
     developId: developIdOf(m.dedupe_key),
+    claimId: claimIdOf(m.dedupe_key),
     title: m.title,
     body: m.body,
     createdAt: new Date(m.created_at),

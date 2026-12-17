@@ -27,11 +27,11 @@ it('แถบเมนูล่างบนมือถือไม่เกิ�
 })
 
 it('เมนูตามบทบาท', () => {
-  expect(names('manager')).toEqual(['ภาพรวมการผลิต', 'ใบงานทั้งหมด', 'ทุกสถานี', 'รายการรออนุมัติ', 'รายงาน', 'กำหนดส่งลูกค้า', 'สต็อกวัตถุดิบ', 'ใบจัดซื้อ', 'งาน R&D', 'กล่องจดหมาย'])
-  expect(names('admin')).toEqual(['ภาพรวมใบงาน', 'กำหนดส่งลูกค้า', 'จัดการใบงาน', 'ติดตามสถานี', 'คิวการผลิต', 'รายงาน', 'สต็อกวัตถุดิบ', 'ใบจัดซื้อ', 'งาน R&D', 'คลังแพทเทิร์น', 'กล่องจดหมาย'])
-  expect(names('production')).toEqual(['ภาพรวมแผนก', 'คิวงาน', 'สถานีที่ดูแล', 'ปัญหา / งานแก้', 'รายงานแผนก', 'กำหนดส่งลูกค้า', 'สต็อกวัตถุดิบ', 'ใบจัดซื้อ', 'งาน R&D', 'คลังแพทเทิร์น', 'กล่องจดหมาย'])
+  expect(names('manager')).toEqual(['ภาพรวมการผลิต', 'ใบงานทั้งหมด', 'ทุกสถานี', 'รายการรออนุมัติ', 'งานเคลม', 'รายงาน', 'กำหนดส่งลูกค้า', 'สต็อกวัตถุดิบ', 'ใบจัดซื้อ', 'งาน R&D', 'กล่องจดหมาย'])
+  expect(names('admin')).toEqual(['ภาพรวมใบงาน', 'กำหนดส่งลูกค้า', 'จัดการใบงาน', 'ติดตามสถานี', 'งานเคลม', 'คิวการผลิต', 'รายงาน', 'สต็อกวัตถุดิบ', 'ใบจัดซื้อ', 'งาน R&D', 'คลังแพทเทิร์น', 'กล่องจดหมาย'])
+  expect(names('production')).toEqual(['ภาพรวมแผนก', 'คิวงาน', 'สถานีที่ดูแล', 'ปัญหา / งานแก้', 'รายงานแผนก', 'กำหนดส่งลูกค้า', 'งานเคลม', 'สต็อกวัตถุดิบ', 'ใบจัดซื้อ', 'งาน R&D', 'คลังแพทเทิร์น', 'กล่องจดหมาย'])
   expect(names('supervisor')).toEqual(names('production'))
-  expect(names('qc')).toEqual(['งานของฉัน', 'คิวงานสถานี', 'ประวัติการทำงาน', 'รายงานปัญหา', 'สต็อกวัตถุดิบ', 'กล่องจดหมาย'])
+  expect(names('qc')).toEqual(['งานของฉัน', 'คิวงานสถานี', 'งานเคลม', 'สต็อกวัตถุดิบ', 'ประวัติการทำงาน', 'รายงานปัญหา', 'กล่องจดหมาย'])
   expect(names('staff')).toEqual(['งานของฉัน', 'คิวงานสถานี', 'ประวัติการทำงาน', 'รายงานปัญหา', 'กล่องจดหมาย'])
   expect(roleMenu('owner')[0].items.map(i => i.name)).toEqual(['ภาพรวมระบบ', 'ผู้ใช้งาน', 'บทบาทและสิทธิ์', 'จับคู่สถานี', 'บันทึกการเปลี่ยนแปลง', 'ตั้งค่าระบบ'])
 })
@@ -107,10 +107,21 @@ it('สต็อกวัตถุดิบ: พนักงานสถาน�
 it('จัดซื้อ: เมนูใบจัดซื้อ สต็อก กล่องจดหมาย · เปิดหน้าโรงงานอื่นไม่ได้ · ลิงก์ #/ ไปใบจัดซื้อ', () => {
   expect(names('purchasing')).toEqual(['ใบจัดซื้อ', 'สต็อกวัตถุดิบ', 'กล่องจดหมาย'])
   expect(routeOf('#/purchase')).toEqual({ page: 'purchase' })
-  for (const page of ['overview', 'board', 'issues', 'report', 'history', 'queueAll', 'dept', 'reports', 'deliveries', 'develop', 'patterns', 'cutOrder', 'mockup', 'artwork', 'placement'] as const) {
+  for (const page of ['overview', 'board', 'issues', 'report', 'history', 'queueAll', 'dept', 'reports', 'deliveries', 'develop', 'patterns', 'cutOrder', 'mockup', 'artwork', 'placement', 'claims'] as const) {
     expect(canOpenPage('purchasing', page), page).toBe(false)
   }
   expect(ROLES.filter(r => canOpenPage(r, 'purchase')).sort()).toEqual(['admin', 'manager', 'owner', 'production', 'purchasing', 'supervisor'])
   expect(routeOf('#/expenses')).toEqual({ page: 'expenses' })
   expect(ROLES.filter(r => canOpenPage(r, 'expenses')).sort()).toEqual(['admin', 'manager', 'owner', 'purchasing'])
+})
+
+it('งานเคลม: QC และพนักงานที่จับคู่ QC + Packing เห็นในแถบล่าง · พนักงานสถานีอื่นและจัดซื้อเปิดไม่ได้', () => {
+  expect(routeOf('#/claims')).toEqual({ page: 'claims' })
+  expect(ROLES.filter(r => !canOpenPage(r, 'claims')).sort()).toEqual(['purchasing', 'staff'])
+  expect(canOpenPage('staff', 'claims', ['sew', 'qc_pack'])).toBe(true)
+  expect(canOpenPage('staff', 'claims', ['sew'])).toBe(false)
+  const shown = (role: EmployeeRole, stations: string[] = []) => bottomBar(roleMenu(role, stations), '#/mine').shown.map(i => i.hash)
+  expect(shown('qc')).toContain('#/claims')
+  expect(shown('staff', ['qc_pack'])).toContain('#/claims')
+  expect(roleMenu('staff', ['sew']).flatMap(g => g.items).some(i => i.hash === '#/claims')).toBe(false)
 })

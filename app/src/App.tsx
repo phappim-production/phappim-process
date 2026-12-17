@@ -21,7 +21,7 @@ import { useWakeLock } from './lib/wakeLock'
 import { useFormRelink } from './data/formRelink'
 import {
   IconChart, IconClipboard, IconClock, IconColumns, IconFactory, IconFlag, IconGauge, IconInbox, IconLayers, IconList, IconShield,
-  IconBook, IconPackage, IconSliders, IconScissors, IconSparkles, IconCart, IconTruck, IconUser, IconUsers,
+  IconBook, IconPackage, IconSliders, IconScissors, IconSparkles, IconCart, IconReturn, IconTruck, IconUser, IconUsers,
 } from './components/icons'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -36,6 +36,7 @@ const PatternsPage = lazy(() => import('./pages/patterns/PatternsPage'))
 const CutOrderPage = lazy(() => import('./pages/cut-order/CutOrderPage'))
 const DevelopPage = lazy(() => import('./pages/develop/DevelopPage'))
 const PurchasePage = lazy(() => import('./pages/purchase/PurchasePage'))
+const ClaimsPage = lazy(() => import('./pages/claims/ClaimsPage'))
 const ExpensesPage = lazy(() => import('./pages/expenses/ExpensesPage'))
 const AuditPage = lazy(() => import('./pages/admin').then(m => ({ default: m.AuditPage })))
 const RolesPage = lazy(() => import('./pages/admin').then(m => ({ default: m.RolesPage })))
@@ -43,7 +44,7 @@ const SystemOverviewPage = lazy(() => import('./pages/admin').then(m => ({ defau
 
 const MENU_ICON: Record<MenuIcon, ComponentType<{ className?: string }>> = {
   gauge: IconGauge, list: IconList, columns: IconColumns, chart: IconChart, queue: IconLayers, users: IconUsers,
-  sliders: IconSliders, inbox: IconInbox, flag: IconFlag, clock: IconClock, shield: IconShield, pin: IconFactory, log: IconClipboard, truck: IconTruck, box: IconPackage, spark: IconSparkles, scissors: IconScissors, cart: IconCart,
+  sliders: IconSliders, inbox: IconInbox, flag: IconFlag, clock: IconClock, shield: IconShield, pin: IconFactory, log: IconClipboard, truck: IconTruck, box: IconPackage, spark: IconSparkles, scissors: IconScissors, cart: IconCart, return: IconReturn,
 }
 
 export default function App() {
@@ -60,7 +61,8 @@ function AppContent() {
   const { session, result, retry } = useEmployeeAccount()
   const path = hash.split('?')[0]
   const route = routeOf(path)
-  const labelId = new URLSearchParams(hash.split('?')[1] ?? '').get('id') ?? ''
+  const params = new URLSearchParams(hash.split('?')[1] ?? '')
+  const labelId = params.get('id') ?? ''
 
   if (!isConfigured) {
     return (
@@ -90,13 +92,14 @@ function AppContent() {
     )
   }
 
-  return <Workspace key={session.user.id} path={path} route={route} labelId={labelId} profile={result.profile} email={session.user.email} userId={session.user.id} />
+  return <Workspace key={session.user.id} path={path} route={route} labelId={labelId} newFor={params.get('new')} profile={result.profile} email={session.user.email} userId={session.user.id} />
 }
 
 type WorkspaceProps = {
   path: string
   route: Route
   labelId: string
+  newFor: string | null
   profile: { name: string; role: EmployeeRole; section: Section | null; stations: StationCode[] }
   email?: string
   userId: string
@@ -115,7 +118,7 @@ function Workspace(props: WorkspaceProps) {
   )
 }
 
-function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile, email, userId, translated }: WorkspaceProps & { translated: boolean }) {
+function WorkspaceBody({ path: requestedPath, route: requested, labelId, newFor, profile, email, userId, translated }: WorkspaceProps & { translated: boolean }) {
   const t = useT()
   const [today] = useState(() => new Date().toLocaleDateString('th-TH', {
     timeZone: 'Asia/Bangkok', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
@@ -241,6 +244,7 @@ function WorkspaceBody({ path: requestedPath, route: requested, labelId, profile
                 {page === 'patterns' && <PatternsPage role={profile.role} />}
                 {page === 'purchase' && <PurchasePage key={labelId} openId={labelId} role={profile.role} />}
                 {page === 'expenses' && <ExpensesPage key={labelId} openId={labelId} role={profile.role} />}
+                {page === 'claims' && <ClaimsPage openId={labelId} newFor={newFor} role={stockRole(profile.role, profile.stations)} />}
                 {page === 'cutOrder' && <CutOrderPage key={labelId} jobId={labelId} role={profile.role} />}
               </Suspense>
             </main>

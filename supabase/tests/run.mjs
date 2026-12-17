@@ -318,6 +318,8 @@ const { managerPriceTests } = await import('./manager-prices.mjs')
 await managerPriceTests({ db, ok })
 const { costCheckTests } = await import('./cost-checks.mjs')
 await costCheckTests({ db, ok })
+const { jobClaimTests } = await import('./job-claims.mjs')
+await jobClaimTests({ db, ok })
 
 // ---- เดินงานครบทุกเส้นทางด้วยค่าตั้งค่าเดียวกับระบบจริง (ธุรกรรมเดียว · rollback ตอนจบ) ----
 const { flowR8Tests } = await import('./flow-r8.mjs')

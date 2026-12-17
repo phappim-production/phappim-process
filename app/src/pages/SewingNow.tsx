@@ -11,6 +11,8 @@ import { StationMaterials } from './StationMaterials'
 import { photoBlock } from '../data/stationPhotos'
 import { needsRevisionAck } from '../data/revisions'
 import { qtyText } from '../data/cutCount'
+import { ClaimNote, ClaimPill } from '../components/ClaimTag'
+import { sentBackByQc } from '../data/claims'
 
 type Result = { ok: true; text: string } | { ok: false; reason: string }
 export type SewActions = {
@@ -82,7 +84,8 @@ export function SewingNow({ jobs, machines, now, onOpen, actions, needs = {}, sh
                     <b>{job.no}</b>
                     <Pill tone={held ? 'danger' : 'info'} dot>{held ? 'พักงาน' : 'กำลังเย็บ'}</Pill>
                     {job.phase === 'sample' && <Pill tone="neutral">ตัวอย่าง</Pill>}
-                    {job.rework && <Pill tone="danger">งานแก้</Pill>}
+                    {job.claim && <ClaimPill />}
+                    {sentBackByQc(job) && <Pill tone="danger">งานแก้</Pill>}
                     <span className="text-sm"><DueLabel job={job} now={now} /></span>
                   </span>
                   <span className="block text-sm text-muted">{job.customer} · {job.product} {qtyText(job)}</span>
@@ -92,6 +95,7 @@ export function SewingNow({ jobs, machines, now, onOpen, actions, needs = {}, sh
                     : report && <span className="block break-words text-sm text-muted">รายงานล่าสุด: {report.reason}</span>}
                   </span>
                 </button>
+                {job.claim && <div className="sm:col-span-2"><ClaimNote job={job} /></div>}
                 {!held && job.photos && (
                   <StationPhotoPanel job={job} gate={job.photos} canSend={!!actions} now={now}
                     send={async (fn, args) => {

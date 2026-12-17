@@ -1,5 +1,6 @@
 // pure function ทั้งหมด จึงทดสอบได้โดยไม่ต้องต่อฐานข้อมูล
 import type { Tone } from '../components/tone.ts'
+import { ADVICE_NAME, DECISION_NAME, GOODS_NAME, SYMPTOM_NAME } from './claims.ts'
 import { spaced } from '../proto/format.ts'
 import { ROUTES, type RouteCode } from '../proto/model.ts'
 import { thai, word, type When, type Word } from '../i18n/word.ts'
@@ -41,6 +42,7 @@ const date = (v: unknown): When | string => {
   return Number.isNaN(at.getTime()) ? s : { at, time: s.length > 10 }
 }
 
+const label = (names: Record<string, string>, v: unknown): Word | undefined => free(names[str(v)] ?? str(v))
 const free = (text: string): Word | undefined => (text ? { th: text } : undefined)
 const stockUnit = (unit: unknown): Word => ({ th: unit === 'เมตร' || unit === 'ใบ' ? unit : 'หลา' })
 const joined = (...parts: (Word | false | '' | undefined)[]): Word | undefined => {
@@ -67,7 +69,24 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
   const at: Word | string = st ? { th: ' ที่{station}', vars: { station: { th: st } } } : ''
   const reason = free(str(p.reason))
   switch (e.type) {
+    case 'claim_opened':
+      return { title: word('รับเคลม {no}', { no: str(p.claim) }), tone: 'warn',
+        detail: joined(word('{qty} {unit}', { qty: num(p.qty), unit: u }), ...(Array.isArray(p.symptoms) ? p.symptoms : []).map(s => label(SYMPTOM_NAME, s)), label(GOODS_NAME, p.goods)) }
+    case 'claim_inspected':
+      return { title: word('QC ตรวจงานเคลม {no}', { no: str(p.claim) }), tone: 'info',
+        detail: joined(word('เสียจริง {n} {unit}', { n: num(p.defective), unit: u }), label(ADVICE_NAME, p.advice),
+          p.source ? word('สถานีต้นเหตุ: {station}', { station: { th: n.station(str(p.source)) } }) : undefined) }
+    case 'claim_decided':
+      return { title: word('ตัดสินงานเคลม {no}: {what}', { no: str(p.claim), what: label(DECISION_NAME, p.decision) ?? '' }), tone: p.decision === 'reject' ? 'warn' : 'ok',
+        detail: joined(p.decision !== 'reject' && word('{qty} {unit}', { qty: num(p.qty), unit: u }), p.promised ? word('รับปากส่งคืน {at}', { at: date(p.promised) }) : undefined, reason) }
+    case 'claim_returned': return { title: word('ส่งคืนลูกค้าแล้ว {no}', { no: str(p.claim) }), detail: joined(Number(p.qty) > 0 && word('{qty} {unit}', { qty: num(p.qty), unit: u }), free(str(p.note))), tone: 'ok' }
+    case 'claim_date_changed': return { title: word('เปลี่ยนวันรับปากส่งคืน {no}', { no: str(p.claim) }), tone: 'warn', detail: joined(word('{from} → {at}', { from: date(p.from), at: date(p.to) }), reason) }
+    case 'claim_qty_reduced': return { title: word('ลดจำนวนงานเคลม {no}', { no: str(p.claim) }), tone: 'warn', detail: joined(word('{from} → {to} {unit}', { from: num(p.from), to: num(p.to), unit: u }), reason) }
+    case 'claim_return_undone': return { title: word('ยกเลิกการส่งคืน {no}', { no: str(p.claim) }), detail: reason, tone: 'warn' }
+    case 'claim_cancelled': return { title: word('ยกเลิกใบเคลม {no}', { no: str(p.claim) }), detail: reason, tone: 'warn' }
     case 'received':
+      if (p.claim) return { title: word('เปิดงานผลิตจากใบเคลม {no}', { no: str(p.claim) }), tone: 'brand',
+        detail: joined(word('งานเดิม {no}', { no: str(p.claim_of) }), word('{qty} {unit}', { qty: num(p.qty), unit: u })) }
       return {
         title: word('รับงานเข้าโรงงาน'), tone: 'brand',
         detail: joined(p.count_after_cut === true
@@ -106,6 +125,7 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
       return { title: word('ยกเลิกคืนวัตถุดิบ: {item}', { item: str(p.item) }), tone: 'warn',
         detail: joined(word('{qty} {unit}', { qty: num(p.qty), unit: stockUnit(p.unit) }), reason) }
     case 'released':
+      if (p.claim && e.station_code) return { title: word('เข้าคิวแก้ที่สถานี{station}', { station: { th: st } }), detail: word('งานเคลม {no}', { no: str(p.claim) }), tone: 'ok' }
       if (p.manual === true && p.outsource === true) return {
         title: word('ปล่อยเข้าไลน์การผลิต'), tone: 'ok',
         detail: word('ส่งออกบริษัทภายนอก · ไม่ต้องเช็ควัตถุดิบ'),

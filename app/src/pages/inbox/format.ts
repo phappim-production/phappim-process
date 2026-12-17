@@ -30,12 +30,17 @@ export type InboxKind =
   | 'po_new'
   | 'po_late'
   | 'po_cancelled'
+  | 'claim_new'
+  | 'claim_inspected'
+  | 'claim_decided'
+  | 'claim_ready'
 
 export type InboxItem = {
   id: number
   kind: InboxKind
   jobId: string | null
   developId: number | null
+  claimId: number | null
   title: string
   body: string
   createdAt: Date
@@ -44,6 +49,11 @@ export type InboxItem = {
 
 export function developIdOf(dedupeKey: string | null): number | null {
   const m = /^dev:(?:new|done):(\d+)$/.exec(dedupeKey ?? '')
+  return m ? Number(m[1]) : null
+}
+
+export function claimIdOf(dedupeKey: string | null): number | null {
+  const m = /^claim:(?:new|inspected|decided|ready):(\d+)(?::|$)/.exec(dedupeKey ?? '')
   return m ? Number(m[1]) : null
 }
 
@@ -91,6 +101,10 @@ export const KIND_LABELS: Record<InboxKind, string> = {
   po_new: 'ใบจัดซื้อใหม่',
   po_late: 'ของยังไม่ถึง',
   po_cancelled: 'ยกเลิกใบจัดซื้อ',
+  claim_new: 'งานเคลมใหม่',
+  claim_inspected: 'งานเคลมรอตัดสิน',
+  claim_decided: 'ผลตัดสินงานเคลม',
+  claim_ready: 'งานเคลมพร้อมส่งคืน',
 }
 
 export function kindTone(kind: InboxKind): Tone {

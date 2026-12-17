@@ -42,6 +42,9 @@ begin
 
   -- 1. งานทดสอบ
   alter table public.events disable trigger events_append_only;
+  update public.jobs set claim_id = null where confirmation_no like 'TEST-%' and claim_id is not null;
+  delete from public.job_claim_photos p using public.job_claims c where c.id = p.claim_id and c.claim_no like 'TEST-%';
+  delete from public.job_claims where claim_no like 'TEST-%';
   delete from public.jobs where confirmation_no like 'TEST-%';
   alter table public.events enable trigger events_append_only;
 
@@ -79,7 +82,11 @@ begin
             or exists (select 1 from public.confirmation_drafts d where d.data -> 'mockups' @> jsonb_build_array(jsonb_build_object('path', f.path)))
             or exists (select 1 from public.jobs j where f.path in (j.customer_signature_path, j.approver_signature_path))
             or exists (select 1 from public.job_material_photos m where m.path = f.path)
-            or exists (select 1 from public.stock_move_photos s where s.path = f.path)))
+            or exists (select 1 from public.stock_move_photos s where s.path = f.path)
+            or exists (select 1 from public.job_placements jp where jp.logo_paths @> array[f.path])
+            or exists (select 1 from public.develop_orders o where o.photos @> array[f.path] or o.result_photos @> array[f.path])
+            or exists (select 1 from public.job_expenses e where e.receipt_path = f.path)
+            or exists (select 1 from public.job_claim_photos cp where cp.path = f.path)))
       and not (f.kind = 'station_photos' and exists (select 1 from public.station_checks c where c.photos @> array[f.path]))
     returning f.kind, f.path
   )

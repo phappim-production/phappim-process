@@ -11,6 +11,7 @@ import { shortDate, stageText } from '../proto/format'
 import { qtyText } from '../data/cutCount'
 import { planPill } from '../proto/jobPlan'
 import { thai } from '../i18n/word'
+import { ClaimPill } from '../components/ClaimTag'
 
 type Ship = { delivery?: string; address?: string; time?: string }
 type Filter = 'all' | 'notDone' | 'ready'
@@ -82,6 +83,7 @@ function Row({ item, ship, now, showDate, onOpen }: { item: DeliveryItem; ship?:
         className="grid min-h-12 w-full grid-cols-[minmax(0,1fr)] gap-1 rounded-xl px-3 py-2 text-left hover:bg-paper sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:items-center sm:gap-3 print:grid-cols-[8rem_minmax(0,1fr)_auto] print:py-1">
         <span className="flex flex-wrap items-baseline gap-x-2">
           <b className="text-base">{j.no}</b>
+          {j.claim && <ClaimPill />}
           {(late || showDate) && <span className={`text-sm font-semibold whitespace-nowrap ${late ? 'text-danger' : 'text-muted'}`}>ส่ง {shortDate(j.due)}</span>}
           {ship?.time && <span className="inline-flex items-center gap-1 text-sm font-semibold whitespace-nowrap text-ink"><IconClock className="size-4" />{ship.time} น.</span>}
         </span>

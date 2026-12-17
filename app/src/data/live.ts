@@ -2,6 +2,7 @@
 import { isStationCode, thaiDay, thaiWorkEnd, usesFilm, type OutRequest, type OutRun, type Vendor, type Dept, type Job, type Phase, type RouteCode, type SlaLevel, type StationCode, type StationStatus } from '../proto/model.ts'
 import type { Booking, Machine, MachineStatus, MachineType, Need } from '../proto/sewing.ts'
 import { sampleSpec } from '../proto/sampleSpec.ts'
+import { toJobClaim } from './claims.ts'
 
 export type JobRow = {
   id: string
@@ -40,6 +41,7 @@ export type JobRow = {
   mockup_path?: string | null
   delivered_at?: string | null
   delivery_note?: string | null
+  claim?: unknown
 }
 export type ProductRow = { code: string; name: string }
 export type StationEtaRow = { job_id: string; station_code: string | null; phase: string; payload: { visit?: unknown; finish?: unknown; from?: unknown; reason?: unknown } | null; at: string }
@@ -245,7 +247,7 @@ export function toJobs(rows: JobRow[], products: ProductRow[], reworks: ReworkRo
       since: new Date(r.stage_entered_at),
       sampleRound: r.sample_round,
       needsSample: r.needs_sample ?? true,
-      sample: r.develop_order_id ? undefined : sampleSpec(r, r.develop === true),
+      sample: r.develop_order_id || r.claim ? undefined : sampleSpec(r, r.develop === true),
       develop: r.develop === true,
       materials: Object.fromEntries(DEPTS.map(d => [d, !waiting.has(d)])) as Record<Dept, boolean>,
     }
@@ -264,6 +266,8 @@ export function toJobs(rows: JobRow[], products: ProductRow[], reworks: ReworkRo
     if (r.queue_seq != null) job.queue = Number(r.queue_seq)
     if (r.mockup_path) job.mockup = r.mockup_path
     if (r.delivered_at) job.delivered = { at: new Date(r.delivered_at), note: r.delivery_note ?? '' }
+    const claim = toJobClaim(r.claim)
+    if (claim) job.claim = claim
     const list = reports.get(r.id)
     if (list) job.sewingReports = list
     return job

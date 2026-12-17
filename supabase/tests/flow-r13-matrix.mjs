@@ -63,6 +63,23 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
     const delivered = await receive('MATRIX-DELIVERED', 'cut_only')
     await walk(delivered, ['cut', 'qc_pack'], 'production')
     await rpc('admin', 'mark_delivered', [delivered, reason])
+    await rows("insert into private.file_objects (kind, path, size, content_type) values ('mockups', 'claim-photos/matrix.jpg', 40, 'image/jpeg')")
+    const [today] = await rows("select (now() at time zone 'Asia/Bangkok')::date::text as day")
+    const claimAt = async (no, step) => {
+      const job = await receive(no, 'cut_only')
+      await rows("update public.jobs set phase = 'done', station_seq = null, station_status = null, finished_at = now(), delivered_at = now() where id = $1", [job])
+      const id = await rpc('admin', 'open_claim', [job, today.day, 2, null, ['seam'], null, 'here', ['claim-photos/matrix.jpg']])
+      if (step > 0) await rpc('qc', 'inspect_claim', [id, 2, 2, 'cut', reason, 'fix'])
+      if (step === 1 || step === 2) await rpc('manager', 'decide_claim', step === 1 ? [id, 'fix', 'cut', '2099-01-09'] : [id, 'reject', null, null, reason])
+      return id
+    }
+    const claimNew = await claimAt('MATRIX-CLAIM-NEW', 0)
+    const claimMade = await claimAt('MATRIX-CLAIM-MADE', 1)
+    const claimReady = await claimAt('MATRIX-CLAIM-READY', 2)
+    const claimSeen = await claimAt('MATRIX-CLAIM-SEEN', 3)
+    const claimBack = await claimAt('MATRIX-CLAIM-BACK', 2)
+    await rpc('admin', 'return_claim', [claimBack])
+    const [{ id: claimJob }] = await rows('select id from public.jobs where claim_id = $1', [claimMade])
     await rows('update public.production_settings set materials_check = true')
     const waiting = await rpc('admin', 'receive_job', intake('MATRIX-MATERIALS', 'plain', false))
     const ready = await rpc('admin', 'receive_job', intake('MATRIX-READY', 'plain', false))
@@ -148,6 +165,14 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       cancel_job: [['owner', 'manager'], [queued, reason]],
       mark_delivered: [admin, [done, reason]],
       undo_delivery: [admin, [delivered, reason]],
+      open_claim: [admin, [delivered, today.day, 1, null, ['seam'], null, 'here', ['claim-photos/matrix.jpg']]],
+      inspect_claim: [['owner', 'qc', 'staffQc'], [claimNew, 1, 1, 'cut', reason, 'fix']],
+      decide_claim: [['owner', 'manager'], [claimSeen, 'fix', 'cut', '2099-01-09']],
+      return_claim: [admin, [claimReady]],
+      undo_claim_return: [admin, [claimBack, reason]],
+      cancel_claim: [admin, [claimNew, reason]],
+      change_claim_date: [['owner', 'manager'], [claimMade, '2099-01-12', reason]],
+      reduce_claim_job: [['owner', 'manager'], [claimJob, 1, reason]],
       start_station: [plant, [queued]],
       finish_station: [plant, [doing, 'cut']],
       open_issue: [[...plant, 'admin', 'qc'], [queued, reason]],
@@ -253,7 +278,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 105)
+    assert.equal(result.length, 113)
     assert.deepEqual(discrepancies.filter(item => item.actor === 'buyer'), [])
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())

@@ -31,21 +31,26 @@ export async function loadReport(window: ReportWindow, signal: AbortSignal): Pro
   const start = new Date(window.start).toISOString()
   const end = new Date(window.end).toISOString()
 
-  const [jobs, stations, routes, reasonCodes, delays, periodIssues] = await Promise.all([
+  const [jobs, stations, routes, reasonCodes, allDelays, allIssues, claimJobs] = await Promise.all([
     readAll<ReportJob>((from, to) => db.from('job_live')
       .select('id,confirmation_no,customer_name,route_code,due_date,created_at,finished_at,needs_sample,develop,sla')
-      .eq('phase', 'done').gte('finished_at', start).lt('finished_at', end).order('id').range(from, to).abortSignal(signal), signal),
+      .eq('phase', 'done').is('claim_id', null).gte('finished_at', start).lt('finished_at', end).order('id').range(from, to).abortSignal(signal), signal),
     readAll<ReportStation>((from, to) => db.from('stations').select('code,name')
       .order('sort').order('code').range(from, to).abortSignal(signal), signal),
     readAll<ReportRouteStep>((from, to) => db.from('route_stations').select('route_code,station_code,seq')
       .order('route_code').order('seq').range(from, to).abortSignal(signal), signal),
     readAll<ReportReason>((from, to) => db.from('reason_codes').select('code,name')
       .order('code').range(from, to).abortSignal(signal), signal),
-    readAll<ReportDelay>((from, to) => db.from('delay_reports').select('at,reasons')
+    readAll<ReportDelay>((from, to) => db.from('delay_reports').select('job_id,at,reasons')
       .gte('at', start).lt('at', end).order('id').range(from, to).abortSignal(signal), signal),
     readAll<ReportIssue>((from, to) => db.from('issues').select('id,job_id,opened_at,closed_at,reason')
       .gte('opened_at', start).lt('opened_at', end).order('id').range(from, to).abortSignal(signal), signal),
+    readAll<{ id: string }>((from, to) => db.from('jobs').select('id').not('claim_id', 'is', null)
+      .order('id').range(from, to).abortSignal(signal), signal),
   ])
+  const ofClaim = new Set(claimJobs.map(job => job.id))
+  const delays = allDelays.filter(report => !ofClaim.has(report.job_id))
+  const periodIssues = allIssues.filter(issue => !ofClaim.has(issue.job_id))
 
   const issues = new Map(periodIssues.map(issue => [issue.id, issue]))
   const visits: ReportVisit[] = []

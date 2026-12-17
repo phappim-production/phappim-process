@@ -20,6 +20,13 @@ describe('ยอดของงาน', () => {
     const totals = costTotals([full, waiting, cancelled])
     expect([totals.total, totals.average, totals.averageJobs]).toEqual([6700, 10, 1])
   })
+  it('งานเคลมนับเงินแต่ไม่คิดต่อชิ้น และ CSV บอกว่าเป็นงานเคลม', () => {
+    const claim = job([line({ amount: 300 })], { id: 'k', no: 'SC790001-C1', qty: 3 })
+    expect(claim.perPiece).toBeNull()
+    expect(costTotals([job([line({ amount: 1000 })]), claim])).toMatchObject({ total: 1300, average: 10, averageJobs: 1 })
+    const [head, row] = jobsCsv([claim]).replace('\uFEFF', '').split('\r\n').map(r => r.split(','))
+    expect(row[head.indexOf('งานเคลม')]).toBe('ใช่')
+  })
 
   it('รวมเป็นสตางค์ ไม่มีเศษทศนิยมเพี้ยน', () => {
     expect(job([line({ amount: 0.1 }), line({ amount: 0.2, ref: 2 })]).total).toBe(0.3)

@@ -77,6 +77,22 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 
 อ่าน `purchase_orders` / `purchase_order_lines` ได้: owner · manager · admin · production · supervisor · purchasing · อ่าน `purchase_order_prices` ได้: owner · manager · admin · purchasing · ลบรายการใน `job_materials` ที่อยู่ในใบที่ยังไม่ยกเลิกไม่ได้ (trigger `job_materials_po_guard`) · `private.purchase_scan` (ผ่าน `inbox_scan` / `inbox_scan_cron`) เตือนจัดซื้อ `po_late` วันละครั้งเมื่อใบสั่งแล้วเลยวันของถึงแต่ยังได้รับไม่ครบ
 
+## งานเคลม (`20261231450000`)
+ใบเคลมของงานที่ส่งลูกค้าแล้ว · อ่านตาราง `job_claims` / `job_claim_photos`: ทุกบทบาทยกเว้นจัดซื้อ · พนักงานสถานีเห็นเฉพาะใบที่งานผ่านสถานีตัวเอง · เขียนผ่าน RPC เท่านั้น · ทุกขั้นลง `events` ที่งานเดิม ไม่มีจำนวนเงิน · เจ้าของเรียกได้ทุกตัว · `p_request` ซ้ำ = ไม่ทำซ้ำ
+
+| ฟังก์ชัน | อาร์กิวเมนต์ | ใครเรียก | ทำอะไร / ปฏิเสธเมื่อ |
+|---|---|---|---|
+| `open_claim` | `p_job, p_reported_on, p_qty, p_sizes, p_symptoms text[], p_detail, p_goods here/coming/none, p_photos text[], p_request = null` → id | admin | รับเคลม ได้เลข `-C<n>` แจ้ง QC · ปฏิเสธ: งานยังไม่จัดส่ง · งานตัวอย่าง · วันแจ้งก่อนวันส่งหรือในอนาคต · เกินจำนวนที่เหลือเคลมได้ · ไม่มีอาการหรือไม่มีรูป · ของขาดจำนวนปนกับอาการอื่น |
+| `inspect_claim` | `p_claim, p_received, p_defective, p_station, p_finding, p_advice fix/remake/not_fault, p_photos = {}, p_request = null` | qc · staff ที่จับคู่ QC + Packing | บันทึกผลตรวจ แจ้งผู้บริหาร · แก้ได้จนกว่าจะตัดสิน · ปฏิเสธ: ได้รับเกินที่แจ้ง · เสียเกินที่ได้รับ · ของยังไม่ถึง · ไม่พบของเสียแต่ให้แก้/ผลิตใหม่ |
+| `decide_claim` | `p_claim, p_decision fix/remake/reject, p_station = null, p_promised = null, p_reason = null, p_request = null` | manager | `fix` เปิดงานเข้าคิวสถานีที่เลือก · `remake` เปิดงานที่รอผลิต · `reject` ไม่เปิดงาน (ไม่มีของต้องคืน = ปิดใบทันที) · ไม่รับแล้วเปลี่ยนเป็นรับได้จนกว่าจะส่งคืน · ปฏิเสธ: ไม่มีวันรับปาก · เกิน 7 วันหรือไม่รับแต่ไม่มีเหตุผล |
+| `return_claim` | `p_claim, p_note = null, p_request = null` | admin | ส่งคืนและปิดใบ งานผลิตของใบถือว่าจัดส่งแล้ว · ปฏิเสธ: งานยังผลิตไม่เสร็จ |
+| `undo_claim_return` | `p_claim, p_reason` | admin | กลับเป็นรอส่งคืน · ปฏิเสธ: ของชุดนี้ถูกเคลมต่อแล้ว |
+| `change_claim_date` | `p_claim, p_promised, p_reason` | manager | เปลี่ยนวันรับปากส่งคืนหลังตัดสินแล้ว กำหนดส่งของงานผลิตเปลี่ยนตาม · ปฏิเสธ: วันผ่านมาแล้ว · วันเดิม · ไม่มีเหตุผล · ใบปิดแล้ว |
+| `reduce_claim_job` | `p_job, p_qty, p_reason` | manager | ลดจำนวนงานเคลมเมื่อบางตัวแก้ไม่ได้ (ตัวที่ลดออกรับเคลมใหม่จากงานเดิมได้) · ปฏิเสธ: ต่ำกว่าที่ QC ผ่าน · เหลือ 0 (ให้ยกเลิกงานแทน) · ของอยู่บริษัทภายนอก · ตัวที่เหลือยังอยู่สถานีแก้ |
+| `cancel_claim` | `p_claim, p_reason` | admin | ยกเลิกก่อนตัดสิน ย้อนกลับไม่ได้ |
+
+งานผลิตของใบเคลม (`jobs.claim_id`) ใช้ `mark_delivered` / `undo_delivery` / แก้ใบยืนยัน / สั่งซ้ำไม่ได้ · งานเดิมที่มีใบเคลมอยู่ `undo_delivery` ไม่ได้ · ยกเลิกงานผลิตครบทุกใบ = ใบเคลมถูกยกเลิกตาม (เปิดใบใหม่ได้)
+
 ## ค่าใช้จ่ายต่องาน (`20261231370000` · `20261231380000` · `20261231400000`)
 `job_expenses` = เงินที่จ่ายเพื่องานนอกเหนือจากสต็อกและใบจัดซื้อ (ก่อน VAT) · อ่านได้: owner · manager · admin · purchasing · เขียนผ่าน RPC เท่านั้น · **ไม่บันทึกลง `events`** เพราะประวัติงานเปิดดูได้ทุกบทบาท · หมวด `outsource` จ้างบริษัทนอก · `film` ฟิล์ม · `material` วัตถุดิบ · `shipping` ขนส่ง · `labor` ค่าแรงเหมา · `other` อื่น ๆ
 
