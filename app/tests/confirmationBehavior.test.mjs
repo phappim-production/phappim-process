@@ -215,7 +215,7 @@ test('ฟอร์มใบยืนยัน: ไม่ใช้หน่วย
   const { api, els } = boot()
   api.loadData({ h: { doc_no: 'SC-MM', customer: 'x' }, product: 'lanyard', p: { lanyard: { width: '25 มม.' }, medal: { material: 'อะคริลิค หนา 5 มม. (พิมพ์สี)' } } }, 'x')
   assert.equal(api.state.p.lanyard.width, '2.5 ซม.')
-  assert.equal(api.state.p.medal.material, 'อะคริลิค หนา 0.5 ซม. (พิมพ์สี)')
+  assert.equal(api.state.p.medal.material, 'อะคริลิค หนา 0.5 ซม. (พิมพ์ UV)')
   api.renderDoc()
   assert.equal(els.get('#doc').innerHTML.includes('มม.'), false)
 })
@@ -2356,7 +2356,7 @@ test('ฟอร์มใบยืนยัน: กำหนดเวลาส่
 })
 
 test('ฟอร์มใบยืนยัน: เหรียญอะคริลิค + ไม้ในใบเดียว เลือกวัสดุทีละแถว · ใบ PDF ทั้งสองฉบับและสรุปไลน์บอกวัสดุของแต่ละแถว', () => {
-  const ACRYLIC = 'อะคริลิค หนา 0.5 ซม. (พิมพ์สี)', WOOD = 'ไม้ยางพารา หนา 1 ซม. (สลักเลเซอร์)', BOTH = 'อะคริลิค + ไม้ (ระบุวัสดุในตารางจำนวน)'
+  const ACRYLIC = 'อะคริลิค หนา 0.5 ซม. (พิมพ์ UV)', WOOD = 'ไม้ยางพารา หนา 1 ซม. (สลักเลเซอร์)', BOTH = 'อะคริลิค + ไม้ (ระบุวัสดุในตารางจำนวน)'
   const { api, els, v, s } = filled('medal')
   const items = () => api.allFields().find(f => f.id === 'items')
   const issue = () => api.validate().find(m => m.id === 'fld_p_items')
@@ -2394,4 +2394,11 @@ test('ฟอร์มใบยืนยัน: เหรียญอะคริ
   assert.equal(v.items.some(r => 'mat' in r), false, 'กลับไปวัสดุเดียว ค่ารายแถวไม่ค้างไปในระบบ')
   assert.equal(issue(), undefined)
   assert.equal(s.product, 'medal')
+})
+
+test('ฟอร์มใบยืนยัน: เหรียญอะคริลิคใบเก่าที่เป็น "พิมพ์สี" เปิดแล้วเป็นพิมพ์ UV', () => {
+  const { api } = boot()
+  api.loadData({ h: { doc_no: 'SC-UV', customer: 'x' }, product: 'medal', p: { medal: { material: 'อะคริลิค หนา 0.5 ซม. (พิมพ์สี)', items: [{ name: 'ก', qty: '10' }] } } }, 'x')
+  assert.equal(api.state.p.medal.material, 'อะคริลิค หนา 0.5 ซม. (พิมพ์ UV)')
+  assert.equal(api.totalQty(), 10)
 })
