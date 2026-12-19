@@ -70,3 +70,9 @@ test('แบบในงาน: ตัดจนผ้าหมดแสดงแ
     { name: 'ลาย A', color: 'แดง', sizes: '', qty: 0, img: null, estimated: true },
   ])
 })
+
+test('แบบในงาน: เหรียญที่มีสองวัสดุบอกวัสดุของแต่ละแถว', () => {
+  const items = [{ name: 'ลาย A', mat: 'อะคริลิค', qty: '100' }, { name: 'ลาย A', mat: 'ไม้', qty: '50' }]
+  assert.deepEqual(specVariants({ product: 'medal', p: { medal: { items } } }, 0).map(v => [v.name, v.color, v.qty]),
+    [['ลาย A', 'อะคริลิค', 100], ['ลาย A', 'ไม้', 50]])
+})

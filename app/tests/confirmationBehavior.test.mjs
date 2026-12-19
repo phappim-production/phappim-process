@@ -2354,3 +2354,39 @@ test('ฟอร์มใบยืนยัน: กำหนดเวลาส่
   api.renderDoc()
   assert.equal(els.get('#doc').innerHTML.includes('<img src=x'), false)
 })
+
+test('ฟอร์มใบยืนยัน: เหรียญอะคริลิค + ไม้ในใบเดียว เลือกวัสดุทีละแถว · ใบ PDF ทั้งสองฉบับและสรุปไลน์บอกวัสดุของแต่ละแถว', () => {
+  const ACRYLIC = 'อะคริลิค หนา 0.5 ซม. (พิมพ์สี)', WOOD = 'ไม้ยางพารา หนา 1 ซม. (สลักเลเซอร์)', BOTH = 'อะคริลิค + ไม้ (ระบุวัสดุในตารางจำนวน)'
+  const { api, els, v, s } = filled('medal')
+  const items = () => api.allFields().find(f => f.id === 'items')
+  const issue = () => api.validate().find(m => m.id === 'fld_p_items')
+  const pick = value => { v.material = value; api.allFields().find(f => f.id === 'material').after(v) }
+
+  v.material = ACRYLIC
+  v.items = [{ name: 'ลาย A', qty: '100' }]
+  assert.equal(issue(), undefined)
+  assert.doesNotMatch(api.fieldHTML(items(), 'p', v), /<th>วัสดุ<\/th>/)
+
+  pick(BOTH)
+  assert.match(api.fieldHTML(items(), 'p', v), /<th>วัสดุ<\/th>/)
+  assert.ok(issue(), 'แถวที่ไม่เลือกวัสดุไม่ผ่าน')
+  v.items = [{ name: 'ลาย A', mat: ACRYLIC, qty: '100' }]
+  assert.match(issue().why ?? issue().text ?? JSON.stringify(issue()), /ต้องมีทั้งสองวัสดุ/)
+  v.items.push({ name: 'ลาย A', mat: WOOD, qty: '50' })
+  assert.equal(issue(), undefined)
+  assert.equal(api.totalQty(), 150)
+
+  for (const copy of ['cust', 'fac']) {
+    api.setCopy(copy)
+    api.renderDoc()
+    const doc = els.get('#doc').innerHTML
+    assert.ok(doc.includes(`<td class="l">${ACRYLIC}</td>`) && doc.includes(`<td class="l">${WOOD}</td>`), copy)
+  }
+  const line = api.lineSummary()
+  assert.ok(line.includes(`- ลาย A · วัสดุ ${WOOD} · 50 เหรียญ`), line)
+
+  pick(WOOD)
+  assert.equal(v.items.some(r => 'mat' in r), false, 'กลับไปวัสดุเดียว ค่ารายแถวไม่ค้างไปในระบบ')
+  assert.equal(issue(), undefined)
+  assert.equal(s.product, 'medal')
+})

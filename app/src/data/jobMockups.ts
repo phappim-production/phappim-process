@@ -72,7 +72,7 @@ export function specVariants(spec: unknown, imageCount: number): Variant[] {
       if (!isObj(r)) return []
       const qty = count(r.qty)
       const name = text(r.name), img = imgNo(r.img, imageCount)
-      return shown(qty, name, img) ? [{ name, color: text(r.color), sizes: '', qty, img, ...estimated }] : []
+      return shown(qty, name, img) ? [{ name, color: [text(r.color), text(r.mat)].filter(Boolean).join(' · '), sizes: '', qty, img, ...estimated }] : []
     })
   }
   return []

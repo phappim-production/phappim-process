@@ -824,7 +824,8 @@ function measureSplit(hasPants){
   return [ { ...top, req:true, when:own }, { ...top, when:v=>!own(v) },
     { ...pants, req:true, when:v=>own(v)&&pantsShown(v) }, { ...pants, when:v=>!own(v)&&pantsShown(v) } ];
 }
-const tcols = (f,v) => f.extraCols?[...f.cols, ...f.extraCols(v)]:f.cols;
+const baseCols = (f,v) => f.cols.filter(c=>!c.when||c.when(v));
+const tcols = (f,v) => f.extraCols?[...baseCols(f,v), ...f.extraCols(v)]:baseCols(f,v);
 function sizeSec(sets, unit, x={}){
   const fin=x.fsps?FSPS_FIN:x.fin;
   return { title:'ไซซ์และจำนวน', fields:[
@@ -837,18 +838,19 @@ function sizeSec(sets, unit, x={}){
   ]};
 }
 function itemsSec(unit, x={}){
-  const cols=[{ c:'name', label:x.nameLabel||'ลาย / ชื่อรายการ', t:'text' }];
+  const cols=[{ c:'name', label:x.nameLabel||'ลาย / ชื่อรายการ', t:'text' }, ...(x.cols||[])];
   if(x.size!==false) cols.push({ c:'w', label:'กว้าง', t:'number', len:true },{ c:'h', label:x.hLabel||'สูง', t:'number', len:true });
   // ชิ้นทรงกลม (ตัดเลเซอร์ ฯลฯ) ใส่เส้นผ่าศูนย์กลางแทนกว้าง × สูง
   if(x.size!==false&&x.round) cols.push({ c:'d', label:'Ø เส้นผ่าศูนย์กลาง', t:'number', len:true, diam:true });
   cols.push(IMG_COL,{ c:'qty', label:`จำนวน (${unit})`, t:'number', sum:true });
   return { title:x.title||'ขนาดและจำนวน', fields:[
     ...(x.before||[]),
-    { id:'items', type:'itemTable', label:'รายการ', lenUnit:x.size!==false?'ซม.':undefined, req:true, hint:x.hint||'ขนาดเป็นขนาดสำเร็จ', cols },
+    { id:'items', type:'itemTable', label:'รายการ', lenUnit:x.size!==false?'ซม.':undefined, req:true, hint:x.hint||'ขนาดเป็นขนาดสำเร็จ', cols, rowsIssue:x.rowsIssue },
     SPARE(unit),
     ...(x.after||[]),
   ]};
 }
+const MEDAL_MATERIALS=['อะคริลิค หนา 0.5 ซม. (พิมพ์สี)','ไม้ยางพารา หนา 1 ซม. (สลักเลเซอร์)'], MEDAL_BOTH='อะคริลิค + ไม้ (ระบุวัสดุในตารางจำนวน)';
 const CUT_ALL_FIELD = hint => C('cut_all','วิธีนับจำนวน',[CUT_ALL],{ hint });
 function packSec(opts, extra=[]){
   return { title:'แพ็คกิ้ง', fields:[ R('pack','วิธีแพ็ค',opts,{ other:true }), ...extra, T('box_note','หมายเหตุการแพ็ค / จัดส่ง',{ wide:true }) ] };
@@ -1351,10 +1353,12 @@ const PRODUCTS = {
   ]},
   medal: { cat:'other', name:'เหรียญรางวัล', unit:'เหรียญ', route:'งานอะคริลิค/ไม้: พิมพ์หรือสลัก → ไดคัท → ประกอบสาย → QC+Packing', sections:[
     { title:'ตัวเหรียญ', fields:[
-      R('material','วัสดุ',['อะคริลิค หนา 0.5 ซม. (พิมพ์สี)','ไม้ยางพารา หนา 1 ซม. (สลักเลเซอร์)']),
+      R('material','วัสดุ',[...MEDAL_MATERIALS,MEDAL_BOTH],{ hint:'มีทั้งสองวัสดุ: เลือกวัสดุทีละแถวในตารางจำนวน · รูปทรง ด้านพิมพ์ สาย หรือแพ็คต่างกันให้แยกใบ', after:v=>{ if(v.material!==MEDAL_BOTH) rows(v,'items').forEach(r=>delete r.mat); } }),
       R('shape','รูปทรง',['วงกลม 6 × 6 ซม.','ไดคัทตามรูป (ไม่เกิน 6 × 6 ซม.)'],{ other:true }),
       R('sides','ด้านพิมพ์ / สลัก',['ด้านเดียว','2 ด้าน']) ]},
-    itemsSec('เหรียญ',{ size:false, nameLabel:'ลาย / ชื่อรางวัล', title:'จำนวน' }),
+    itemsSec('เหรียญ',{ size:false, nameLabel:'ลาย / ชื่อรางวัล', title:'จำนวน', hint:'1 แถวต่อ 1 ลาย · มีทั้งอะคริลิคและไม้ให้แยกแถวตามวัสดุ',
+      cols:[{ c:'mat', label:'วัสดุ', t:'select', options:MEDAL_MATERIALS, when:v=>v.material===MEDAL_BOTH }],
+      rowsIssue:(rs,v)=>v.material===MEDAL_BOTH&&MEDAL_MATERIALS.some(m=>!rs.some(r=>r.mat===m))?'เลือกอะคริลิค + ไม้ไว้ ต้องมีทั้งสองวัสดุในตาราง · มีวัสดุเดียวให้เปลี่ยนที่ช่องวัสดุ':'' }),
     { title:'สายคล้อง', fields:[
       R('ribbon','ใส่สาย',['มีสายคล้อง','ไม่มีสาย']),
       R('ribbon_w','ความกว้างสาย',['2 ซม.','2.5 ซม.'],{ other:true, otherPh:'เช่น 3 ซม.', when:v=>v.ribbon==='มีสายคล้อง' }),
@@ -2698,14 +2702,15 @@ function fieldIssue(f,v){
         const rectSet=r=>has(r,'w')||has(r,'h'), sizeOk=r=>has(r,diam.c)?num(r[diam.c])>0&&!rectSet(r):num(r.w)>0&&num(r.h)>0;
         const full=f.measure
           ? r=>String(r.size??'').trim()&&tcols(f,v).some(c=>c.c!=='size'&&String(r[c.c]??'').trim())
-          : diam ? r=>f.cols.filter(c=>!c.opt&&!c.len&&!(c.sum&&cutAll(v))).every(c=>c.t==='number'?num(r[c.c])>0:String(r[c.c]??'').trim())&&sizeOk(r)
-          : r=>f.cols.filter(c=>!c.opt&&!(c.sum&&cutAll(v))).every(c=>c.t==='number'?num(r[c.c])>0:String(r[c.c]??'').trim());
+          : diam ? r=>baseCols(f,v).filter(c=>!c.opt&&!c.len&&!(c.sum&&cutAll(v))).every(c=>c.t==='number'?num(r[c.c])>0:String(r[c.c]??'').trim())&&sizeOk(r)
+          : r=>baseCols(f,v).filter(c=>!c.opt&&!(c.sum&&cutAll(v))).every(c=>c.t==='number'?num(r[c.c])>0:String(r[c.c]??'').trim());
         const empty=r=>tcols(f,v).every(c=>!String(r[c.c]??'').trim());
         const both=diam?rs.findIndex(r=>has(r,diam.c)&&rectSet(r)):-1;
         if(both>=0){ bad=true; conflict=true; why='แถวที่ '+(both+1)+' ใส่ทั้ง กว้าง × สูง และ Ø · ชิ้นทรงกลมใส่ Ø อย่างเดียว ชิ้นสี่เหลี่ยมใส่ กว้าง × สูง (ลบช่องที่ไม่ใช้ออก)'; }
         else if(f.extraCols&&f.extraCols(v).some(c=>c.custom&&!c.label.trim()&&rs.some(r=>String(r[c.c]??'').trim()))){ bad=true; why='ตั้งชื่อหัวข้อที่เพิ่มก่อน (พิมพ์ที่หัวคอลัมน์)'; }
         else if(f.req&&!rs.some(full)){ bad=true; why=f.measure?'ใส่ไซซ์และขนาดอย่างน้อย 1 แถว':'ต้องมีอย่างน้อย 1 รายการที่กรอกครบ'; }
         else if(rs.some(r=>!full(r)&&!empty(r))){ bad=true; why='มีแถวที่กรอกไม่ครบ'; }
+        else if(f.rowsIssue){ why=f.rowsIssue(rs,v); bad=!!why; }
         break; }
       case 'placements': { const on=Object.entries(val||{}).filter(([,x])=>x.on);
         if(!on.length){ bad=true; why='ติ๊กอย่างน้อย 1 ตำแหน่ง'; }
