@@ -850,7 +850,7 @@ function itemsSec(unit, x={}){
     ...(x.after||[]),
   ]};
 }
-const MEDAL_MATERIALS=['อะคริลิค หนา 0.5 ซม. (พิมพ์สี)','ไม้ยางพารา หนา 1 ซม. (สลักเลเซอร์)'], MEDAL_BOTH='อะคริลิค + ไม้ (ระบุวัสดุในตารางจำนวน)';
+const MEDAL_MATERIALS=['อะคริลิค หนา 0.5 ซม. (พิมพ์สี)','ไม้ยางพารา หนา 1 ซม. (สลักเลเซอร์)','ไม้ยางพารา หนา 1 ซม. (พิมพ์ UV)'], MEDAL_BOTH='อะคริลิค + ไม้ (ระบุวัสดุในตารางจำนวน)';
 const CUT_ALL_FIELD = hint => C('cut_all','วิธีนับจำนวน',[CUT_ALL],{ hint });
 function packSec(opts, extra=[]){
   return { title:'แพ็คกิ้ง', fields:[ R('pack','วิธีแพ็ค',opts,{ other:true }), ...extra, T('box_note','หมายเหตุการแพ็ค / จัดส่ง',{ wide:true }) ] };
@@ -1358,7 +1358,7 @@ const PRODUCTS = {
       R('sides','ด้านพิมพ์ / สลัก',['ด้านเดียว','2 ด้าน']) ]},
     itemsSec('เหรียญ',{ size:false, nameLabel:'ลาย / ชื่อรางวัล', title:'จำนวน', hint:'1 แถวต่อ 1 ลาย · มีทั้งอะคริลิคและไม้ให้แยกแถวตามวัสดุ',
       cols:[{ c:'mat', label:'วัสดุ', t:'select', options:MEDAL_MATERIALS, when:v=>v.material===MEDAL_BOTH }],
-      rowsIssue:(rs,v)=>v.material===MEDAL_BOTH&&MEDAL_MATERIALS.some(m=>!rs.some(r=>r.mat===m))?'เลือกอะคริลิค + ไม้ไว้ ต้องมีทั้งสองวัสดุในตาราง · มีวัสดุเดียวให้เปลี่ยนที่ช่องวัสดุ':'' }),
+      rowsIssue:(rs,v)=>v.material===MEDAL_BOTH&&['อะคริลิค','ไม้'].some(m=>!rs.some(r=>String(r.mat||'').startsWith(m)))?'เลือกอะคริลิค + ไม้ไว้ ต้องมีทั้งสองวัสดุในตาราง · มีวัสดุเดียวให้เปลี่ยนที่ช่องวัสดุ':'' }),
     { title:'สายคล้อง', fields:[
       R('ribbon','ใส่สาย',['มีสายคล้อง','ไม่มีสาย']),
       R('ribbon_w','ความกว้างสาย',['2 ซม.','2.5 ซม.'],{ other:true, otherPh:'เช่น 3 ซม.', when:v=>v.ribbon==='มีสายคล้อง' }),

@@ -2385,6 +2385,11 @@ test('ฟอร์มใบยืนยัน: เหรียญอะคริ
   const line = api.lineSummary()
   assert.ok(line.includes(`- ลาย A · วัสดุ ${WOOD} · 50 เหรียญ`), line)
 
+  v.items[1].mat = 'ไม้ยางพารา หนา 1 ซม. (พิมพ์ UV)'
+  assert.equal(issue(), undefined, 'ไม้พิมพ์ UV นับเป็นไม้')
+  v.items = [{ name: 'ก', mat: WOOD, qty: '1' }, { name: 'ข', mat: 'ไม้ยางพารา หนา 1 ซม. (พิมพ์ UV)', qty: '1' }]
+  assert.ok(issue(), 'ไม้สองแบบแต่ไม่มีอะคริลิค ไม่ผ่าน')
+
   pick(WOOD)
   assert.equal(v.items.some(r => 'mat' in r), false, 'กลับไปวัสดุเดียว ค่ารายแถวไม่ค้างไปในระบบ')
   assert.equal(issue(), undefined)

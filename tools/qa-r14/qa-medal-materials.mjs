@@ -15,7 +15,7 @@ const step = async (id, fn) => {
 }
 const BOTH = 'อะคริลิค + ไม้ (ระบุวัสดุในตารางจำนวน)'
 const ACRYLIC = 'อะคริลิค หนา 0.5 ซม. (พิมพ์สี)'
-const WOOD = 'ไม้ยางพารา หนา 1 ซม. (สลักเลเซอร์)'
+const WOOD = 'ไม้ยางพารา หนา 1 ซม. (พิมพ์ UV)'
 const radio = (k, v, s = 'p') => t.ev((k, v, s) => document.querySelector(`input[type="radio"][data-s="${s}"][data-k="${k}"][value="${v}"]`).click(), k, v, s)
 const pickMat = (r, v) => t.ev((r, v) => { const el = document.querySelector(`select[data-t="items"][data-r="${r}"][data-c="mat"]`); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })) }, r, v)
 const itemsWhy = () => t.ev(() => validate().filter(m => m.id === 'fld_p_items').map(m => m.why).join(' '))
