@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { layoutSticker, QR_BOX, STICKER, stickerFileName, wrapText, type Measure } from './sticker'
+import { LARGE_STICKER, layoutSticker, PX_PER_MM, STICKER, stickerFileName, wrapText, type Measure } from './sticker'
 
 const measure: Measure = (text, px) => Array.from(text.replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, '')).length * px * 0.62
 const base = { no: 'SC889301', customer: 'ลูกค้าจำลอง', jobName: 'เสื้อทีม', qty: '35 ตัว', due: 'ส่ง 25 ธ.ค. 69', claim: false, stations: ['ตัด', 'เย็บ', 'QC + Packing'] }
 
 describe('สติกเกอร์ 50 × 70 มม.', () => {
   it('รูปมีสัดส่วน 50:70 และ QR ลงจุดพอดีที่ 203 dpi (8 จุดต่อ มม.)', () => {
-    expect([STICKER.width / STICKER.dots, STICKER.height / STICKER.dots]).toEqual([50, 70])
-    expect(QR_BOX.size / 45 / (STICKER.dots / 8)).toBe(5)
-    expect(QR_BOX.y + QR_BOX.size).toBeLessThanOrEqual(STICKER.height)
+    expect([STICKER.width / PX_PER_MM, STICKER.height / PX_PER_MM]).toEqual([50, 70])
+    expect(STICKER.qr.size / 45 / (PX_PER_MM / 8)).toBe(5)
+    expect(STICKER.qr.y + STICKER.qr.size).toBeLessThanOrEqual(STICKER.height)
   })
 
   it('ข้อมูลยาวสุดไม่ล้นขอบและไม่ทับกัน', () => {
@@ -44,5 +44,28 @@ describe('สติกเกอร์ 50 × 70 มม.', () => {
 
   it('ชื่อไฟล์ใช้ได้ทุกเครื่อง', () => {
     expect(stickerFileName('SC691138 -002/01')).toBe('SC691138--002-01-50x70.png')
+  })
+})
+
+describe('สติกเกอร์ 95 × 145 มม.', () => {
+  const longest = { ...base, no: 'SC691138-0002-0004-9', customer: 'บริษัทลูกค้าจำลอง'.repeat(9), jobName: 'เสื้อโปโลพนักงาน'.repeat(9), qty: '16,080 ชิ้น', due: 'ส่ง 30 พ.ย. 69', claim: true, stations: Array.from({ length: 10 }, () => 'QC + Packing') }
+
+  it('รูปมีสัดส่วน 95:145 และช่อง QR ลงจุดพอดีที่ 203 dpi', () => {
+    expect([LARGE_STICKER.width / PX_PER_MM, LARGE_STICKER.height / PX_PER_MM]).toEqual([95, 145])
+    expect(LARGE_STICKER.qr.size / 45 / (PX_PER_MM / 8)).toBe(8)
+    expect(LARGE_STICKER.qr.y + LARGE_STICKER.qr.size).toBeLessThanOrEqual(LARGE_STICKER.height)
+  })
+
+  it.each([true, false])('ข้อมูลยาวสุดไม่ล้นขอบ ไม่ทับกัน และไม่ทับรูปม็อคอัพ (มีรูป: %s)', mockup => {
+    const { texts } = layoutSticker({ ...longest, mockup }, measure, LARGE_STICKER)
+    const main = texts.filter(t => t.x < 1000 && !t.white), steps = texts.filter(t => t.x >= 1000)
+    expect([main.length, steps.length]).toEqual([7, 10])
+    for (const t of texts) expect(t.x + measure(t.text, t.px, t.weight)).toBeLessThanOrEqual(LARGE_STICKER.edge.right)
+    for (const column of [main, steps]) for (let i = 1; i < column.length; i++) expect(column[i].y - column[i].px * 0.75).toBeGreaterThanOrEqual(column[i - 1].y)
+    if (mockup) {
+      for (const t of main.slice(5)) expect(t.x + measure(t.text, t.px, t.weight)).toBeLessThan(LARGE_STICKER.mockup.x)
+      expect(main[4].y + main[4].px * 0.4).toBeLessThanOrEqual(LARGE_STICKER.mockup.y)
+    }
+    expect(main[6].y + main[6].px * 0.3).toBeLessThanOrEqual(LARGE_STICKER.claim.y)
   })
 })

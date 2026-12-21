@@ -1,12 +1,45 @@
 import { DOTS, packRows } from '../../lib/printer/protocol'
 
-export const STICKER = { width: 1200, height: 1680, dots: 24 } as const
+type Row = { y: number; max: number; min: number }
+interface StickerSpec {
+  width: number
+  height: number
+  qr: { x: number; y: number; size: number }
+  edge: { left: number; right: number }
+  rules: readonly number[]
+  ruleHeight: number
+  no: Row
+  names: { top: number; room: number; customer: number; jobName: number; gap: number }
+  qty: Row
+  due: Row
+  withMockup?: { qty: Row; due: Row }
+  mockup?: { x: number; y: number; width: number; height: number }
+  claim: { x: number; y: number; width: number; height: number; px: number; pad: number; besideDue: boolean }
+  steps: { x: number; top: number; bottom: number; step: number; px: number }
+}
 
-export const QR_BOX = { x: 0, y: 975, size: 675 } as const
-const EDGE = { left: 44, right: 1156 } as const
+export const PX_PER_MM = 24
+
+export const STICKER = {
+  width: 1200, height: 1680, qr: { x: 0, y: 975, size: 675 }, edge: { left: 44, right: 1156 }, rules: [186, 966], ruleHeight: 6,
+  no: { y: 148, max: 150, min: 60 }, names: { top: 222, room: 412, customer: 76, jobName: 66, gap: 16 },
+  qty: { y: 796, max: 140, min: 60 }, due: { y: 924, max: 98, min: 50 },
+  claim: { x: 816, y: 828, width: 340, height: 120, px: 80, pad: 28, besideDue: true },
+  steps: { x: 690, top: 1030, bottom: 1600, step: 82, px: 60 },
+} as const satisfies StickerSpec
+
+export const LARGE_STICKER = {
+  width: 2280, height: 3480, qr: { x: -24, y: 2376, size: 1080 }, edge: { left: 72, right: 2208 }, rules: [370, 2336], ruleHeight: 10,
+  no: { y: 300, max: 300, min: 120 }, names: { top: 410, room: 720, customer: 126, jobName: 108, gap: 28 },
+  qty: { y: 1580, max: 400, min: 120 }, due: { y: 1960, max: 270, min: 90 },
+  withMockup: { qty: { y: 1480, max: 320, min: 90 }, due: { y: 1790, max: 210, min: 80 } },
+  mockup: { x: 1160, y: 1190, width: 1048, height: 1110 },
+  claim: { x: 72, y: 2070, width: 640, height: 220, px: 150, pad: 50, besideDue: false },
+  steps: { x: 1130, top: 2450, bottom: 3380, step: 182, px: 128 },
+} as const satisfies StickerSpec
+
 // สระและวรรณยุกต์ไทยซ้อนเหนือตัวอักษร 2 ชั้น บรรทัดชิดกว่านี้จะเกือบชนกัน
 const LINE = 1.45
-const STEPS = { x: 690, top: 1030, bottom: 1600 } as const
 
 export interface StickerContent {
   no: string
@@ -15,6 +48,7 @@ export interface StickerContent {
   qty: string
   due: string
   claim: boolean
+  mockup?: boolean
   stations: string[]
 }
 export interface StickerText { text: string; x: number; y: number; px: number; weight: 600 | 700; white?: true }
@@ -47,59 +81,61 @@ function fitPx(text: string, width: number, max: number, min: number, weight: 60
   return px
 }
 
-export function layoutSticker(content: StickerContent, measure: Measure): { texts: StickerText[]; boxes: StickerBox[] } {
-  const width = EDGE.right - EDGE.left
-  const boxes: StickerBox[] = [{ x: EDGE.left, y: 186, width, height: 6 }, { x: EDGE.left, y: 966, width, height: 6 }]
+export function layoutSticker(content: StickerContent, measure: Measure, spec: StickerSpec = STICKER): { texts: StickerText[]; boxes: StickerBox[] } {
+  const { edge, names, claim, steps } = spec
+  const width = edge.right - edge.left
+  const rows = content.mockup && spec.withMockup ? spec.withMockup : spec
+  const side = content.mockup && spec.mockup ? spec.mockup.x - 50 - edge.left : width
+  const boxes: StickerBox[] = spec.rules.map(y => ({ x: edge.left, y, width, height: spec.ruleHeight }))
   const texts: StickerText[] = []
-  const line = (text: string, y: number, max: number, min: number, room = width) =>
-    texts.push({ text, x: EDGE.left, y, px: fitPx(text, room, max, min, 700, measure), weight: 700 })
+  const line = (text: string, { y, max, min }: Row, room: number) =>
+    texts.push({ text, x: edge.left, y, px: fitPx(text, room, max, min, 700, measure), weight: 700 })
 
-  line(content.no, 148, 150, 60)
-  const names = ([[content.customer, 76, 700], [content.jobName, 66, 600]] as const).map(([text, px, weight]) =>
+  line(content.no, spec.no, width)
+  const blocks = ([[content.customer, names.customer, 700], [content.jobName, names.jobName, 600]] as const).map(([text, px, weight]) =>
     ({ px, weight, lines: wrapText(text, 2, l => measure(l, px, weight) <= width) }))
-  const used = names.reduce((sum, n) => sum + n.lines.length * n.px * LINE, 0)
-  const spare = Math.max(0, 412 - used)
-  let y = 222 + Math.min(24, spare / 4)
-  for (const { px, weight, lines } of names) {
+  const used = blocks.reduce((sum, n) => sum + n.lines.length * n.px * LINE, 0)
+  const spare = Math.max(0, names.room - used)
+  let y = names.top + Math.min(names.gap * 1.5, spare / 4)
+  for (const { px, weight, lines } of blocks) {
     for (const text of lines) {
-      texts.push({ text, x: EDGE.left, y: Math.round(y + px), px, weight })
+      texts.push({ text, x: edge.left, y: Math.round(y + px), px, weight })
       y += px * LINE
     }
-    y += 16 + Math.min(32, spare / 4)
+    y += names.gap + Math.min(names.gap * 2, spare / 4)
   }
-  line(content.qty, 796, 140, 60)
-  line(content.due, 924, 98, 50, content.claim ? width - 370 : width)
+  line(content.qty, rows.qty, side)
+  line(content.due, rows.due, content.claim && claim.besideDue ? side - claim.width - 30 : side)
   if (content.claim) {
-    const box = { x: EDGE.right - 340, y: 828, width: 340, height: 120 }
-    boxes.push(box)
-    texts.push({ text: 'งานเคลม', x: box.x + 28, y: 911, px: fitPx('งานเคลม', box.width - 56, 80, 40, 700, measure), weight: 700, white: true })
+    boxes.push({ x: claim.x, y: claim.y, width: claim.width, height: claim.height })
+    texts.push({ text: 'งานเคลม', x: claim.x + claim.pad, y: Math.round(claim.y + claim.height * 0.69), px: fitPx('งานเคลม', claim.width - claim.pad * 2, claim.px, 40, 700, measure), weight: 700, white: true })
   }
 
-  const step = Math.min(82, (STEPS.bottom - STEPS.top) / Math.max(1, content.stations.length))
+  const step = Math.min(steps.step, (steps.bottom - steps.top) / Math.max(1, content.stations.length))
   content.stations.forEach((name, i) => {
     const text = `${i + 1}. ${name}`
-    texts.push({ text, x: STEPS.x, y: Math.round(STEPS.top + step * (i + 0.75)), px: fitPx(text, EDGE.right - STEPS.x, Math.min(60, Math.floor(step * 0.74)), 24, 600, measure), weight: 600 })
+    texts.push({ text, x: steps.x, y: Math.round(steps.top + step * (i + 0.75)), px: fitPx(text, edge.right - steps.x, Math.min(steps.px, Math.floor(step * 0.74)), 24, 600, measure), weight: 600 })
   })
   return { texts, boxes }
 }
 
 const font = (px: number, weight: number) => `${weight} ${px}px "Sarabun", sans-serif`
 
-export async function renderSticker(content: StickerContent, qr: { size: number; path: string }): Promise<Blob> {
+export async function renderSticker(content: StickerContent, qr: { size: number; path: string }, spec: StickerSpec = STICKER): Promise<Blob> {
   // ฟอนต์แยกไฟล์ไทยกับอังกฤษ ต้องขอให้ครบก่อนวาด
   await Promise.race([
     Promise.allSettled([600, 700].map(w => document.fonts.load(font(40, w), 'ใบงาน SC0123'))),
     new Promise(resolve => setTimeout(resolve, 4000)),
   ])
   const canvas = document.createElement('canvas')
-  canvas.width = STICKER.width
-  canvas.height = STICKER.height
+  canvas.width = spec.width
+  canvas.height = spec.height
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('เครื่องนี้สร้างรูปสติกเกอร์ไม่ได้ ลองเปิดด้วย Chrome')
   const { texts, boxes } = layoutSticker(content, (text, px, weight) => {
     ctx.font = font(px, weight)
     return ctx.measureText(text).width
-  })
+  }, spec)
   ctx.fillStyle = 'white'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.fillStyle = 'black'
@@ -110,8 +146,8 @@ export async function renderSticker(content: StickerContent, qr: { size: number;
     ctx.fillText(t.text, t.x, t.y)
   }
   ctx.fillStyle = 'black'
-  ctx.translate(QR_BOX.x, QR_BOX.y)
-  ctx.scale(QR_BOX.size / qr.size, QR_BOX.size / qr.size)
+  ctx.translate(spec.qr.x, spec.qr.y)
+  ctx.scale(spec.qr.size / qr.size, spec.qr.size / qr.size)
   ctx.fill(new Path2D(qr.path))
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('สร้างรูปสติกเกอร์ไม่สำเร็จ โหลดหน้าใหม่แล้วลองอีกครั้ง')), 'image/png'))
 }
