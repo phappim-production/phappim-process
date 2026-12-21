@@ -12,10 +12,14 @@ export type DeliveryInfo = Recipient & {
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
 
+// ตรงกับ isNone ในฟอร์มใบยืนยัน · แอดมินใส่ขีดแทนช่องที่ไม่รู้ ต้องนับว่าข้อมูลขาด
+const NOTHING = /^(-+|—|ไม่มี|ไม่ต้อง)$/
+
 function answer(from: Obj, key: string): string {
   if (from[`${key}__na`]) return ''
   const v = from[key]
-  return typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : ''
+  const text = typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : ''
+  return NOTHING.test(text) ? '' : text
 }
 
 /** qty = จำนวนของงานใบนี้ */
