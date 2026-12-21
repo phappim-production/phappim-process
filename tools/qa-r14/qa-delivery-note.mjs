@@ -50,6 +50,7 @@ try {
   const spec = { product: 'tshirt', h: head, mockups: [front], p: { tshirt: { box_note: 'แยกกล่องตามสี', sizes: [{ label: 'ดำ', q: { S: 10, M: 20 } }, { label: 'ขาว', q: { L: 5 } }] } } }
   const full = await receive('SC889201', spec)
   const lost = await receive('SC889202', {})
+  const dash = await receive('SC889208', { ...spec, h: { ...head, contact: '-', phone: '-' } })
   const pickup = await receive('SC889203', { ...spec, h: { ...head, delivery: 'ลูกค้ารับเองที่โรงงาน', address: '' } })
   const making = await receive('SC889204', spec, false)
   const styles = (n, q) => ({ tshirt: { sizes: Array.from({ length: n }, (_, i) => ({ label: `แบบที่ ${i + 1}`, q })) } })
@@ -96,6 +97,12 @@ try {
     const [{ spec: saved }] = await sql('select spec from public.jobs where id = $1', [lost])
     if (JSON.stringify(saved).includes('089')) throw new Error('แก้ในใบจัดส่งแล้วใบยืนยันเปลี่ยน')
     return 'เตือนช่องที่ขาด · มีเส้นให้เขียน · ใส่เองได้โดยไม่แตะใบยืนยัน'
+  })
+
+  await step('dash-counts-as-missing', async () => {
+    await h.goto('admin1', `#/delivery-note?id=${dash}`, 1440)
+    await h.waitText('ใบยืนยันไม่มี ผู้ติดต่อ · เบอร์โทร ·')
+    need((await copies())[0], ['ผู้ติดต่อ:', '99/9 ถนนจำลอง']); without((await copies())[0], ['โทร: -', 'ผู้ติดต่อ: -'])
   })
 
   await step('pickup-no-address', async () => {

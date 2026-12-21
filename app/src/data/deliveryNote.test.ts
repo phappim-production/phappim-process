@@ -66,3 +66,10 @@ it('พร้อมส่ง: เฉพาะงานเสร็จที่�
   ]
   expect(readyToShip(list).map(j => j.id)).toEqual(['ใหม่', 'เก่า', 'เคลม'])
 })
+
+it('กรอกขีดหรือ "ไม่มี" แทนข้อมูล นับว่าขาด ต้องเตือนก่อนพิมพ์', () => {
+  const info = deliveryInfo({ h: { contact: '-', phone: ' - ', address: 'ไม่มี', delivery: 'รถบริษัทไปส่ง' } }, 1, false)
+  expect([info.contact, info.phone, info.address]).toEqual(['', '', ''])
+  expect(missingRecipient(info, info.method)).toEqual(['ผู้ติดต่อ', 'เบอร์โทร', 'ที่อยู่จัดส่ง'])
+  expect(deliveryInfo({ h: { contact: 'ไม่มีเสียง', phone: '02-000-0000' } }, 1, false)).toMatchObject({ contact: 'ไม่มีเสียง', phone: '02-000-0000' })
+})
