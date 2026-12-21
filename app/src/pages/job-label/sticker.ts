@@ -60,7 +60,7 @@ export interface StickerContent {
   due: string
   claim: boolean
   mockup?: boolean
-  box?: { no: number; of: number; total: string }
+  box?: { kind: string; no: number; of: number; total: string }
   stations: string[]
 }
 export interface StickerText { text: string; x: number; y: number; px: number; weight: 600 | 700; white?: true }
@@ -105,11 +105,12 @@ export function layoutSticker(content: StickerContent, measure: Measure, spec: S
 
   const badge = (text: string, at: { x: number; y: number; width: number; height: number; px: number; pad: number }) => {
     boxes.push({ x: at.x, y: at.y, width: at.width, height: at.height })
-    texts.push({ text, x: at.x + at.pad, y: Math.round(at.y + at.height * 0.69), px: fitPx(text, at.width - at.pad * 2, at.px, 40, 700, measure), weight: 700, white: true })
+    const px = fitPx(text, at.width - at.pad * 2, at.px, 24, 700, measure)
+    texts.push({ text, x: Math.round(at.x + (at.width - measure(text, px, 700)) / 2), y: Math.round(at.y + at.height * 0.69), px, weight: 700, white: true })
   }
 
   line(content.no, spec.no, content.box ? boxed.badge.x - 30 - edge.left : width)
-  if (content.box) badge(`กล่อง ${content.box.no}/${content.box.of}`, boxed.badge)
+  if (content.box) badge(`${content.box.kind} ${content.box.no}/${content.box.of}`, boxed.badge)
   const blocks = ([[content.customer, names.customer, 700], [content.jobName, names.jobName, 600]] as const).map(([text, px, weight]) =>
     ({ px, weight, lines: wrapText(text, 2, l => measure(l, px, weight) <= width) }))
   const used = blocks.reduce((sum, n) => sum + n.lines.length * n.px * LINE, 0)
@@ -240,7 +241,7 @@ export async function stickerRows(picture: Blob): Promise<Uint8Array<ArrayBuffer
   return packRows(ctx.getImageData(0, 0, DOTS, height).data, height)
 }
 
-export const stickerFileName = (no: string, box?: number) => `${no.replace(/[^\p{L}\p{N}._-]+/gu, '-')}${box ? `-box${box}` : ''}-50x70.png`
+export const stickerFileName = (no: string, box?: number) => `${no.replace(/[^\p{L}\p{N}._-]+/gu, '-')}${box ? `-pack${box}` : ''}-50x70.png`
 
 export async function shareSticker(blob: Blob, name: string): Promise<void> {
   const file = new File([blob], name, { type: 'image/png' })

@@ -13,6 +13,7 @@ import { printWhenFontsReady } from '../../lib/printFonts'
 import { qtyText } from '../../data/cutCount'
 import { claimStations, SYMPTOM_NAME, toJobClaim } from '../../data/claims'
 import { BoxSplit } from './BoxSplit'
+import { savedPackKind, type PackKind } from './boxes'
 import { DirectPrint } from './DirectPrint'
 import { LARGE_STICKER, loadMockup, renderSticker, shareSticker, STICKER, stickerFileName } from './sticker'
 import { useT } from '../../i18n/lang'
@@ -85,13 +86,19 @@ function savedSize(): LabelSize {
   try { const v = localStorage.getItem(SIZE_KEY); return v === 'sticker' || v === 'large' ? v : 'a5' } catch { return 'a5' }
 }
 
+const PACK_KEY = 'pp142.label.pack'
+
+function savedKind(): PackKind {
+  try { return savedPackKind(localStorage.getItem(PACK_KEY)) } catch { return savedPackKind(null) }
+}
+
 const SIZE_NOTE: Record<LabelSize, string> = {
   a5: 'กระดาษ A5 มีช่องเซ็นรับงานทุกสถานี',
   sticker: 'สติกเกอร์เล็ก สำหรับเครื่องพิมพ์พกพา',
   large: 'สติกเกอร์ใหญ่ สำหรับเครื่อง Xprinter XP-420B',
 }
 
-type PackedBox = { no: number; of: number; qty: number }
+type PackedBox = { kind: string; no: number; of: number; qty: number }
 
 function stickerContent({ job, product, stations }: Label, box?: PackedBox) {
   const claim = toJobClaim(job.claim)
@@ -99,7 +106,7 @@ function stickerContent({ job, product, stations }: Label, box?: PackedBox) {
   return {
     no: job.confirmation_no, customer: job.customer_name, jobName: job.job_name || product,
     qty: box ? `${quantity.format(box.qty)} ${job.unit}` : labelQty(job),
-    ...(box ? { box: { no: box.no, of: box.of, total: `ทั้งงาน ${labelQty(job)}` } } : {}),
+    ...(box ? { box: { kind: box.kind, no: box.no, of: box.of, total: `ทั้งงาน ${labelQty(job)}` } } : {}),
     due: `ส่ง ${shortDay.format(dueDate(job.due_date))}`, claim: !!claim,
     stations: stations.filter(s => steps.includes(s.station_code)).map(s => s.name),
   }
@@ -122,9 +129,9 @@ function useMockup(url: string | undefined): ImageBitmap | null | undefined {
 type StickerState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; url: string; blob: Blob }
 
 function useSticker(label: Label | null, spec: typeof STICKER | typeof LARGE_STICKER, mockup: ImageBitmap | null | undefined, box?: PackedBox): StickerState {
-  const { no, of, qty } = box ?? { no: 0, of: 0, qty: 0 }
+  const { kind, no, of, qty } = box ?? { kind: '', no: 0, of: 0, qty: 0 }
   const draw = useCallback(() => label && mockup !== undefined
-    ? renderSticker(stickerContent(label, of ? { no, of, qty } : undefined), label.qr, spec, mockup ?? undefined) : null, [label, spec, mockup, no, of, qty])
+    ? renderSticker(stickerContent(label, of ? { kind, no, of, qty } : undefined), label.qr, spec, mockup ?? undefined) : null, [label, spec, mockup, kind, no, of, qty])
   const [drawn, setDrawn] = useState<{ by: typeof draw; state: StickerState } | null>(null)
   useEffect(() => {
     let live = true, url = ''
@@ -194,6 +201,7 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   const t = useT()
   const [size, setSize] = useState<LabelSize>(savedSize)
   const [boxes, setBoxes] = useState([''])
+  const [kind, setKind] = useState(savedKind)
   const [picked, setPicked] = useState(0)
   const [pages, setPages] = useState<string[] | null>(null)
   const [prepared, setPrepared] = useState<number | null>(null)
@@ -202,8 +210,9 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   const spec = size === 'large' ? LARGE_STICKER : STICKER
   const mockup = useMockup(size === 'large' ? label?.mockupUrl : undefined)
   const split = boxes.length > 1
-  const pickedEmpty = split && !Number(boxes[picked])
-  const sticker = useSticker(size === 'a5' || pickedEmpty ? null : label, spec, mockup, split ? { no: picked + 1, of: boxes.length, qty: Number(boxes[picked]) } : undefined)
+  const pack = kind.name.trim()
+  const pickedEmpty = split && (!pack || !Number(boxes[picked]))
+  const sticker = useSticker(size === 'a5' || pickedEmpty ? null : label, spec, mockup, split ? { kind: pack, no: picked + 1, of: boxes.length, qty: Number(boxes[picked]) } : undefined)
   const [printedOn, setPrintedOn] = useState(() => day.format(new Date()))
   useEffect(() => {
     if (!isJobId(jobId)) return
@@ -241,6 +250,11 @@ export default function LabelPage({ jobId }: { jobId: string }) {
     setPages(null)
     try { localStorage.setItem(SIZE_KEY, next) } catch { /* จำขนาดไม่ได้ก็พิมพ์ได้ */ }
   }
+  const changeKind = (next: PackKind) => {
+    setKind(next)
+    setPages(null)
+    if (next.name.trim()) try { localStorage.setItem(PACK_KEY, next.name.trim()) } catch { /* จำไม่ได้ก็พิมพ์ได้ */ }
+  }
   const changeBoxes = (next: string[]) => {
     setBoxes(next)
     setPicked(i => Math.min(i, next.length - 1))
@@ -253,7 +267,7 @@ export default function LabelPage({ jobId }: { jobId: string }) {
     try {
       for (const [i, qty] of boxes.entries()) {
         setPrepared(i)
-        const blob = await renderSticker(stickerContent(state.label, { no: i + 1, of: boxes.length, qty: Number(qty) }), state.label.qr, spec, mockup ?? undefined)
+        const blob = await renderSticker(stickerContent(state.label, { kind: pack, no: i + 1, of: boxes.length, qty: Number(qty) }), state.label.qr, spec, mockup ?? undefined)
         urls.push(URL.createObjectURL(blob))
       }
       setPages(urls)
@@ -270,18 +284,18 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   }
   const { job } = state.label
   const picture = sticker.status === 'ready' ? sticker : null
-  const ready = !split || boxes.every(Number)
+  const ready = !split || !!pack && boxes.every(Number)
   const busy = prepared !== null
   const sheet = size === 'a5' ? <LabelSheet label={state.label} printedOn={printedOn} />
     : picture && (
-      <img className="job-sticker" data-size={size} src={picture.url} alt={`สติกเกอร์งาน ${job.confirmation_no} · ${job.customer_name} · ${split ? `กล่อง ${picked + 1}/${boxes.length} · ${boxes[picked]} ${job.unit}` : labelQty(job)}`} />
+      <img className="job-sticker" data-size={size} src={picture.url} alt={`สติกเกอร์งาน ${job.confirmation_no} · ${job.customer_name} · ${split ? `${pack} ${picked + 1}/${boxes.length} · ${boxes[picked]} ${job.unit}` : labelQty(job)}`} />
     )
   return (
     <div className="mx-auto grid max-w-[680px] grid-cols-[minmax(0,1fr)] gap-3 p-4 sm:p-6">
       <ViewSwitch label={t('ขนาดใบปะงาน')} value={size} onChange={pickSize}
         options={[['a5', 'A5'], ['sticker', t('50 × 70 มม.')], ['large', t('95 × 145 มม.')]]} />
       <p className="text-muted"><Tr th={SIZE_NOTE[size]} /></p>
-      {size !== 'a5' && <BoxSplit total={countPending(job) ? null : job.qty} unit={job.unit} boxes={boxes} picked={picked} busy={busy} onBoxes={changeBoxes} onPick={setPicked} />}
+      {size !== 'a5' && <BoxSplit total={countPending(job) ? null : job.qty} unit={job.unit} kind={kind} boxes={boxes} picked={picked} busy={busy} onKind={changeKind} onBoxes={changeBoxes} onPick={setPicked} />}
       {size === 'sticker' && !pickedEmpty && <DirectPrint key={`${job.id}/${split ? picked : ''}`} picture={picture} />}
       <div className="flex flex-wrap justify-end gap-2">
         {size === 'sticker' && !pickedEmpty && (
@@ -292,7 +306,7 @@ export default function LabelPage({ jobId }: { jobId: string }) {
         )}
         <button type="button" disabled={size !== 'a5' && (!picture || !ready || busy)} onClick={size !== 'a5' && split ? () => void printBoxes() : print}
           className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 font-semibold disabled:opacity-50 max-sm:w-full ${size === 'sticker' ? 'border border-line text-brand hover:bg-brand-soft' : 'bg-brand text-white hover:bg-brand-700'}`}>
-          <IconClipboard className="size-5 shrink-0" />{size === 'a5' ? <Tr th="พิมพ์" /> : busy ? <Tr th="กำลังเตรียม {i} / {n} ใบ…" vars={{ i: prepared + 1, n: boxes.length }} /> : split ? <Tr th="พิมพ์จากคอม ทุกกล่อง {n} ใบ" vars={{ n: boxes.length }} /> : <Tr th="พิมพ์จากคอม" />}
+          <IconClipboard className="size-5 shrink-0" />{size === 'a5' ? <Tr th="พิมพ์" /> : busy ? <Tr th="กำลังเตรียม {i} / {n} ใบ…" vars={{ i: prepared + 1, n: boxes.length }} /> : split ? <Tr th="พิมพ์จากคอม ทุก{kind} {n} ใบ" vars={{ kind: { th: pack || 'แพ็ค' }, n: boxes.length }} /> : <Tr th="พิมพ์จากคอม" />}
         </button>
       </div>
       {size === 'sticker' && (

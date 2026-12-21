@@ -162,6 +162,30 @@ try {
     return `${pdf.pages} กล่อง 3 หน้า · แก้จำนวนไม่กระทบระบบ`
   })
 
+  await step('pack-kind', async () => {
+    const alt = async want => { for (let i = 0; i < 50; i++) { if (await h.ev(w => document.querySelector('.job-label-print img')?.alt.includes(w), want)) return; await new Promise(r => setTimeout(r, 100)) } throw new Error('ใบไม่ตรง ' + want) }
+    const open = async () => {
+      await h.goto('admin1', '#/inbox', 375)
+      await h.goto('admin1', `#/label?id=${short}`, 375)
+      await h.waitText('แพ็คใส่อะไร')
+    }
+    await open()
+    await click('กระสอบ')
+    await typeIn('จำนวนกระสอบ', '2')
+    await alt('กระสอบ 1/2 · 18 ตัว')
+    await click('ระบุเอง')
+    await h.waitText('พิมพ์ชื่อสิ่งที่ใช้แพ็คก่อน')
+    if (await h.ev(() => ![...document.querySelectorAll('button')].find(b => b.textContent.includes('ทุกแพ็ค')).disabled)) throw new Error('ไม่มีชื่อต้องพิมพ์ไม่ได้')
+    await typeIn('ชื่อสิ่งที่ใช้แพ็ค', 'ตะกร้า')
+    await alt('ตะกร้า 1/2 · 18 ตัว')
+    await h.waitText('พิมพ์จากคอม ทุกตะกร้า 2 ใบ')
+    await h.screenshot('label-pack-custom-375')
+    await open()
+    if (await h.ev(() => document.querySelector('input[aria-label="ชื่อสิ่งที่ใช้แพ็ค"]')?.value) !== 'ตะกร้า') throw new Error('ไม่จำคำที่ระบุเอง')
+    await h.ev(() => localStorage.removeItem('pp142.label.pack'))
+    return 'กระสอบ · ตะกร้า (ระบุเอง) · จำไว้ในเครื่อง'
+  })
+
   await step('boxes-max', async () => {
     await h.goto('admin1', '#/inbox', 768)
     await h.goto('admin1', `#/label?id=${long}`, 768)
