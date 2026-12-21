@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MY } from '../../i18n/my'
-import { pickPrinter, PRINT_ERRORS, printRows, type PrinterDevice } from './bluetooth'
+import { checkPrinter, pickPrinter, PRINT_ERRORS, printRows, type PrinterDevice } from './bluetooth'
 import { crc8, FEED_DOTS, frame, packRows, ROW_BYTES } from './protocol'
 
 const hex = (data: Uint8Array) => Array.from(data, b => b.toString(16).padStart(2, '0')).join(' ')
 const flip = (b: number) => Number.parseInt(b.toString(2).padStart(8, '0').split('').reverse().join(''), 2)
 
 type Kind = 'mxw' | 'cat' | 'luck'
-interface Options { name?: string; mute?: boolean; status?: number[]; dropAfter?: number; pauseOnce?: boolean; refuse?: boolean }
+interface Options { name?: string; mute?: boolean; status?: number[]; dropAfter?: number; pauseOnce?: boolean; refuse?: boolean; refuseOnce?: boolean }
 
 class FakeCharacteristic extends EventTarget {
   value?: DataView
@@ -18,7 +18,7 @@ class FakeCharacteristic extends EventTarget {
   push(bytes: Uint8Array) { this.value = new DataView(bytes.slice().buffer); this.dispatchEvent(new Event('characteristicvaluechanged')) }
 }
 
-function fakePrinter(kind: Kind, { name = kind, mute = false, status, dropAfter, pauseOnce, refuse }: Options = {}) {
+function fakePrinter(kind: Kind, { name = kind, mute = false, status, dropAfter, pauseOnce, refuse, refuseOnce }: Options = {}) {
   const image: number[] = []
   const commands: string[] = []
   const sizes: number[] = []
@@ -77,7 +77,7 @@ function fakePrinter(kind: Kind, { name = kind, mute = false, status, dropAfter,
   const missing = () => Promise.reject(new DOMException('none', 'NotFoundError'))
   const gatt = {
     get connected() { return connected },
-    connect() { if (refuse) return Promise.reject(new DOMException('busy', 'NetworkError')); connected = true; return Promise.resolve(gatt) },
+    connect() { if (refuseOnce) { refuseOnce = false; return Promise.reject(new DOMException('133', 'NetworkError')) } if (refuse) return Promise.reject(new DOMException('busy', 'NetworkError')); connected = true; return Promise.resolve(gatt) },
     disconnect() { connected = false },
     getPrimaryService: (id: number | string) => {
       const service = table[Number(id)] as (typeof table)[number] | undefined
@@ -149,6 +149,18 @@ describe('พิมพ์ตรงทางบลูทูธ', () => {
     await expect(print(p)).rejects.toMatchObject({ code })
     expect(p.sizes.length).toBeLessThan(5)
     expect(p.isConnected()).toBe(false)
+  })
+
+  it.each(['mxw', 'cat', 'luck'] as const)('%s ตรวจเครื่องตอนเชื่อมต่อ ไม่เสียกระดาษ แล้วปล่อยเครื่อง', async kind => {
+    const p = fakePrinter(kind)
+    await expect(checkPrinter(p.device, sleep)).resolves.toBe(kind)
+    expect(p.sizes.length).toBeLessThan(5)
+    expect(p.isConnected()).toBe(false)
+    await expect(checkPrinter(fakePrinter(kind, { status: kind === 'mxw' ? [0, 0, 0, 90, 20, 0, 1, 1] : [kind === 'luck' ? 4 : 1] }).device, sleep)).rejects.toMatchObject({ code: 'paper' })
+  })
+
+  it('ต่อครั้งแรกหลุดทันที ต่อซ้ำให้เอง', async () => {
+    await expect(print(fakePrinter('cat', { refuseOnce: true }))).resolves.toMatchObject({ confirmed: true })
   })
 
   it('ต่อไม่ได้ หลุดกลางทาง และเครื่องที่ไม่รองรับ แจ้งคนละข้อความ', async () => {

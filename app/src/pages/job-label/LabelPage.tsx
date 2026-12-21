@@ -204,10 +204,10 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   const sheet = size === 'a5' ? <LabelSheet label={state.label} printedOn={printedOn} />
     : picture && <img className="job-sticker" src={picture.url} alt={`สติกเกอร์งาน ${job.confirmation_no} · ${job.customer_name} · ${labelQty(job)}`} />
   return (
-    <div className="mx-auto grid max-w-[680px] gap-3 p-4 sm:p-6">
+    <div className="mx-auto grid max-w-[680px] grid-cols-[minmax(0,1fr)] gap-3 p-4 sm:p-6">
       <ViewSwitch label={t('ขนาดใบปะงาน')} value={size} onChange={pickSize}
         options={[['a5', t('A5 มีช่องเซ็น')], ['sticker', t('สติกเกอร์ 50 × 70 มม.')]]} />
-      {size === 'sticker' && <DirectPrint picture={picture?.blob ?? null} />}
+      {size === 'sticker' && <DirectPrint key={job.id} picture={picture} />}
       <div className="flex flex-wrap justify-end gap-2">
         {size === 'sticker' && (
           <button type="button" disabled={!picture} onClick={() => { if (picture) void shareSticker(picture.blob, stickerFileName(job.confirmation_no)) }}

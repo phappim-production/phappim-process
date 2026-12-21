@@ -75,6 +75,8 @@
 
   --animate-drawer: drawer 0.22s ease-out;
   --animate-fade: fade 0.18s ease-out;
+  --animate-signal: signal 1.2s ease-in-out infinite;
+  @keyframes signal { 0%, 100% { opacity: 0.25 } 40% { opacity: 1 } }
   @keyframes drawer { from { transform: translateX(24px); opacity: 0 } to { transform: none; opacity: 1 } }
   @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
 }
