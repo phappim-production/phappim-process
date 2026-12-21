@@ -35,6 +35,7 @@ const PlacementPage = lazy(() => import('./pages/placement/PlacementPage'))
 const PatternsPage = lazy(() => import('./pages/patterns/PatternsPage'))
 const CutOrderPage = lazy(() => import('./pages/cut-order/CutOrderPage'))
 const DevelopPage = lazy(() => import('./pages/develop/DevelopPage'))
+const DeliveryNotePage = lazy(() => import('./pages/delivery-note/DeliveryNotePage'))
 const PurchasePage = lazy(() => import('./pages/purchase/PurchasePage'))
 const ClaimsPage = lazy(() => import('./pages/claims/ClaimsPage'))
 const ExpensesPage = lazy(() => import('./pages/expenses/ExpensesPage'))
@@ -245,6 +246,7 @@ function WorkspaceBody({ path: requestedPath, route: requested, labelId, newFor,
                 {page === 'purchase' && <PurchasePage key={labelId} openId={labelId} role={profile.role} />}
                 {page === 'expenses' && <ExpensesPage key={labelId} openId={labelId} role={profile.role} />}
                 {page === 'claims' && <ClaimsPage openId={labelId} newFor={newFor} role={stockRole(profile.role, profile.stations)} />}
+                {page === 'deliveryNote' && <DeliveryNotePage key={labelId} jobId={labelId} />}
                 {page === 'cutOrder' && <CutOrderPage key={labelId} jobId={labelId} role={profile.role} />}
               </Suspense>
             </main>

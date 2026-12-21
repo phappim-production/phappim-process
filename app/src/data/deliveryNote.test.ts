@@ -1,0 +1,58 @@
+import { expect, it } from 'vitest'
+import { deliveryInfo, inColumns, missingRecipient, pickFit, PICKUP, TOTAL_ONLY } from './deliveryNote'
+
+const spec = {
+  product: 'tshirt',
+  h: { contact: ' คุณทดสอบ ', phone: '0800000000', delivery: 'รถบริษัทไปส่ง', address: '1 ถนนจำลอง\nกรุงเทพฯ', admin: 'แอดมินจำลอง', admin_phone: '0811111111' },
+  p: { tshirt: { box_note: 'แยกกล่องตามสี', sizes: [{ label: 'ดำ', q: { M: 20, S: 10 } }, { label: 'ขาว', q: { L: 5 } }] } },
+}
+
+it('อ่านผู้รับ ที่อยู่ และรายการไซซ์จากใบยืนยัน', () => {
+  const info = deliveryInfo(spec, 35, false)
+  expect(info).toMatchObject({ contact: 'คุณทดสอบ', phone: '0800000000', address: '1 ถนนจำลอง\nกรุงเทพฯ', method: 'รถบริษัทไปส่ง', packNote: 'แยกกล่องตามสี' })
+  expect(info.items.map(i => [i.name, i.sizes, i.qty])).toEqual([['ดำ', 'S 10 · M 20', 30], ['ขาว', 'L 5', 5]])
+})
+
+it('ยอดตามไซซ์ไม่ตรงกับจำนวนของงาน (แบ่งงาน / นับหลังตัด) ไม่แสดงรายการไซซ์', () => {
+  expect(deliveryInfo(spec, 20, false).items).toEqual([])
+})
+
+it('งานเคลมไม่แสดงรายการไซซ์ของออร์เดอร์เดิม', () => {
+  expect(deliveryInfo(spec, 35, true).items).toEqual([])
+})
+
+it('งานที่ไม่มีใบจากฟอร์มได้ช่องว่างทุกช่อง', () => {
+  for (const empty of [null, {}, { h: 'x', p: [] }]) {
+    expect(deliveryInfo(empty, 10, false)).toMatchObject({ contact: '', phone: '', address: '', method: '', items: [] })
+  }
+})
+
+it('ช่องที่กดไม่ใช้กับงานนี้ถือว่าว่าง', () => {
+  expect(deliveryInfo({ ...spec, h: { ...spec.h, contact__na: true } }, 35, false).contact).toBe('')
+})
+
+it('บอกข้อมูลผู้รับที่ขาด · ลูกค้ารับเองไม่ต้องมีที่อยู่', () => {
+  const none = { contact: '', phone: ' ', address: '' }
+  expect(missingRecipient(none, 'รถบริษัทไปส่ง')).toEqual(['ผู้ติดต่อ', 'เบอร์โทร', 'ที่อยู่จัดส่ง'])
+  expect(missingRecipient(none, '')).toContain('ที่อยู่จัดส่ง')
+  expect(missingRecipient(none, PICKUP)).toEqual(['ผู้ติดต่อ', 'เบอร์โทร'])
+  expect(missingRecipient({ contact: 'ก', phone: '1', address: 'ข' }, '')).toEqual([])
+})
+
+it('ไซซ์เรียงจากเล็กไปใหญ่แม้ฐานข้อมูลคืน key สลับลำดับ', () => {
+  const q = { L: 1, '2XL': 1, 'เด็ก M': 1, S: 1, 'เด็ก S': 1, '10': 1, '8': 1 }
+  expect(deliveryInfo({ product: 'x', p: { x: { sizes: [{ label: '', q }] } } }, 7, false).items[0].sizes)
+    .toBe('S 1 · L 1 · 2XL 1 · 8 1 · 10 1 · เด็ก S 1 · เด็ก M 1')
+})
+
+it('เลือกขนาดใหญ่สุดที่ลงหน้าเดียว · ไม่ลงเลยเหลือยอดรวม', () => {
+  expect(pickFit([900, 700, 500], 1000)).toBe(0)
+  expect(pickFit([1200, 900, 500], 1000)).toBe(1)
+  expect(pickFit([1200, 1100], 1000)).toBe(TOTAL_ONLY)
+})
+
+it('แบ่งคอลัมน์แล้วรายการครบและเรียงต่อกัน', () => {
+  expect(inColumns([1, 2, 3, 4, 5], 2)).toEqual([[1, 2, 3], [4, 5]])
+  expect(inColumns([1, 2, 3, 4], 3).flat()).toEqual([1, 2, 3, 4])
+  expect(inColumns([1], 3)).toEqual([[1]])
+})

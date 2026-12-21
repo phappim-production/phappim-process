@@ -125,3 +125,8 @@ it('งานเคลม: QC และพนักงานที่จับ�
   expect(shown('staff', ['qc_pack'])).toContain('#/claims')
   expect(roleMenu('staff', ['sew']).flatMap(g => g.items).some(i => i.hash === '#/claims')).toBe(false)
 })
+
+it('ใบจัดส่งมีข้อมูลผู้รับ เปิดได้เฉพาะบทบาทที่วางแผนส่งของ', () => {
+  expect(routeOf('#/delivery-note')).toEqual({ page: 'deliveryNote' })
+  expect(ROLES.filter(r => canOpenPage(r, 'deliveryNote')).sort()).toEqual(['admin', 'manager', 'owner', 'production', 'supervisor'])
+})

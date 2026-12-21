@@ -1,0 +1,50 @@
+.dn-page + .dn-page { break-before: page; }
+/* 186mm = กระดาษ A4 หักขอบซ้ายขวาข้างละ 12mm ใน poSheet.css */
+.dn-measure { position: fixed; top: 0; left: -10000px; width: 186mm; visibility: hidden; pointer-events: none; }
+.po-sheet.dn-sheet { padding-top: 0; font-size: 12pt; line-height: 1.45; }
+.po-sheet.dn-sheet .po-head { padding-bottom: 2mm; }
+.po-sheet.dn-sheet .dn-title { padding-left: 5mm; border-left: 1px solid var(--color-line); }
+.po-sheet.dn-sheet .dn-title h1 { padding-left: 0; border-left: 0; }
+.dn-sheet .dn-copy { border: 3px solid var(--color-ink); padding: 1mm 6mm; font-size: 20pt; font-weight: 700; line-height: 1.5; }
+.dn-sheet .dn-copy-original { background: var(--color-ink); color: white; }
+.dn-sheet .dn-copy-copy { border-style: double; border-width: 5px; }
+.dn-sheet .dn-doc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8mm; margin-top: 1mm; }
+.dn-sheet .dn-no { font-size: 15pt; }
+.dn-sheet .dn-tel { white-space: nowrap; }
+.dn-sheet .dn-to { display: grid; grid-template-columns: minmax(0, 1fr) 66mm; gap: 2mm 4mm; margin-top: 1mm; border: 2px solid var(--color-ink); padding: 2mm 3mm; }
+.dn-sheet .dn-customer { font-size: 17pt; font-weight: 700; line-height: 1.5; }
+.dn-sheet .dn-phone { font-size: 16pt; }
+.dn-sheet .dn-address { font-size: 14pt; white-space: pre-line; }
+.dn-sheet .dn-mockups { display: grid; height: 52mm; place-items: center; gap: 1.5mm; border: 1px solid var(--color-line); padding: 1mm; }
+.dn-sheet .dn-mockups.dn-many { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+.dn-sheet .dn-mockups img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.dn-sheet .dn-note { grid-column: 1 / -1; border-top: 1px solid var(--color-ink); padding-top: 1.5mm; white-space: pre-line; }
+.dn-sheet .dn-blank { display: inline-block; width: 45mm; max-width: 100%; height: 1.2em; border-bottom: 1px dotted var(--color-ink); vertical-align: baseline; }
+.dn-sheet :is(.dn-address, .dn-note) .dn-blank { display: block; width: 100%; height: 7mm; }
+.po-sheet.dn-sheet .po-meta { margin-top: 1.5mm; gap: 0 6mm; }
+.dn-sheet .dn-wide { grid-column: 1 / -1; }
+.dn-sheet .dn-goods { display: grid; align-items: start; gap: 2mm; margin-top: 2mm; line-height: 1.4; }
+.po-sheet.dn-sheet .dn-goods table { margin-top: 0; }
+.po-sheet.dn-sheet .dn-goods :is(th, td) { padding: .25em .5em; }
+.po-sheet.dn-sheet .w-no { width: 3em; }
+.po-sheet.dn-sheet .w-qty { width: 6.5em; }
+.dn-sheet .dn-total { display: flex; justify-content: space-between; margin-top: 1.5mm; border: 2px solid var(--color-ink); padding: .5mm 3mm; font-size: 14pt; font-weight: 700; }
+.dn-sheet .dn-check { display: grid; margin-top: 2mm; }
+.dn-sheet .dn-signs { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; margin-top: 13mm; text-align: center; }
+.dn-sheet .dn-signs > div { display: grid; gap: 1mm; }
+.dn-sheet .dn-foot { margin: 2mm 0 0; border-top: 1px solid var(--color-line); padding-top: 1mm; text-align: center; font-size: 10pt; }
+
+.dn-sheet.dn-dense .dn-mockups { height: 40mm; }
+.dn-sheet.dn-dense .dn-customer { font-size: 15pt; }
+.dn-sheet.dn-dense .dn-phone { font-size: 14pt; }
+.dn-sheet.dn-dense .dn-address { font-size: 12pt; }
+.po-sheet.dn-sheet.dn-dense .dn-goods { line-height: 1.3; }
+.po-sheet.dn-sheet.dn-dense .dn-goods :is(th, td) { padding: .1em .4em; }
+.dn-sheet.dn-dense .dn-signs { margin-top: 7mm; }
+
+@media screen and (max-width: 640px) {
+  .dn-preview .po-brand { flex-wrap: wrap; }
+  .dn-preview :is(.dn-to, .dn-signs, .dn-goods) { grid-template-columns: minmax(0, 1fr) !important; }
+  .dn-preview .dn-sheet.po-sheet .po-meta { grid-template-columns: minmax(0, 1fr); }
+}
+@media print { .dn-measure { display: none; } }

@@ -84,6 +84,10 @@
   ```powershell
   node tools/qa-r14/qa-manager-prices.mjs
   ```
+- ใบจัดส่ง (ต้นฉบับ + สำเนา ใบละ 1 หน้า A4 · รูปม็อคอัพ · ข้อมูลผู้รับหาย · ลูกค้ารับเอง · บทบาทที่ไม่เกี่ยว · 375 / 768 / 1440 px)
+  ```powershell
+  node tools/qa-r14/qa-delivery-note.mjs
+  ```
 - อ่านสลิปในหน้าค่าใช้จ่าย (สลิปจำลองจาก `slip-fixture.mjs` · ห้ามใช้สลิปจริง)
   ```powershell
   node tools/qa-r14/qa-slip.mjs

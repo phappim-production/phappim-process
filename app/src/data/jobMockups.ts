@@ -1,5 +1,6 @@
 // รูปม็อคอัพทุกรูปและแบบ (ลาย / สี) ของงาน อ่านจากสเปกที่ฟอร์มใบยืนยันส่งมา · ไฟล์นี้ไม่พึ่ง React ให้ node test import ได้
 
+import { PATTERN_SIZES, sizeRank } from '../proto/patternImport.ts'
 import { cutAllFabric } from './service.ts'
 
 export type JobMockup = { name: string; path: string }
@@ -46,6 +47,17 @@ function productPart(spec: unknown): Obj | null {
   return isObj(part) ? part : null
 }
 
+// jsonb ไม่เก็บลำดับ key (คืน M ก่อน S) จึงเรียงไซซ์เอง · ไซซ์เด็กที่มีคำนำหน้าอยู่กลุ่มเดียวกัน
+function bySize(a: string, b: string): number {
+  const split = (name: string) => {
+    const words = name.trim().split(/\s+/)
+    const size = words.find(w => (PATTERN_SIZES as readonly string[]).includes(w.toUpperCase()))
+    return { rest: words.filter(w => w !== size).join(' '), rank: size ? sizeRank(size.toUpperCase()) : 99 }
+  }
+  const x = split(a), y = split(b)
+  return x.rest.localeCompare(y.rest, 'th', { numeric: true }) || x.rank - y.rank
+}
+
 const imgNo = (v: unknown, total: number) => {
   const n = count(v)
   return n >= 1 && n <= total ? n : null
@@ -61,7 +73,7 @@ export function specVariants(spec: unknown, imageCount: number): Variant[] {
   if (Array.isArray(p.sizes) && p.sizes.length) {
     return p.sizes.flatMap(r => {
       if (!isObj(r) || !isObj(r.q)) return []
-      const sizes = Object.entries(r.q).map(([s, q]) => [s, count(q)] as const).filter(([, q]) => q > 0)
+      const sizes = Object.entries(r.q).map(([s, q]) => [s, count(q)] as const).filter(([, q]) => q > 0).sort(([a], [b]) => bySize(a, b))
       const qty = sizes.reduce((a, [, q]) => a + q, 0)
       const name = text(r.label), img = imgNo(r.img, imageCount)
       return shown(qty, name, img) ? [{ name, color: '', sizes: sizes.map(([s, q]) => `${s} ${q}`).join(' · '), qty, img, ...estimated }] : []
