@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 
 export async function purchaseOrderTests({ db, ok }) {
-  for (const file of ['20261231340000_purchase_orders.sql', '20261231350000_purchase_order_fixes.sql', '20261231360000_po_number_from_job.sql']) {
+  for (const file of ['20261231340000_purchase_orders.sql', '20261231350000_purchase_order_fixes.sql', '20261231360000_po_number_from_job.sql', '20261231470000_po_after_done.sql']) {
     try { await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8')); ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, true) }
     catch (e) { ok(`รันซ้ำบนฐานที่ลงแล้วได้: ${file}`, false, e.message.split('\n')[0]) }
   }
@@ -141,7 +141,7 @@ export async function purchaseOrderTests({ db, ok }) {
     ok('ผู้บริหารเห็นราคา', (await call(U.mgr, `(select count(*)::int from public.purchase_order_prices where line_id = ${fabricLine})`)) === 1)
     ok('ฝ่ายผลิตไม่เห็นราคา', (await call(U.prod, `(select count(*)::int from public.purchase_order_prices where line_id = ${fabricLine})`)) === 0)
 
-    await db.query(`update public.purchase_orders set eta = now() - interval '1 day' where id = $1`, [po])
+    await db.query(`update public.job_materials set eta = now() - interval '1 day' where id = $1`, [fabric])
     const lateEta = `(select eta from public.purchase_orders where id = ${po})`
     await pass('ใบเลยวันถึง แก้ชื่อร้านโดยไม่เลื่อนวันได้', U.buy, `public.mark_po_ordered(${po}, ${lateEta}, 'ร้านผ้าสยาม')`)
     await reject('ใบเลยวันถึง เลื่อนไปวันที่ผ่านแล้วไม่ได้', U.buy, `public.mark_po_ordered(${po}, now() - interval '2 hours', null, 'ร้านช้า')`, /ต้องหลังเวลานี้/)

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buyableMaterials, draftPayload, draftProblem, isPoLate, parseAmount, parsePoQty, poLineText, poMatchesQuery, poStage, poTotal, sortPurchaseOrders, type PoLine, type PoMaterial, type PurchaseOrder } from './purchase'
+import { buyableMaterials, draftPayload, draftProblem, isPoLate, lineEta, parseAmount, parsePoQty, poLineText, poMatchesQuery, poStage, poTotal, sortPurchaseOrders, type PoLine, type PoMaterial, type PurchaseOrder } from './purchase'
 
 const line = (over: Partial<PoLine> = {}): PoLine => ({
-  id: 1, seq: 1, materialId: 10, name: 'ผ้าคอตตอน', qty: 60, unit: 'หลา', note: null, receivedAt: null, gone: false, price: null, ...over,
+  id: 1, seq: 1, materialId: 10, name: 'ผ้าคอตตอน', qty: 60, unit: 'หลา', note: null, receivedAt: null, gone: false, price: null, eta: null, ...over,
 })
 const po = (over: Partial<PurchaseOrder> = {}): PurchaseOrder => ({
   id: 1, docNo: 'PO-6912-001', jobId: 'j1', status: 'ordered', supplier: null, note: null, issuedBy: null, issuedAt: '2026-12-14T03:00:00Z',
@@ -22,12 +22,15 @@ describe('สถานะใบจัดซื้อ', () => {
     expect(poStage(po({ status: 'pending', lines: [line({ receivedAt: 'x' })] }))).toBe('pending')
     expect(poStage(po({ status: 'cancelled' }))).toBe('cancelled')
   })
-  it('งานเสร็จ/ยกเลิกแล้วแต่ยังได้ของไม่ครบ = ปิดตามงาน ไม่ขึ้นเลยวันถึง', () => {
+  it('งานเสร็จแล้วยังรอของต่อ · งานถูกยกเลิก = ปิดตามงาน ไม่ขึ้นเลยวันถึง', () => {
     const job = (phase: string) => ({ id: 'j1', no: 'SC1', customer: 'ลูกค้า', jobName: 'งาน', product: null, due: '2026-12-30', phase })
     const after = new Date('2026-12-17T00:00:00Z')
-    expect(poStage(po({ job: job('done') }))).toBe('closed')
+    expect(poStage(po({ job: job('done') }))).toBe('ordered')
+    expect(poStage(po({ status: 'pending', job: job('done') }))).toBe('pending')
+    expect(poStage(po({ job: job('cancelled') }))).toBe('closed')
     expect(poStage(po({ status: 'pending', job: job('cancelled') }))).toBe('closed')
-    expect(isPoLate(po({ job: job('done') }), after)).toBe(false)
+    expect(isPoLate(po({ job: job('done') }), after)).toBe(true)
+    expect(isPoLate(po({ job: job('cancelled') }), after)).toBe(false)
     expect(poStage(po({ job: job('done'), lines: [line({ receivedAt: 'x' })] }))).toBe('received')
     expect(poStage(po({ job: job('production') }))).toBe('ordered')
   })
@@ -37,6 +40,16 @@ describe('สถานะใบจัดซื้อ', () => {
     expect(isPoLate(po(), new Date('2026-12-15T00:00:00Z'))).toBe(false)
     expect(isPoLate(po({ lines: [line({ receivedAt: 'x' })] }), after)).toBe(false)
     expect(isPoLate(po({ status: 'pending' }), after)).toBe(false)
+  })
+})
+
+describe('วันของถึงรายรายการ', () => {
+  it('แสดงเฉพาะรายการที่ยังไม่มาและวันต่างจากในใบ', () => {
+    const other = '2026-12-18T03:00:00Z'
+    expect(lineEta(po(), line({ eta: other }))).toBe(other)
+    expect(lineEta(po(), line({ eta: '2026-12-16T03:00:00+00:00' }))).toBe(null)
+    expect(lineEta(po(), line({ eta: other, receivedAt: 'x' }))).toBe(null)
+    expect(lineEta(po({ status: 'pending', eta: null }), line({ eta: other }))).toBe(null)
   })
 })
 
@@ -54,6 +67,13 @@ describe('ลำดับและค้นหาใบจัดซื้อ', (
       po({ id: 5, eta: '2026-12-14T03:00:00Z', job: job('2027-02-01') }),
       po({ id: 6, job: job('2026-12-20') }),
     ])).toEqual([5, 4, 6, 2, 3, 1])
+  })
+  it('งานที่เสร็จแล้วรอของ อยู่หลังงานที่ยังผลิต แต่ก่อนใบที่จบแล้ว', () => {
+    expect(ids([
+      po({ id: 1, status: 'cancelled', job: job('2026-12-01') }),
+      po({ id: 2, job: job('2026-12-01', { phase: 'done' }) }),
+      po({ id: 3, job: job('2027-01-10') }),
+    ])).toEqual([3, 2, 1])
   })
   it('กำหนดส่งวันเดียวกัน ใบที่ออกก่อนขึ้นก่อน · ไม่มีข้อมูลงานอยู่ท้าย', () => {
     const pending = (id: number, issuedAt: string, due?: string) => po({ id, status: 'pending', issuedAt, job: due ? job(due) : null })

@@ -7,7 +7,7 @@ export type PoStage = 'pending' | 'ordered' | 'received' | 'closed' | 'cancelled
 
 export type PoLine = {
   id: number; seq: number; materialId: number | null; name: string; qty: number; unit: string; note: string | null
-  receivedAt: string | null; gone: boolean; price: number | null
+  receivedAt: string | null; gone: boolean; price: number | null; eta: string | null
 }
 export type PoJob = { id: string; no: string; customer: string; jobName: string; product: string | null; due: string; phase: string }
 export type PurchaseOrder = {
@@ -68,11 +68,11 @@ async function byIds<T>(ids: readonly number[], fetch: (chunk: number[]) => Prom
   return (await Promise.all(chunks.map(whole))).flat()
 }
 
-// ได้รับครบ = ทุกรายการในเช็คลิสต์ติ๊กแล้ว · งานเสร็จ/ยกเลิกแล้วแต่ยังได้ของไม่ครบ = ปิดตามงาน (ฐานข้อมูลไม่ให้ทำต่อ)
+// ได้รับครบ = ทุกรายการในเช็คลิสต์ติ๊กแล้ว · งานเสร็จแล้วยังรับของต่อได้ · งานถูกยกเลิก = ปิดตามงาน (ฐานข้อมูลไม่ให้ทำต่อ)
 export function poStage(po: Pick<PurchaseOrder, 'status' | 'lines' | 'job'>): PoStage {
   if (po.status === 'cancelled') return 'cancelled'
   if (po.status === 'ordered' && po.lines.length > 0 && po.lines.every(l => l.receivedAt || l.gone)) return 'received'
-  if (po.job?.phase === 'done' || po.job?.phase === 'cancelled') return 'closed'
+  if (po.job?.phase === 'cancelled') return 'closed'
   return po.status
 }
 
@@ -80,15 +80,21 @@ export function isPoLate(po: PurchaseOrder, now: Date): boolean {
   return poStage(po) === 'ordered' && !!po.eta && new Date(po.eta).getTime() < now.getTime()
 }
 
-// เลยวันของถึงก่อน → งานใกล้กำหนดส่งก่อน · ใบที่จบแล้วเรียงใหม่ไปเก่า
+// วันของถึงของรายการนี้ต่างจากวันในใบ (เลื่อนเฉพาะรายการ)
+export function lineEta(po: Pick<PurchaseOrder, 'status' | 'eta'>, l: PoLine): string | null {
+  if (po.status !== 'ordered' || l.receivedAt || l.gone || !l.eta || !po.eta) return null
+  return new Date(l.eta).getTime() === new Date(po.eta).getTime() ? null : l.eta
+}
+
+// เลยวันของถึงก่อน → งานใกล้กำหนดส่งก่อน → งานเสร็จแล้วรอของ · ใบที่จบแล้วเรียงใหม่ไปเก่า
 export function sortPurchaseOrders(orders: readonly PurchaseOrder[], now: Date): PurchaseOrder[] {
-  const rank = (o: PurchaseOrder) => isPoLate(o, now) ? 0 : ['pending', 'ordered'].includes(poStage(o)) ? 1 : 2
+  const rank = (o: PurchaseOrder) => isPoLate(o, now) ? 0 : !['pending', 'ordered'].includes(poStage(o)) ? 3 : o.job?.phase === 'done' ? 2 : 1
   const issued = (o: PurchaseOrder) => new Date(o.issuedAt).getTime()
   const due = (o: PurchaseOrder) => o.job?.due ?? '9999-12-31'
   return [...orders].sort((a, b) => {
     const r = rank(a)
     if (r !== rank(b)) return r - rank(b)
-    if (r === 2) return issued(b) - issued(a) || b.id - a.id
+    if (r === 3) return issued(b) - issued(a) || b.id - a.id
     return due(a).localeCompare(due(b)) || issued(a) - issued(b) || a.id - b.id
   })
 }
@@ -109,10 +115,10 @@ export async function loadPurchaseOrders({ jobId, prices }: { jobId?: string; pr
     .sort((a, b) => a.seq - b.seq)
   const materialIds = [...new Set(lines.flatMap(l => l.material_id ? [l.material_id] : []))]
   const [materials, priceRows] = await Promise.all([
-    byIds<{ id: number; checked_at: string | null }>(materialIds, c => db().from('job_materials').select('id, checked_at').in('id', c)),
+    byIds<{ id: number; checked_at: string | null; eta: string | null }>(materialIds, c => db().from('job_materials').select('id, checked_at, eta').in('id', c)),
     prices ? byIds<{ line_id: number; price: number | string }>(lines.map(l => l.id), c => db().from('purchase_order_prices').select('line_id, price').in('line_id', c)) : Promise.resolve([]),
   ])
-  const received = new Map(materials.map(m => [m.id, m.checked_at]))
+  const materialOf = new Map(materials.map(m => [m.id, m]))
   const priceOf = new Map(priceRows.map(p => [p.line_id, Number(p.price)]))
   return pos.map(p => ({
     id: p.id, docNo: p.doc_no, jobId: p.job_id, status: p.status, supplier: p.supplier, note: p.note,
@@ -121,8 +127,9 @@ export async function loadPurchaseOrders({ jobId, prices }: { jobId?: string; pr
     job: p.jobs && { id: p.jobs.id, no: p.jobs.confirmation_no, customer: p.jobs.customer_name, jobName: p.jobs.job_name, product: p.jobs.product_type_code, due: p.jobs.due_date, phase: p.jobs.phase },
     lines: lines.filter(l => l.po_id === p.id).map(l => ({
       id: l.id, seq: l.seq, materialId: l.material_id, name: l.name, qty: Number(l.qty), unit: l.unit, note: l.note,
-      receivedAt: l.material_id ? received.get(l.material_id) ?? null : null,
-      gone: !l.material_id || !received.has(l.material_id),
+      receivedAt: l.material_id ? materialOf.get(l.material_id)?.checked_at ?? null : null,
+      eta: l.material_id ? materialOf.get(l.material_id)?.eta ?? null : null,
+      gone: !l.material_id || !materialOf.has(l.material_id),
       price: priceOf.get(l.id) ?? null,
     })),
   }))
