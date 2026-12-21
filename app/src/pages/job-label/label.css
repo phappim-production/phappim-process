@@ -89,12 +89,22 @@
   display: block;
   width: 100%;
   max-width: 300px;
-  aspect-ratio: 5 / 7;
-  border: 1px solid var(--color-line);
+  aspect-ratio: 50 / 70;
+  outline: 1px solid var(--color-line);
+}
+
+.job-sticker[data-size="large"] {
+  max-width: 460px;
+  aspect-ratio: 95 / 145;
 }
 
 @page jobSticker {
   size: 50mm 70mm;
+  margin: 0;
+}
+
+@page jobLargeSticker {
+  size: 95mm 145mm;
   margin: 0;
 }
 
@@ -125,11 +135,22 @@
     overflow: hidden;
   }
 
+  .job-label-print[data-size="large"] {
+    page: jobLargeSticker;
+    height: 145mm;
+    overflow: hidden;
+  }
+
   .job-label-print .job-sticker {
     width: 50mm;
     max-width: none;
     height: 70mm;
-    border: 0;
+    outline: 0;
+  }
+
+  .job-label-print .job-sticker[data-size="large"] {
+    width: 95mm;
+    height: 145mm;
   }
 
   .job-label-print .job-label-sheet {
