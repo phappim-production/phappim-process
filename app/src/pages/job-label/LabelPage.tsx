@@ -13,7 +13,7 @@ import { printWhenFontsReady } from '../../lib/printFonts'
 import { qtyText } from '../../data/cutCount'
 import { claimStations, SYMPTOM_NAME, toJobClaim } from '../../data/claims'
 import { DirectPrint } from './DirectPrint'
-import { LARGE_STICKER, renderSticker, shareSticker, STICKER, stickerFileName } from './sticker'
+import { LARGE_STICKER, loadMockup, renderSticker, shareSticker, STICKER, stickerFileName } from './sticker'
 import { useT } from '../../i18n/lang'
 import { Tr } from '../../i18n/Tr'
 import './label.css'
@@ -89,16 +89,9 @@ const SIZE_NOTE: Record<LabelSize, string> = {
   large: 'สติกเกอร์ใหญ่ สำหรับเครื่อง Xprinter XP-420B',
 }
 
-const percent = (part: number, whole: number) => `${part / whole * 100}%`
-const MOCKUP_PLACE = {
-  position: 'absolute', objectFit: 'contain',
-  left: percent(LARGE_STICKER.mockup.x, LARGE_STICKER.width), top: percent(LARGE_STICKER.mockup.y, LARGE_STICKER.height),
-  width: percent(LARGE_STICKER.mockup.width, LARGE_STICKER.width), height: percent(LARGE_STICKER.mockup.height, LARGE_STICKER.height),
-} as const
-
 type StickerState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; url: string; blob: Blob }
 
-function useSticker(label: Label | null, spec: typeof STICKER | typeof LARGE_STICKER, mockup: boolean): StickerState {
+function useSticker(label: Label | null, spec: typeof STICKER | typeof LARGE_STICKER, mockupUrl?: string): StickerState {
   const [state, setState] = useState<StickerState>({ status: 'loading' })
   useEffect(() => {
     if (!label) return
@@ -107,11 +100,11 @@ function useSticker(label: Label | null, spec: typeof STICKER | typeof LARGE_STI
     const { job, product, stations, qr } = label
     const claim = toJobClaim(job.claim)
     const steps = claimStations(claim, stations.map(s => s.station_code))
-    renderSticker({
+    loadMockup(mockupUrl).then(mockup => renderSticker({
       no: job.confirmation_no, customer: job.customer_name, jobName: job.job_name || product, qty: labelQty(job),
-      due: `ส่ง ${shortDay.format(dueDate(job.due_date))}`, claim: !!claim, mockup,
+      due: `ส่ง ${shortDay.format(dueDate(job.due_date))}`, claim: !!claim,
       stations: stations.filter(s => steps.includes(s.station_code)).map(s => s.name),
-    }, qr, spec).then(blob => {
+    }, qr, spec, mockup)).then(blob => {
       if (!live) return
       url = URL.createObjectURL(blob)
       setState({ status: 'ready', url, blob })
@@ -119,7 +112,7 @@ function useSticker(label: Label | null, spec: typeof STICKER | typeof LARGE_STI
       if (live) setState({ status: 'error', message: e instanceof Error ? e.message : 'สร้างรูปสติกเกอร์ไม่สำเร็จ โหลดหน้าใหม่แล้วลองอีกครั้ง' })
     })
     return () => { live = false; if (url) URL.revokeObjectURL(url) }
-  }, [label, spec, mockup])
+  }, [label, spec, mockupUrl])
   return state
 }
 
@@ -176,11 +169,9 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   const t = useT()
   const [size, setSize] = useState<LabelSize>(savedSize)
   const label = state.status === 'ready' ? state.label : null
-  const [mockupBroken, setMockupBroken] = useState(false)
-  const mockupUrl = mockupBroken ? undefined : label?.mockupUrl
   const [largeOpened, setLargeOpened] = useState(size === 'large')
-  const small = useSticker(label, STICKER, false)
-  const large = useSticker(largeOpened ? label : null, LARGE_STICKER, !!mockupUrl)
+  const small = useSticker(label, STICKER)
+  const large = useSticker(largeOpened ? label : null, LARGE_STICKER, label?.mockupUrl)
   const sticker = size === 'large' ? large : small
   const [printedOn, setPrintedOn] = useState(() => day.format(new Date()))
   useEffect(() => {
@@ -223,10 +214,7 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   const picture = sticker.status === 'ready' ? sticker : null
   const sheet = size === 'a5' ? <LabelSheet label={state.label} printedOn={printedOn} />
     : picture && (
-      <div className="job-sticker-frame" data-size={size}>
-        <img className="job-sticker" src={picture.url} alt={`สติกเกอร์งาน ${job.confirmation_no} · ${job.customer_name} · ${labelQty(job)}`} />
-        {size === 'large' && mockupUrl && <img src={mockupUrl} alt="" onError={() => setMockupBroken(true)} style={MOCKUP_PLACE} />}
-      </div>
+      <img className="job-sticker" data-size={size} src={picture.url} alt={`สติกเกอร์งาน ${job.confirmation_no} · ${job.customer_name} · ${labelQty(job)}`} />
     )
   return (
     <div className="mx-auto grid max-w-[680px] grid-cols-[minmax(0,1fr)] gap-3 p-4 sm:p-6">

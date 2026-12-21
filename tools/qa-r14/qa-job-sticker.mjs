@@ -98,9 +98,15 @@ try {
       for (let i = 0; i < 40 && document.querySelector('.job-label-print img.job-sticker')?.naturalWidth !== 2280; i++) await new Promise(r => setTimeout(r, 100))
       const imgs = [...document.querySelectorAll('.job-label-print img')]
       await Promise.all(imgs.map(i => i.decode()))
-      return { imgs: imgs.length, bluetooth: !!document.querySelector('section[aria-label="พิมพ์ตรงทางบลูทูธ"]') }
+      const bmp = await createImageBitmap(await (await fetch(imgs[0].src)).blob())
+      const c = document.createElement('canvas'); c.width = 1048; c.height = 700
+      const x = c.getContext('2d'); x.drawImage(bmp, -1160, -1395)
+      const px = x.getImageData(0, 0, 1048, 700).data
+      let ink = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 128) ink++
+      return { imgs: imgs.length, ink: ink / (1048 * 700), bluetooth: !!document.querySelector('section[aria-label="พิมพ์ตรงทางบลูทูธ"]') }
     })
-    if (parts.imgs !== (mockup ? 2 : 1) || parts.bluetooth) throw new Error(JSON.stringify(parts))
+    if (parts.imgs !== 1 || parts.bluetooth) throw new Error(JSON.stringify(parts))
+    if (mockup && (parts.ink < 0.05 || parts.ink > 0.4)) throw new Error('รูปม็อคอัพไม่ขึ้นหรือดำทึบ ' + parts.ink)
     const pdf = await box(`job-large-${name}`)
     if (pdf.pages !== 1 || Math.abs(pdf.mm[0] - 95) > 0.3 || Math.abs(pdf.mm[1] - 145) > 0.3) throw new Error(JSON.stringify(pdf))
     const read = await largeQr()
@@ -113,8 +119,7 @@ try {
     await sql(`update public.jobs set mockup_path = 'SC889303/broken.png' where id = $1`, [claimed])
     await h.goto('admin1', `#/label?id=${claimed}`, 768)
     await ready()
-    for (let i = 0; i < 40; i++) { if (await h.ev(() => document.querySelectorAll('.job-label-print img').length === 1)) break; await new Promise(r => setTimeout(r, 100)) }
-    if (await h.ev(() => document.querySelectorAll('.job-label-print img').length) !== 1) throw new Error('รูปเสียต้องไม่ค้างเป็นกรอบแตก')
+    if (await largeQr() !== `https://pp142.pages.dev/#/board?job=${claimed}`) throw new Error('รูปเสียแล้วพิมพ์ใบไม่ได้')
     if (!await h.ev(() => performance.getEntriesByType('resource').some(e => e.name.includes('broken')))) throw new Error('ไม่ได้ลองโหลดรูปเสีย')
     chrome.main.logs.length = 0
   })

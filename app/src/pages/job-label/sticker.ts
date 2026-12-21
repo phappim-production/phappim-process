@@ -119,9 +119,63 @@ export function layoutSticker(content: StickerContent, measure: Measure, spec: S
   return { texts, boxes }
 }
 
+// ไดรเวอร์ตัดสีเป็นขาวดำที่ครึ่งทาง เสื้อสีเข้มจะดำทึบ จึงแปลงเป็นลายจุดเองก่อนพิมพ์
+export function ditherPicture(rgba: Uint8ClampedArray, width: number, height: number): Uint8Array {
+  const tone = new Float32Array(width * height)
+  for (let i = 0; i < tone.length; i++) {
+    const light = (rgba[i * 4] * 0.299 + rgba[i * 4 + 1] * 0.587 + rgba[i * 4 + 2] * 0.114) / 255
+    tone[i] = light > 0.9 ? 1 : light ** 0.6
+  }
+  const black = new Uint8Array(tone.length)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = y * width + x
+    black[i] = tone[i] < 0.5 ? 1 : 0
+    const error = tone[i] - (black[i] ? 0 : 1)
+    if (x + 1 < width) tone[i + 1] += error * 7 / 16
+    if (y + 1 === height) continue
+    if (x > 0) tone[i + width - 1] += error * 3 / 16
+    tone[i + width] += error * 5 / 16
+    if (x + 1 < width) tone[i + width + 1] += error / 16
+  }
+  return black
+}
+
+// จุดกว้าง 2 จุดของหัวพิมพ์ ให้ลายไม่หายเมื่อไดรเวอร์ย่อภาพไม่ลงตัว
+const CELL = PX_PER_MM / 8 * 2
+
+function drawMockup(ctx: CanvasRenderingContext2D, picture: ImageBitmap, place: { x: number; y: number; width: number; height: number }) {
+  const scale = Math.min(place.width / picture.width, place.height / picture.height)
+  const cols = Math.max(1, Math.floor(picture.width * scale / CELL)), rows = Math.max(1, Math.floor(picture.height * scale / CELL))
+  const small = document.createElement('canvas')
+  small.width = cols
+  small.height = rows
+  const pen = small.getContext('2d', { willReadFrequently: true })
+  if (!pen) return
+  pen.fillStyle = 'white'
+  pen.fillRect(0, 0, cols, rows)
+  pen.imageSmoothingQuality = 'high'
+  pen.drawImage(picture, 0, 0, cols, rows)
+  const black = ditherPicture(pen.getImageData(0, 0, cols, rows).data, cols, rows)
+  const snap = (v: number) => Math.round(v / CELL) * CELL
+  const left = snap(place.x + (place.width - cols * CELL) / 2), top = snap(place.y + (place.height - rows * CELL) / 2)
+  ctx.fillStyle = 'black'
+  black.forEach((on, i) => { if (on) ctx.fillRect(left + i % cols * CELL, top + Math.floor(i / cols) * CELL, CELL, CELL) })
+}
+
+// โหลดไม่ได้ = พิมพ์ใบได้โดยไม่มีรูป · ไม่ใช้ cache เพราะรูปที่ <img> โหลดไว้ไม่มีสิทธิ์ให้อ่านจุดสี
+export async function loadMockup(url: string | undefined): Promise<ImageBitmap | undefined> {
+  if (!url) return undefined
+  try {
+    const reply = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
+    return reply.ok ? await createImageBitmap(await reply.blob()) : undefined
+  } catch {
+    return undefined
+  }
+}
+
 const font = (px: number, weight: number) => `${weight} ${px}px "Sarabun", sans-serif`
 
-export async function renderSticker(content: StickerContent, qr: { size: number; path: string }, spec: StickerSpec = STICKER): Promise<Blob> {
+export async function renderSticker(content: StickerContent, qr: { size: number; path: string }, spec: StickerSpec = STICKER, mockup?: ImageBitmap): Promise<Blob> {
   // ฟอนต์แยกไฟล์ไทยกับอังกฤษ ต้องขอให้ครบก่อนวาด
   await Promise.race([
     Promise.allSettled([600, 700].map(w => document.fonts.load(font(40, w), 'ใบงาน SC0123'))),
@@ -132,7 +186,7 @@ export async function renderSticker(content: StickerContent, qr: { size: number;
   canvas.height = spec.height
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('เครื่องนี้สร้างรูปสติกเกอร์ไม่ได้ ลองเปิดด้วย Chrome')
-  const { texts, boxes } = layoutSticker(content, (text, px, weight) => {
+  const { texts, boxes } = layoutSticker({ ...content, mockup: !!mockup }, (text, px, weight) => {
     ctx.font = font(px, weight)
     return ctx.measureText(text).width
   }, spec)
@@ -145,6 +199,7 @@ export async function renderSticker(content: StickerContent, qr: { size: number;
     ctx.fillStyle = t.white ? 'white' : 'black'
     ctx.fillText(t.text, t.x, t.y)
   }
+  if (mockup && spec.mockup) drawMockup(ctx, mockup, spec.mockup)
   ctx.fillStyle = 'black'
   ctx.translate(spec.qr.x, spec.qr.y)
   ctx.scale(spec.qr.size / qr.size, spec.qr.size / qr.size)

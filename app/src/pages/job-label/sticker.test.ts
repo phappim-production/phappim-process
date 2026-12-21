@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LARGE_STICKER, layoutSticker, PX_PER_MM, STICKER, stickerFileName, wrapText, type Measure } from './sticker'
+import { ditherPicture, LARGE_STICKER, layoutSticker, PX_PER_MM, STICKER, stickerFileName, wrapText, type Measure } from './sticker'
 
 const measure: Measure = (text, px) => Array.from(text.replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, '')).length * px * 0.62
 const base = { no: 'SC889301', customer: 'ลูกค้าจำลอง', jobName: 'เสื้อทีม', qty: '35 ตัว', due: 'ส่ง 25 ธ.ค. 69', claim: false, stations: ['ตัด', 'เย็บ', 'QC + Packing'] }
@@ -67,5 +67,22 @@ describe('สติกเกอร์ 95 × 145 มม.', () => {
       expect(main[4].y + main[4].px * 0.4).toBeLessThanOrEqual(LARGE_STICKER.mockup.y)
     }
     expect(main[6].y + main[6].px * 0.3).toBeLessThanOrEqual(LARGE_STICKER.claim.y)
+  })
+})
+
+describe('รูปม็อคอัพสำหรับเครื่องขาวดำ', () => {
+  const flat = (r: number, g: number, b: number) => new Uint8ClampedArray(Array.from({ length: 40 * 40 }, () => [r, g, b, 255]).flat())
+  const ink = (r: number, g: number, b: number) => ditherPicture(flat(r, g, b), 40, 40).reduce((n, v) => n + v, 0) / 1600
+
+  it('ขาวและพื้นเทาอ่อนไม่มีจุด ดำสนิทดำเต็ม', () => {
+    expect([ink(255, 255, 255), ink(243, 244, 246), ink(0, 0, 0)]).toEqual([0, 0, 1])
+  })
+
+  it('สีเข้มเป็นลายจุด ไม่ดำทึบ และสีเข้มกว่ามีจุดมากกว่า', () => {
+    const [navy, green, grey] = [ink(20, 30, 80), ink(22, 101, 52), ink(170, 170, 170)]
+    expect(navy).toBeLessThan(0.85)
+    expect(green).toBeLessThan(navy)
+    expect(grey).toBeLessThan(green)
+    expect(grey).toBeGreaterThan(0.1)
   })
 })
