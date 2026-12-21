@@ -1,4 +1,4 @@
-// ใบจัดส่ง: ต้นฉบับ + สำเนาข้อความตรงกัน ใบละ 1 หน้า A4 · รูปม็อคอัพ · ข้อมูลผู้รับหาย · ลูกค้ารับเอง · งานยังไม่เสร็จ · บทบาทที่ไม่เกี่ยว · 375/768/1440 · ระบบจำลองในเครื่องเท่านั้น
+// ใบจัดส่ง: ต้นฉบับ + สำเนาข้อความตรงกัน ใบละ 1 หน้า A4 · รูปม็อคอัพ · ข้อมูลผู้รับหาย · ลูกค้ารับเอง · งานยังไม่เสร็จ · QC พิมพ์จากคิวสถานี (ไทย / พม่า) · บทบาทที่ไม่เกี่ยว · 375/768/1440 · ระบบจำลองในเครื่องเท่านั้น
 import { readFile } from 'node:fs/promises'
 import { startLocalStack } from './server.mjs'
 import { openChrome } from './chrome.mjs'
@@ -111,14 +111,49 @@ try {
     if ((await copies()).length) throw new Error('งานยังไม่เสร็จแต่มีใบพิมพ์')
     await h.goto('prod1', `#/delivery-note?id=${full}`, 768)
     await h.waitText('ใบจัดส่ง · SC889201')
-    for (const who of ['qc', 'staff_multi', 'staff_qc', 'buyer']) {
+    for (const who of ['staff_multi', 'staff_single', 'buyer']) {
       if (!accounts.some(a => a.key === who)) throw new Error('ไม่มีบัญชี ' + who + ' ใน ' + accounts.map(a => a.key))
       await h.goto(who, `#/delivery-note?id=${full}`, 768)
       await h.ev(() => new Promise(r => setTimeout(r, 400)))
       if (await h.ev(() => document.body.textContent.includes('080-000-0000'))) throw new Error(who + ' เห็นเบอร์ลูกค้า')
     }
-    return 'งานยังไม่เสร็จพิมพ์ไม่ได้ · QC พนักงาน จัดซื้อ เปิดไม่ได้'
+    return 'งานยังไม่เสร็จพิมพ์ไม่ได้ · พนักงานสถานีอื่นและจัดซื้อเปิดไม่ได้'
   })
+
+  for (const [who, lang, width] of [['qc', 'th', 768], ['qc', 'my', 375], ['staff_qc', 'th', 375]]) {
+    await step(`qc-prints-${who}-${lang}-${width}`, async () => {
+      await h.goto(who, '#/board', width)
+      await h.ev(l => localStorage.setItem('pp142-lang', l), lang)
+      await h.goto(who, '#/board', width)
+      await h.waitText('SC889201').catch(async () => {
+        await h.ev(() => [...document.querySelectorAll('button')].find(b => /^7/.test(b.textContent.trim()))?.click())
+        await h.waitText('SC889201')
+      })
+      const ship = () => h.ev(() => document.querySelector('[aria-labelledby="q-ship"]')?.textContent ?? '')
+      if (!await ship()) await h.ev(() => [...document.querySelectorAll('button')].find(b => /^7/.test(b.textContent.trim()))?.click())
+      await h.waitText('พร้อมส่ง')
+      need(await ship(), ['SC889201', 'SC889203']); without(await ship(), ['SC889204'])
+      const m = await h.measureFloorUx(width)
+      if (m.mainOverflow > 1 || m.overflows.length) throw new Error('หน้าคิวล้น ' + JSON.stringify(m.overflows))
+      await h.ev(() => document.querySelector('[aria-labelledby="q-ship"]').scrollIntoView())
+      await h.screenshot(`qc-ready-${who}-${lang}`)
+      await h.ev(id => document.querySelector(`[aria-labelledby="q-ship"] a[href="#/delivery-note?id=${id}"]`).click(), full)
+      await h.waitText('SC889201')
+      await h.waitText(lang === 'my' ? 'မူရင်း + မိတ္တူ' : 'พิมพ์ต้นฉบับ + สำเนา')
+      const text = (await copies()).join('')
+      need(text, ['ต้นฉบับ (ตัวจริง)', '080-000-0000', '99/9 ถนนจำลอง'])
+      if (/[\u1000-\u109f]/.test(text)) throw new Error('ใบที่พิมพ์มีภาษาพม่า')
+      await onePageEach(`delivery-note-${who}-${lang}`)
+      const p = await h.measureFloorUx(width)
+      if (p.mainOverflow > 1 || p.overflows.length) throw new Error('หน้าใบจัดส่งล้น ' + JSON.stringify(p.overflows))
+      await h.screenshot(`qc-note-${who}-${lang}`, { fullPage: true })
+      await h.goto(who, `#/board?job=${full}`, width)
+      await h.ev(() => new Promise(r => setTimeout(r, 1200)))
+      if (!await h.ev(id => !!document.querySelector(`[role="dialog"] a[href="#/delivery-note?id=${id}"]`), full)) throw new Error('รายละเอียดงานไม่มีปุ่มพิมพ์')
+      await h.ev(() => localStorage.setItem('pp142-lang', 'th'))
+      return 'กล่องพร้อมส่ง → ใบจัดส่ง → 2 หน้า'
+    })
+  }
 
   await step('always-one-page', async () => {
     for (const [id, last, name] of [[many, 'แบบที่ 35', 'delivery-note-many'], [wide, 'แบบที่ 20', 'delivery-note-wide'], [huge, 'รายการเยอะเกิน 1 หน้า', 'delivery-note-huge']]) {

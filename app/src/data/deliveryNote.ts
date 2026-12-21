@@ -1,3 +1,4 @@
+import type { Job } from '../proto/model.ts'
 import { specVariants, type Variant } from './jobMockups.ts'
 
 export const PICKUP = 'ลูกค้ารับเองที่โรงงาน'
@@ -49,6 +50,11 @@ export function pickFit(heights: readonly number[], limit: number): number {
 export function inColumns<T>(rows: readonly T[], cols: number): T[][] {
   const per = Math.ceil(rows.length / Math.max(1, cols))
   return Array.from({ length: Math.ceil(rows.length / per) }, (_, i) => rows.slice(i * per, (i + 1) * per))
+}
+
+export function readyToShip(jobs: readonly Job[]): Job[] {
+  return jobs.filter(j => j.phase === 'done' && !j.delivered && j.developOrderId === undefined)
+    .sort((a, b) => (b.doneAt?.getTime() ?? 0) - (a.doneAt?.getTime() ?? 0))
 }
 
 export function missingRecipient(r: Recipient, method: string): string[] {
