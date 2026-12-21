@@ -2,6 +2,8 @@ export const STICKER = { width: 1200, height: 1680, dots: 24 } as const
 
 export const QR_BOX = { x: 0, y: 975, size: 675 } as const
 const EDGE = { left: 44, right: 1156 } as const
+// สระและวรรณยุกต์ไทยซ้อนเหนือตัวอักษร 2 ชั้น บรรทัดชิดกว่านี้จะเกือบชนกัน
+const LINE = 1.45
 const STEPS = { x: 690, top: 1030, bottom: 1600 } as const
 
 export interface StickerContent {
@@ -51,19 +53,24 @@ export function layoutSticker(content: StickerContent, measure: Measure): { text
     texts.push({ text, x: EDGE.left, y, px: fitPx(text, room, max, min, 700, measure), weight: 700 })
 
   line(content.no, 148, 150, 60)
-  let y = 212
-  for (const [text, px, weight] of [[content.customer, 80, 700], [content.jobName, 70, 600]] as const) {
-    for (const part of wrapText(text, 2, l => measure(l, px, weight) <= width)) {
-      texts.push({ text: part, x: EDGE.left, y: y + px, px, weight })
-      y += Math.round(px * 1.28)
+  const names = ([[content.customer, 76, 700], [content.jobName, 66, 600]] as const).map(([text, px, weight]) =>
+    ({ px, weight, lines: wrapText(text, 2, l => measure(l, px, weight) <= width) }))
+  const used = names.reduce((sum, n) => sum + n.lines.length * n.px * LINE, 0)
+  const spare = Math.max(0, 412 - used)
+  let y = 222 + Math.min(24, spare / 4)
+  for (const { px, weight, lines } of names) {
+    for (const text of lines) {
+      texts.push({ text, x: EDGE.left, y: Math.round(y + px), px, weight })
+      y += px * LINE
     }
+    y += 16 + Math.min(32, spare / 4)
   }
-  line(content.qty, 770, 160, 60)
-  line(content.due, 915, 104, 50, content.claim ? width - 370 : width)
+  line(content.qty, 796, 140, 60)
+  line(content.due, 924, 98, 50, content.claim ? width - 370 : width)
   if (content.claim) {
-    const box = { x: EDGE.right - 340, y: 816, width: 340, height: 126 }
+    const box = { x: EDGE.right - 340, y: 828, width: 340, height: 120 }
     boxes.push(box)
-    texts.push({ text: 'งานเคลม', x: box.x + 28, y: 903, px: fitPx('งานเคลม', box.width - 56, 80, 40, 700, measure), weight: 700, white: true })
+    texts.push({ text: 'งานเคลม', x: box.x + 28, y: 911, px: fitPx('งานเคลม', box.width - 56, 80, 40, 700, measure), weight: 700, white: true })
   }
 
   const step = Math.min(82, (STEPS.bottom - STEPS.top) / Math.max(1, content.stations.length))

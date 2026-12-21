@@ -22,6 +22,13 @@ describe('สติกเกอร์ 50 × 70 มม.', () => {
     for (const column of columns) for (let i = 1; i < column.length; i++) expect(column[i].y - column[i].px * 0.75).toBeGreaterThanOrEqual(column[i - 1].y)
   })
 
+  it('ชื่อลูกค้ากับชื่องานเว้นบรรทัดพอให้สระบนไม่ชนกัน', () => {
+    const { texts } = layoutSticker({ ...base, customer: 'บริษัทลูกค้าจำลอง'.repeat(6), jobName: 'เสื้อคอปกเสื้อเจอร์ซีย์'.repeat(4) }, measure)
+    const names = texts.slice(1, 5)
+    for (let i = 1; i < names.length; i++) expect(names[i].y - names[i - 1].y).toBeGreaterThanOrEqual(names[i].px * 1.4)
+    expect(texts[5].y - texts[5].px - names[3].y).toBeGreaterThanOrEqual(names[3].px * 0.3)
+  })
+
   it('ตัดบรรทัดที่คำ และจบด้วย … เมื่อยาวเกิน', () => {
     expect(wrapText('AB CD', 2, l => l.length <= 3)).toEqual(['AB', 'CD'])
     expect(wrapText('AB CD EF GH', 2, l => l.length <= 5)).toEqual(['AB CD', 'EF GH'])
