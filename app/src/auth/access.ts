@@ -11,7 +11,7 @@ export const ROLE_LABELS = {
 
 export type EmployeeRole = keyof typeof ROLE_LABELS
 export type PageKey = 'overview' | 'board' | 'reports' | 'settings' | 'system' | 'inbox' | 'label'
-  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words' | 'stock' | 'placement' | 'develop' | 'patterns' | 'cutOrder' | 'purchase' | 'expenses' | 'claims'
+  | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries' | 'sysOverview' | 'roles' | 'audit' | 'mockup' | 'artwork' | 'words' | 'stock' | 'placement' | 'develop' | 'patterns' | 'cutOrder' | 'purchase' | 'expenses' | 'claims' | 'deliveryNote'
 
 export type FactoryView = 'overview' | 'board' | 'issues' | 'report' | 'history' | 'queueAll' | 'dept' | 'reviews' | 'deliveries'
 export const FACTORY_VIEWS: readonly PageKey[] = ['overview', 'board', 'issues', 'report', 'history', 'queueAll', 'dept', 'reviews', 'deliveries']
@@ -82,6 +82,7 @@ export function canOpenPage(role: EmployeeRole, page: PageKey, stations: readonl
       return role !== 'staff' && role !== 'qc'
     // วางแผนส่งของให้ลูกค้า · คนหน้างานไม่ต้องเห็นกำหนดส่งทั้งโรงงาน
     case 'deliveries':
+    case 'deliveryNote':
       return role !== 'staff' && role !== 'qc'
     case 'stock':
       return stockRole(role, stations) !== 'staff'
