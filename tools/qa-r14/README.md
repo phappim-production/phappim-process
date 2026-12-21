@@ -88,6 +88,10 @@
   ```powershell
   node tools/qa-r14/qa-delivery-note.mjs
   ```
+- สติกเกอร์ใบปะงาน 50 × 70 มม. (ขนาดกระดาษ 1 หน้า · สแกน QR ที่ 203 dpi · ส่งรูปเข้าแอป · A5 เดิม · 375 / 768 / 1440 px)
+  ```powershell
+  node tools/qa-r14/qa-job-sticker.mjs
+  ```
 - อ่านสลิปในหน้าค่าใช้จ่าย (สลิปจำลองจาก `slip-fixture.mjs` · ห้ามใช้สลิปจริง)
   ```powershell
   node tools/qa-r14/qa-slip.mjs

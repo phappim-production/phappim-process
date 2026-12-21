@@ -85,6 +85,19 @@
   background: var(--color-paper);
 }
 
+.job-sticker {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  aspect-ratio: 5 / 7;
+  border: 1px solid var(--color-line);
+}
+
+@page jobSticker {
+  size: 50mm 70mm;
+  margin: 0;
+}
+
 @page jobLabel {
   size: A5 portrait;
   margin: 8mm;
@@ -104,6 +117,19 @@
   .job-label-print {
     display: block;
     page: jobLabel;
+  }
+
+  .job-label-print[data-size="sticker"] {
+    page: jobSticker;
+    height: 70mm;
+    overflow: hidden;
+  }
+
+  .job-label-print .job-sticker {
+    width: 50mm;
+    max-width: none;
+    height: 70mm;
+    border: 0;
   }
 
   .job-label-print .job-label-sheet {

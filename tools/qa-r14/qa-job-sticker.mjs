@@ -1,0 +1,127 @@
+// สติกเกอร์ใบปะงาน 50 × 70 มม.: ขนาดกระดาษ 1 หน้า · QR สแกนได้ที่ 203 dpi ขาวดำ · ส่งรูป/ดาวน์โหลด · A5 เดิมยังใช้ได้
+import { createRequire } from 'node:module'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { startLocalStack } from './server.mjs'
+import { openChrome } from './chrome.mjs'
+
+const jsQR = createRequire(new URL('../../app/package.json', import.meta.url))('jsqr')
+const stack = await startLocalStack()
+if (!/^http:\/\/127\.0\.0\.1:/.test(stack.origin)) throw new Error('ต้องเป็นระบบในเครื่องเท่านั้น')
+const chrome = await openChrome({ origin: stack.origin, filesOrigin: stack.filesOrigin })
+const h = chrome.wrap(chrome.main)
+const results = []
+const sql = async (q, params = []) => {
+  const r = await (await fetch(stack.origin + '/__qa/sql', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sql: q, params }) })).json()
+  if (r.message) throw new Error(r.message)
+  return r.rows
+}
+async function step(id, fn) {
+  const before = chrome.main.logs.length
+  try {
+    const note = await fn()
+    const errs = chrome.main.logs.slice(before)
+    if (errs.length) throw new Error('console: ' + JSON.stringify(errs).slice(0, 400))
+    results.push(true)
+    console.log(`PASS ${id} ${note ?? ''}`)
+  } catch (e) {
+    results.push(false)
+    console.log(`FAIL ${id} · ${e?.message ?? e}`)
+  }
+}
+const click = text => h.ev(want => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.includes(want)); if (!b || b.disabled) throw new Error('กดไม่ได้: ' + want); b.click() }, text)
+const ready = async () => { for (let i = 0; i < 60; i++) { if (await h.ev(() => !!document.querySelector('.job-label-print img.job-sticker')?.naturalWidth)) return; await new Promise(r => setTimeout(r, 100)) } throw new Error('สติกเกอร์ไม่ขึ้น') }
+const box = async name => {
+  const pdf = (await readFile((await h.printPdf(name)).path)).toString('latin1')
+  const media = pdf.match(/\/MediaBox\s*\[([^\]]+)\]/)[1].trim().split(/\s+/).map(Number)
+  return { pages: (pdf.match(/\/Type\s*\/Page\b/g) ?? []).length, mm: [media[2], media[3]].map(pt => Math.round(pt / 72 * 254) / 10) }
+}
+
+try {
+  await fetch(stack.origin + '/__qa/reset', { method: 'POST' })
+  const accounts = await (await fetch(stack.origin + '/__qa/accounts')).json()
+  const admin = accounts.find(a => a.key === 'admin1').id
+  const receive = async (no, customer, job, qty) => (await sql(`with c as materialized (select set_config('request.jwt.claim.sub', $1, false) x)
+    select public.receive_job(p_confirmation_no => $2, p_customer_name => $3, p_job_name => $4, p_product_type_code => 'tshirt',
+      p_qty => $5, p_unit => 'ตัว', p_due_date => (current_date + 20), p_route_code => 'normal', p_confirmation_pdf_path => null,
+      p_spare_qty => 0, p_confirmation_rev => 0, p_spec => '{}'::jsonb, p_needs_sample => false) as id from c`, [admin, no, customer, job, qty]))[0].id
+  const short = await receive('SC889301', 'ร้านทดสอบ', 'เสื้อทีมจำลอง', 35)
+  const long = await receive('SC889302-0002-0004', 'บริษัท ลูกค้าจำลองชื่อยาวมาก อินเตอร์เนชั่นแนล (ประเทศไทย) จำกัด (มหาชน) สำนักงานใหญ่', 'เสื้อโปโลพนักงานรุ่นครบรอบสิบปีสำนักงานใหญ่', 16080)
+  const claimed = await receive('SC889303', 'ร้านทดสอบ', 'เสื้อทีมจำลอง', 3)
+  await sql(`with c as (insert into public.job_claims (claim_no, job_id, status, reported_on, delivered_on, qty, unit, symptoms, goods, decision, start_station)
+    values ('SC889301-C1', $1, 'decided', current_date, current_date, 3, 'ตัว', '{seam}', 'here', 'fix', 'sew') returning id)
+    update public.jobs set claim_id = (select id from c) where id = $2`, [short, claimed])
+
+  for (const [name, id] of [['short', short], ['claim', claimed], ['long', long]]) await step(`print-${name}`, async () => {
+    await h.goto('admin1', `#/label?id=${id}`, 768)
+    await h.waitText('สติกเกอร์ 50 × 70 มม.')
+    await click('สติกเกอร์ 50 × 70 มม.')
+    await ready()
+    const pdf = await box(`job-sticker-${name}`)
+    if (pdf.pages !== 1 || Math.abs(pdf.mm[0] - 50) > 0.3 || Math.abs(pdf.mm[1] - 70) > 0.3) throw new Error(JSON.stringify(pdf))
+    const shot = await h.ev(async () => {
+      const src = document.querySelector('.job-label-print img').src
+      const bmp = await createImageBitmap(await (await fetch(src)).blob())
+      const c = document.createElement('canvas'); c.width = 400; c.height = 560
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, 400, 560)
+      const d = x.getImageData(0, 0, 400, 560)
+      for (let i = 0; i < d.data.length; i += 4) d.data.fill(d.data[i] < 128 ? 0 : 255, i, i + 3)
+      x.putImageData(d, 0, 0)
+      return { size: [bmp.width, bmp.height], gray: Array.from(d.data.filter((_, i) => i % 4 === 0)), png: c.toDataURL() }
+    })
+    const rgba = new Uint8ClampedArray(shot.gray.flatMap(v => [v, v, v, 255]))
+    if (process.env.QA_IMG_DIR) await writeFile(join(process.env.QA_IMG_DIR, `sticker-203dpi-${name}.png`), Buffer.from(shot.png.split(',')[1], 'base64'))
+    const read = jsQR(rgba, 400, 560)?.data
+    if (read !== `https://pp142.pages.dev/#/board?job=${id}`) throw new Error('QR อ่านได้ ' + read)
+    return `${pdf.mm.join(' × ')} มม. 1 หน้า · QR อ่านได้ที่ 203 dpi`
+  })
+
+  await step('share-and-download', async () => {
+    const got = await h.ev(async () => {
+      const button = [...document.querySelectorAll('button')].find(b => b.textContent.includes('ส่งรูปเข้าแอปเครื่องพิมพ์'))
+      const wait = () => new Promise(r => setTimeout(r, 150))
+      const out = {}
+      navigator.canShare = () => true
+      navigator.share = async d => { out.shared = [d.files[0].name, d.files[0].type, d.files[0].size > 1000] }
+      button.click(); await wait()
+      const a = HTMLAnchorElement.prototype.click
+      HTMLAnchorElement.prototype.click = function () { out.saved = this.download }
+      navigator.share = async () => { throw new DOMException('ปิด', 'AbortError') }
+      button.click(); await wait(); out.cancelled = out.saved ?? null
+      navigator.canShare = () => false
+      button.click(); await wait()
+      HTMLAnchorElement.prototype.click = a
+      return out
+    })
+    const want = { shared: ['SC889302-0002-0004-50x70.png', 'image/png', true], cancelled: null, saved: 'SC889302-0002-0004-50x70.png' }
+    for (const k of Object.keys(want)) if (JSON.stringify(got[k]) !== JSON.stringify(want[k])) throw new Error(k + ' ' + JSON.stringify(got))
+    return 'มือถือแชร์รูป · ยกเลิกแล้วไม่ดาวน์โหลด · คอมดาวน์โหลด'
+  })
+
+  await step('size-remembered-and-a5', async () => {
+    await h.goto('admin1', `#/label?id=${short}`, 768)
+    await ready()
+    await click('A5 มีช่องเซ็น')
+    await h.waitText('ลายเซ็น')
+    const a5 = await box('job-label-a5')
+    if (a5.pages !== 1 || Math.abs(a5.mm[0] - 148) > 0.5 || Math.abs(a5.mm[1] - 210) > 0.5) throw new Error(JSON.stringify(a5))
+    await click('สติกเกอร์ 50 × 70 มม.')
+    await ready()
+    return `จำขนาดที่เลือก · A5 ${a5.mm.join(' × ')} มม.`
+  })
+
+  for (const w of [375, 768, 1440]) await step(`responsive-${w}`, async () => {
+    await h.goto('admin1', `#/label?id=${long}`, w)
+    await h.waitText('ส่งรูปเข้าแอปเครื่องพิมพ์')
+    await ready()
+    const m = await h.measureFloorUx(w)
+    const small = Array.isArray(m.smallButtons) ? m.smallButtons.length : m.smallButtons
+    if (m.mainOverflow > 1 || m.overflows.length || small) throw new Error(JSON.stringify(m).slice(0, 400))
+    await h.screenshot(`job-sticker-${w}`)
+  })
+} finally {
+  await chrome.close()
+  await stack.close?.()
+}
+console.log(`${results.filter(Boolean).length}/${results.length}`)
+process.exit(results.every(Boolean) ? 0 : 1)
