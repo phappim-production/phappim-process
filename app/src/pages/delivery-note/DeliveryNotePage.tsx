@@ -9,6 +9,8 @@ import { specMockups } from '../../data/jobMockups'
 import { thaiError, type JobRow } from '../../data/live'
 import { signMockups } from '../../data/mockups'
 import { isJobId } from '../../data/useFactoryData'
+import { Tr } from '../../i18n/Tr'
+import { useT } from '../../i18n/lang'
 import { printWhenFontsReady } from '../../lib/printFonts'
 import { supabase } from '../../lib/supabase'
 import { DeliveryPrintPage, DeliverySheet, type DeliveryJob, type SheetData } from './DeliverySheet'
@@ -63,14 +65,14 @@ export default function DeliveryNotePage({ jobId }: { jobId: string }) {
     return () => controller.abort()
   }, [jobId])
 
-  const message = state.status === 'loading' ? <p role="status" className="text-muted">กำลังโหลดใบจัดส่ง…</p>
-    : state.status === 'missing' ? <p role="alert" className="text-danger">ไม่พบงานนี้</p>
-    : state.status === 'error' ? <p role="alert" className="text-danger">โหลดใบจัดส่งไม่สำเร็จ · {state.message}</p>
-    : !state.data.done ? <p role="status" className="text-warn">งาน {state.data.job.no} ยังไม่เสร็จ · พิมพ์ใบจัดส่งได้เมื่อ QC + Packing กดเสร็จแล้ว</p>
+  const message = state.status === 'loading' ? <p role="status" className="text-muted"><Tr th="กำลังโหลดใบจัดส่ง…" /></p>
+    : state.status === 'missing' ? <p role="alert" className="text-danger"><Tr th="ไม่พบงานนี้" /></p>
+    : state.status === 'error' ? <p role="alert" className="text-danger"><Tr th="โหลดใบจัดส่งไม่สำเร็จ · {reason}" vars={{ reason: { th: state.message } }} /></p>
+    : !state.data.done ? <p role="status" className="text-warn"><Tr th="งาน {no} ยังไม่เสร็จ · พิมพ์ใบจัดส่งได้เมื่อ QC + Packing กดเสร็จแล้ว" vars={{ no: state.data.job.no }} /></p>
     : null
   if (message || state.status !== 'ready') return (
     <div className="mx-auto max-w-xl p-4 sm:p-6">
-      <Card className="p-5"><h1 className="mb-2 text-xl font-bold">ใบจัดส่ง</h1>{message}</Card>
+      <Card className="p-5"><h1 className="mb-2 text-xl font-bold"><Tr inline th="ใบจัดส่ง" /></h1>{message}</Card>
     </div>
   )
   return <NoteEditor {...state.data} />
@@ -96,6 +98,7 @@ function NoteEditor({ job, info, pics }: Loaded) {
   const [to, setTo] = useState<Recipient>({ contact: info.contact, phone: info.phone, address: info.address })
   const [boxes, setBoxes] = useState('')
   const [note, setNote] = useState('')
+  const t = useT()
   const { box, fit } = useOnePageFit()
   const missing = missingRecipient(to, info.method)
   const sheet: SheetData = { job, info, to, extra: { boxes, note } }
@@ -105,27 +108,27 @@ function NoteEditor({ job, info, pics }: Loaded) {
   return (
     <div className="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:p-6">
       <Card>
-        <CardHeader icon={IconTruck} title={`ใบจัดส่ง · ${job.no}`} sub={`${job.customer} · ${info.method || 'ไม่ได้ระบุวิธีรับสินค้า'}`} />
+        <CardHeader icon={IconTruck} title={<><Tr inline th="ใบจัดส่ง" /> · {job.no}</>} sub={`${job.customer} · ${info.method || t('ไม่ได้ระบุวิธีรับสินค้า')}`} />
         <div className="grid gap-3 px-5 pb-5">
           {missing.length > 0 && (
-            <p role="status" className={warn}>ใบยืนยันไม่มี {missing.join(' · ')} · ใส่ด้านล่างก่อนพิมพ์ ถ้าเว้นว่างใบจะมีเส้นให้เขียนเอง</p>
+            <p role="status" className={warn}><Tr th="ใบยืนยันไม่มี {fields} · ใส่ด้านล่างก่อนพิมพ์ ถ้าเว้นว่างใบจะมีเส้นให้เขียนเอง" vars={{ fields: missing.map(th => ({ th })) }} /></p>
           )}
-          {pics === 0 && <p role="status" className={warn}>งานนี้ไม่มีรูปม็อคอัพ · เพิ่มรูปที่รายละเอียดงานแล้วเปิดหน้านี้ใหม่</p>}
-          {pics > MAX_PICS && <p role="status" className="text-muted">งานนี้มี {pics} รูป · ใบแสดง {MAX_PICS} รูปแรก</p>}
-          {Math.min(pics, MAX_PICS) > job.mockups.length && <p role="status" className={warn}>โหลดรูปม็อคอัพไม่ครบ · โหลดหน้าใหม่ก่อนพิมพ์</p>}
-          {fit === TOTAL_ONLY && info.items.length > 0 && <p role="status" className={warn}>รายการเยอะเกิน 1 หน้า · ใบจะแสดงยอดรวม แล้วอ้างรายละเอียดตามใบยืนยันการผลิต</p>}
+          {pics === 0 && <p role="status" className={warn}><Tr th="งานนี้ไม่มีรูปม็อคอัพ · ให้แอดมินเพิ่มรูปที่รายละเอียดงาน แล้วเปิดหน้านี้ใหม่" /></p>}
+          {pics > MAX_PICS && <p role="status" className="text-muted"><Tr th="งานนี้มี {n} รูป · ใบแสดง {max} รูปแรก" vars={{ n: pics, max: MAX_PICS }} /></p>}
+          {Math.min(pics, MAX_PICS) > job.mockups.length && <p role="status" className={warn}><Tr th="โหลดรูปม็อคอัพไม่ครบ · โหลดหน้าใหม่ก่อนพิมพ์" /></p>}
+          {fit === TOTAL_ONLY && info.items.length > 0 && <p role="status" className={warn}><Tr th="รายการเยอะเกิน 1 หน้า · ใบจะแสดงยอดรวม แล้วอ้างรายละเอียดตามใบยืนยันการผลิต" /></p>}
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 font-medium">ผู้ติดต่อ<input maxLength={100} value={to.contact} onChange={set('contact')} className={fieldClass} /></label>
-            <label className="grid gap-1 font-medium">เบอร์โทร<input type="tel" maxLength={60} value={to.phone} onChange={set('phone')} className={fieldClass} /></label>
+            <label className="grid gap-1 font-medium"><Tr inline th="ผู้ติดต่อ" /><input maxLength={100} value={to.contact} onChange={set('contact')} className={fieldClass} /></label>
+            <label className="grid gap-1 font-medium"><Tr inline th="เบอร์โทร" /><input type="tel" maxLength={60} value={to.phone} onChange={set('phone')} className={fieldClass} /></label>
           </div>
-          {info.method !== PICKUP && <label className="grid gap-1 font-medium">ที่อยู่จัดส่ง<textarea rows={3} value={to.address} onChange={set('address')} className={`${fieldClass} pt-2`} /></label>}
-          <label className="grid gap-1 font-medium">หมายเหตุ (พิมพ์ลงทั้ง 2 ฉบับ ลูกค้าเห็น)
-            <textarea rows={2} maxLength={300} value={note} onChange={e => setNote(e.target.value)} className={`${fieldClass} pt-2`} placeholder="เช่น โทรก่อนถึง 30 นาที · เว้นว่าง = มีเส้นให้เขียนเอง" />
+          {info.method !== PICKUP && <label className="grid gap-1 font-medium"><Tr inline th="ที่อยู่จัดส่ง" /><textarea rows={3} value={to.address} onChange={set('address')} className={`${fieldClass} pt-2`} /></label>}
+          <label className="grid gap-1 font-medium"><Tr inline th="หมายเหตุ (พิมพ์ลงทั้ง 2 ฉบับ ลูกค้าเห็น)" />
+            <textarea rows={2} maxLength={300} value={note} onChange={e => setNote(e.target.value)} className={`${fieldClass} pt-2`} placeholder={t('เช่น โทรก่อนถึง 30 นาที · เว้นว่าง = มีเส้นให้เขียนเอง')} />
           </label>
-          {info.packNote && <p className="text-muted">หมายเหตุการแพ็คจากใบยืนยัน (ไม่พิมพ์ลงใบ): {info.packNote}</p>}
-          <label className="grid gap-1 font-medium">จำนวนกล่อง / ถุง<input {...numericText} value={boxes} onChange={e => setBoxes(digitsOnly(e.target.value))} className={fieldClass} placeholder="เว้นว่าง = เขียนเอง" /></label>
-          <p className="text-muted">ที่แก้ในหน้านี้ใช้กับใบที่พิมพ์ครั้งนี้เท่านั้น ไม่เปลี่ยนใบยืนยัน · ให้ลงชื่อทั้ง 2 ฉบับ: ต้นฉบับให้ลูกค้า สำเนานำกลับโรงงาน</p>
-          <button type="button" onClick={() => void printWhenFontsReady()} className={primaryBtn}><IconPrinter className="size-5" />พิมพ์ต้นฉบับ + สำเนา</button>
+          {info.packNote && <p className="text-muted"><Tr th="หมายเหตุการแพ็คจากใบยืนยัน (ไม่พิมพ์ลงใบ): {note}" vars={{ note: info.packNote }} /></p>}
+          <label className="grid gap-1 font-medium"><Tr inline th="จำนวนกล่อง / ถุง" /><input {...numericText} value={boxes} onChange={e => setBoxes(digitsOnly(e.target.value))} className={fieldClass} placeholder={t('เว้นว่าง = เขียนเอง')} /></label>
+          <p className="text-muted"><Tr th="ที่แก้ในหน้านี้ใช้กับใบที่พิมพ์ครั้งนี้เท่านั้น ไม่เปลี่ยนใบยืนยัน · ให้ลงชื่อทั้ง 2 ฉบับ: ต้นฉบับให้ลูกค้า สำเนานำกลับโรงงาน" /></p>
+          <button type="button" onClick={() => void printWhenFontsReady()} className={primaryBtn}><IconPrinter className="size-5 shrink-0" /><Tr th="พิมพ์ต้นฉบับ + สำเนา" /></button>
         </div>
       </Card>
       <Card className="dn-preview p-2 sm:p-4"><DeliverySheet copy="original" fit={fit} {...sheet} /></Card>

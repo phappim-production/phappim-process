@@ -192,7 +192,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
       {j.phase === 'done' && j.claim && <ClaimReturnState job={j} canOpen={canOpenPage(role, 'claims', myStations)} />}
       {j.delivered && !j.develop && <OriginalClaims job={j} role={role} myStations={myStations} version={version} />}
       {j.phase === 'done' && j.developOrderId === undefined && canOpenPage(role, 'deliveryNote', myStations) && (
-        <a href={`#/delivery-note?id=${encodeURIComponent(j.id)}`} className={`${secondaryBtn} justify-self-start`}><IconTruck className="size-5" />พิมพ์ใบจัดส่ง</a>
+        <a href={`#/delivery-note?id=${encodeURIComponent(j.id)}`} className={`${secondaryBtn} justify-self-start`}><IconTruck className="size-5" /><Tr th="พิมพ์ใบจัดส่ง" /></a>
       )}
       {j.phase === 'done' && !j.claim && <Delivery job={j} admin={admin} busy={busy} now={now} act={act} />}
       {j.phase === 'materials' && <MaterialsCheck job={j} items={d.materials} photos={d.photos} stock={d.stock} issued={d.issued} checkOn={d.checkOn} fabric={d.fabric} admin={admin} busy={busy} now={now} act={act} />}

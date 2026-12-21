@@ -1,5 +1,6 @@
+import type { Job } from '../proto/model'
 import { expect, it } from 'vitest'
-import { deliveryInfo, inColumns, missingRecipient, pickFit, PICKUP, TOTAL_ONLY } from './deliveryNote'
+import { deliveryInfo, inColumns, missingRecipient, pickFit, PICKUP, readyToShip, TOTAL_ONLY } from './deliveryNote'
 
 const spec = {
   product: 'tshirt',
@@ -55,4 +56,13 @@ it('แบ่งคอลัมน์แล้วรายการครบแ�
   expect(inColumns([1, 2, 3, 4, 5], 2)).toEqual([[1, 2, 3], [4, 5]])
   expect(inColumns([1, 2, 3, 4], 3).flat()).toEqual([1, 2, 3, 4])
   expect(inColumns([1], 3)).toEqual([[1]])
+})
+
+it('พร้อมส่ง: เฉพาะงานเสร็จที่ยังไม่ส่ง ไม่รวมงานจากใบ R&D · เสร็จล่าสุดขึ้นก่อน', () => {
+  const job = (id: string, more: Partial<Job>) => ({ id, phase: 'done', doneAt: new Date('2026-12-20T03:00:00Z'), ...more }) as Job
+  const list = [
+    job('เก่า', {}), job('ใหม่', { doneAt: new Date('2026-12-21T03:00:00Z') }), job('เคลม', { doneAt: new Date('2026-12-19T03:00:00Z'), claim: {} as Job['claim'] }),
+    job('ส่งแล้ว', { delivered: { at: new Date() } as Job['delivered'] }), job('R&D', { developOrderId: 1 }), job('ผลิต', { phase: 'production' }),
+  ]
+  expect(readyToShip(list).map(j => j.id)).toEqual(['ใหม่', 'เก่า', 'เคลม'])
 })

@@ -3,9 +3,9 @@ import { OUTSIDE_START_BLOCK, SLA_LABEL, STATION_NAME, doingFirst, filmLabel, is
 import { spaced } from '../proto/format'
 import { DueLabel, MockupThumb, Pill } from '../components/ui'
 import { dangerBtn, fieldClass, okBtn, primaryBtn, secondaryBtn } from '../components/Dialog'
-import { IconAlert, IconCheck, IconChevronRight, IconClock, IconPause, IconPencil, IconPlay, IconUsers } from '../components/icons'
+import { IconAlert, IconCheck, IconChevronRight, IconClock, IconPause, IconPencil, IconPlay, IconTruck, IconUsers } from '../components/icons'
 import { scrollToDelayReport, scrollToQcRecord } from './delayReport'
-import { canCloseIssue, type EmployeeRole } from '../auth/access'
+import { canCloseIssue, canOpenPage, type EmployeeRole } from '../auth/access'
 import { TONE } from '../components/tone'
 import { Tr } from '../i18n/Tr'
 import { useT, type Vars, type Word } from '../i18n/lang'
@@ -22,6 +22,7 @@ import { CUT_COUNT_BLOCK, cutCountBlocks, qtyWord } from '../data/cutCount'
 import { StationEtaForm, StationEtaLine } from './StationEta'
 import { ClaimNote, ClaimPill } from '../components/ClaimTag'
 import { sentBackByQc } from '../data/claims'
+import { readyToShip } from '../data/deliveryNote'
 
 export type QueueCall = (name: string, args: Record<string, unknown>, reload?: boolean) => Promise<{ ok: true } | { ok: false; reason: string }>
 
@@ -150,9 +151,33 @@ export function StationQueue({ station, jobs, role, myStations = [], machines, o
             })}
           </section>
         )}
-
       </div>
+      {station === 'qc_pack' && canOpenPage(role, 'deliveryNote', myStations) && <ReadyToShip jobs={readyToShip(jobs)} onOpen={onOpen} />}
     </div>
+  )
+}
+
+const SHIP_ROWS = 10
+
+function ReadyToShip({ jobs, onOpen }: { jobs: Job[]; onOpen: (id: string) => void }) {
+  const t = useT()
+  if (!jobs.length) return null
+  return (
+    <section aria-labelledby="q-ship" className="grid gap-2">
+      <SectionHead id="q-ship" title="งานเสร็จ · พร้อมส่ง" count={t('{n} งาน · ยังไม่ได้ส่งลูกค้า', { n: jobs.length })} />
+      <ul className="grid gap-2 lg:grid-cols-2">
+        {jobs.slice(0, SHIP_ROWS).map(j => (
+          <li key={j.id} className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-line bg-card p-4 shadow-card">
+            <button type="button" onClick={() => onOpen(j.id)} className="grid min-h-12 min-w-0 flex-1 basis-56 content-center text-left" aria-label={t('ดูรายละเอียดงาน {no}', { no: j.no })}>
+              <span className="flex flex-wrap items-center gap-2"><b className="font-display text-xl font-semibold">{j.no}</b>{j.claim && <ClaimPill />}</span>
+              <span className="truncate text-base text-muted">{j.customer} · {j.qty.toLocaleString('th-TH')} {t(j.unit)}</span>
+            </button>
+            <a href={`#/delivery-note?id=${encodeURIComponent(j.id)}`} className={`${secondaryBtn} max-sm:w-full`}><IconTruck className="size-5 shrink-0" /><Tr th="พิมพ์ใบจัดส่ง" /></a>
+          </li>
+        ))}
+      </ul>
+      {jobs.length > SHIP_ROWS && <p className="text-muted"><Tr th="แสดง {n} งานที่เสร็จล่าสุด · งานเก่ากว่านี้เปิดจากบอร์ด" vars={{ n: SHIP_ROWS }} /></p>}
+    </section>
   )
 }
 
