@@ -98,6 +98,97 @@ try {
     return 'มือถือแชร์รูป · ยกเลิกแล้วไม่ดาวน์โหลด · คอมดาวน์โหลด'
   })
 
+  const fakeBluetooth = kind => h.ev(which => {
+    const crc = d => { let c = 0; for (const b of d) { c ^= b; for (let i = 0; i < 8; i++) c = c & 128 ? ((c << 1) ^ 7) & 255 : (c << 1) & 255 } return c }
+    const make = (head, cmd, p) => Uint8Array.from([...head, cmd, 0, p.length, 0, ...p, crc(p), 255])
+    const log = window.__printer = { image: [], asked: [], state: 0 }
+    class Char extends EventTarget {
+      constructor(on) { super(); this.on = on }
+      async writeValueWithoutResponse(d) { this.on?.(new Uint8Array(d)) }
+      async startNotifications() { return this }
+      push(b) { this.value = new DataView(b.buffer); this.dispatchEvent(new Event('characteristicvaluechanged')) }
+    }
+    const notify = new Char(), mxw = [0x22, 0x21], cat = [0x51, 0x78]
+    const control = new Char(d => {
+      if (which === 'mxw') {
+        if (d[0] !== 0x22) return
+        const answer = { 0xa1: [0xa1, [0, 0, 0, 90, 20, 0, log.state ? 1 : 0, log.state]], 0xa9: [0xa9, [0]], 0xad: [0xaa, [0]] }[d[2]]
+        if (answer) notify.push(make(mxw, ...answer))
+        return
+      }
+      for (let i = 0; i < d.length && d[i] === 0x51; i += 8 + d[i + 4]) {
+        if (d[i + 2] === 0xa2) log.image.push(...d.slice(i + 6, i + 6 + d[i + 4]))
+        if (d[i + 2] === 0xa3) notify.push(make(cat, 0xa3, [log.state]))
+      }
+    })
+    const chars = { 0xae01: control, 0xae02: notify, ...(which === 'mxw' ? { 0xae03: new Char(d => log.image.push(...d)) } : {}) }
+    const none = async () => { throw new DOMException('none', 'NotFoundError') }
+    const gatt = { connected: false, async connect() { this.connected = true; return this }, disconnect() { this.connected = false },
+      getPrimaryService: async id => id === 0xae30 && which !== 'other' ? { getCharacteristic: async c => chars[c] ?? none() } : none() }
+    log.gatt = gatt
+    Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async o => { log.asked.push(o); if (log.cancel) throw new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError'); return { name: { mxw: 'MXW01', cat: 'X6h', other: 'หูฟังจำลอง' }[which], gatt } } } })
+  }, kind)
+
+  for (const kind of ['mxw', 'cat']) await step(`direct-print-${kind}`, async () => {
+    await h.goto('admin1', '#/inbox', 375)
+    await h.ev(() => { localStorage.removeItem('pp142.printer.name') })
+    await fakeBluetooth(kind)
+    await h.ev(id => { location.hash = `#/label?id=${id}` }, long)
+    await ready()
+    await click('พิมพ์ตรงทางบลูทูธ')
+    await h.waitText('พิมพ์เสร็จแล้ว', 30_000)
+    const got = await h.ev(() => ({ rows: window.__printer.image, asked: window.__printer.asked, connected: window.__printer.gatt.connected }))
+    const height = 560
+    const rgba = new Uint8ClampedArray(384 * height * 4).fill(255)
+    for (let i = 0; i < 384 * height; i++) if (got.rows[i >> 3] & (1 << (i & 7))) rgba.fill(0, i * 4, i * 4 + 3)
+    if (jsQR(rgba, 384, height)?.data !== `https://pp142.pages.dev/#/board?job=${long}`) throw new Error('QR ที่ส่งเข้าเครื่องอ่านไม่ได้')
+    if (got.connected) throw new Error('พิมพ์เสร็จแล้วต้องปล่อยเครื่องพิมพ์')
+    if (!got.asked[0].acceptAllDevices) throw new Error('ครั้งแรกต้องเห็นทุกเครื่อง')
+    if (process.env.QA_IMG_DIR) await writeFile(join(process.env.QA_IMG_DIR, `direct-${kind}.pbm`), Buffer.concat([Buffer.from(`P4\n384 ${height}\n`), Buffer.from(got.rows.slice(0, 48 * height).map(b => Number.parseInt(b.toString(2).padStart(8, '0').split('').reverse().join(''), 2)))]))
+    await h.screenshot(`direct-print-${kind}`)
+    await h.ev(() => { window.__printer.state = 1 })
+    await click('พิมพ์ตรงทางบลูทูธ')
+    await h.waitText('กระดาษหมดหรือใส่ไม่ตรง')
+    if (await h.ev(() => window.__printer.asked.length) !== 1) throw new Error('พิมพ์ครั้งที่ 2 ไม่ต้องเลือกเครื่องใหม่')
+    return 'QR ในข้อมูลที่ส่งอ่านได้ · ปล่อยเครื่อง · ครั้งที่ 2 ไม่ถามเครื่อง · กระดาษหมดแจ้งก่อนพิมพ์'
+  })
+
+  await step('direct-print-cancel-paper-unsupported', async () => {
+    const open = async kind => {
+      await h.goto('admin1', '#/inbox', 375)
+      await h.ev(() => { localStorage.removeItem('pp142.printer.name') })
+      await fakeBluetooth(kind)
+      await h.ev(id => { location.hash = `#/label?id=${id}` }, short)
+      await ready()
+    }
+    await open('cat')
+    await h.ev(() => { window.__printer.cancel = true })
+    await click('พิมพ์ตรงทางบลูทูธ')
+    await h.waitText('ครั้งแรก: เปิดเครื่องพิมพ์')
+    if (await h.ev(() => !!document.querySelector('section[aria-label] [role=alert]'))) throw new Error('กดยกเลิกไม่ใช่ข้อผิดพลาด')
+    await h.ev(() => { window.__printer.cancel = false; window.__printer.state = 1 })
+    await click('พิมพ์ตรงทางบลูทูธ')
+    await h.waitText('กระดาษหมดหรือใส่ไม่ตรง')
+    await h.waitText('เครื่องพิมพ์: X6h')
+    if (await h.ev(() => window.__printer.image.length)) throw new Error('กระดาษหมดต้องไม่ส่งรูป')
+    await h.ev(() => { window.__printer.state = 0 })
+    await click('พิมพ์ตรงทางบลูทูธ')
+    await h.waitText('พิมพ์เสร็จแล้ว', 30_000)
+    if (await h.ev(() => window.__printer.asked.length) !== 2) throw new Error('ใส่กระดาษแล้วพิมพ์ต่อได้เลย ไม่ต้องเลือกเครื่องใหม่')
+    await open('other')
+    await click('พิมพ์ตรงทางบลูทูธ')
+    await h.waitText('เว็บยังสั่งพิมพ์เครื่อง หูฟังจำลอง ไม่ได้')
+    if (await h.ev(() => localStorage.getItem('pp142.printer.name'))) throw new Error('ไม่จำเครื่องที่พิมพ์ไม่ได้')
+    return 'ยกเลิกเงียบ · กระดาษหมดแล้วพิมพ์ต่อ · เครื่องที่ไม่รองรับบอกชื่อ'
+  })
+
+  await step('direct-print-unsupported-phone', async () => {
+    await h.ev(() => { Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: undefined }) })
+    await h.ev(id => { location.hash = `#/label?id=${id}` }, long)
+    await h.waitText('ใช้ได้กับ Chrome บนมือถือ Android เท่านั้น')
+    if (await h.ev(() => [...document.querySelectorAll('button')].some(b => b.textContent.includes('พิมพ์ตรง')))) throw new Error('ไม่ควรมีปุ่ม')
+  })
+
   await step('size-remembered-and-a5', async () => {
     await h.goto('admin1', `#/label?id=${short}`, 768)
     await ready()

@@ -1,3 +1,5 @@
+import { DOTS, packRows } from '../../lib/printer/protocol'
+
 export const STICKER = { width: 1200, height: 1680, dots: 24 } as const
 
 export const QR_BOX = { x: 0, y: 975, size: 675 } as const
@@ -112,6 +114,23 @@ export async function renderSticker(content: StickerContent, qr: { size: number;
   ctx.scale(QR_BOX.size / qr.size, QR_BOX.size / qr.size)
   ctx.fill(new Path2D(qr.path))
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('สร้างรูปสติกเกอร์ไม่สำเร็จ โหลดหน้าใหม่แล้วลองอีกครั้ง')), 'image/png'))
+}
+
+// หัวพิมพ์กว้าง 48 มม. · ตัดขอบขาวข้างละ 1 มม. แทนการย่อ ให้ช่อง QR ลงจุดพอดี
+export async function stickerRows(picture: Blob): Promise<Uint8Array<ArrayBuffer>> {
+  const bitmap = await createImageBitmap(picture)
+  const width = STICKER.width / 3, height = STICKER.height / 3
+  const canvas = document.createElement('canvas')
+  canvas.width = DOTS
+  canvas.height = height
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) throw new Error('เครื่องนี้สร้างรูปสติกเกอร์ไม่ได้ ลองเปิดด้วย Chrome')
+  ctx.fillStyle = 'white'
+  ctx.fillRect(0, 0, DOTS, height)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(bitmap, (DOTS - width) / 2, 0, width, height)
+  bitmap.close()
+  return packRows(ctx.getImageData(0, 0, DOTS, height).data, height)
 }
 
 export const stickerFileName = (no: string) => `${no.replace(/[^\p{L}\p{N}._-]+/gu, '-')}-50x70.png`

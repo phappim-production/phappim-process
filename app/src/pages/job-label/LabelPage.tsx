@@ -12,6 +12,7 @@ import { sampleText } from './sampleText'
 import { printWhenFontsReady } from '../../lib/printFonts'
 import { qtyText } from '../../data/cutCount'
 import { claimStations, SYMPTOM_NAME, toJobClaim } from '../../data/claims'
+import { DirectPrint } from './DirectPrint'
 import { renderSticker, shareSticker, stickerFileName } from './sticker'
 import { useT } from '../../i18n/lang'
 import { Tr } from '../../i18n/Tr'
@@ -206,6 +207,7 @@ export default function LabelPage({ jobId }: { jobId: string }) {
     <div className="mx-auto grid max-w-[680px] gap-3 p-4 sm:p-6">
       <ViewSwitch label={t('ขนาดใบปะงาน')} value={size} onChange={pickSize}
         options={[['a5', t('A5 มีช่องเซ็น')], ['sticker', t('สติกเกอร์ 50 × 70 มม.')]]} />
+      {size === 'sticker' && <DirectPrint picture={picture?.blob ?? null} />}
       <div className="flex flex-wrap justify-end gap-2">
         {size === 'sticker' && (
           <button type="button" disabled={!picture} onClick={() => { if (picture) void shareSticker(picture.blob, stickerFileName(job.confirmation_no)) }}
@@ -214,12 +216,12 @@ export default function LabelPage({ jobId }: { jobId: string }) {
           </button>
         )}
         <button type="button" disabled={size === 'sticker' && !picture} onClick={print}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-700 disabled:opacity-50 max-sm:w-full">
-          <IconClipboard className="size-5 shrink-0" /><Tr th="พิมพ์" />
+          className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 font-semibold disabled:opacity-50 max-sm:w-full ${size === 'sticker' ? 'border border-line text-brand hover:bg-brand-soft' : 'bg-brand text-white hover:bg-brand-700'}`}>
+          <IconClipboard className="size-5 shrink-0" />{size === 'sticker' ? <Tr th="พิมพ์จากคอม" /> : <Tr th="พิมพ์" />}
         </button>
       </div>
       {size === 'sticker' && (
-        <p className="text-muted"><Tr th="เครื่องพิมพ์พกพาที่สั่งจากแอปในมือถือ: กดส่งรูป แล้วเลือกแอปของเครื่องพิมพ์ ตั้งกระดาษเป็น 50 × 70 มม." /></p>
+        <p className="text-muted"><Tr th="ถ้าพิมพ์ตรงไม่ได้: กดส่งรูป แล้วเลือกแอปของเครื่องพิมพ์ หรือบันทึกรูปแล้วเปิดในแอป" /></p>
       )}
       {size === 'sticker' && sticker.status === 'loading' && <p role="status" className="text-muted"><Tr th="กำลังสร้างสติกเกอร์…" /></p>}
       {size === 'sticker' && sticker.status === 'error' && <p role="alert" className="text-danger">{sticker.message}</p>}
