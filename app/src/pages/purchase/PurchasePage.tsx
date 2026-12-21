@@ -14,7 +14,7 @@ import { printWhenFontsReady } from '../../lib/printFonts'
 import { supabase } from '../../lib/supabase'
 import { dueDate, thaiError } from '../../data/live'
 import {
-  asciiDigits, buyableMaterials, MAX_PO_PRICE, parseAmount, parsePoQty, cancelPurchaseOrder, draftProblem, isPoLate, issuePurchaseOrder, loadJobMaterials, loadPurchaseOrders, markPoOrdered,
+  asciiDigits, buyableMaterials, MAX_PO_PRICE, parseAmount, parsePoQty, cancelPurchaseOrder, draftProblem, isPoLate, issuePurchaseOrder, lineEta, loadJobMaterials, loadPurchaseOrders, markPoOrdered,
   MAX_PO_LINES, PO_STAGE_LABEL, poLineText, poMatchesQuery, poStage, poTotal, qtyText, receivePoLine, setPoPrice, sortPurchaseOrders, thaiDateTime, updatePurchaseOrder,
   type DraftLine, type PoJob, type PoMaterial, type PoStage, type PurchaseOrder,
 } from '../../data/purchase'
@@ -241,6 +241,7 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
   const [pricing, setPricing] = useState(false)
   const canOrder = canOrderPurchase(role) && (stage === 'pending' || stage === 'ordered')
   const canIssue = canIssuePurchase(role)
+  const jobDone = po.job?.phase === 'done'
   const blocksCancel = po.status === 'ordered' && po.lines.some(l => l.receivedAt)
   const product = po.job?.product ? data.products.get(po.job.product) ?? po.job.product : ''
   const contactId = po.orderedBy ?? po.issuedBy
@@ -281,12 +282,17 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
         {po.orderedAt && <Meta label="สั่งซื้อเมื่อ">{thaiDateTime(po.orderedAt)}{po.orderedBy && data.names.get(po.orderedBy) ? ` · ${data.names.get(po.orderedBy)}` : ''}</Meta>}
         {po.eta && stage !== 'cancelled' && <Meta label="คาดว่าของถึง"><span className={late ? 'font-semibold text-danger' : ''}>{thaiDateTime(po.eta)} น.</span></Meta>}
         {po.note && <Meta label="หมายเหตุ">{po.note}</Meta>}
-        {stage === 'closed' && <Meta label="ปิดตามงาน">งาน{po.job?.phase === 'done' ? 'เสร็จ' : 'ถูกยกเลิก'}แล้ว · ใบนี้บันทึกสั่ง / ได้รับ / ยกเลิกต่อไม่ได้</Meta>}
+        {stage === 'closed' && <Meta label="ปิดตามงาน">งานถูกยกเลิกแล้ว · ใบนี้บันทึกสั่ง / ได้รับ / ยกเลิกต่อไม่ได้</Meta>}
         {stage === 'cancelled' && <Meta label="ยกเลิก">{po.cancelledAt ? thaiDateTime(po.cancelledAt) : ''} · {po.cancelReason}</Meta>}
       </dl>
+      {jobDone && (stage === 'pending' || stage === 'ordered') && (
+        <p className="rounded-xl bg-warn-soft px-3 py-2 text-warn">
+          <span className="font-semibold">งานเสร็จแล้ว</span> · {stage === 'ordered' ? 'ของที่เหลือมาแล้วติ๊กได้รับได้ตามปกติ' : 'ใบนี้ยังไม่ได้สั่งซื้อ · ไม่ต้องใช้แล้วให้แอดมิน / ฝ่ายผลิตยกเลิกใบ'}
+        </p>
+      )}
       <ul className="grid gap-2">
         {po.lines.map(l => (
-          <LineRow key={l.id} line={l} canReceive={canOrderPurchase(role) && po.status === 'ordered' && stage !== 'closed'}
+          <LineRow key={l.id} line={l} eta={lineEta(po, l)} canReceive={canOrderPurchase(role) && po.status === 'ordered' && stage !== 'closed'}
             priceMode={canPrice ? 'edit' : canSeePurchasePrice(role) ? 'view' : 'none'} pricing={pricing} busy={busy} run={run} />
         ))}
       </ul>
@@ -300,7 +306,7 @@ function PoCard({ po, data, role, busy, run, showJob, now }: { po: PurchaseOrder
         <div className="flex flex-wrap gap-2">
           {canOrder && po.status === 'pending' && <button type="button" className={`${primaryBtn} w-full sm:w-auto`} disabled={busy} onClick={() => setMode('order')}><IconCheck className="size-5" />บันทึกสั่งซื้อแล้ว</button>}
           {canOrder && po.status === 'ordered' && <button type="button" className={secondaryBtn} disabled={busy} onClick={() => setMode('order')}>เลื่อนวันของถึง / แก้ร้าน</button>}
-          {canIssue && stage === 'pending' && <button type="button" className={secondaryBtn} disabled={busy} onClick={() => setMode('edit')}><IconPencil className="size-5" />แก้รายการ</button>}
+          {canIssue && stage === 'pending' && !jobDone && <button type="button" className={secondaryBtn} disabled={busy} onClick={() => setMode('edit')}><IconPencil className="size-5" />แก้รายการ</button>}
           {canPrice && <button type="button" className={`${secondaryBtn} sm:hidden`} aria-expanded={pricing} onClick={() => setPricing(v => !v)}>{pricing ? 'ซ่อนช่องราคา' : total === null ? 'ใส่ราคา' : 'แก้ราคา'}</button>}
           {stage !== 'cancelled' && (<>
             <button type="button" className={secondaryBtn} onClick={() => void copy()}><IconClipboard className="size-5" />{copied ? 'คัดลอกแล้ว · วางใน LINE ได้เลย' : 'คัดลอกข้อความ LINE'}</button>
@@ -323,8 +329,8 @@ function Meta({ label, children }: { label: string; children: ReactNode }) {
   return <div className="flex min-w-0 gap-2"><dt className="shrink-0 text-muted">{label}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd></div>
 }
 
-function LineRow({ line: l, canReceive, priceMode, pricing, busy, run }: {
-  line: PurchaseOrder['lines'][number]; canReceive: boolean; priceMode: 'edit' | 'view' | 'none'; pricing: boolean; busy: boolean; run: Run
+function LineRow({ line: l, eta, canReceive, priceMode, pricing, busy, run }: {
+  line: PurchaseOrder['lines'][number]; eta: string | null; canReceive: boolean; priceMode: 'edit' | 'view' | 'none'; pricing: boolean; busy: boolean; run: Run
 }) {
   const received = !!l.receivedAt
   const label = (
@@ -334,6 +340,7 @@ function LineRow({ line: l, canReceive, priceMode, pricing, busy, run }: {
         <span className="shrink-0 tabular-nums">{qtyText(l.qty)} {l.unit}</span>
       </span>
       {l.note && <span className="block text-muted [overflow-wrap:anywhere]">{l.note}</span>}
+      {eta && <span className="block text-muted">รายการนี้คาดว่าถึง {thaiDateTime(eta)} น.</span>}
       {received && l.receivedAt && <span className="block text-ok">ได้รับแล้ว {thaiDateTime(l.receivedAt)} น.</span>}
       {l.gone && <span className="block text-muted">รายการนี้ถูกลบจากงานแล้ว</span>}
       {priceMode === 'edit' && !pricing && l.price !== null && <span className="block text-muted sm:hidden">ราคา {baht(l.price)} บาท</span>}

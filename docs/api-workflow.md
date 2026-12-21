@@ -61,21 +61,23 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 
 อ่าน `job_plans` ได้ทุกบัญชีที่ใช้งาน (RLS) · เขียนผ่าน RPC เท่านั้น · `inbox_scan_all` เตือนฝ่ายผลิต `planmissing:<วัน>` (งานที่เริ่มนับเวลาผลิตก่อนวันนี้แล้วยังไม่นัด · ไม่รวมงาน Develop) และแอดมิน + ฝ่ายผลิต `planlate:<งาน>:<วัน>` (เลยเวลานัดเสร็จแล้วยังไม่เสร็จ)
 
-## ใบจัดซื้อ (`20261231340000` + แก้ `20261231350000` · เลขใบ `20261231360000`)
+## ใบจัดซื้อ (`20261231340000` + แก้ `20261231350000` · เลขใบ `20261231360000` · หลังงานเสร็จ `20261231470000`)
 บทบาทใหม่ `purchasing` (จัดซื้อ) · ใบอ้างรายการใน `job_materials` (ไม่สร้างรายการซ้ำ) · ได้รับ = ติ๊กเช็คลิสต์ · ใบมีสถานะ `pending` / `ordered` / `cancelled` (ได้รับครบ = ทุกรายการในเช็คลิสต์ติ๊กแล้ว คำนวณที่หน้าเว็บ)
 
 | ฟังก์ชัน | อาร์กิวเมนต์ | ใครเรียก | ทำอะไร / ปฏิเสธเมื่อ |
 |---|---|---|---|
 | `issue_purchase_order` | `p_job, p_lines jsonb [{material_id, qty, unit, note?}], p_supplier = null, p_note = null` → `{id, doc_no}` | admin · production · owner | ออกใบเลข = เลข SC ของงาน (ใบถัดไป `เลขSC/2` ...) · event `po_issued` · แจ้งจัดซื้อ `po_new` · ปฏิเสธ: งานเสร็จ/ยกเลิก · 0 หรือเกิน 30 รายการ · รายการซ้ำ / ไม่ใช่ของงานนี้ / ฟิล์ม (`key`) / เบิกจากสต็อก / ได้รับแล้ว / อยู่ในใบอื่นที่ยังไม่ยกเลิก / ใส่ราคาในค่าใช้จ่ายของงานแล้ว · จำนวน ≤ 0 · ไม่มีหน่วย |
-| `update_purchase_order` | `p_po, p_lines, p_supplier = null, p_note = null` | admin · production · owner | แทนรายการทั้งใบ (เฉพาะใบรอสั่งซื้อ · id รายการเปลี่ยน · ราคาที่ใส่ไว้ย้ายตามวัตถุดิบเฉพาะรายการที่จำนวนและหน่วยเท่าเดิม) · ของในใบนี้ที่ติ๊กจากเช็คลิสต์แล้วยังอยู่ในใบได้ · event `po_updated` |
+| `update_purchase_order` | `p_po, p_lines, p_supplier = null, p_note = null` | admin · production · owner | แทนรายการทั้งใบ (เฉพาะใบรอสั่งซื้อ · id รายการเปลี่ยน · ราคาที่ใส่ไว้ย้ายตามวัตถุดิบเฉพาะรายการที่จำนวนและหน่วยเท่าเดิม) · ของในใบนี้ที่ติ๊กจากเช็คลิสต์แล้วยังอยู่ในใบได้ · event `po_updated` · ปฏิเสธ: งานเสร็จ/ยกเลิก |
 | `cancel_purchase_order` | `p_po, p_reason` | admin · production · owner | ยกเลิกใบ (งานยกเลิก/เสร็จแล้วก็ได้) · event `po_cancelled` · แจ้งจัดซื้อ `po_cancelled` · ปฏิเสธ: ไม่มีเหตุผล · ใบสั่งแล้วที่ได้รับของบางรายการ · ยกเลิกไปแล้ว |
-| `mark_po_ordered` | `p_po, p_eta timestamptz, p_supplier = null, p_reason = null` | purchasing · admin · production · owner | ครั้งแรก = สั่งซื้อแล้ว (event `po_ordered`) · ใบที่สั่งแล้ว = เลื่อนวันของถึง ต้องมีเหตุผล (event `po_eta_changed`) · เขียน `eta` ลงรายการที่ยังไม่ได้รับใน `job_materials` · ปฏิเสธ: วันเวลาใหม่ไม่หลังเวลานี้ (วันเดิมที่เลยแล้วแก้ร้านได้) · ใบยกเลิก · งานเสร็จ/ยกเลิก |
-| `receive_po_line` | `p_line, p_received = true` | purchasing · admin · production · owner | ติ๊ก/ยกเลิกติ๊กรายการในเช็คลิสต์ (event `material_checked` / `material_unchecked` มี `po`) · ปฏิเสธ: ใบยังไม่สั่งซื้อ · ใบยกเลิก · รายการถูกลบ |
+| `mark_po_ordered` | `p_po, p_eta timestamptz, p_supplier = null, p_reason = null` | purchasing · admin · production · owner | ครั้งแรก = สั่งซื้อแล้ว (event `po_ordered`) · ใบที่สั่งแล้ว = เลื่อนวันของถึง ต้องมีเหตุผล (event `po_eta_changed`) · เขียน `eta` ลงรายการที่ยังไม่ได้รับใน `job_materials` · ปฏิเสธ: วันเวลาใหม่ไม่หลังเวลานี้ (วันเดิมที่เลยแล้วแก้ร้านได้) · ใบยกเลิก · งานยกเลิก (งานเสร็จแล้วยังทำได้) |
+| `receive_po_line` | `p_line, p_received = true` | purchasing · admin · production · owner | ติ๊ก/ยกเลิกติ๊กรายการในเช็คลิสต์ (event `material_checked` / `material_unchecked` มี `po`) · ปฏิเสธ: ใบยังไม่สั่งซื้อ · ใบยกเลิก · งานยกเลิก (งานเสร็จแล้วยังทำได้) · รายการถูกลบ |
 | `set_po_price` | `p_line, p_price numeric (null = ลบ)` | purchasing · admin · manager · owner | ราคารวมของรายการ (บาท) ใน `purchase_order_prices` · ปฏิเสธ: ติดลบ · เกิน 100 ล้าน · ทศนิยมเกิน 2 ตำแหน่ง |
 
 ยกเลิกงาน (`cancel_job` หรืองาน R&D ที่ยกเลิก) → trigger `jobs_cancel_pos` ยกเลิกใบที่ยังไม่ได้รับของ (เหตุผล "งานถูกยกเลิก" · event `po_cancelled` · แจ้งจัดซื้อ) · ใบที่ได้รับของแล้วคงไว้ หน้าเว็บแสดง "ปิดตามงาน" · trigger `job_materials_po_stock_guard`: ของที่อยู่ในใบที่ยังไม่ยกเลิกผูกสต็อกไม่ได้
 
-อ่าน `purchase_orders` / `purchase_order_lines` ได้: owner · manager · admin · production · supervisor · purchasing · อ่าน `purchase_order_prices` ได้: owner · manager · admin · purchasing · ลบรายการใน `job_materials` ที่อยู่ในใบที่ยังไม่ยกเลิกไม่ได้ (trigger `job_materials_po_guard`) · `private.purchase_scan` (ผ่าน `inbox_scan` / `inbox_scan_cron`) เตือนจัดซื้อ `po_late` วันละครั้งเมื่อใบสั่งแล้วเลยวันของถึงแต่ยังได้รับไม่ครบ
+งานเสร็จแต่ใบยังได้ของไม่ครบ → trigger `jobs_done_po_notice` แจ้ง `po_job_done` (ใบสั่งแล้ว: จัดซื้อ · ใบรอสั่งซื้อ: จัดซื้อ + แอดมิน) · วันของถึงในใบที่สั่งแล้ว = วันที่เร็วที่สุดของรายการที่ยังไม่ได้รับใน `job_materials` (trigger `job_materials_po_eta`)
+
+อ่าน `purchase_orders` / `purchase_order_lines` ได้: owner · manager · admin · production · supervisor · purchasing · อ่าน `purchase_order_prices` ได้: owner · manager · admin · purchasing · ลบรายการใน `job_materials` ที่อยู่ในใบที่ยังไม่ยกเลิกไม่ได้ (trigger `job_materials_po_guard`) · `private.purchase_scan` (ผ่าน `inbox_scan` / `inbox_scan_cron`) เตือนจัดซื้อ `po_late` วันละครั้งเมื่อใบสั่งแล้วเลยวันของถึงแต่ยังได้รับไม่ครบ (งานเสร็จแล้ว = ครั้งเดียวต่อวันนัด)
 
 ## งานเคลม (`20261231450000`)
 ใบเคลมของงานที่ส่งลูกค้าแล้ว · อ่านตาราง `job_claims` / `job_claim_photos`: ทุกบทบาทยกเว้นจัดซื้อ · พนักงานสถานีเห็นเฉพาะใบที่งานผ่านสถานีตัวเอง · เขียนผ่าน RPC เท่านั้น · ทุกขั้นลง `events` ที่งานเดิม ไม่มีจำนวนเงิน · เจ้าของเรียกได้ทุกตัว · `p_request` ซ้ำ = ไม่ทำซ้ำ

@@ -30,6 +30,7 @@ export type InboxKind =
   | 'po_new'
   | 'po_late'
   | 'po_cancelled'
+  | 'po_job_done'
   | 'claim_new'
   | 'claim_inspected'
   | 'claim_decided'
@@ -101,6 +102,7 @@ export const KIND_LABELS: Record<InboxKind, string> = {
   po_new: 'ใบจัดซื้อใหม่',
   po_late: 'ของยังไม่ถึง',
   po_cancelled: 'ยกเลิกใบจัดซื้อ',
+  po_job_done: 'งานเสร็จ ของยังไม่ครบ',
   claim_new: 'งานเคลมใหม่',
   claim_inspected: 'งานเคลมรอตัดสิน',
   claim_decided: 'ผลตัดสินงานเคลม',

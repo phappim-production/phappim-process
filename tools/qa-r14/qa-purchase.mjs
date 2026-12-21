@@ -287,6 +287,59 @@ try {
     await h.waitText('ใบจัดซื้อ · SC889102')
     return 'ยกเลิกงาน → ใบยกเลิกตาม · จัดซื้อได้แจ้ง กดแล้วไปที่ใบของงานนั้น'
   })
+
+  const [{ id: job3 }] = await as(id('admin1'), `public.receive_job(p_confirmation_no => 'SC889103', p_customer_name => 'ร้านทดสอบของมาช้า', p_job_name => 'เสื้อกีฬา', p_product_type_code => 'tshirt',
+    p_qty => 40, p_unit => 'ตัว', p_due_date => (current_date + 20), p_route_code => 'normal', p_confirmation_pdf_path => null,
+    p_spare_qty => 0, p_confirmation_rev => 0, p_spec => '{}'::jsonb, p_needs_sample => false) as id`, [])
+  const mats3 = {}
+  for (const name of ['ผ้าไมโคร', 'ซิปหลัง', 'ป้ายไซซ์']) mats3[name] = Number((await as(id('admin1'), "public.add_job_material($2::uuid, $3, now() + interval '5 days') as id", [job3, name]))[0].id)
+  const issue3 = async names => (await as(id('admin1'), 'public.issue_purchase_order($2::uuid, $3::jsonb) as r', [job3, JSON.stringify(names.map(n => ({ material_id: mats3[n], qty: 20, unit: 'ชิ้น' })))]))[0].r.id
+  const po3 = await issue3(['ผ้าไมโคร', 'ซิปหลัง'])
+  await issue3(['ป้ายไซซ์'])
+  await as(id('buyer'), "public.mark_po_ordered($2::bigint, now() + interval '3 days', 'ร้านซิปจำลอง')", [po3])
+
+  await step('material-date-follows-on-po', async () => {
+    await as(id('admin1'), "public.set_material_eta($2::bigint, now() + interval '6 days')", [mats3['ซิปหลัง']])
+    await h.goto('buyer', `#/purchase?id=${job3}`, 375)
+    await h.waitText('รายการนี้คาดว่าถึง')
+    const own = await h.ev(() => [...document.querySelectorAll('li')].filter(l => l.textContent.includes('รายการนี้คาดว่าถึง')).map(l => l.textContent).join('|'))
+    if (!own.includes('ซิปหลัง') || own.includes('ผ้าไมโคร')) throw new Error(own)
+    await ux(375)
+    return 'แอดมินเลื่อนวันซิปในรายการวัตถุดิบ · ใบของจัดซื้อแสดงวันใหม่ของซิป'
+  })
+
+  await step('job-done-buyer-told-and-still-receives', async () => {
+    await sql(`update public.jobs set phase = 'done', station_seq = null, station_status = null, finished_at = now() where id = $1`, [job3])
+    await h.goto('buyer', '#/inbox', 375)
+    await h.waitText('งานเสร็จแล้ว ของยังไม่ครบ SC889103')
+    await ux(375)
+    await h.ev(() => [...document.querySelectorAll('button, a, [role="button"]')].find(b => /ของยังไม่ครบ SC889103(?!\/)/.test(b.textContent))?.click())
+    await h.waitText('ใบจัดซื้อ · SC889103')
+    await h.waitText('ของที่เหลือมาแล้วติ๊กได้รับได้ตามปกติ')
+    if (await h.ev(() => document.body.innerText.includes('ปิดตามงาน'))) throw new Error('ยังขึ้นปิดตามงาน')
+    for (const w of [375, 768, 1440]) { await h.goto('buyer', `#/purchase?id=${job3}`, w); await h.waitText('ผ้าไมโคร'); await ux(w); await h.screenshot(`po-job-done-${w}`, { fullPage: true }) }
+    await clickCheckbox('ผ้าไมโคร')
+    await h.waitText('ได้รับ "ผ้าไมโคร" แล้ว')
+    await clickCheckbox('ซิปหลัง')
+    await h.waitText('ได้รับ "ซิปหลัง" แล้ว')
+    const [{ n }] = await sql('select count(*)::int n from public.job_materials where job_id = $1 and checked_at is not null', [job3])
+    if (n !== 2) throw new Error('ติ๊กไม่ครบ ' + n)
+    await h.waitText('ได้รับครบ')
+    return 'งานเสร็จ → จัดซื้อได้แจ้ง → กดเข้าใบ → รับของที่เหลือจนครบ'
+  })
+
+  await step('job-done-admin-cancels-unordered', async () => {
+    await h.goto('admin1', `#/purchase?id=${job3}`, 375)
+    await h.waitText('ใบนี้ยังไม่ได้สั่งซื้อ')
+    const labels = await h.ev(() => [...document.querySelectorAll('button')].map(b => b.textContent.trim()))
+    if (labels.includes('แก้รายการ') || labels.includes('ออกใบจัดซื้อ')) throw new Error('ยังมีปุ่มแก้รายการ/ออกใบใหม่')
+    await h.clickButton('ยกเลิกใบ')
+    await h.fillInput('input[placeholder^="เช่น ลูกค้าส่งผ้า"]', 'ไม่ต้องใช้แล้ว')
+    await h.clickButton('ยืนยันยกเลิกใบ')
+    await h.waitText(/ยกเลิกใบ SC889103\/2 แล้ว/)
+    await ux(375)
+    return 'ใบที่ยังไม่สั่ง แอดมินยกเลิกได้หลังงานเสร็จ · ไม่มีปุ่มแก้รายการ'
+  })
 } finally {
   await chrome.close()
   await stack.close?.()
