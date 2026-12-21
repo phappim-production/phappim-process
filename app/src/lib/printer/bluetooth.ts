@@ -18,9 +18,9 @@ interface Bluetooth {
 }
 
 export const PRINT_ERRORS = {
-  off: 'เปิดบลูทูธของมือถือก่อน แล้วกดพิมพ์ใหม่',
-  denied: 'Chrome ยังไม่ได้รับอนุญาตให้ใช้บลูทูธ · อนุญาต "อุปกรณ์ใกล้เคียง" ให้ Chrome ในการตั้งค่ามือถือ แล้วกดพิมพ์ใหม่',
-  connect: 'ต่อเครื่องพิมพ์ไม่ได้ · เปิดเครื่องพิมพ์ ปิดแอป Fun Print แล้วกดพิมพ์ใหม่',
+  off: 'เปิดบลูทูธของมือถือก่อน แล้วลองใหม่',
+  denied: 'Chrome ยังไม่ได้รับอนุญาตให้ใช้บลูทูธ · อนุญาต "อุปกรณ์ใกล้เคียง" ให้ Chrome ในการตั้งค่ามือถือ แล้วลองใหม่',
+  connect: 'ต่อเครื่องพิมพ์ไม่ได้ · เปิดเครื่องพิมพ์ ปิดแอป Fun Print แล้วลองใหม่',
   lost: 'เครื่องพิมพ์หลุดระหว่างพิมพ์ · เปิดเครื่องพิมพ์ วางไว้ใกล้มือถือ แล้วกดพิมพ์ใหม่',
   unsupported: 'เว็บยังสั่งพิมพ์เครื่อง {name} ไม่ได้ · ใช้ปุ่มส่งรูปแทน และแจ้งชื่อเครื่องนี้ให้ผู้ดูแลระบบ',
   paper: 'กระดาษหมดหรือใส่ไม่ตรง · ใส่กระดาษแล้วกดพิมพ์ใหม่',
@@ -64,13 +64,15 @@ export async function pickPrinter(knownName: string | null): Promise<PrinterDevi
 export type Sleep = (ms: number) => Promise<void>
 const realSleep: Sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-async function connect(gatt: Server): Promise<Server> {
+// Android ต่อครั้งแรกหลุดทันทีเป็นบางครั้ง ต่อซ้ำแล้วติด
+async function connect(gatt: Server, retry = true): Promise<Server> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 20_000) })
   try {
     return await Promise.race([gatt.connect(), late])
   } catch (e) {
     gatt.disconnect()
+    if (retry && !(e instanceof Error && e.message === 'timeout')) return await connect(gatt, false)
     throw new PrintError('connect', e)
   } finally {
     clearTimeout(timer)
@@ -81,8 +83,14 @@ const find = async <T>(get: () => Promise<T>): Promise<T | null> => { try { retu
 
 export interface PrintOptions { darkness: Darkness; onProgress?: (ratio: number) => void; sleep?: Sleep }
 
+export interface PrintResult { confirmed: boolean; family: Family }
+
 // confirmed = เครื่องตอบกลับว่าพิมพ์จบ · บางเครื่องไม่ตอบ ต้องให้คนดูว่าสติกเกอร์ออก
-export async function printRows(device: PrinterDevice, rows: Uint8Array<ArrayBuffer>, { darkness, onProgress, sleep = realSleep }: PrintOptions): Promise<{ confirmed: boolean; family: Family }> {
+export const printRows = (device: PrinterDevice, rows: Uint8Array<ArrayBuffer>, options: PrintOptions) => talk(device, rows, options)
+
+export const checkPrinter = async (device: PrinterDevice, sleep?: Sleep): Promise<Family> => (await talk(device, null, { darkness: 'normal', ...(sleep ? { sleep } : {}) })).family
+
+async function talk(device: PrinterDevice, rows: Uint8Array<ArrayBuffer> | null, { darkness, onProgress, sleep = realSleep }: PrintOptions): Promise<PrintResult> {
   if (!device.gatt) throw new PrintError('connect')
   const server = await connect(device.gatt)
   try {
@@ -95,7 +103,7 @@ export async function printRows(device: PrinterDevice, rows: Uint8Array<ArrayBuf
   }
 }
 
-async function send(server: Server, name: string, rows: Uint8Array<ArrayBuffer>, darkness: Darkness, onProgress: (ratio: number) => void, sleep: Sleep) {
+async function send(server: Server, name: string, rows: Uint8Array<ArrayBuffer> | null, darkness: Darkness, onProgress: (ratio: number) => void, sleep: Sleep): Promise<PrintResult> {
   const replies: Reply[] = []
   let paused = false
   let raw: Uint8Array | null = null
@@ -156,6 +164,7 @@ async function send(server: Server, name: string, rows: Uint8Array<ArrayBuffer>,
 
     if (family === 'mxw' && data) {
       stopOn(status && mxwTrouble(status))
+      if (!rows) return { confirmed: false, family }
       const height = rows.length / ROW_BYTES + FEED_DOTS
       const page = new Uint8Array(height * ROW_BYTES)
       page.set(rows)
@@ -178,6 +187,7 @@ async function send(server: Server, name: string, rows: Uint8Array<ArrayBuffer>,
     }
 
     stopOn(status && status.length > 0 ? catTrouble(status[0]) : null)
+    if (!rows) return { confirmed: false, family: 'cat' }
     const packets = [...catStart(darkness), ...slices(rows, ROW_BYTES).map(row => frame('cat', 0xa2, row)), ...catEnd()]
     await stream(control, group(packets, 180), 20)
     replies.length = 0
@@ -191,7 +201,7 @@ async function send(server: Server, name: string, rows: Uint8Array<ArrayBuffer>,
     stopOn(end && end.length > 0 ? catTrouble(end[0]) : null)
     // ตัดการเชื่อมต่อเร็วไป เครื่องทิ้งส่วนที่ยังพิมพ์ไม่หมด
     await sleep(end ? 1000 : 5000)
-    return { confirmed: end !== null, family: 'cat' as const }
+    return { confirmed: end !== null, family: 'cat' }
   }
 
   const luck = await find(() => server.getPrimaryService(SERVICES.luck))
@@ -203,6 +213,7 @@ async function send(server: Server, name: string, rows: Uint8Array<ArrayBuffer>,
   await until(() => raw !== null, 1500)
   const state = (raw as Uint8Array | null)?.[0] ?? 0
   stopOn(state & 4 ? 'paper' : state & 2 ? 'cover' : state & 0x50 ? 'hot' : null)
+  if (!rows) return { confirmed: false, family: 'luck' }
   await write.writeValueWithoutResponse(Uint8Array.of(0x10, 0xff, 0xf1, 0x03))
   await sleep(50)
   await write.writeValueWithoutResponse(new Uint8Array(12))
@@ -212,7 +223,7 @@ async function send(server: Server, name: string, rows: Uint8Array<ArrayBuffer>,
   await write.writeValueWithoutResponse(Uint8Array.of(0x10, 0xff, 0xf1, 0x45))
   const confirmed = await until(() => raw !== null, 20_000)
   await sleep(1000)
-  return { confirmed, family: 'luck' as const }
+  return { confirmed, family: 'luck' }
 }
 
 function slices(data: Uint8Array<ArrayBuffer>, size: number): Uint8Array<ArrayBuffer>[] {

@@ -454,7 +454,7 @@ function makeHelper(tab, origin) {
   async function screenshot(name, { fullPage = false } = {}) {
     await send('Page.bringToFront')
     await ev(async () => {
-      await Promise.allSettled(document.getAnimations().map(a => a.finished).slice(0, 20))
+      await Promise.allSettled(document.getAnimations().filter(a => a.effect.getComputedTiming().endTime !== Infinity).map(a => a.finished).slice(0, 20))
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
     })
     const { data } = await send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: fullPage })

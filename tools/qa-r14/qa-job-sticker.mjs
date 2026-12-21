@@ -123,10 +123,10 @@ try {
     })
     const chars = { 0xae01: control, 0xae02: notify, ...(which === 'mxw' ? { 0xae03: new Char(d => log.image.push(...d)) } : {}) }
     const none = async () => { throw new DOMException('none', 'NotFoundError') }
-    const gatt = { connected: false, async connect() { this.connected = true; return this }, disconnect() { this.connected = false },
+    const gatt = { connected: false, async connect() { await log.holdConnect; this.connected = true; return this }, disconnect() { this.connected = false },
       getPrimaryService: async id => id === 0xae30 && which !== 'other' ? { getCharacteristic: async c => chars[c] ?? none() } : none() }
     log.gatt = gatt
-    Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async o => { log.asked.push(o); if (log.cancel) throw new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError'); return { name: { mxw: 'MXW01', cat: 'X6h', other: 'หูฟังจำลอง' }[which], gatt } } } })
+    Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async o => { log.asked.push(o); await log.hold; if (log.cancel) throw new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError'); return { name: { mxw: 'MXW01', cat: 'X6h', other: 'หูฟังจำลอง' }[which], gatt } } } })
   }, kind)
 
   for (const kind of ['mxw', 'cat']) await step(`direct-print-${kind}`, async () => {
@@ -135,7 +135,10 @@ try {
     await fakeBluetooth(kind)
     await h.ev(id => { location.hash = `#/label?id=${id}` }, long)
     await ready()
-    await click('พิมพ์ตรงทางบลูทูธ')
+    await click('เชื่อมต่อเครื่องพิมพ์')
+    await h.waitText('พร้อมพิมพ์')
+    if (await h.ev(() => window.__printer.image.length || window.__printer.gatt.connected)) throw new Error('ตอนเชื่อมต่อต้องไม่พิมพ์ และต้องปล่อยเครื่อง')
+    await click('พิมพ์สติกเกอร์')
     await h.waitText('พิมพ์เสร็จแล้ว', 30_000)
     const got = await h.ev(() => ({ rows: window.__printer.image, asked: window.__printer.asked, connected: window.__printer.gatt.connected }))
     const height = 560
@@ -145,9 +148,8 @@ try {
     if (got.connected) throw new Error('พิมพ์เสร็จแล้วต้องปล่อยเครื่องพิมพ์')
     if (!got.asked[0].acceptAllDevices) throw new Error('ครั้งแรกต้องเห็นทุกเครื่อง')
     if (process.env.QA_IMG_DIR) await writeFile(join(process.env.QA_IMG_DIR, `direct-${kind}.pbm`), Buffer.concat([Buffer.from(`P4\n384 ${height}\n`), Buffer.from(got.rows.slice(0, 48 * height).map(b => Number.parseInt(b.toString(2).padStart(8, '0').split('').reverse().join(''), 2)))]))
-    await h.screenshot(`direct-print-${kind}`)
     await h.ev(() => { window.__printer.state = 1 })
-    await click('พิมพ์ตรงทางบลูทูธ')
+    await click('พิมพ์อีกใบ')
     await h.waitText('กระดาษหมดหรือใส่ไม่ตรง')
     if (await h.ev(() => window.__printer.asked.length) !== 1) throw new Error('พิมพ์ครั้งที่ 2 ไม่ต้องเลือกเครื่องใหม่')
     return 'QR ในข้อมูลที่ส่งอ่านได้ · ปล่อยเครื่อง · ครั้งที่ 2 ไม่ถามเครื่อง · กระดาษหมดแจ้งก่อนพิมพ์'
@@ -163,20 +165,20 @@ try {
     }
     await open('cat')
     await h.ev(() => { window.__printer.cancel = true })
-    await click('พิมพ์ตรงทางบลูทูธ')
-    await h.waitText('ครั้งแรก: เปิดเครื่องพิมพ์')
+    await click('เชื่อมต่อเครื่องพิมพ์')
+    await h.waitText('ไม่เห็นชื่อเครื่องพิมพ์ในรายการ')
     if (await h.ev(() => !!document.querySelector('section[aria-label] [role=alert]'))) throw new Error('กดยกเลิกไม่ใช่ข้อผิดพลาด')
     await h.ev(() => { window.__printer.cancel = false; window.__printer.state = 1 })
-    await click('พิมพ์ตรงทางบลูทูธ')
+    await click('เชื่อมต่อเครื่องพิมพ์')
     await h.waitText('กระดาษหมดหรือใส่ไม่ตรง')
-    await h.waitText('เครื่องพิมพ์: X6h')
+    await h.waitText('พิมพ์สติกเกอร์')
     if (await h.ev(() => window.__printer.image.length)) throw new Error('กระดาษหมดต้องไม่ส่งรูป')
     await h.ev(() => { window.__printer.state = 0 })
-    await click('พิมพ์ตรงทางบลูทูธ')
+    await click('พิมพ์สติกเกอร์')
     await h.waitText('พิมพ์เสร็จแล้ว', 30_000)
     if (await h.ev(() => window.__printer.asked.length) !== 2) throw new Error('ใส่กระดาษแล้วพิมพ์ต่อได้เลย ไม่ต้องเลือกเครื่องใหม่')
     await open('other')
-    await click('พิมพ์ตรงทางบลูทูธ')
+    await click('เชื่อมต่อเครื่องพิมพ์')
     await h.waitText('เว็บยังสั่งพิมพ์เครื่อง หูฟังจำลอง ไม่ได้')
     if (await h.ev(() => localStorage.getItem('pp142.printer.name'))) throw new Error('ไม่จำเครื่องที่พิมพ์ไม่ได้')
     return 'ยกเลิกเงียบ · กระดาษหมดแล้วพิมพ์ต่อ · เครื่องที่ไม่รองรับบอกชื่อ'
@@ -186,7 +188,49 @@ try {
     await h.ev(() => { Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: undefined }) })
     await h.ev(id => { location.hash = `#/label?id=${id}` }, long)
     await h.waitText('ใช้ได้กับ Chrome บนมือถือ Android เท่านั้น')
-    if (await h.ev(() => [...document.querySelectorAll('button')].some(b => b.textContent.includes('พิมพ์ตรง')))) throw new Error('ไม่ควรมีปุ่ม')
+    if (await h.ev(() => [...document.querySelectorAll('button')].some(b => /พิมพ์สติกเกอร์|เชื่อมต่อ/.test(b.textContent)))) throw new Error('ไม่ควรมีปุ่ม')
+  })
+
+  for (const [who, lang, w] of [['admin1', 'th', 375], ['admin1', 'th', 768], ['admin1', 'th', 1440], ['qc', 'my', 375]]) await step(`connect-card-${lang}-${w}`, async () => {
+    const say = (th, my) => lang === 'my' ? my : th
+    const shot = async name => {
+      const over = await h.ev(() => {
+        const page = document.querySelector('section[aria-label]').parentElement
+        return [...page.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > innerWidth - 8).map(e => e.textContent.slice(0, 40))
+      })
+      if (over.length) throw new Error(name + ' ล้น ' + JSON.stringify(over))
+      await h.screenshot(`connect-${lang}-${w}-${name}`)
+    }
+    await h.goto(who, '#/inbox', w)
+    await h.ev(l => { localStorage.setItem('pp142-lang', l); localStorage.setItem('pp142.label.size', 'sticker'); localStorage.removeItem('pp142.printer.name') }, lang)
+    await h.goto(who, '#/inbox', w)
+    await fakeBluetooth('mxw')
+    await h.ev(id => { location.hash = `#/label?id=${id}` }, long)
+    await ready()
+    await shot('1-first')
+    await h.ev(() => { const p = window.__printer; p.hold = new Promise(r => { p.go = r }); p.holdConnect = new Promise(r => { p.connect = r }) })
+    await click(say('เชื่อมต่อเครื่องพิมพ์', 'ပရင်တာ ချိတ်မယ်'))
+    await h.waitText(say('แตะชื่อเครื่องพิมพ์ในรายการ', 'စာရင်းထဲက ပရင်တာ နာမည် နှိပ်ပါ'))
+    await shot('2-pick')
+    await h.ev(() => window.__printer.go())
+    await h.waitText(say('กำลังเชื่อมต่อ MXW01', 'MXW01 ချိတ်နေတယ်'))
+    await shot('3-connecting')
+    await h.ev(() => window.__printer.connect())
+    await h.waitText(say('พร้อมพิมพ์', 'ထုတ်လို့ ရပြီ'))
+    await shot('4-ready')
+    await click(say('พิมพ์สติกเกอร์', 'စတစ်ကာ ထုတ်မယ်'))
+    await h.ev(async () => { while (Number(document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') ?? 0) < 45) await new Promise(r => setTimeout(r, 50)) })
+    await shot('5-printing')
+    await h.waitText(say('พิมพ์เสร็จแล้ว', 'ထုတ်ပြီးပြီ'), 30_000)
+    await shot('6-done')
+    await h.ev(() => { window.__printer.state = 1 })
+    await click(say('พิมพ์อีกใบ', 'နောက်တစ်ရွက် ထုတ်မယ်'))
+    await h.waitText(say('กระดาษหมดหรือใส่ไม่ตรง', 'စက္ကူ ကုန်နေတယ်'))
+    await shot('7-paper')
+    await h.goto(who, `#/label?id=${long}`, w)
+    await h.waitText(say('เครื่องที่ใช้ครั้งก่อน', 'အရင်တစ်ခါ သုံးတဲ့စက်'))
+    await shot('8-reload')
+    await h.ev(() => { localStorage.setItem('pp142-lang', 'th') })
   })
 
   await step('size-remembered-and-a5', async () => {
