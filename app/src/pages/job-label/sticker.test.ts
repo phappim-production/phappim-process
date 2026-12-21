@@ -86,3 +86,26 @@ describe('รูปม็อคอัพสำหรับเครื่อง�
     expect(grey).toBeGreaterThan(0.1)
   })
 })
+
+describe('สติกเกอร์ของแต่ละกล่อง', () => {
+  const box = { no: 12, of: 50, total: 'ทั้งงาน 16,080 ชิ้น' }
+  const longest = { ...base, no: 'SC691138-0002-0004-9', customer: 'บริษัทลูกค้าจำลอง'.repeat(9), jobName: 'เสื้อโปโลพนักงาน'.repeat(9), qty: '1,000 ชิ้น', due: 'ส่ง 30 พ.ย. 69', claim: true, box }
+
+  it.each([['เล็ก', STICKER, false], ['ใหญ่ ไม่มีรูป', LARGE_STICKER, false], ['ใหญ่ มีรูป', LARGE_STICKER, true]] as const)('%s: เลขกล่อง จำนวนในกล่อง และจำนวนทั้งงานไม่ทับกัน', (_, spec, mockup) => {
+    const { texts, boxes } = layoutSticker({ ...longest, mockup }, measure, spec)
+    const badge = texts.find(t => t.text === 'กล่อง 12/50')
+    expect(badge?.white).toBe(true)
+    const number = texts[0]
+    expect(number.x + measure(number.text, number.px, 700)).toBeLessThanOrEqual(spec.boxed.badge.x)
+    for (const b of boxes) expect(b.x + b.width).toBeLessThanOrEqual(spec.edge.right)
+    const main = texts.filter(t => t.x === spec.edge.left && !t.white)
+    expect(main.slice(-3).map(t => t.text)).toEqual(['1,000 ชิ้น', 'ทั้งงาน 16,080 ชิ้น', 'ส่ง 30 พ.ย. 69'])
+    for (let i = 1; i < main.length; i++) expect(main[i].y - main[i].px * 0.75).toBeGreaterThanOrEqual(main[i - 1].y)
+    if (mockup) for (const t of main.slice(-3)) expect(t.x + measure(t.text, t.px, 700)).toBeLessThan(LARGE_STICKER.mockup.x)
+  })
+
+  it('งานกล่องเดียวไม่มีป้ายกล่อง และชื่อไฟล์แยกตามกล่อง', () => {
+    expect(layoutSticker(base, measure).texts.some(t => t.text.includes('กล่อง'))).toBe(false)
+    expect(stickerFileName('SC1', 2)).toBe('SC1-box2-50x70.png')
+  })
+})

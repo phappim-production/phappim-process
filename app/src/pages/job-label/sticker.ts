@@ -1,6 +1,7 @@
 import { DOTS, packRows } from '../../lib/printer/protocol'
 
 type Row = { y: number; max: number; min: number }
+interface BoxedRows { qty: Row; total: Row; due: Row }
 interface StickerSpec {
   width: number
   height: number
@@ -16,26 +17,36 @@ interface StickerSpec {
   mockup?: { x: number; y: number; width: number; height: number }
   claim: { x: number; y: number; width: number; height: number; px: number; pad: number; besideDue: boolean }
   steps: { x: number; top: number; bottom: number; step: number; px: number }
+  boxed: BoxedRows & { badge: { x: number; y: number; width: number; height: number; px: number; pad: number }; withMockup?: BoxedRows }
 }
 
 export const PX_PER_MM = 24
 
 export const STICKER = {
   width: 1200, height: 1680, qr: { x: 0, y: 975, size: 675 }, edge: { left: 44, right: 1156 }, rules: [186, 966], ruleHeight: 6,
-  no: { y: 148, max: 150, min: 60 }, names: { top: 222, room: 412, customer: 76, jobName: 66, gap: 16 },
+  no: { y: 148, max: 150, min: 50 }, names: { top: 222, room: 412, customer: 76, jobName: 66, gap: 16 },
   qty: { y: 796, max: 140, min: 60 }, due: { y: 924, max: 98, min: 50 },
   claim: { x: 816, y: 828, width: 340, height: 120, px: 80, pad: 28, besideDue: true },
   steps: { x: 690, top: 1030, bottom: 1600, step: 82, px: 60 },
+  boxed: {
+    badge: { x: 756, y: 30, width: 400, height: 132, px: 84, pad: 24 },
+    qty: { y: 750, max: 108, min: 60 }, total: { y: 836, max: 46, min: 36 }, due: { y: 938, max: 72, min: 50 },
+  },
 } as const satisfies StickerSpec
 
 export const LARGE_STICKER = {
   width: 2280, height: 3480, qr: { x: -24, y: 2376, size: 1080 }, edge: { left: 72, right: 2208 }, rules: [370, 2336], ruleHeight: 10,
-  no: { y: 300, max: 300, min: 120 }, names: { top: 410, room: 720, customer: 126, jobName: 108, gap: 28 },
+  no: { y: 300, max: 300, min: 90 }, names: { top: 410, room: 720, customer: 126, jobName: 108, gap: 28 },
   qty: { y: 1580, max: 400, min: 120 }, due: { y: 1960, max: 270, min: 90 },
   withMockup: { qty: { y: 1480, max: 320, min: 90 }, due: { y: 1790, max: 210, min: 80 } },
   mockup: { x: 1160, y: 1190, width: 1048, height: 1110 },
   claim: { x: 72, y: 2070, width: 640, height: 220, px: 150, pad: 50, besideDue: false },
   steps: { x: 1130, top: 2450, bottom: 3380, step: 182, px: 128 },
+  boxed: {
+    badge: { x: 1448, y: 76, width: 760, height: 250, px: 165, pad: 45 },
+    qty: { y: 1490, max: 320, min: 120 }, total: { y: 1690, max: 110, min: 70 }, due: { y: 1990, max: 210, min: 90 },
+    withMockup: { qty: { y: 1450, max: 290, min: 90 }, total: { y: 1640, max: 100, min: 60 }, due: { y: 1920, max: 200, min: 80 } },
+  },
 } as const satisfies StickerSpec
 
 // สระและวรรณยุกต์ไทยซ้อนเหนือตัวอักษร 2 ชั้น บรรทัดชิดกว่านี้จะเกือบชนกัน
@@ -49,6 +60,7 @@ export interface StickerContent {
   due: string
   claim: boolean
   mockup?: boolean
+  box?: { no: number; of: number; total: string }
   stations: string[]
 }
 export interface StickerText { text: string; x: number; y: number; px: number; weight: 600 | 700; white?: true }
@@ -82,16 +94,22 @@ function fitPx(text: string, width: number, max: number, min: number, weight: 60
 }
 
 export function layoutSticker(content: StickerContent, measure: Measure, spec: StickerSpec = STICKER): { texts: StickerText[]; boxes: StickerBox[] } {
-  const { edge, names, claim, steps } = spec
+  const { edge, names, claim, steps, boxed } = spec
   const width = edge.right - edge.left
-  const rows = content.mockup && spec.withMockup ? spec.withMockup : spec
+  const rows = content.box ? content.mockup && boxed.withMockup || boxed : content.mockup && spec.withMockup || spec
   const side = content.mockup && spec.mockup ? spec.mockup.x - 50 - edge.left : width
   const boxes: StickerBox[] = spec.rules.map(y => ({ x: edge.left, y, width, height: spec.ruleHeight }))
   const texts: StickerText[] = []
   const line = (text: string, { y, max, min }: Row, room: number) =>
     texts.push({ text, x: edge.left, y, px: fitPx(text, room, max, min, 700, measure), weight: 700 })
 
-  line(content.no, spec.no, width)
+  const badge = (text: string, at: { x: number; y: number; width: number; height: number; px: number; pad: number }) => {
+    boxes.push({ x: at.x, y: at.y, width: at.width, height: at.height })
+    texts.push({ text, x: at.x + at.pad, y: Math.round(at.y + at.height * 0.69), px: fitPx(text, at.width - at.pad * 2, at.px, 40, 700, measure), weight: 700, white: true })
+  }
+
+  line(content.no, spec.no, content.box ? boxed.badge.x - 30 - edge.left : width)
+  if (content.box) badge(`กล่อง ${content.box.no}/${content.box.of}`, boxed.badge)
   const blocks = ([[content.customer, names.customer, 700], [content.jobName, names.jobName, 600]] as const).map(([text, px, weight]) =>
     ({ px, weight, lines: wrapText(text, 2, l => measure(l, px, weight) <= width) }))
   const used = blocks.reduce((sum, n) => sum + n.lines.length * n.px * LINE, 0)
@@ -105,11 +123,9 @@ export function layoutSticker(content: StickerContent, measure: Measure, spec: S
     y += names.gap + Math.min(names.gap * 2, spare / 4)
   }
   line(content.qty, rows.qty, side)
+  if (content.box) line(content.box.total, (content.mockup && boxed.withMockup || boxed).total, side)
   line(content.due, rows.due, content.claim && claim.besideDue ? side - claim.width - 30 : side)
-  if (content.claim) {
-    boxes.push({ x: claim.x, y: claim.y, width: claim.width, height: claim.height })
-    texts.push({ text: 'งานเคลม', x: claim.x + claim.pad, y: Math.round(claim.y + claim.height * 0.69), px: fitPx('งานเคลม', claim.width - claim.pad * 2, claim.px, 40, 700, measure), weight: 700, white: true })
-  }
+  if (content.claim) badge('งานเคลม', claim)
 
   const step = Math.min(steps.step, (steps.bottom - steps.top) / Math.max(1, content.stations.length))
   content.stations.forEach((name, i) => {
@@ -224,7 +240,7 @@ export async function stickerRows(picture: Blob): Promise<Uint8Array<ArrayBuffer
   return packRows(ctx.getImageData(0, 0, DOTS, height).data, height)
 }
 
-export const stickerFileName = (no: string) => `${no.replace(/[^\p{L}\p{N}._-]+/gu, '-')}-50x70.png`
+export const stickerFileName = (no: string, box?: number) => `${no.replace(/[^\p{L}\p{N}._-]+/gu, '-')}${box ? `-box${box}` : ''}-50x70.png`
 
 export async function shareSticker(blob: Blob, name: string): Promise<void> {
   const file = new File([blob], name, { type: 'image/png' })

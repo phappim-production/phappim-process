@@ -131,14 +131,10 @@
 
   .job-label-print[data-size="sticker"] {
     page: jobSticker;
-    height: 70mm;
-    overflow: hidden;
   }
 
   .job-label-print[data-size="large"] {
     page: jobLargeSticker;
-    height: 145mm;
-    overflow: hidden;
   }
 
   .job-label-print .job-sticker {
@@ -151,6 +147,10 @@
   .job-label-print .job-sticker[data-size="large"] {
     width: 95mm;
     height: 145mm;
+  }
+
+  .job-label-print .job-sticker:not(:last-child) {
+    break-after: page;
   }
 
   .job-label-print .job-label-sheet {
