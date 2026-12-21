@@ -9,3 +9,14 @@ export const boxCount = (text: string): number | null => {
   const n = Number(text)
   return text !== '' && Number.isInteger(n) && n >= 1 && n <= MAX_BOXES ? n : null
 }
+
+export const PACK_KINDS = ['กล่อง', 'ถุง', 'กระสอบ', 'มัด'] as const
+export const PACK_KIND_MAX = 12
+
+export interface PackKind { name: string; custom: boolean }
+
+export function savedPackKind(saved: string | null): PackKind {
+  const name = (saved ?? '').trim().slice(0, PACK_KIND_MAX)
+  if (!name) return { name: PACK_KINDS[0], custom: false }
+  return { name, custom: !PACK_KINDS.some(k => k === name) }
+}

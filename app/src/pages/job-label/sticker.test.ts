@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ditherPicture, LARGE_STICKER, layoutSticker, PX_PER_MM, STICKER, stickerFileName, wrapText, type Measure } from './sticker'
+import { PACK_KIND_MAX } from './boxes'
 
 const measure: Measure = (text, px) => Array.from(text.replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, '')).length * px * 0.62
 const base = { no: 'SC889301', customer: 'ลูกค้าจำลอง', jobName: 'เสื้อทีม', qty: '35 ตัว', due: 'ส่ง 25 ธ.ค. 69', claim: false, stations: ['ตัด', 'เย็บ', 'QC + Packing'] }
@@ -88,7 +89,7 @@ describe('รูปม็อคอัพสำหรับเครื่อง�
 })
 
 describe('สติกเกอร์ของแต่ละกล่อง', () => {
-  const box = { no: 12, of: 50, total: 'ทั้งงาน 16,080 ชิ้น' }
+  const box = { kind: 'กล่อง', no: 12, of: 50, total: 'ทั้งงาน 16,080 ชิ้น' }
   const longest = { ...base, no: 'SC691138-0002-0004-9', customer: 'บริษัทลูกค้าจำลอง'.repeat(9), jobName: 'เสื้อโปโลพนักงาน'.repeat(9), qty: '1,000 ชิ้น', due: 'ส่ง 30 พ.ย. 69', claim: true, box }
 
   it.each([['เล็ก', STICKER, false], ['ใหญ่ ไม่มีรูป', LARGE_STICKER, false], ['ใหญ่ มีรูป', LARGE_STICKER, true]] as const)('%s: เลขกล่อง จำนวนในกล่อง และจำนวนทั้งงานไม่ทับกัน', (_, spec, mockup) => {
@@ -106,6 +107,14 @@ describe('สติกเกอร์ของแต่ละกล่อง', (
 
   it('งานกล่องเดียวไม่มีป้ายกล่อง และชื่อไฟล์แยกตามกล่อง', () => {
     expect(layoutSticker(base, measure).texts.some(t => t.text.includes('กล่อง'))).toBe(false)
-    expect(stickerFileName('SC1', 2)).toBe('SC1-box2-50x70.png')
+    expect(stickerFileName('SC1', 2)).toBe('SC1-pack2-50x70.png')
+  })
+
+  it.each([['เล็ก', STICKER], ['ใหญ่', LARGE_STICKER]] as const)('%s: ป้ายใช้คำที่ระบุเอง คำยาวสุดไม่ล้นป้าย', (_, spec) => {
+    for (const kind of ['ถุง', 'กระสอบ', 'ม'.repeat(PACK_KIND_MAX)]) {
+      const badge = layoutSticker({ ...longest, box: { ...box, kind } }, measure, spec).texts.find(t => t.text === `${kind} 12/50`)
+      if (!badge) throw new Error('ไม่มีป้าย ' + kind)
+      expect(badge.x + measure(badge.text, badge.px, 700)).toBeLessThanOrEqual(spec.boxed.badge.x + spec.boxed.badge.width - spec.boxed.badge.pad)
+    }
   })
 })
