@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Card, ViewSwitch } from '../../components/ui'
 import { IconClipboard, IconImage } from '../../components/icons'
@@ -12,6 +12,7 @@ import { sampleText } from './sampleText'
 import { printWhenFontsReady } from '../../lib/printFonts'
 import { qtyText } from '../../data/cutCount'
 import { claimStations, SYMPTOM_NAME, toJobClaim } from '../../data/claims'
+import { BoxSplit } from './BoxSplit'
 import { DirectPrint } from './DirectPrint'
 import { LARGE_STICKER, loadMockup, renderSticker, shareSticker, STICKER, stickerFileName } from './sticker'
 import { useT } from '../../i18n/lang'
@@ -74,7 +75,8 @@ async function loadLabel(jobId: string, signal: AbortSignal): Promise<Label | nu
   }
 }
 
-const labelQty = (job: LabelJob) => job.count_after_cut && !job.cut_counted_at ? qtyText({ qty: job.qty, unit: job.unit, countPending: true }) : `${quantity.format(job.qty)} ${job.unit}`
+const countPending = (job: LabelJob) => job.count_after_cut && !job.cut_counted_at
+const labelQty = (job: LabelJob) => countPending(job) ? qtyText({ qty: job.qty, unit: job.unit, countPending: true }) : `${quantity.format(job.qty)} ${job.unit}`
 
 type LabelSize = 'a5' | 'sticker' | 'large'
 const SIZE_KEY = 'pp142.label.size'
@@ -89,31 +91,54 @@ const SIZE_NOTE: Record<LabelSize, string> = {
   large: 'สติกเกอร์ใหญ่ สำหรับเครื่อง Xprinter XP-420B',
 }
 
+type PackedBox = { no: number; of: number; qty: number }
+
+function stickerContent({ job, product, stations }: Label, box?: PackedBox) {
+  const claim = toJobClaim(job.claim)
+  const steps = claimStations(claim, stations.map(s => s.station_code))
+  return {
+    no: job.confirmation_no, customer: job.customer_name, jobName: job.job_name || product,
+    qty: box ? `${quantity.format(box.qty)} ${job.unit}` : labelQty(job),
+    ...(box ? { box: { no: box.no, of: box.of, total: `ทั้งงาน ${labelQty(job)}` } } : {}),
+    due: `ส่ง ${shortDay.format(dueDate(job.due_date))}`, claim: !!claim,
+    stations: stations.filter(s => steps.includes(s.station_code)).map(s => s.name),
+  }
+}
+
+const stickerError = (e: unknown) => e instanceof Error ? e.message : 'สร้างรูปสติกเกอร์ไม่สำเร็จ โหลดหน้าใหม่แล้วลองอีกครั้ง'
+
+// undefined = กำลังโหลด · null = ไม่มีรูป
+function useMockup(url: string | undefined): ImageBitmap | null | undefined {
+  const [loaded, setLoaded] = useState<{ url: string; picture: ImageBitmap | null } | null>(null)
+  useEffect(() => {
+    if (!url) return
+    let live = true
+    void loadMockup(url).then(picture => { if (live) setLoaded({ url, picture: picture ?? null }) })
+    return () => { live = false }
+  }, [url])
+  return !url ? null : loaded?.url === url ? loaded.picture : undefined
+}
+
 type StickerState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; url: string; blob: Blob }
 
-function useSticker(label: Label | null, spec: typeof STICKER | typeof LARGE_STICKER, mockupUrl?: string): StickerState {
-  const [state, setState] = useState<StickerState>({ status: 'loading' })
+function useSticker(label: Label | null, spec: typeof STICKER | typeof LARGE_STICKER, mockup: ImageBitmap | null | undefined, box?: PackedBox): StickerState {
+  const { no, of, qty } = box ?? { no: 0, of: 0, qty: 0 }
+  const draw = useCallback(() => label && mockup !== undefined
+    ? renderSticker(stickerContent(label, of ? { no, of, qty } : undefined), label.qr, spec, mockup ?? undefined) : null, [label, spec, mockup, no, of, qty])
+  const [drawn, setDrawn] = useState<{ by: typeof draw; state: StickerState } | null>(null)
   useEffect(() => {
-    if (!label) return
-    let live = true
-    let url = ''
-    const { job, product, stations, qr } = label
-    const claim = toJobClaim(job.claim)
-    const steps = claimStations(claim, stations.map(s => s.station_code))
-    loadMockup(mockupUrl).then(mockup => renderSticker({
-      no: job.confirmation_no, customer: job.customer_name, jobName: job.job_name || product, qty: labelQty(job),
-      due: `ส่ง ${shortDay.format(dueDate(job.due_date))}`, claim: !!claim,
-      stations: stations.filter(s => steps.includes(s.station_code)).map(s => s.name),
-    }, qr, spec, mockup)).then(blob => {
-      if (!live) return
-      url = URL.createObjectURL(blob)
-      setState({ status: 'ready', url, blob })
-    }).catch((e: unknown) => {
-      if (live) setState({ status: 'error', message: e instanceof Error ? e.message : 'สร้างรูปสติกเกอร์ไม่สำเร็จ โหลดหน้าใหม่แล้วลองอีกครั้ง' })
-    })
-    return () => { live = false; if (url) URL.revokeObjectURL(url) }
-  }, [label, spec, mockupUrl])
-  return state
+    let live = true, url = ''
+    // รอพิมพ์ตัวเลขให้จบก่อนวาด มือถือวาดทุกตัวอักษรไม่ทัน
+    const wait = setTimeout(() => {
+      draw()?.then(blob => {
+        if (!live) return
+        url = URL.createObjectURL(blob)
+        setDrawn({ by: draw, state: { status: 'ready', url, blob } })
+      }).catch((e: unknown) => { if (live) setDrawn({ by: draw, state: { status: 'error', message: stickerError(e) } }) })
+    }, of ? 250 : 0)
+    return () => { live = false; clearTimeout(wait); if (url) URL.revokeObjectURL(url) }
+  }, [draw, of])
+  return drawn?.by === draw ? drawn.state : { status: 'loading' }
 }
 
 function LabelSheet({ label, printedOn }: { label: Label; printedOn: string }) {
@@ -168,11 +193,17 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   const [state, setState] = useState<LoadState>(() => ({ status: isJobId(jobId) ? 'loading' : 'missing' }))
   const t = useT()
   const [size, setSize] = useState<LabelSize>(savedSize)
+  const [boxes, setBoxes] = useState([''])
+  const [picked, setPicked] = useState(0)
+  const [pages, setPages] = useState<string[] | null>(null)
+  const [prepared, setPrepared] = useState<number | null>(null)
+  const [printError, setPrintError] = useState('')
   const label = state.status === 'ready' ? state.label : null
-  const [largeOpened, setLargeOpened] = useState(size === 'large')
-  const small = useSticker(label, STICKER)
-  const large = useSticker(largeOpened ? label : null, LARGE_STICKER, label?.mockupUrl)
-  const sticker = size === 'large' ? large : small
+  const spec = size === 'large' ? LARGE_STICKER : STICKER
+  const mockup = useMockup(size === 'large' ? label?.mockupUrl : undefined)
+  const split = boxes.length > 1
+  const pickedEmpty = split && !Number(boxes[picked])
+  const sticker = useSticker(size === 'a5' || pickedEmpty ? null : label, spec, mockup, split ? { no: picked + 1, of: boxes.length, qty: Number(boxes[picked]) } : undefined)
   const [printedOn, setPrintedOn] = useState(() => day.format(new Date()))
   useEffect(() => {
     if (!isJobId(jobId)) return
@@ -186,6 +217,11 @@ export default function LabelPage({ jobId }: { jobId: string }) {
     })
     return () => controller.abort()
   }, [jobId])
+  useEffect(() => {
+    if (!pages) return
+    void printWhenFontsReady(60_000)
+    return () => pages.forEach(url => URL.revokeObjectURL(url))
+  }, [pages])
 
   if (state.status !== 'ready') {
     return (
@@ -202,8 +238,30 @@ export default function LabelPage({ jobId }: { jobId: string }) {
 
   const pickSize = (next: LabelSize) => {
     setSize(next)
-    if (next === 'large') setLargeOpened(true)
+    setPages(null)
     try { localStorage.setItem(SIZE_KEY, next) } catch { /* จำขนาดไม่ได้ก็พิมพ์ได้ */ }
+  }
+  const changeBoxes = (next: string[]) => {
+    setBoxes(next)
+    setPicked(i => Math.min(i, next.length - 1))
+    setPages(null)
+  }
+  const printBoxes = async () => {
+    if (mockup === undefined) return
+    setPrintError('')
+    const urls: string[] = []
+    try {
+      for (const [i, qty] of boxes.entries()) {
+        setPrepared(i)
+        const blob = await renderSticker(stickerContent(state.label, { no: i + 1, of: boxes.length, qty: Number(qty) }), state.label.qr, spec, mockup ?? undefined)
+        urls.push(URL.createObjectURL(blob))
+      }
+      setPages(urls)
+    } catch (e) {
+      urls.forEach(url => URL.revokeObjectURL(url))
+      setPrintError(stickerError(e))
+    }
+    setPrepared(null)
   }
   const print = () => {
     setPrintedOn(day.format(new Date()))
@@ -212,36 +270,40 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   }
   const { job } = state.label
   const picture = sticker.status === 'ready' ? sticker : null
+  const ready = !split || boxes.every(Number)
+  const busy = prepared !== null
   const sheet = size === 'a5' ? <LabelSheet label={state.label} printedOn={printedOn} />
     : picture && (
-      <img className="job-sticker" data-size={size} src={picture.url} alt={`สติกเกอร์งาน ${job.confirmation_no} · ${job.customer_name} · ${labelQty(job)}`} />
+      <img className="job-sticker" data-size={size} src={picture.url} alt={`สติกเกอร์งาน ${job.confirmation_no} · ${job.customer_name} · ${split ? `กล่อง ${picked + 1}/${boxes.length} · ${boxes[picked]} ${job.unit}` : labelQty(job)}`} />
     )
   return (
     <div className="mx-auto grid max-w-[680px] grid-cols-[minmax(0,1fr)] gap-3 p-4 sm:p-6">
       <ViewSwitch label={t('ขนาดใบปะงาน')} value={size} onChange={pickSize}
         options={[['a5', 'A5'], ['sticker', t('50 × 70 มม.')], ['large', t('95 × 145 มม.')]]} />
       <p className="text-muted"><Tr th={SIZE_NOTE[size]} /></p>
-      {size === 'sticker' && <DirectPrint key={job.id} picture={picture} />}
+      {size !== 'a5' && <BoxSplit total={countPending(job) ? null : job.qty} unit={job.unit} boxes={boxes} picked={picked} busy={busy} onBoxes={changeBoxes} onPick={setPicked} />}
+      {size === 'sticker' && !pickedEmpty && <DirectPrint key={`${job.id}/${split ? picked : ''}`} picture={picture} />}
       <div className="flex flex-wrap justify-end gap-2">
-        {size === 'sticker' && (
-          <button type="button" disabled={!picture} onClick={() => { if (picture) void shareSticker(picture.blob, stickerFileName(job.confirmation_no)) }}
+        {size === 'sticker' && !pickedEmpty && (
+          <button type="button" disabled={!picture} onClick={() => { if (picture) void shareSticker(picture.blob, stickerFileName(job.confirmation_no, split ? picked + 1 : undefined)) }}
             className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line px-5 font-semibold text-brand hover:bg-brand-soft disabled:opacity-50 max-sm:w-full">
             <IconImage className="size-5 shrink-0" /><Tr th="ส่งรูปเข้าแอปเครื่องพิมพ์" />
           </button>
         )}
-        <button type="button" disabled={size !== 'a5' && !picture} onClick={print}
+        <button type="button" disabled={size !== 'a5' && (!picture || !ready || busy)} onClick={size !== 'a5' && split ? () => void printBoxes() : print}
           className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 font-semibold disabled:opacity-50 max-sm:w-full ${size === 'sticker' ? 'border border-line text-brand hover:bg-brand-soft' : 'bg-brand text-white hover:bg-brand-700'}`}>
-          <IconClipboard className="size-5 shrink-0" />{size === 'a5' ? <Tr th="พิมพ์" /> : <Tr th="พิมพ์จากคอม" />}
+          <IconClipboard className="size-5 shrink-0" />{size === 'a5' ? <Tr th="พิมพ์" /> : busy ? <Tr th="กำลังเตรียม {i} / {n} ใบ…" vars={{ i: prepared + 1, n: boxes.length }} /> : split ? <Tr th="พิมพ์จากคอม ทุกกล่อง {n} ใบ" vars={{ n: boxes.length }} /> : <Tr th="พิมพ์จากคอม" />}
         </button>
       </div>
       {size === 'sticker' && (
         <p className="text-muted"><Tr th="ถ้าพิมพ์ตรงไม่ได้: กดส่งรูป แล้วเลือกแอปของเครื่องพิมพ์ หรือบันทึกรูปแล้วเปิดในแอป" /></p>
       )}
       {size === 'large' && <p className="text-muted"><Tr th="หน้าต่างพิมพ์: เลือก Xprinter XP-420B · กระดาษ USER · ระยะขอบ ไม่มี · ขนาด 100%" /></p>}
-      {size !== 'a5' && sticker.status === 'loading' && <p role="status" className="text-muted"><Tr th="กำลังสร้างสติกเกอร์…" /></p>}
+      {size !== 'a5' && !pickedEmpty && sticker.status === 'loading' && <p role="status" className="text-muted"><Tr th="กำลังสร้างสติกเกอร์…" /></p>}
       {size !== 'a5' && sticker.status === 'error' && <p role="alert" className="text-danger">{sticker.message}</p>}
+      {printError && <p role="alert" className="text-danger">{printError}</p>}
       {sheet && <Card className={size === 'a5' ? '' : 'grid place-items-center p-4'}>{sheet}</Card>}
-      {sheet && createPortal(<div className="job-label-print" data-size={size}>{sheet}</div>, document.body)}
+      {sheet && createPortal(<div className="job-label-print" data-size={size}>{pages ? pages.map(url => <img key={url} className="job-sticker" data-size={size} src={url} alt="" />) : sheet}</div>, document.body)}
     </div>
   )
 }

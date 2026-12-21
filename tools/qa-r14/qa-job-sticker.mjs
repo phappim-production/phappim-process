@@ -114,6 +114,68 @@ try {
     return `${pdf.mm.join(' × ')} มม. 1 หน้า · QR อ่านได้ที่ 203 dpi · ${mockup ? 'มีรูปม็อคอัพ' : 'ไม่มีรูป'}`
   })
 
+  const typeIn = (label, value) => h.ev((want, v) => {
+    const el = [...document.querySelectorAll('input')].find(x => x.getAttribute('aria-label') === want || document.getElementById(x.getAttribute('aria-labelledby') ?? '-')?.textContent === want)
+    if (!el) throw new Error('ไม่พบช่อง ' + want)
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  }, label, value)
+  const printAll = async want => {
+    await h.ev(() => { window.__prints = 0; window.print = () => { window.__prints++ } })
+    for (let i = 0; i < 50; i++) { if (await h.ev(() => !!document.querySelector('.job-label-print img.job-sticker')?.naturalWidth)) break; await new Promise(r => setTimeout(r, 100)) }
+    const start = Date.now()
+    await click('พิมพ์จากคอม ทุกกล่อง')
+    for (let i = 0; i < 600; i++) { if (await h.ev(() => window.__prints === 1)) break; await new Promise(r => setTimeout(r, 100)) }
+    const n = await h.ev(() => window.__prints === 1 ? document.querySelectorAll('.job-label-print img').length : -1)
+    if (n !== want) throw new Error(`พิมพ์ ${n} ใบ ต้องเป็น ${want}`)
+    return ((Date.now() - start) / 1000).toFixed(1)
+  }
+  for (const [size, mm] of [['50 × 70 มม.', [50, 70]], ['95 × 145 มม.', [95, 145]]]) await step(`boxes-${mm[0]}`, async () => {
+    await h.goto('admin1', '#/inbox', 768)
+    await h.goto('admin1', `#/label?id=${short}`, 768)
+    await h.waitText('50 × 70 มม.')
+    await click(size)
+    await h.waitText('แพ็คหลายกล่อง')
+    await typeIn('จำนวนกล่อง', '3')
+    await h.waitText('รวม 35 ตัว · ครบตามจำนวนงาน')
+    await typeIn('จำนวนในกล่อง 1', '20')
+    await h.waitText('เกิน 8 จากจำนวนงาน 35')
+    await typeIn('จำนวนในกล่อง 2', '')
+    await h.waitText('ใส่จำนวนในกล่อง 2 ก่อนพิมพ์')
+    if (await h.ev(() => ![...document.querySelectorAll('button')].find(b => b.textContent.includes('ทุกกล่อง')).disabled)) throw new Error('กล่องไม่มีจำนวนต้องพิมพ์ไม่ได้')
+    await typeIn('จำนวนในกล่อง 2', '10')
+    await typeIn('จำนวนในกล่อง 3', '5')
+    await h.waitText('ครบตามจำนวนงาน')
+    await click('กล่อง 2')
+    for (let i = 0; i < 50; i++) { if (await h.ev(() => document.querySelector('.job-label-print img')?.alt.includes('กล่อง 2/3 · 10 ตัว'))) break; await new Promise(r => setTimeout(r, 100)) }
+    if (!await h.ev(() => document.querySelector('.job-label-print img')?.alt.includes('กล่อง 2/3 · 10 ตัว'))) throw new Error('กล่องที่เลือกไม่ตรง')
+    await printAll(3)
+    const pdf = await box(`job-boxes-${mm[0]}`)
+    if (pdf.pages !== 3 || Math.abs(pdf.mm[0] - mm[0]) > 0.3 || Math.abs(pdf.mm[1] - mm[1]) > 0.3) throw new Error(JSON.stringify(pdf))
+    await typeIn('จำนวนในกล่อง 1', '21')
+    if (await h.ev(() => document.querySelectorAll('.job-label-print img').length) > 1) throw new Error('แก้จำนวนแล้วใบเก่าต้องหาย')
+    await typeIn('จำนวนกล่อง', '1')
+    await h.waitText('พิมพ์จากคอม')
+    if (await h.ev(() => document.body.innerText.includes('ทุกกล่อง'))) throw new Error('กล่องเดียวต้องเป็นใบเดิม')
+    const qty = (await sql('select qty from public.jobs where id = $1', [short]))[0].qty
+    if (Number(qty) !== 35) throw new Error('จำนวนในระบบเปลี่ยน ' + qty)
+    return `${pdf.pages} กล่อง 3 หน้า · แก้จำนวนไม่กระทบระบบ`
+  })
+
+  await step('boxes-max', async () => {
+    await h.goto('admin1', '#/inbox', 768)
+    await h.goto('admin1', `#/label?id=${long}`, 768)
+    await h.waitText('แพ็คหลายกล่อง')
+    await typeIn('จำนวนกล่อง', '51')
+    await h.waitText('ใส่จำนวนกล่อง 1–50')
+    await typeIn('จำนวนกล่อง', '50')
+    await h.waitText('ครบตามจำนวนงาน')
+    const seconds = await printAll(50)
+    const pdf = await box('job-boxes-max')
+    if (pdf.pages !== 50) throw new Error('หน้า ' + pdf.pages)
+    return `50 กล่อง 50 หน้า · เตรียม ${seconds} วินาที`
+  })
+
   await step('large-mockup-missing', async () => {
     stack.r2Store.set('mockups/SC889303/broken.png', { bytes: new Uint8Array([1, 2, 3]), type: 'image/png' })
     await sql(`update public.jobs set mockup_path = 'SC889303/broken.png' where id = $1`, [claimed])
@@ -300,18 +362,19 @@ try {
     return `จำขนาดที่เลือก · A5 ${a5.mm.join(' × ')} มม.`
   })
 
-  for (const [size, lang, w] of [['sticker', 'th', 375], ['sticker', 'th', 768], ['sticker', 'th', 1440], ['large', 'th', 375], ['large', 'th', 768], ['large', 'th', 1440], ['large', 'my', 375], ['a5', 'my', 375]]) await step(`responsive-${size}-${lang}-${w}`, async () => {
+  for (const [size, lang, w, boxes] of [['sticker', 'th', 375], ['sticker', 'th', 768], ['sticker', 'th', 1440], ['large', 'th', 375], ['large', 'th', 768], ['large', 'th', 1440], ['large', 'my', 375], ['a5', 'my', 375], ['sticker', 'th', 375, 4], ['large', 'th', 1440, 4], ['large', 'my', 375, 4]]) await step(`responsive-${size}-${lang}-${w}${boxes ? '-boxes' : ''}`, async () => {
     const who = lang === 'my' ? 'qc' : 'admin1'
     await h.goto(who, '#/inbox', w)
     await h.ev((l, v) => { localStorage.setItem('pp142-lang', l); localStorage.setItem('pp142.label.size', v) }, lang, size)
     await h.goto(who, `#/label?id=${long}`, w)
     if (size !== 'a5') await ready()
     else await h.waitText('SC889302-0002-0004')
+    if (boxes) { for (let i = 1; i < boxes; i++) { await h.ev(() => document.querySelector('button[aria-label="เพิ่มจำนวนกล่อง"], button[aria-label="ဘူး တိုးမယ်"]').click()); await new Promise(r => setTimeout(r, 50)) } await new Promise(r => setTimeout(r, 1500)) }
     const m = await h.measureFloorUx(w)
     const small = Array.isArray(m.smallButtons) ? m.smallButtons.length : m.smallButtons
     const over = await h.ev(() => [...document.querySelector('[role=group]').parentElement.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > innerWidth - 8).map(e => e.textContent.slice(0, 40)))
     if (m.mainOverflow > 1 || m.overflows.length || small || over.length) throw new Error(JSON.stringify([m, over]).slice(0, 400))
-    await h.screenshot(`label-${size}-${lang}-${w}`)
+    await h.screenshot(`label-${size}-${lang}-${w}${boxes ? '-boxes' : ''}`)
   })
 } finally {
   await chrome.close()
