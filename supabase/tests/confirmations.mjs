@@ -22,7 +22,7 @@ export async function confirmationTests({ db, ok, as }) {
   const d1 = await draft('SC-DR-1')
   ok('ใบร่างเก็บเลขที่ใบ ลูกค้า สถานะร่าง', d1?.id === id && d1.customer_name === 'ลูกค้าฟอร์ม' && d1.status === 'draft')
   ok('ไม่เก็บรูปลงตาราง (กฎโปรเจกต์)', !!d1 && !('imgs' in d1.data))
-  await pass('บันทึกซ้ำเลขเดิม = แก้ใบเดิม', U.admin, `public.save_confirmation_draft(${form('SC-DR-1', 'ลูกค้าแก้ชื่อ')})`)
+  await pass('บันทึกใบที่เปิดจากระบบซ้ำเลขเดิม = แก้ใบเดิม', U.admin, `public.save_confirmation_draft(${form('SC-DR-1', 'ลูกค้าแก้ชื่อ')} || '{"draft_no":"SC-DR-1"}'::jsonb)`)
   const same = (await db.query(`select count(*)::int n, max(customer_name) c from public.confirmation_drafts where confirmation_no = 'SC-DR-1'`)).rows[0]
   ok('แก้ใบเดิม ไม่สร้างใบใหม่', same.n === 1 && same.c === 'ลูกค้าแก้ชื่อ')
   const formOf = (no, product) => `'${JSON.stringify({ h: { doc_no: no, customer: 'ลูกค้า' }, product, p: { [product]: {} } })}'::jsonb`

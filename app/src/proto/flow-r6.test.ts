@@ -70,7 +70,7 @@ function actionsView(item: Job, role: EmployeeRole) {
   // SSR ไม่ทำ useEffect จึงใส่ผลโหลดจำลองเฉพาะ state รายละเอียดตัวแรกของ JobActions
   vi.mocked(useState).mockReturnValueOnce([{
     shape,
-    data: { qcPassed: 0, sla: {}, filmOrdered: false, pdfPath: null, materials: [], photos: [], steps: [], done: new Map(), reasons: [] },
+    data: { qcPassed: 0, sla: {}, filmOrdered: false, pdfPath: null, materials: [], photos: [], steps: [], done: new Map(), reasons: [], shared: [] },
   }, () => {}])
   return renderToStaticMarkup(createElement(JobActions, { job: item, role, version: 1, now, refresh }))
 }

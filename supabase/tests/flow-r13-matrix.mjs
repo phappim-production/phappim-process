@@ -205,6 +205,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       decide_first_piece: [['owner', 'admin', 'manager'], [0, true, null]],
       set_station_photos_enabled: [['owner'], [false, null]],
       station_photo_flags: [all, []],
+      split_materials: [all, [queued]],
       set_job_materials: [admin, [waiting, ['ผ้า']]],
       check_material: [admin, [item.id]],
       add_material_photos: [admin, [waiting, [materialPhoto]]],
@@ -279,7 +280,7 @@ export async function roleMatrix({ check, rows, rpc, skipQueue, point, receive, 
       result.push({ name, expected, cells })
     }
     console.log('R13_MATRIX ' + JSON.stringify({ probes, result, discrepancies }))
-    assert.equal(result.length, 114)
+    assert.equal(result.length, 115)
     assert.deepEqual(discrepancies.filter(item => item.actor === 'buyer'), [])
     assert.equal(discrepancies.filter(item => ['anon', 'disabled'].includes(item.actor)).length, 0)
     assert.deepEqual(documented.sort(), Object.keys(rowsToTest).sort())

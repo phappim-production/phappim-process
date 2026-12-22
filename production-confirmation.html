@@ -2328,7 +2328,7 @@ document.addEventListener('click',e=>{
   if(act==='next'||act==='clearall'){ const kept=stashUnsaved(); startOver(act==='next'); if(kept) showKept(kept, true); }
   if(act==='open'){ if(!(state.h.doc_no||state.h.customer)||confirm('เปิดไฟล์แล้วข้อมูลที่กรอกอยู่จะถูกแทนที่ ดำเนินการต่อ?')) $('#openFile').click(); }
   if(act==='savefile'&&restoring){ toast('กำลังโหลดรูปจากเครื่อง รอสักครู่แล้วกดอีกครั้ง'); return; }
-  if(act==='savefile'){ const { sent_sig, pickOpen, ...keep }=state; const blob=new Blob([JSON.stringify({ app:'phappim-confirm', v:1, ...keep, imgs:keep.imgs.map(({ref,...m})=>m), summary:{ qty:totalQty() }, sys:systemCopy() })],{type:'application/json'});
+  if(act==='savefile'){ const { sent_sig, sent_no, draft_no, pickOpen, ...keep }=state; const blob=new Blob([JSON.stringify({ app:'phappim-confirm', v:1, ...keep, imgs:keep.imgs.map(({ref,...m})=>m), summary:{ qty:totalQty() }, sys:systemCopy() })],{type:'application/json'});
     const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=fileBase()+'.json'; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(a.href),2000); toast('บันทึกไฟล์ '+a.download+' แล้ว'); }
   if(act==='back'){ if(history.length>1) history.back(); else location.href='/'; }
@@ -2542,6 +2542,10 @@ function saveToSystem(){
   else delete payload.base_token;
   // รูปเดิมจากระบบใช้ได้เฉพาะใบเลขเดิม (เปลี่ยนเลขใบเพื่อทำใบใหม่ = ไม่เอารูปใบเดิมไป)
   if(String(state.mockup_no||'')!==String(state.h.doc_no||'').trim()) delete payload.mockup_path;
+  // แก้ใบร่างที่เปิดจากระบบหรือที่ระบบยืนยันแล้วเท่านั้น จึงเปลี่ยนชื่อลูกค้าของเลขเดิมได้
+  if(state.sent_no&&systemSaved()&&JSON.parse(localStorage.getItem(SAVED_KEY)).no===state.sent_no) state.draft_no=state.sent_no;
+  if(state.draft_no===String(state.h.doc_no||'').trim()) payload.draft_no=state.draft_no; else delete payload.draft_no;
+  delete payload.sent_no;
   delete payload.mockup_no; delete payload.job_no; delete payload.job_base; delete payload.job_imgs; delete payload.sent_sig; delete payload.pickOpen;
   // ฟอร์มจำรูปเต็มขนาดไว้ในพื้นที่เดียวกัน · เต็มแล้วเก็บสำเนาฟอร์มแบบไม่มีรูปก่อน แล้วลองส่งอีกครั้ง
   const outbox=JSON.stringify(payload);
@@ -2550,7 +2554,7 @@ function saveToSystem(){
     catch(e2){ alert('บันทึกไม่สำเร็จ (พื้นที่เบราว์เซอร์เต็ม) ให้ใช้ "บันทึกไฟล์" แทน'); return; }
   }
   try{ localStorage.setItem(SENT, boxSig(outbox)); }catch(e){}
-  state.sent_sig=formSig(state); save();
+  state.sent_no=String(state.h.doc_no||'').trim(); state.sent_sig=formSig(state); save();
   showAfterSave(state.h.doc_no, revise);
   state.imgs.forEach((m,i)=>{ if(!sysPath(m,i)) sysCopies.delete(m.src); });
   prepSysCopies();
@@ -2581,7 +2585,7 @@ const hasWork = s => Object.entries(s.h||{}).some(([k,v])=>k!=='issue_date'&&Str
 function takeNext(){
   const q=new URLSearchParams(location.search); if(!q.has('next')) return;
   q.delete('next'); history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);
-  if(state.sent_sig===formSig(state)) startOver(true);
+  if(state.sent_sig===formSig(state)){ const kept=stashUnsaved(); startOver(true); if(kept) showKept(kept, true); }
 }
 function takeNew(){
   const q=new URLSearchParams(location.search); if(!q.has('new')) return;
@@ -2603,11 +2607,11 @@ function stashUnsaved(){
   if(!hasWork(state)||state.sent_sig!==formSig(state)||systemSaved()) return null;
   const old=state; stashPrev(old); return old;
 }
-function showKept(old, sent){
+function showKept(old, sent, start='เริ่มใบใหม่แล้ว'){
   const name=[old.h.doc_no, old.h.customer].map(x=>String(x||'').trim()).filter(Boolean).join(' · ');
   $('#afterSave').innerHTML=`<div class="after-save" role="status"><b>${sent
-    ?`เริ่มใบใหม่แล้ว · ใบ${name?' '+esc(name):''} กดบันทึกเข้าระบบแล้วแต่หน้าระบบยังไม่ยืนยันว่าบันทึกสำเร็จ จึงเก็บแยกไว้ให้ · ถ้าไม่เห็นใบนี้ในหน้ารับงาน เปิดกลับมาแล้วกด "บันทึกเข้าระบบ" อีกครั้ง`
-    :`เริ่มใบใหม่แล้ว · ใบที่กรอกค้างไว้${name?' ('+esc(name)+')':''} เก็บแยกไว้ให้`}</b>
+    ?`${esc(start)} · ใบ${name?' '+esc(name):''} กดบันทึกเข้าระบบแล้วแต่หน้าระบบยังไม่ยืนยันว่าบันทึกสำเร็จ จึงเก็บแยกไว้ให้ · ถ้าไม่เห็นใบนี้ในหน้ารับงาน เปิดกลับมาแล้วกด "บันทึกเข้าระบบ" อีกครั้ง`
+    :`${esc(start)} · ใบที่กรอกค้างไว้${name?' ('+esc(name)+')':''} เก็บแยกไว้ให้`}</b>
     <div class="row"><button class="btn" data-act="restoreprev">เปิดใบ${sent?'นี้':'ที่กรอกค้าง'}กลับมา</button><button class="btn" data-act="dropprev">ไม่ใช้ใบเดิมแล้ว</button></div></div>`;
 }
 function restorePrev(){
@@ -2624,19 +2628,25 @@ function takeInbox(){
   if(d.view) return openView(d);
   if(d.develop_seed&&typeof d.develop_seed==='object') return takeDevelopSeed(d.develop_seed);
   const ro=!d.from_job&&!String(d.h?.doc_no||'').trim()&&reorderOf(d);
-  // ใบสั่งซ้ำไม่มีเลขที่ใบ เทียบเลขแบบใบอื่นไม่ได้ · ใบที่กรอกค้างและยังไม่ได้บันทึกต้องถามก่อนทับ
-  const busy=ro ? hasWork(state)&&state.sent_sig!==formSig(state) : String(state.h.doc_no||state.h.customer||'').trim() && state.h.doc_no!==d.h?.doc_no;
-  if(busy && !confirm((ro?'เปิด'+reorderName(ro)+'จาก'+reorderFrom(ro):'เปิดใบ '+(d.h?.doc_no||'')+' จากระบบ')+' ข้อมูลที่กรอกอยู่ในฟอร์มจะถูกแทนที่ ดำเนินการต่อ?')) return;
+  const sent=state.sent_sig===formSig(state), waiting=sent&&!!state.sent_no&&!systemSaved();
+  const old=hasWork(state)&&(!sent||waiting)?state:null, kept=old&&load(PREV);
+  const nameOf=s=>[s.h.doc_no, s.h.customer].map(x=>String(x||'').trim()).filter(Boolean).join(' · ')||'ที่ยังไม่มีเลข';
+  if(old && !confirm((ro?'เปิด'+reorderName(ro)+'จาก'+reorderFrom(ro):'เปิดใบ '+(d.h?.doc_no||'')+' จากระบบ')+'\n\nใบ '+nameOf(old)+(waiting?' ที่ระบบยังไม่ยืนยันว่าบันทึกแล้ว':' ที่กรอกค้างอยู่ในฟอร์ม')+' จะเก็บแยกไว้ให้เปิดกลับได้'
+    +(kept&&hasWork(kept)?'\nแต่ใบ '+nameOf(kept)+' ที่เก็บแยกไว้ก่อนหน้านี้จะหาย (เก็บได้ทีละ 1 ใบ)':'')+'\n\nดำเนินการต่อ?')) return;
   const label=d.from_job ? 'เปิดใบ '+(d.h?.doc_no||'')+' ของงานที่รับแล้ว · ลูกค้าขอแก้: แก้ข้อมูล ใส่ "แก้ไขครั้งที่" กด "บันทึกการแก้เข้างาน" แล้ว "ส่งออก PDF"'
     : ro ? reorderName(ro)+'จาก'+reorderFrom(ro)+' · ใส่เลขที่ใบใหม่ จำนวน และกำหนดส่ง แล้วกด "บันทึกเข้าระบบ"'
     : 'เปิดใบ '+(d.h?.doc_no||'')+' จากระบบแล้ว · แก้แล้วกด "บันทึกเข้าระบบ" อีกครั้ง';
   if(!loadData(d, label)){ alert('ข้อมูลจากระบบไม่ใช่ใบยืนยันการผลิต'); return; }
+  if(old) stashPrev(old);
   if(ro){
     reorderBanner();
+    if(old) $('#afterSave').insertAdjacentHTML('beforeend', '<div class="after-save" role="status"><b>ใบ '+esc(nameOf(old))+' ที่กรอกค้างไว้ เก็บแยกไว้ให้</b><div class="row"><button class="btn" data-act="restoreprev">เปิดใบที่กรอกค้างกลับมา</button></div></div>');
     setTimeout(()=>$('[data-k="doc_no"]')?.focus(),0);
     return;
   }
+  if(!d.from_job) state.draft_no=String(d.h?.doc_no||'').trim();
   state.sent_sig=formSig(state); save();
+  if(old) showKept(old, waiting, 'เปิดใบ '+(d.h?.doc_no||'')+' จากระบบแล้ว');
 }
 
 function openView(d){

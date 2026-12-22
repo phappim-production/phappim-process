@@ -118,6 +118,8 @@ describe('ไทม์ไลน์: เช็ควัตถุดิบก่�
     expect(eventLine(row('po_cancelled', { doc_no: 'PO-2612-001', reason: 'ลูกค้าส่งผ้ามาเอง' }), names)).toEqual({ title: 'ยกเลิกใบจัดซื้อ PO-2612-001', detail: 'ลูกค้าส่งผ้ามาเอง', tone: 'warn' })
     expect(eventLine(row('material_checked', { name: 'ผ้า', po: 'PO-2612-001' }), names)).toEqual({ title: 'ติ๊กวัตถุดิบ: ผ้า', detail: 'ได้รับตามใบจัดซื้อ PO-2612-001', tone: 'ok' })
     expect(eventLine(row('material_checked', { name: 'ผ้า' }), names).detail).toBeUndefined()
+    expect(eventLine(row('goods_moved', { to: 'SC1-2', docs: ['SC1'], items: ['ผ้า'] }), names)).toEqual({ title: 'ย้ายของที่สั่งไปงาน SC1-2', detail: 'SC1, ผ้า', tone: 'neutral' })
+    expect(eventLine(row('goods_moved', { from: 'SC1', docs: [], items: ['ผ้า'] }), names).title).toBe('รับของที่สั่งต่อจากงาน SC1')
   })
 
   it('ฝ่ายผลิตนัดวัน / เลื่อนวัน = บอกวันใหม่ วันเดิม เหตุผล และแดงเมื่อเลยวันส่ง', () => {

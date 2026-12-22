@@ -158,6 +158,12 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
       return { title: word('เลื่อนวันของถึง {no}', { no: str(p.doc_no) }), detail: joined(word('{from} น. → {at} น.', { from: date(p.from), at: date(p.eta) }), reason), tone: 'warn' }
     case 'po_cancelled':
       return { title: word('ยกเลิกใบจัดซื้อ {no}', { no: str(p.doc_no) }), detail: reason, tone: 'warn' }
+    case 'goods_moved': {
+      const detail = free([p.docs, p.items].flatMap(x => (Array.isArray(x) ? x.map(str) : [])).join(', '))
+      return str(p.to)
+        ? { title: word('ย้ายของที่สั่งไปงาน {no}', { no: str(p.to) }), detail, tone: 'neutral' }
+        : { title: word('รับของที่สั่งต่อจากงาน {no}', { no: str(p.from) }), detail, tone: 'neutral' }
+    }
     case 'plan_changed':
       return { title: word('เลื่อนวันผลิต: เริ่ม {start} · คาดว่าเสร็จ {finish}', { start: date(p.start), finish: date(p.finish) }),
         detail: joined(word('เดิม {start} – {finish}', { start: date(p.from_start), finish: date(p.from_finish) }), free(str(p.reason)), p.late === true && word('เลยวันส่งลูกค้า')),
