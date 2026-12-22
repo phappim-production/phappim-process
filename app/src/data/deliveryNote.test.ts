@@ -1,6 +1,7 @@
 import type { Job } from '../proto/model'
+import type { ClaimJob } from './claims'
 import { expect, it } from 'vitest'
-import { deliveryInfo, inColumns, missingRecipient, pickFit, PICKUP, readyToShip, TOTAL_ONLY } from './deliveryNote'
+import { claimDelivery, deliveryInfo, inColumns, missingRecipient, pickFit, PICKUP, readyToShip, TOTAL_ONLY } from './deliveryNote'
 
 const spec = {
   product: 'tshirt',
@@ -20,6 +21,23 @@ it('ยอดตามไซซ์ไม่ตรงกับจำนวนข�
 
 it('งานเคลมไม่แสดงรายการไซซ์ของออร์เดอร์เดิม', () => {
   expect(deliveryInfo(spec, 35, true).items).toEqual([])
+})
+
+const part = (no: string, qty: number, phase = 'done') => ({ no, qty, phase }) as ClaimJob
+
+it('งานเคลมนับทุกชิ้นที่คืน: ตัวที่แก้ทุกส่วน + ตัวที่ไม่พบปัญหา', () => {
+  const claim = { no: 'SC1-C1', decision: 'fix' as const, received: 5, defective: 3 }
+  expect(claimDelivery({ ...claim, made: [part('SC1-C1', 3)] })).toMatchObject({ no: 'SC1-C1', qty: 5, fine: 2, waiting: [] })
+  expect(claimDelivery({ ...claim, made: [part('SC1-C1', 2), part('SC1-C1-2', 1)] })).toMatchObject({ qty: 5, fine: 2, parts: ['SC1-C1', 'SC1-C1-2'], waiting: [] })
+  expect(claimDelivery({ ...claim, made: [part('SC1-C1', 2)] })).toMatchObject({ qty: 4, fine: 2 })
+})
+
+it('งานเคลมที่ลูกค้าไม่ส่งของมา นับเฉพาะตัวที่ผลิตใหม่', () => {
+  expect(claimDelivery({ no: 'SC1-C1', decision: 'remake', received: 0, defective: 3, made: [part('SC1-C1', 3)] })).toMatchObject({ qty: 3, fine: 0 })
+})
+
+it('งานเคลมที่แบ่งแล้วยังเสร็จไม่ครบ บอกใบที่รอ', () => {
+  expect(claimDelivery({ no: 'SC1-C1', decision: 'fix', received: 3, defective: 3, made: [part('SC1-C1', 2), part('SC1-C1-2', 1, 'production')] }).waiting).toEqual(['SC1-C1-2'])
 })
 
 it('งานที่ไม่มีใบจากฟอร์มได้ช่องว่างทุกช่อง', () => {
