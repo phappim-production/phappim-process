@@ -227,7 +227,7 @@ try {
     await setHidden(live, true)
     await setHidden(live, false)
     const asked = board(await quiet(live))
-    assert.ok(asked.includes('mockup_sheets') && asked.includes('mockup_acks'), asked.join(', '))
+    assert.ok(asked.includes('job_spec_sheets') && asked.includes('job_spec_acks'), asked.join(', '))
     await sameAsFresh('#/board')
     return 'ม็อคอัพที่เปลี่ยนโดยไม่มีสัญญาณ เห็นตอนกลับมาที่แท็บ'
   })

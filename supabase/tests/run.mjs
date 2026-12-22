@@ -324,6 +324,8 @@ const { poAfterDoneTests } = await import('./po-after-done.mjs')
 await poAfterDoneTests({ db, ok })
 const { splitGoodsTests } = await import('./split-goods.mjs')
 await splitGoodsTests({ db, ok })
+const { countFixTests } = await import('./count-fixes.mjs')
+await countFixTests({ db, ok })
 
 // ---- เดินงานครบทุกเส้นทางด้วยค่าตั้งค่าเดียวกับระบบจริง (ธุรกรรมเดียว · rollback ตอนจบ) ----
 const { flowR8Tests } = await import('./flow-r8.mjs')

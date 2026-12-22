@@ -160,15 +160,16 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
   const refresh = async () => { touchJob(id); await reloadBoard(id) }
 
   // ฟังก์ชันส่วนใหญ่รับ p_job · check_material รับ id ของรายการวัตถุดิบแทน
-  async function act(name: string, args: Record<string, unknown>, ok: Word | string, withJob = true) {
+  async function send(name: string, args: Record<string, unknown>, ok: Word | string, withJob = true): Promise<Sent> {
     setBusy(true)
     setNotice(null)
     const r = await rpc(name, withJob ? { p_job: j.id, ...args } : args)
     if (r.ok) await refresh()
     setBusy(false)
     setNotice(r.ok ? { ok: true, text: typeof ok === 'string' ? { th: ok } : ok } : { ok: false, text: { th: r.reason } })
-    return r.ok
+    return r.ok ? 'saved' : r.unsure ? 'unsure' : 'refused'
   }
+  const act = async (name: string, args: Record<string, unknown>, ok: Word | string, withJob = true) => await send(name, args, ok, withJob) === 'saved'
 
   const current = detail?.shape === shape ? detail : null
   const d = current?.data
@@ -242,7 +243,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
         </Section>
       </>)}
       {inStation && st !== 'sew' && (
-        <Station key={`station-${j.id}`} job={j} queueHead={queueHead} detail={d} canPress={canStation} canResume={canCloseIssue(role, st)} role={role} busy={busy} now={now} act={act} />
+        <Station key={`station-${j.id}`} job={j} queueHead={queueHead} detail={d} canPress={canStation} canResume={canCloseIssue(role, st)} role={role} busy={busy} now={now} act={act} send={send} />
       )}
       {canCancelJob(role) && j.phase !== 'done' && <CancelJob job={j} busy={busy} act={act} onCancelled={onCancelled} />}
       {!d.pdfPath && !admin && !j.claim && <p className="text-muted"><Tr th="ยังไม่มีใบยืนยันที่ลูกค้าเซ็น (แอดมินแนบทีหลัง)" /></p>}
@@ -732,9 +733,11 @@ function Confirm({ text, busy, danger, yesLabel = 'ยืนยัน', noLabel 
 }
 
 type Act = (name: string, args: Record<string, unknown>, ok: Word | string) => Promise<boolean>
+type Sent = 'saved' | 'refused' | 'unsure'
+type Send = (name: string, args: Record<string, unknown>, ok: Word | string) => Promise<Sent>
 
-function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy, now, act }: {
-  job: Job; queueHead?: Job; detail: Detail; canPress: boolean; canResume: boolean; role: EmployeeRole; busy: boolean; now: Date; act: Act
+function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy, now, act, send }: {
+  job: Job; queueHead?: Job; detail: Detail; canPress: boolean; canResume: boolean; role: EmployeeRole; busy: boolean; now: Date; act: Act; send: Send
 }) {
   const st = j.station!
   const t = useT()
@@ -831,7 +834,7 @@ function Station({ job: j, queueHead, detail: d, canPress, canResume, role, busy
             {/* ไม่มีเช็คลิสต์ขั้นย่อย: คนหน้างานรู้ขั้นตอนเอง */}
             {j.rework && st !== 'qc_pack' && <p className="text-muted"><Tr th="งานแก้ · แก้เสร็จกดเสร็จ งานกลับไป QC" /></p>}
             {st === 'qc_pack' && !sample && canPress && noCount && <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn"><Tr th="ยังไม่ได้นับจำนวนหลังตัด · ให้สถานีตัดหรือฝ่ายผลิตบันทึกจำนวนที่นับได้ก่อน แล้วค่อยบันทึกผล QC" /></p>}
-            {st === 'qc_pack' && !sample && canPress && !noCount && <QcPanel job={j} passed={d.qcPassed} busy={busy} act={act} />}
+            {st === 'qc_pack' && !sample && canPress && !noCount && <QcPanel job={j} passed={d.qcPassed} busy={busy} act={act} send={send} />}
             {j.photos && (
               <StationPhotoPanel job={j} gate={j.photos} canSend={canPress} now={now}
                 send={async (fn, args) => (await act(fn, args, fn === 'submit_first_piece' ? 'ส่งรูปชิ้นแรกแล้ว · รอแอดมินอนุมัติ' : 'ส่งรูปงานเสร็จแล้ว'))
@@ -1094,10 +1097,11 @@ function LeadBanner({ lead: s }: { lead: Lead }) {
   )
 }
 
-function QcPanel({ job: j, passed, busy, act }: { job: Job; passed: number; busy: boolean; act: Act }) {
+function QcPanel({ job: j, passed, busy, act, send }: { job: Job; passed: number; busy: boolean; act: Act; send: Send }) {
   const t = useT()
   const [pass, setPass] = useState('')
   const [request] = useState(requestSlot)
+  const [unsure, setUnsure] = useState(false)
   const passQty = wholeCount(pass) || null
   const [rework, setRework] = useState<{ qty: string; reason: string; source: string } | null>(null)
   const reworkQty = rework ? wholeCount(rework.qty) || null : null
@@ -1110,14 +1114,20 @@ function QcPanel({ job: j, passed, busy, act }: { job: Job; passed: number; busy
         <label className="grid gap-1 font-medium">
           <Tr th="จำนวนที่ผ่าน" />
           <span className="flex items-center gap-2">
-            <input type="number" min={1} inputMode="numeric" aria-label={t('จำนวนที่ผ่าน')} value={pass} onChange={e => setPass(e.target.value)} className={`${fieldClass} flex-1`} />
+            <input type="number" min={1} inputMode="numeric" aria-label={t('จำนวนที่ผ่าน')} value={pass} disabled={unsure} onChange={e => setPass(e.target.value)} className={`${fieldClass} flex-1`} />
             <span className="shrink-0 font-normal text-muted">{t('/ {qty} {unit}', { qty: j.qty.toLocaleString('th-TH'), unit })}</span>
           </span>
         </label>
         <button type="button" disabled={busy || !passQty} className={okBtn} title={!passQty ? t('ใส่จำนวนที่ผ่านก่อน') : undefined}
-          onClick={async () => { if (passQty && await act('record_qc', { p_passed: passQty, p_request: request.idFor(String(passQty)) }, { th: 'บันทึกผ่าน QC {qty} {unit}', vars: { qty: passQty, unit } })) { setPass(''); request.clear() } }}>
-          {pass.trim() && !passQty ? <Tr th="ใส่จำนวนเต็ม" /> : <><IconCheck className="size-5 shrink-0" /><Tr th="บันทึกผ่าน" /></>}</button>
+          onClick={async () => {
+            if (!passQty) return
+            const sent = await send('record_qc', { p_passed: passQty, p_request: request.idFor(String(passQty)) }, { th: 'บันทึกผ่าน QC {qty} {unit}', vars: { qty: passQty, unit } })
+            setUnsure(sent === 'unsure')
+            if (sent === 'saved') { setPass(''); request.clear() }
+          }}>
+          {unsure ? <Tr th="ตรวจผลอีกครั้ง" /> : pass.trim() && !passQty ? <Tr th="ใส่จำนวนเต็ม" /> : <><IconCheck className="size-5 shrink-0" /><Tr th="บันทึกผ่าน" /></>}</button>
       </div>
+      {unsure && <p role="status" className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn"><Tr th='ยังไม่รู้ว่า {qty} {unit} บันทึกแล้วหรือยัง · กด "ตรวจผลอีกครั้ง" ก่อนกรอกจำนวนถัดไป · กดซ้ำไม่นับเพิ่ม' vars={{ qty: passQty ?? 0, unit }} /></p>}
       {rework === null
         ? <button type="button" disabled={busy} className={dangerBtn} onClick={() => setRework({ qty: '', reason: '', source: sources.includes('sew') ? 'sew' : sources[0] })}><Tr th="ส่งกลับแก้" /></button>
         : (

@@ -7,6 +7,7 @@ import { useT } from '../../i18n/lang'
 import { canPrintDirect, checkPrinter, pickPrinter, PRINT_ERRORS, PrintError, printRows, type PrinterDevice, type PrintErrorCode } from '../../lib/printer/bluetooth'
 import type { Darkness } from '../../lib/printer/protocol'
 import { PrinterScene, type SceneLink } from './PrinterScene'
+import { onePrintAtATime, usePrinterWorking } from '../../lib/printer/working'
 import { stickerRows } from './sticker'
 
 const NAME_KEY = 'pp142.printer.name'
@@ -37,6 +38,7 @@ export function DirectPrint({ picture }: { picture: { url: string; blob: Blob } 
   const [state, setState] = useState<State>({ step: 'idle' })
   const [printer, setPrinter] = useState(() => current ? current.name ?? '' : read(NAME_KEY))
   const [darkness, setDarkness] = useState(savedDarkness)
+  const occupied = usePrinterWorking()
   const live = useRef(true)
   useEffect(() => { live.current = true; return () => { live.current = false } }, [])
 
@@ -55,7 +57,7 @@ export function DirectPrint({ picture }: { picture: { url: string; blob: Blob } 
     if (device.name) write(NAME_KEY, device.name)
     if (live.current) setPrinter(device.name ?? '')
   }
-  const run = async (blob: Blob | null) => {
+  const run = (blob: Blob | null) => onePrintAtATime(async () => {
     let device = current
     try {
       if (!device) {
@@ -80,7 +82,7 @@ export function DirectPrint({ picture }: { picture: { url: string; blob: Blob } 
       else if (device) remember(device)
       show({ step: 'error', code, name: device?.name || printer || '?' })
     }
-  }
+  })
   const forget = () => {
     current = null
     write(NAME_KEY, null)
@@ -90,6 +92,7 @@ export function DirectPrint({ picture }: { picture: { url: string; blob: Blob } 
 
   const known = printer !== null
   const busy = state.step === 'picking' || state.step === 'connecting' || state.step === 'printing'
+  const waiting = occupied && !busy
   const nameOf = (name: string) => name || t('เครื่องพิมพ์ไม่มีชื่อ')
   const { link, tone }: { link: SceneLink; tone: Tone } =
     busy ? { link: 'searching', tone: 'info' }
@@ -105,19 +108,21 @@ export function DirectPrint({ picture }: { picture: { url: string; blob: Blob } 
       <div className="grid gap-4 p-4 sm:p-5">
         <div role={state.step === 'error' ? 'alert' : 'status'} className="grid justify-items-center gap-1 text-center">
           <h2 className={`text-xl font-bold ${state.step === 'error' ? 'text-danger' : state.step === 'done' ? state.confirmed ? 'text-ok' : 'text-warn' : ''}`}>
-            {state.step === 'picking' ? <Tr th="แตะชื่อเครื่องพิมพ์ในรายการ" />
+            {waiting ? <Tr th="เครื่องพิมพ์กำลังทำงานอยู่" />
+              : state.step === 'picking' ? <Tr th="แตะชื่อเครื่องพิมพ์ในรายการ" />
               : state.step === 'connecting' ? <Tr th="กำลังเชื่อมต่อ {name}…" vars={{ name: nameOf(state.name) }} />
               : state.step === 'printing' ? state.percent < 100 ? <Tr th="กำลังพิมพ์ {n}%" vars={{ n: state.percent }} /> : <Tr th="รอสติกเกอร์ออกให้หมด…" />
               : state.step === 'done' ? state.confirmed ? <Tr th="พิมพ์เสร็จแล้ว" /> : <Tr th="ส่งงานพิมพ์แล้ว" />
               : state.step === 'error' ? LINK_ERRORS.includes(state.code) ? <Tr th="เชื่อมต่อไม่สำเร็จ" /> : <Tr th="ยังพิมพ์ไม่ได้" />
               : known ? nameOf(printer) : <Tr th="เชื่อมต่อเครื่องพิมพ์พกพา" />}
           </h2>
+          {waiting && <p className="text-muted"><Tr th="รอใบก่อนหน้าออกให้หมด แล้วกดพิมพ์ใบนี้" /></p>}
           {state.step === 'picking' && <p className="text-muted"><Tr th="Chrome จะเปิดรายการบลูทูธให้เลือก" /></p>}
           {state.step === 'connecting' && <p className="text-muted"><Tr th="วางเครื่องพิมพ์ไว้ใกล้มือถือ" /></p>}
           {state.step === 'error' && <p><Tr th={PRINT_ERRORS[state.code]} vars={{ name: state.name }} /></p>}
           {state.step === 'done' && !state.confirmed && <p><Tr th="เครื่องพิมพ์ไม่ตอบกลับ · ดูว่าสติกเกอร์ออกครบไหม" /></p>}
           {state.step === 'cancelled' && <p className="text-muted"><Tr th="ไม่เห็นชื่อเครื่องพิมพ์ในรายการ? เปิดเครื่องพิมพ์ ปิดแอป Fun Print แล้วลองใหม่" /></p>}
-          {!busy && state.step !== 'error' && state.step !== 'done' && known && (current
+          {!occupied && !busy && state.step !== 'error' && state.step !== 'done' && known && (current
             ? <Pill tone="ok" dot><Tr inline th="พร้อมพิมพ์" /></Pill>
             : <Pill tone="neutral"><Tr inline th="เครื่องที่ใช้ครั้งก่อน" /></Pill>)}
         </div>
@@ -140,7 +145,7 @@ export function DirectPrint({ picture }: { picture: { url: string; blob: Blob } 
         )}
 
         {!busy && (
-          <button type="button" disabled={known && !picture} onClick={() => void run(known && picture ? picture.blob : null)}
+          <button type="button" disabled={waiting || known && !picture} onClick={() => void run(known && picture ? picture.blob : null)}
             className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 text-lg font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
             {known ? <IconPrinter className="size-6 shrink-0" /> : <IconBluetooth className="size-6 shrink-0" />}
             {!known ? <Tr th="เชื่อมต่อเครื่องพิมพ์" /> : !picture ? <Tr th="กำลังสร้างสติกเกอร์…" /> : state.step === 'done' ? <Tr th="พิมพ์อีกใบ" /> : <Tr th="พิมพ์สติกเกอร์" />}

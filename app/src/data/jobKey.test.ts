@@ -23,6 +23,8 @@ it('ทุกอย่างที่รายละเอียดงานแ�
   ]
   for (const c of changes) expect(jobKey({ ...job, ...c }), JSON.stringify(c)).not.toBe(base)
   expect(jobKey({ ...job, film: { eta: date, received: true } })).not.toBe(jobKey({ ...job, film: { eta: date, received: false } }))
+  const out = { id: 1, vendor: { id: 1, name: 'บ.A' }, stations: ['cut'], qty: 80, rework: false, sentAt: date, arriveAt: date, leadDays: 1, backAt: date } as unknown as NonNullable<Job['out']>
+  expect(jobKey({ ...job, out: { ...out, qty: 60 } })).not.toBe(jobKey({ ...job, out }))
   expect(jobKey({ ...job, specSheet: { id: 's1', rev: 1, acked: ['cut'] } })).not.toBe(jobKey({ ...job, specSheet: { id: 's1', rev: 1, acked: [] } }))
 })
 

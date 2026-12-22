@@ -28,28 +28,35 @@ export type MockupJob = {
   id: string; no: string; customer: string; jobName: string; qty: number; countPending: boolean; unit: string; due: string
   route: string; phase: string; started: boolean; spec: unknown; confirmationRev: number; stations: StationCode[]; mockupPath: string | null
 }
-export type MockupData = { job: MockupJob; sheets: SheetRow[]; acks: AckRow[]; names: Map<string, string> }
+export type SheetSource = { id: string; no: string; cancelled: boolean }
+export type MockupData = { job: MockupJob; sheets: SheetRow[]; acks: AckRow[]; names: Map<string, string>; from: SheetSource | null }
 
 const stations = (list: string[] | null | undefined): StationCode[] => (list ?? []).filter(isStationCode)
 const num = (v: number | string | null) => (v === null || v === '' ? null : Number(v))
 
 export async function loadMockupJob(jobId: string): Promise<MockupData | null> {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
-  const [job, sheets, acks, names] = await Promise.all([
+  const [job, sheets, acks, names, used] = await Promise.all([
     supabase.from('jobs').select('id, confirmation_no, customer_name, job_name, qty, count_after_cut, cut_counted_at, unit, due_date, route_code, phase, spec, confirmation_rev, mockup_path').eq('id', jobId).maybeSingle(),
     supabase.from('mockup_sheets').select('*').eq('job_id', jobId).order('rev', { ascending: false }),
     supabase.from('mockup_acks').select('sheet_id, rev, user_id, station_code, at').eq('job_id', jobId).order('at'),
     rpc<{ user_id: string; name: string }[]>('staff_names', {}),
+    supabase.from('job_spec_sheets').select('id, from_job, from_no, from_phase').eq('job_id', jobId).maybeSingle(),
   ])
-  const failed = [job, sheets, acks].find(r => r.error)
+  const failed = [job, sheets, acks, used].find(r => r.error)
   if (failed?.error) throw new Error(thaiError(failed.error.message))
   if (!job.data) return null
   const j = job.data as { id: string; confirmation_no: string; customer_name: string; job_name: string; qty: number; count_after_cut?: boolean; cut_counted_at?: string | null; unit: string; due_date: string; route_code: string; phase: string; spec: unknown; confirmation_rev: number; mockup_path: string | null }
-  const [route, started] = await Promise.all([
+  const source = used.data as { id: string; from_job: string; from_no: string; from_phase: string } | null
+  const inherited = source && source.from_job !== j.id ? source : null
+  const [route, started, sharedSheet, sharedAcks] = await Promise.all([
     supabase.from('route_stations').select('station_code, seq').eq('route_code', j.route_code).order('seq'),
     supabase.from('events').select('id', { count: 'exact', head: true }).eq('job_id', jobId).eq('type', 'station_start'),
+    inherited ? supabase.from('mockup_sheets').select('*').eq('id', inherited.id) : null,
+    inherited ? supabase.from('mockup_acks').select('sheet_id, rev, user_id, station_code, at').eq('sheet_id', inherited.id).order('at') : null,
   ])
-  if (route.error) throw new Error(thaiError(route.error.message))
+  const broken = [route, sharedSheet, sharedAcks].find(r => r?.error)
+  if (broken?.error) throw new Error(thaiError(broken.error.message))
   return {
     job: {
       id: j.id, no: j.confirmation_no, customer: j.customer_name, jobName: j.job_name, qty: j.qty, countPending: !!j.count_after_cut && !j.cut_counted_at, unit: j.unit, due: j.due_date,
@@ -57,8 +64,9 @@ export async function loadMockupJob(jobId: string): Promise<MockupData | null> {
       started: j.phase === 'production' || j.phase === 'done' || (started.count ?? 0) > 0,
       stations: stations((route.data as { station_code: string }[]).map(r => r.station_code)),
     },
-    sheets: sheets.data as SheetRow[],
-    acks: acks.data as AckRow[],
+    sheets: [...(sheets.data as SheetRow[]), ...((sharedSheet?.data ?? []) as SheetRow[])],
+    acks: [...(acks.data as AckRow[]), ...((sharedAcks?.data ?? []) as AckRow[])],
+    from: inherited && { id: inherited.from_job, no: inherited.from_no, cancelled: inherited.from_phase === 'cancelled' },
     names: new Map((names.ok ? names.data : []).map(n => [n.user_id, n.name])),
   }
 }

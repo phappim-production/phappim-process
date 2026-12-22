@@ -231,6 +231,7 @@ export function eventWords(e: EventRow, n: Names, unit = 'ชิ้น'): EventW
       }
     case 'outsource_request_rejected': return { title: str(p.vendor) ? word('ไม่อนุมัติส่งออก {vendor}', { vendor: str(p.vendor) }) : word('ไม่อนุมัติส่งออก'), detail: reason, tone: 'warn' }
     case 'outsource_request_cancelled': return { title: word('ยกเลิกคำขอส่งออก'), tone: 'neutral' }
+    case 'outsource_qty': return { title: word('จำนวนที่ {vendor} เปลี่ยน {from} → {to} {unit} · แจ้งบริษัท', { vendor: str(p.vendor), from: num(p.from), to: num(p.to), unit: u }), tone: 'warn' }
     case 'outsource_sent':
       return {
         title: word(p.request != null ? 'ส่งออก {vendor} (ผู้บริหารอนุมัติคำขอ)' : 'ส่งออก {vendor}', { vendor: str(p.vendor) }), tone: 'info',
