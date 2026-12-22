@@ -1,9 +1,9 @@
 # API ของ workflow (ฟังก์ชันในฐานข้อมูล)
 
-> อัปเดต **8 ธ.ค. 2569** · migration ล่าสุด `20261231190000_cut_count_later` · ผังภาพทั้งระบบ: https://claude.ai/artifact/8BX5yhE37UUUWH6GzQgrym
+> อัปเดต **22 ธ.ค. 2569** · migration ล่าสุด `20261231470000_po_after_done` · ผังภาพทั้งระบบ: https://claude.ai/artifact/8BX5yhE37UUUWH6GzQgrym
 > หน้าเว็บเรียกด้วย `rpc('ชื่อฟังก์ชัน', { p_...: ... })` (`app/src/data/useFactoryData.ts`) · ข้อมูลงาน**เขียนตรงเข้าตารางไม่ได้** (RLS) ต้องผ่านฟังก์ชันเหล่านี้เท่านั้น
 > ทุกฟังก์ชันตรวจบทบาทด้วย `private.require_role(...)` (owner ผ่านเสมอ · **production ผ่านทุกที่ที่เขียน supervisor**) · ทุกการเปลี่ยนสถานะบันทึก 1 แถวใน `events` (แก้/ลบไม่ได้) · ข้อความ error เป็นภาษาไทย แสดงผู้ใช้ได้ตรงๆ
-> บทบาทที่ใช้จริง: **owner · admin · production · qc · manager · staff** (supervisor เลิกใช้แล้ว · ระบบยังรองรับ)
+> บทบาทที่ใช้จริง: **owner · admin · production · qc · manager · purchasing · staff** (supervisor เลิกใช้แล้ว · ระบบยังรองรับ)
 > **staff** = พนักงานสถานี (`20261120140000`): ผ่านทุกที่ที่เขียน qc · แต่กดได้เฉพาะงานที่อยู่สถานีที่จับคู่ไว้ใน `staff_stations` (ตรวจใน `private.lock_job`) · ข้อจำกัด "QC เฉพาะสถานี QC + Packing" ไม่ใช้กับ staff
 
 ## ลำดับของงาน
