@@ -41,6 +41,7 @@ import { LineSummaryButton, RevisionBanner, ViewConfirmation } from './Revision'
 import { MaterialsCheck } from './MaterialsCheck'
 import { StationEtaForm, StationEtaLine } from './StationEta'
 import { CustomerSignaturePanel } from './CustomerSignature'
+import { StationMaterials } from './StationMaterials'
 import { fromBangkokInput, toMaterialItem, type MaterialItem, type MaterialPhoto } from '../data/materialsCheck'
 import { DateInput, TimeInput } from '../components/DateTimeInput'
 import { CUT_COUNT_BLOCK, canRecordCutCount, cutCountBlocks } from '../data/cutCount'
@@ -55,9 +56,20 @@ type Detail = {
   qcPassed: number; sla: Lead; filmOrdered: boolean; pdfPath: string | null
   materials: MaterialItem[]; photos: MaterialPhoto[]; stock: StockItem[]; issued: Map<number, number>; checkOn: boolean; fabric: SpecFabric | null; steps: Substep[]; done: Map<string, unknown>; reasons: Reason[]
   developSource: { doc: string; note: string } | null
+  shared: SharedMaterial[]
 }
+type SharedMaterial = { no: string; name: string; eta: string | null; checked_at: string | null }
 type Notice = { ok: boolean; text: Word } | null
 const CONFIRMATION_FORM = '/confirmation'
+
+function SharedMaterials({ job, list, now }: { job: Job; list: SharedMaterial[]; now: Date }) {
+  return [...new Set(list.map(m => m.no))].map(no => (
+    <div key={no} className="grid gap-1">
+      <StationMaterials now={now} job={{ ...job, materialLines: list.filter(m => m.no === no).map(m => ({ name: m.name, eta: m.eta ? new Date(m.eta) : null, checked: !!m.checked_at })) }} />
+      <p className="text-muted"><Tr th="รายการนี้อยู่ในงาน {no} ที่แบ่งมาจากใบเดียวกัน" vars={{ no }} /></p>
+    </div>
+  ))
+}
 
 async function loadDetail(id: string, station: StationCode | undefined, phase: Job['phase'], fromDevelop: boolean): Promise<Detail> {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
@@ -79,6 +91,9 @@ async function loadDetail(id: string, station: StationCode | undefined, phase: J
   const failed = [live, materials, photos, stock, moves, settings, spec].find(r => r.error)
   if (failed?.error) throw new Error(failed.error.message)
   const row = live.data as { visit: number; qc_passed: number; sla: Lead | null; dtf_film_ordered_at: string | null; confirmation_pdf_path: string | null }
+  // งานส่วนที่แบ่งไม่มีรายการของตัวเอง · อ่านไม่ได้ก็เปิดงานต่อได้
+  const own = (materials.data ?? []) as { key: string | null }[]
+  const shared = listed && phase !== 'materials' && !own.some(m => !m.key) ? await supabase.rpc('split_materials', { p_job: id }) : null
   const subs = await supabase.from('job_substeps').select('substep_key, value').eq('job_id', id).eq('visit', row.visit)
   if (subs.error) throw new Error(subs.error.message)
   return {
@@ -94,6 +109,7 @@ async function loadDetail(id: string, station: StationCode | undefined, phase: J
     steps: stations.find(s => s.code === station)?.substeps ?? [],
     done: new Map((subs.data as { substep_key: string; value: unknown }[]).map(s => [s.substep_key, s.value])),
     reasons: reasons.filter(r => r.active),
+    shared: (shared?.data ?? []) as SharedMaterial[],
   }
 }
 
@@ -200,6 +216,7 @@ export function JobActions({ job: j, queueHead, role, myStations = [], version, 
       {(j.phase === 'sample' || j.phase === 'sample_review' || j.phase === 'production') && (
         <MaterialsCheck job={j} items={d.materials} photos={d.photos} stock={[]} issued={d.issued} checkOn={d.checkOn} admin={materialsEditor} busy={busy} now={now} act={act} />
       )}
+      <SharedMaterials job={j} list={d.shared} now={now} />
       {canOpenPage(role, 'stock', myStations) && <JobStockUse jobId={j.id} version={version} prices={canSeeStockPrice(role)} />}
       {needsFilm(j) && (
         <Film job={j} ordered={d.filmOrdered} admin={admin} busy={busy} now={now}

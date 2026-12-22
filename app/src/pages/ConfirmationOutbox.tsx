@@ -115,6 +115,7 @@ export function ConfirmationOutbox({ onReceive, onRevised }: { onReceive: (draft
       const pic = items ? null : mockupDataUrl(mockup)
       let warning: string | undefined
       let used: string[] = []
+      let picturesMissing = false
       if (items) {
         const up = items.length ? await uploadFormMockups(item.no, items) : { ok: true as const, list: [], used: [] }
         if (up.ok) {
@@ -123,7 +124,12 @@ export function ConfirmationOutbox({ onReceive, onRevised }: { onReceive: (draft
           const card = cardPath(up.list, mockupFolder(item.no))
           if (card) data.mockup_path = card
           else delete data.mockup_path
-        } else warning = `รูปม็อคอัพยังไม่เข้าระบบ (${up.reason}) · กด "บันทึกเข้าระบบ" ในฟอร์มอีกครั้ง`
+        } else {
+          const stored = items.flatMap(m => (m.path ? [{ name: m.name, path: m.path }] : []))
+          if (stored.length) data.mockups = stored
+          picturesMissing = true
+          warning = `รูปม็อคอัพยังไม่เข้าระบบ (${up.reason}) · กด "บันทึกเข้าระบบ" ในฟอร์มอีกครั้ง`
+        }
       }
       if (pic) {
         const up = await uploadMockup(item.no, dataUrlBlob(pic))
@@ -132,7 +138,8 @@ export function ConfirmationOutbox({ onReceive, onRevised }: { onReceive: (draft
       }
       const r = await rpc<string>('save_confirmation_draft', { p_data: data })
       if (r.ok) await deleteImages(used)
-      finishOutbox(store, item, r.ok)
+      // รูปยังไม่ครบ = ไม่ยืนยันกับฟอร์ม ฟอร์มจึงเก็บใบไว้ให้กดบันทึกซ้ำ
+      finishOutbox(store, item, r.ok && !picturesMissing)
       if (!alive) return
       setResult(r.ok ? { ok: true, no: item.no, id: r.data, warning, reused } : { ok: false, text: `บันทึกใบ ${item.no} ไม่สำเร็จ: ${r.reason}` })
     }

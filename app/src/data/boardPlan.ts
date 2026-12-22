@@ -48,6 +48,7 @@ export const WATCH: readonly string[] = [...Object.keys(TABLE_PARTS), 'events']
 const EVENT_PARTS: Record<string, readonly Part[]> = {
   station_note: ['notes'],
   station_eta: ['etas'],
+  goods_moved: ['materials'],
   sewing_issue_reported: ['sewEvents', 'sla', 'photos'],
   hold: ['sewEvents', 'sla', 'photos'],
 }

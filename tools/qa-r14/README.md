@@ -80,6 +80,10 @@
   ```powershell
   node tools/qa-r14/qa-bug-check.mjs
   ```
+- กันข้อมูลหาย: เปิดใบทับใบที่กรอกค้าง · เลขใบของลูกค้าอื่น · อัปโหลดม็อคอัพไม่ผ่าน · เน็ตหลุดตอนกลับมาที่หน้า · ของที่สั่งของงานที่แบ่ง
+  ```powershell
+  node tools/qa-r14/qa-no-lost-work.mjs
+  ```
 - ผู้บริหารใส่ราคาใบจัดซื้อ ค่าใช้จ่าย และสต็อก
   ```powershell
   node tools/qa-r14/qa-manager-prices.mjs

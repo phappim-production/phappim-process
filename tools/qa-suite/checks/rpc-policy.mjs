@@ -128,6 +128,7 @@ export const RPC_POLICY = {
   decide_first_piece: { gate: ['admin', 'manager'] },
   set_station_photos_enabled: { gate: ['owner'] },
   station_photo_flags: { scope: 'active' },
+  split_materials: { scope: 'active' },
 
   start_mockup_sheet: { gate: ['admin'] },
   submit_mockup_sheet: { gate: ['admin'] },

@@ -3,16 +3,14 @@ import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { isEmployeeRole, toSection, type EmployeeRole, type Section } from './access'
 import { isStationCode, type StationCode } from '../proto/model'
+import { nextLookup, type ProfileLookup, type ProfileResult } from './profileLookup'
 
-type EmployeeProfile = { name: string; role: EmployeeRole; section: Section | null; stations: StationCode[] }
+export type EmployeeProfile = { name: string; role: EmployeeRole; section: Section | null; stations: StationCode[] }
 
-type ProfileResult =
-  | { status: 'ready'; profile: EmployeeProfile }
-  | { status: 'unassigned' | 'inactive' | 'error' }
 
 export function useEmployeeAccount() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
-  const [lookup, setLookup] = useState<{ userId: string; result: ProfileResult } | null>(null)
+  const [lookup, setLookup] = useState<ProfileLookup<EmployeeProfile> | null>(null)
   const [revision, setRevision] = useState(0)
   const userId = session?.user.id
 
@@ -44,7 +42,7 @@ export function useEmployeeAccount() {
         .maybeSingle()
 
       if (currentRequest.signal.aborted) return
-      let result: ProfileResult
+      let result: ProfileResult<EmployeeProfile>
       if (error) result = { status: 'error' }
       else if (!data || !isEmployeeRole(data.role)) result = { status: 'unassigned' }
       else if (!data.active) result = { status: 'inactive' }
@@ -55,7 +53,7 @@ export function useEmployeeAccount() {
           ? { status: 'ready', profile: { name: data.name, role: data.role, section: toSection(data.section), stations } }
           : { status: 'error' }
       }
-      setLookup({ userId, result })
+      setLookup(before => nextLookup(before, { userId, result }))
     }
 
     void loadProfile()
