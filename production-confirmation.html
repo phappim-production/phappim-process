@@ -2543,7 +2543,7 @@ function saveToSystem(){
   // รูปเดิมจากระบบใช้ได้เฉพาะใบเลขเดิม (เปลี่ยนเลขใบเพื่อทำใบใหม่ = ไม่เอารูปใบเดิมไป)
   if(String(state.mockup_no||'')!==String(state.h.doc_no||'').trim()) delete payload.mockup_path;
   // แก้ใบร่างที่เปิดจากระบบหรือที่ระบบยืนยันแล้วเท่านั้น จึงเปลี่ยนชื่อลูกค้าของเลขเดิมได้
-  if(state.sent_no&&savedNo()===state.sent_no) state.draft_no=state.sent_no;
+  if(state.sent_no&&systemSaved()&&JSON.parse(localStorage.getItem(SAVED_KEY)).no===state.sent_no) state.draft_no=state.sent_no;
   if(state.draft_no===String(state.h.doc_no||'').trim()) payload.draft_no=state.draft_no; else delete payload.draft_no;
   delete payload.sent_no;
   delete payload.mockup_no; delete payload.job_no; delete payload.job_base; delete payload.job_imgs; delete payload.sent_sig; delete payload.pickOpen;
@@ -2578,8 +2578,7 @@ const PREV=LS+'.prev';
 // หน้าระบบจดใบที่บันทึกสำเร็จ (ชื่อ key และวิธีคิด sig ตรงกับ app/src/data/confirmationDrafts.ts) · ส่งแล้วแต่ยังไม่ยืนยัน = ห้ามล้างใบทิ้ง
 const SAVED_KEY='pp142.confirmation.saved', SENT=LS+'.sent';
 const boxSig=t=>{ let a=0x811c9dc5; for(let i=0;i<t.length;i++) a=Math.imul(a^t.charCodeAt(i),0x01000193)>>>0; return a.toString(36)+'.'+t.length; };
-function savedNo(){ try{ const a=JSON.parse(localStorage.getItem(SAVED_KEY)||'null'), sent=localStorage.getItem(SENT); return a&&sent&&a.sig===sent?String(a.no||'').trim():null; }catch(e){ return null; } }
-const systemSaved=()=>savedNo()!==null;
+function systemSaved(){ try{ const a=JSON.parse(localStorage.getItem(SAVED_KEY)||'null'), sent=localStorage.getItem(SENT); return !!a&&!!sent&&a.sig===sent; }catch(e){ return false; } }
 // ส่วนสินค้า (p) มีค่าตั้งต้นทันทีที่วาดฟอร์ม จึงดูแค่หัวใบกับรูป
 const hasWork = s => Object.entries(s.h||{}).some(([k,v])=>k!=='issue_date'&&String(v??'').trim()) || (s.imgs||[]).length>0;
 // แอปบน iPad/iPhone ออกจากฟอร์มทันทีหลังบันทึก จึงไม่เห็นปุ่มทำสินค้าถัดไป · หน้าระบบส่ง ?next กลับมาแทน
