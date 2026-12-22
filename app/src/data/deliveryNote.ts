@@ -1,4 +1,5 @@
 import type { Job } from '../proto/model.ts'
+import { returnCounts, type Claim } from './claims.ts'
 import { specVariants, type Variant } from './jobMockups.ts'
 
 export const PICKUP = 'ลูกค้ารับเองที่โรงงาน'
@@ -59,6 +60,14 @@ export function inColumns<T>(rows: readonly T[], cols: number): T[][] {
 export function readyToShip(jobs: readonly Job[]): Job[] {
   return jobs.filter(j => j.phase === 'done' && !j.delivered && j.developOrderId === undefined)
     .sort((a, b) => (b.doneAt?.getTime() ?? 0) - (a.doneAt?.getTime() ?? 0))
+}
+
+export type ClaimDelivery = { no: string; qty: number; fine: number; parts: string[]; waiting: string[] }
+
+// ลูกค้าเซ็นรับครั้งเดียว ใบจึงนับทุกชิ้นที่คืน รวมงานที่แบ่งและตัวที่ QC ไม่พบปัญหา
+export function claimDelivery(c: Pick<Claim, 'no' | 'decision' | 'received' | 'defective' | 'made'>): ClaimDelivery {
+  const { total, fine } = returnCounts(c)
+  return { no: c.no, qty: total, fine, parts: c.made.map(j => j.no), waiting: c.made.filter(j => j.phase !== 'done').map(j => j.no) }
 }
 
 export function missingRecipient(r: Recipient, method: string): string[] {

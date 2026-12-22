@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import { startLocalStack } from './server.mjs'
 import { openChrome } from './chrome.mjs'
+import { createClient } from '../qa-suite/lib/client.mjs'
 
 const stack = await startLocalStack()
 if (!/^http:\/\/127\.0\.0\.1:/.test(stack.origin)) throw new Error('ต้องเป็นระบบในเครื่องเท่านั้น')
@@ -176,6 +177,54 @@ try {
     await h.waitText('งานนี้มี 6 รูป')
     if (await h.ev(() => document.querySelectorAll('.po-print .dn-to img').length) !== 8) throw new Error('ใบต้องแสดง 4 รูปต่อฉบับ')
     return '35 / 20 (4 ไซซ์) / 300 แบบ ฉบับละ 1 หน้า · เกินแล้วอ้างใบยืนยัน'
+  })
+
+  const as = async (who, text, params) => (await sql(`with c as materialized (select set_config('request.jwt.claim.sub', $1, false) x) select ${text} as v from c`, [accounts.find(a => a.key === who).id, ...params]))[0].v
+  const finish = id => sql(`update public.jobs set phase = 'done', station_seq = null, station_status = null, is_rework = false, rework_qty = null, finished_at = now() where id = $1`, [id])
+  await createClient(stack).seedMockJpg('mockups', 'claim-photos/note.jpg')
+  const claimOf = async (no, decision = 'fix') => {
+    const job = await receive(no, spec)
+    await as('admin1', 'public.mark_delivered($2, null)', [job])
+    const claim = await as('admin1', `public.open_claim($2, current_date, 5, 'M 5', array['seam'], null, 'here', array['claim-photos/note.jpg'])`, [job])
+    await as('qc', `public.inspect_claim($2, 5, 3, 'cut', 'ตะเข็บหลุด', 'fix', '{}')`, [claim])
+    await as('manager', `public.decide_claim($2, $3, $4, current_date + 3, null)`, [claim, decision, decision === 'fix' ? 'cut' : null])
+    return (await sql('select id from public.jobs where claim_id = $1', [claim]))[0].id
+  }
+
+  await step('claim-counts-every-returned-piece', async () => {
+    const id = await claimOf('SC889211')
+    await finish(id)
+    for (const [who, lang, width] of [['admin1', 'th', 1440], ['qc', 'my', 375], ['staff_qc', 'th', 768]]) {
+      await h.goto(who, '#/board', width)
+      await h.ev(l => localStorage.setItem('pp142-lang', l), lang)
+      await h.goto(who, `#/delivery-note?id=${id}`, width)
+      await h.waitText(lang === 'my' ? 'ပြဿနာမတွေ့ 2' : 'ไม่พบปัญหา 2 ตัว · คืนลูกค้าพร้อมกัน')
+      for (const text of await copies()) { need(text, ['SC889211-C1', 'รวมทั้งหมด5 ตัว']); without(text, ['3 ตัว', 'ไม่พบปัญหา']) }
+      const m = await h.measureFloorUx(width)
+      if (m.mainOverflow > 1 || m.overflows.length) throw new Error(`${width}px ล้น ` + JSON.stringify(m.overflows))
+      await h.screenshot(`delivery-note-claim-${width}`, { fullPage: true })
+      await h.ev(() => localStorage.setItem('pp142-lang', 'th'))
+    }
+    await onePageEach('delivery-note-claim')
+    return 'รับมา 5 แก้ 3 ไม่พบปัญหา 2 → ใบ 5 ตัว'
+  })
+
+  await step('split-claim-one-note', async () => {
+    const id = await claimOf('SC889212', 'remake')
+    const second = await as('admin1', 'public.split_job($2, 1)', [id])
+    const other = (await sql(`select id from public.jobs where confirmation_no = 'SC889212-C1-2'`))[0]?.id
+    if (!other) throw new Error('แบ่งงานเคลมไม่ได้ ' + JSON.stringify(second))
+    await finish(id)
+    await h.goto('admin1', `#/delivery-note?id=${id}`, 768)
+    await h.waitText('ยังทำไม่ครบ รอ SC889212-C1-2')
+    if ((await copies()).length) throw new Error('ยังทำไม่ครบแต่มีใบพิมพ์')
+    await finish(other)
+    for (const part of [id, other]) {
+      await h.goto('admin1', `#/delivery-note?id=${part}`, 768)
+      await h.waitText('ใบนี้รวม SC889212-C1 · SC889212-C1-2 แล้ว')
+      for (const text of await copies()) { need(text, ['รวมทั้งหมด5 ตัว']); without(text, ['SC889212-C1-2']) }
+    }
+    return 'เปิดจากใบไหนก็ได้ใบเดียวกัน 5 ตัว · ยังไม่ครบพิมพ์ไม่ได้'
   })
 
   await step('responsive', async () => {

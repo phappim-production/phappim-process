@@ -4,7 +4,8 @@ import { Card, CardHeader } from '../../components/ui'
 import { fieldClass, primaryBtn } from '../../components/Dialog'
 import { IconPrinter, IconTruck } from '../../components/icons'
 import { digitsOnly, numericText } from '../../components/numericInput'
-import { deliveryInfo, missingRecipient, pickFit, PICKUP, SHEET_FITS, TOTAL_ONLY, type DeliveryInfo, type Recipient } from '../../data/deliveryNote'
+import { joinClaims, toClaimJob, toClaimRow, toJobClaim } from '../../data/claims'
+import { claimDelivery, deliveryInfo, missingRecipient, pickFit, PICKUP, SHEET_FITS, TOTAL_ONLY, type ClaimDelivery, type DeliveryInfo, type Recipient } from '../../data/deliveryNote'
 import { specMockups } from '../../data/jobMockups'
 import { thaiError, type JobRow } from '../../data/live'
 import { signMockups } from '../../data/mockups'
@@ -21,9 +22,22 @@ const MAX_PICS = 4
 const A4_LIMIT_MM = 269
 const MM = 96 / 25.4
 
-type Loaded = { job: DeliveryJob; info: DeliveryInfo; done: boolean; pics: number }
+type Loaded = { job: DeliveryJob; info: DeliveryInfo; done: boolean; pics: number; claim: ClaimDelivery | null }
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'error'; message: string } | { status: 'ready'; data: Loaded }
 type Row = Pick<JobRow, 'confirmation_no' | 'customer_name' | 'job_name' | 'product_type_code' | 'qty' | 'unit' | 'phase' | 'mockup_path' | 'claim'>
+
+async function loadClaim(id: number, signal: AbortSignal): Promise<ClaimDelivery> {
+  if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
+  const [claim, made] = await Promise.all([
+    supabase.from('job_claims').select('*').eq('id', id).abortSignal(signal).maybeSingle(),
+    supabase.from('job_live').select('id, confirmation_no, qty, unit, phase, claim_id').eq('claim_id', id).order('confirmation_no').abortSignal(signal),
+  ])
+  const failed = claim.error ?? made.error
+  if (failed) throw new Error(failed.message)
+  if (!claim.data) throw new Error('ไม่พบใบเคลมของงานนี้ โหลดหน้าใหม่แล้วลองอีกครั้ง')
+  const jobs = ((made.data ?? []) as Record<string, unknown>[]).map(j => toClaimJob(j, new Map()))
+  return claimDelivery(joinClaims([toClaimRow(claim.data as Record<string, unknown>)], jobs)[0])
+}
 
 async function load(jobId: string, signal: AbortSignal): Promise<Loaded | null> {
   if (!supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase')
@@ -37,19 +51,22 @@ async function load(jobId: string, signal: AbortSignal): Promise<Loaded | null> 
   const row = live.data as Row
   const product = await supabase.from('product_types').select('name').eq('code', row.product_type_code).abortSignal(signal).maybeSingle()
   if (product.error) throw new Error(product.error.message)
+  const claimId = toJobClaim(row.claim)?.id
+  const claim = claimId === undefined ? null : await loadClaim(claimId, signal)
   const answers = (spec.data as { spec?: unknown } | null)?.spec
   const all = specMockups(answers, row.mockup_path ?? null)
   const pics = all.slice(0, MAX_PICS)
   const urls = pics.length ? await signMockups(pics.map(p => p.path)) : new Map<string, string>()
   return {
     job: {
-      no: row.confirmation_no, customer: row.customer_name, jobName: row.job_name ?? '', product: product.data?.name ?? row.product_type_code,
-      qty: row.qty, unit: row.unit,
+      no: claim?.no ?? row.confirmation_no, customer: row.customer_name, jobName: row.job_name ?? '', product: product.data?.name ?? row.product_type_code,
+      qty: claim?.qty ?? row.qty, unit: row.unit,
       mockups: pics.flatMap(p => { const url = urls.get(p.path); return url ? [{ name: p.name, url }] : [] }),
     },
     pics: all.length,
-    info: deliveryInfo(answers, row.qty, !!row.claim),
+    info: deliveryInfo(answers, row.qty, !!claim),
     done: row.phase === 'done',
+    claim,
   }
 }
 
@@ -69,6 +86,7 @@ export default function DeliveryNotePage({ jobId }: { jobId: string }) {
     : state.status === 'missing' ? <p role="alert" className="text-danger"><Tr th="ไม่พบงานนี้" /></p>
     : state.status === 'error' ? <p role="alert" className="text-danger"><Tr th="โหลดใบจัดส่งไม่สำเร็จ · {reason}" vars={{ reason: { th: state.message } }} /></p>
     : !state.data.done ? <p role="status" className="text-warn"><Tr th="งาน {no} ยังไม่เสร็จ · พิมพ์ใบจัดส่งได้เมื่อ QC + Packing กดเสร็จแล้ว" vars={{ no: state.data.job.no }} /></p>
+    : state.data.claim?.waiting.length ? <p role="status" className="text-warn"><Tr th="งานเคลม {no} ยังทำไม่ครบ รอ {jobs} · พิมพ์ใบจัดส่งได้เมื่อ QC + Packing กดเสร็จครบ" vars={{ no: state.data.claim.no, jobs: state.data.claim.waiting.join(' · ') }} /></p>
     : null
   if (message || state.status !== 'ready') return (
     <div className="mx-auto max-w-xl p-4 sm:p-6">
@@ -94,7 +112,7 @@ function useOnePageFit() {
   return { box, fit }
 }
 
-function NoteEditor({ job, info, pics }: Loaded) {
+function NoteEditor({ job, info, pics, claim }: Loaded) {
   const [to, setTo] = useState<Recipient>({ contact: info.contact, phone: info.phone, address: info.address })
   const [boxes, setBoxes] = useState('')
   const [note, setNote] = useState('')
@@ -110,6 +128,8 @@ function NoteEditor({ job, info, pics }: Loaded) {
       <Card>
         <CardHeader icon={IconTruck} title={<><Tr inline th="ใบจัดส่ง" /> · {job.no}</>} sub={`${job.customer} · ${info.method || t('ไม่ได้ระบุวิธีรับสินค้า')}`} />
         <div className="grid gap-3 px-5 pb-5">
+          {claim && claim.fine > 0 && <p role="status" className={warn}><Tr th="ไม่พบปัญหา {n} {unit} · คืนลูกค้าพร้อมกัน" vars={{ n: claim.fine, unit: { th: job.unit } }} /></p>}
+          {claim && claim.parts.length > 1 && <p role="status" className={warn}><Tr th="ใบนี้รวม {jobs} แล้ว · พิมพ์ครั้งเดียว" vars={{ jobs: claim.parts.join(' · ') }} /></p>}
           {missing.length > 0 && (
             <p role="status" className={warn}><Tr th="ใบยืนยันไม่มี {fields} · ใส่ด้านล่างก่อนพิมพ์ ถ้าเว้นว่างใบจะมีเส้นให้เขียนเอง" vars={{ fields: missing.map(th => ({ th })) }} /></p>
           )}
