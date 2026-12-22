@@ -123,7 +123,7 @@ export function ItemDialog({ item, kind: initialKind, busy, run, onClose }: {
   }
 
   return (
-    <Dialog title={item ? `แก้ไข ${itemLabel(item)}` : 'เพิ่มรายการสต็อก'} icon={IconPackage} onClose={onClose}>
+    <Dialog title={item ? `แก้ไข ${itemLabel(item)}` : 'เพิ่มรายการสต็อก'} icon={IconPackage} busy={busy} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         {!item && (
           <div role="group" aria-label="ชนิดของ" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -190,7 +190,7 @@ export function CountDialog({ item, busy, run, onClose }: { item: StockItem; bus
   }
 
   return (
-    <Dialog title="นับสต็อก" icon={IconClipboardCheck} onClose={onClose}>
+    <Dialog title="นับสต็อก" icon={IconClipboardCheck} busy={busy} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <p className="text-muted">ใส่ยอดที่นับได้จริง · ระบบจะตั้งยอดคงเหลือเป็นตัวเลขนี้</p>
@@ -265,7 +265,7 @@ export function ReceiveDialog({ item, suppliers, pricing, busy, run, onClose, on
 
   return (
     // ปิดกล่องระหว่างอัปโหลด/บันทึกไม่ได้ ไม่งั้นรับเข้าเกิดขึ้นหลังปิด แล้วกดซ้ำได้ของเข้า 2 รอบ
-    <Dialog title="รับของเข้า" icon={IconTruck} onClose={() => { if (!busy && !uploading) onClose() }}>
+    <Dialog title="รับของเข้า" icon={IconTruck} busy={busy || uploading} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <Field label={`จำนวนที่รับ (${unit})`} hint={paper && item.roll_m ? `${packSizeText(item)}${meters !== null ? ` · รวม ${fmtQty(meters)} ${unitOf(item.kind)}` : ''}` : undefined}>
@@ -375,7 +375,7 @@ export function IssueDialog({ item, busy, run, onClose }: { item: StockItem; bus
   }
 
   return (
-    <Dialog title="เบิกของ" icon={IconIssue} onClose={onClose}>
+    <Dialog title="เบิกของ" icon={IconIssue} busy={busy} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <Field label={`จำนวนที่เบิก (${unit})`} hint={after !== null && after >= 0 ? `เหลือหลังเบิก ${fmtQty(after)} ${unit}` : packSizeText(item) ?? undefined}>
@@ -430,7 +430,7 @@ export function OpenPackDialog({ item, busy, run, onClose }: { item: StockItem; 
   }
 
   return (
-    <Dialog title={pack.label} icon={IconPackage} onClose={onClose}>
+    <Dialog title={pack.label} icon={IconPackage} busy={busy} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <div className="rounded-xl bg-brand-soft px-3 py-3">
@@ -456,7 +456,7 @@ export function VoidDialog({ move, item, busy, run, onClose }: { move: StockMove
     if (await run('void_stock_move', { p_move: move.id, p_reason: reason }, 'ยกเลิกรายการแล้ว · ยอดคงเหลือกลับคืน', setProblem)) onClose()
   }
   return (
-    <Dialog title="ยกเลิกรายการ" icon={IconCircleX} onClose={onClose}>
+    <Dialog title="ยกเลิกรายการ" icon={IconCircleX} busy={busy} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <p className="rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn">
           ยกเลิก{MOVE_NAME[move.type].label} {item ? itemLabel(item) : ''} · ยอดคงเหลือจะเปลี่ยน {signedQty(-move.qty)} {unit}
@@ -493,7 +493,7 @@ export function ReturnDialog({ move, item, job, left, busy, run, onClose }: {
   }
 
   return (
-    <Dialog title="คืนของเข้าสต็อก" icon={IconReturn} onClose={onClose}>
+    <Dialog title="คืนของเข้าสต็อก" icon={IconReturn} busy={busy} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <p className="text-muted">

@@ -273,7 +273,7 @@ function NoteBox({ job: j, station, busy, run }: { job: Job; station: StationCod
   }
   const text = note.trim()
   return (
-    <div className="grid gap-2 rounded-xl bg-paper p-3">
+    <div data-unsaved={!!text || undefined} className="grid gap-2 rounded-xl bg-paper p-3">
       <label className="grid gap-1 font-medium"><Tr th="คอมเมนต์ (ไม่บังคับ · งานยังทำต่อ)" />
         <textarea rows={2} maxLength={500} disabled={busy} value={note} onChange={e => setNote(e.target.value)} placeholder={t('เช่น สีเพี้ยนเล็กน้อย · ผ้ามีรอยบางตัว · แจ้งแอดมินแล้ว')}
           className="w-full rounded-xl border border-line px-3 py-2 text-base" />
@@ -316,7 +316,7 @@ function WorkingActions({ job: j, station, busy, run, onOpen }: { job: Job; stat
       ? [['report_sewing_issue', { p_reason: reason.trim(), p_pause: true }]]
       : [['open_issue', { p_reason: reason.trim() }]]
     return (
-      <div className="grid gap-2 rounded-xl bg-danger-soft p-3">
+      <div data-unsaved={!!reason.trim() || undefined} className="grid gap-2 rounded-xl bg-danger-soft p-3">
         <label className="grid gap-1 font-semibold text-danger"><Tr th="สาเหตุที่พัก (ต้องกรอก)" />
           <input value={reason} onChange={e => setReason(e.target.value)} className={fieldClass} placeholder={t('เช่น ผ้าไม่พอ ใบมีดทื่อ')} />
         </label>
@@ -344,7 +344,7 @@ function WorkingActions({ job: j, station, busy, run, onOpen }: { job: Job; stat
   const finishFn = station === 'sew' ? 'finish_sewing' : 'finish_station'
   const photoWait = photoBlock(j.photos)
   return mode === 'finish' ? (
-    <div className="grid gap-2 rounded-xl bg-paper p-3">
+    <div data-unsaved={!!note.trim() || undefined} className="grid gap-2 rounded-xl bg-paper p-3">
       <p className="font-semibold"><Tr th="ยืนยัน {no} {station}เสร็จทั้งก้อน? งานจะส่งต่อสถานีถัดไป" vars={{ no: j.no, station: { th: name } }} /></p>
       {station === 'qc_pack' && (
         <label className="grid gap-1 font-medium"><Tr th="หมายเหตุ (ไม่บังคับ)" />

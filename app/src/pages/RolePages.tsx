@@ -139,7 +139,7 @@ export function ReportIssueView({ jobs, now, stations, call, onOpen }: {
               {list.map(j => (
                 <JobRow key={j.id} job={j} now={now} onOpen={onOpen}>
                   {open === j.id ? (
-                    <div className="grid gap-2 rounded-xl bg-danger-soft p-3">
+                    <div data-unsaved={!!reason.trim() || undefined} className="grid gap-2 rounded-xl bg-danger-soft p-3">
                       <label className="grid gap-1 font-semibold text-danger"><Tr th="ปัญหาคืออะไร (ต้องกรอก)" />
                         <input value={reason} onChange={e => setReason(e.target.value)} className={fieldClass} placeholder={t('เช่น ผ้าไม่พอ เครื่องเสีย สีเพี้ยน')} />
                       </label>
@@ -151,7 +151,7 @@ export function ReportIssueView({ jobs, now, stations, call, onOpen }: {
                       </div>
                     </div>
                   ) : (
-                    <button type="button" className={dangerBtn} disabled={open !== null} onClick={() => { setOpen(j.id); setReason('') }}><IconFlag className="size-5 shrink-0" /><Tr th="รายงานปัญหา" /></button>
+                    <button type="button" className={dangerBtn} disabled={list.some(x => x.id === open)} onClick={() => { setOpen(j.id); setReason('') }}><IconFlag className="size-5 shrink-0" /><Tr th="รายงานปัญหา" /></button>
                   )}
                 </JobRow>
               ))}

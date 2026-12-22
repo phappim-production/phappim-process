@@ -482,7 +482,7 @@ function TakeDialog({ order, products, today, onClose, onDone }: {
       .then(async ok => { if (ok) await onDone(picked) })
   }
   return (
-    <Dialog title={`รับงาน ${order.doc_no}`} icon={IconPlay} wide onClose={() => { if (!busy) onClose() }}>
+    <Dialog title={`รับงาน ${order.doc_no}`} icon={IconPlay} wide busy={busy} onClose={onClose}>
       <div className="mt-3 grid gap-4">
         <p>ระบบบันทึกชื่อคุณเป็นผู้รับงาน · งานที่ติ๊กจะต่อท้ายคิว <b>ขึ้นตัวอย่าง</b> ทันที (ไม่ผ่านรอผลิต) และเดินสถานีตามเส้นทางที่เลือก</p>
         <ul className="grid gap-3">
@@ -560,7 +560,7 @@ function FinishDialog({ order, onClose, onDone }: { order: DevelopOrder; onClose
     }).then(async ok => { if (ok) await onDone() })
   }
   return (
-    <Dialog title={`บันทึกผล ${order.doc_no}`} icon={IconCheck} wide onClose={() => { if (!busy) onClose() }}>
+    <Dialog title={`บันทึกผล ${order.doc_no}`} icon={IconCheck} wide busy={busy} onClose={onClose}>
       <div className="mt-3 grid gap-4">
         <div className="grid gap-2">
           <span className="font-semibold">ผล</span>
@@ -599,7 +599,7 @@ function CancelDialog({ order, onClose, onDone }: { order: DevelopOrder; onClose
   const { busy, error, setError, run } = useRun()
   const [reason, setReason] = useState('')
   return (
-    <Dialog title={`ยกเลิกใบ ${order.doc_no}`} icon={IconX} onClose={() => { if (!busy) onClose() }}>
+    <Dialog title={`ยกเลิกใบ ${order.doc_no}`} icon={IconX} busy={busy} onClose={onClose}>
       <div className="mt-3 grid gap-3">
         <label className="grid gap-2">
           <span className="font-semibold">เหตุผลที่ยกเลิก <span className="text-danger">(ต้องกรอก)</span></span>

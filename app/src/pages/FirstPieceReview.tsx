@@ -94,7 +94,7 @@ function ReviewDialog({ item, gone, call, onOpen, onClose }: { item: Pending; go
   }
 
   return (
-    <Dialog title={`ชิ้นแรก ${j.no}`} icon={IconCamera} onClose={onClose} wide>
+    <Dialog title={`ชิ้นแรก ${j.no}`} icon={IconCamera} busy={busy} onClose={onClose} wide>
       <p className="mt-1 text-muted">{j.customer} · {j.station ? STATION_NAME[j.station] : ''} · {j.product} {qtyText(j)}</p>
       <div className="mt-3">
         {loaded.status === 'loading' && <p role="status" className="grid aspect-[4/5] max-h-[48vh] place-items-center rounded-2xl bg-paper text-muted">กำลังโหลดรูป…</p>}
@@ -103,7 +103,7 @@ function ReviewDialog({ item, gone, call, onOpen, onClose }: { item: Pending; go
         {!j.mockupUrl && <p className="mt-2 flex items-center gap-2 text-sm text-muted"><IconImage className="size-4" />งานนี้ยังไม่มีม็อคอัพ · เทียบกับสเปกในรายละเอียดงานแทน</p>}
       </div>
       {loaded.status === 'ready' && loaded.note && <p className="mt-3 rounded-xl bg-paper px-3 py-2">หน้างานบอก: {loaded.note}</p>}
-      <button type="button" className="mt-2 min-h-12 font-semibold text-brand" onClick={() => { onOpen(j.id); onClose() }}>ดูสเปกและรายละเอียดงาน</button>
+      <button type="button" disabled={busy} className="mt-2 min-h-12 font-semibold text-brand disabled:opacity-60" onClick={() => { onOpen(j.id); onClose() }}>ดูสเปกและรายละเอียดงาน</button>
 
       <div className="sticky -bottom-5 -mx-5 -mb-5 mt-2 grid gap-2 border-t border-line bg-card px-5 pt-3 pb-5">
       {gone ? (

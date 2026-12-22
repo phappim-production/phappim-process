@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Card } from '../../components/ui'
+import { useUnsaved } from '../../components/unsaved'
 import { DateInput } from '../../components/DateTimeInput'
 import { primaryBtn } from '../../components/Dialog'
 import { ROUTES, STATION_NAME, type StationCode } from '../../proto/model'
@@ -27,6 +28,7 @@ export function DecideForm({ claim: c, now, onDone }: { claim: Claim; now: Date;
   const [request] = useState(requestSlot)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const unsaved = useUnsaved()
   const problem = decideProblem({ decision, station, promisedOn, reason }, c, today)
   const defective = (c.defective ?? 0).toLocaleString('th-TH')
   const fine = Math.max(0, (c.received ?? 0) - (c.defective ?? 0))
@@ -49,7 +51,7 @@ export function DecideForm({ claim: c, now, onDone }: { claim: Claim; now: Date;
   }
 
   return (
-    <Card className="grid gap-4 p-4 sm:p-5">
+    <Card {...unsaved} className="grid gap-4 p-4 sm:p-5">
       <h2 className="text-lg font-bold">{changing ? 'เปลี่ยนเป็นรับเคลม' : c.defective ? `จะทำอย่างไรกับ ${defective} ${c.unit}นี้` : 'QC ไม่พบของเสีย'}</h2>
       <div className="grid gap-2">
         {CHOICES.filter(([code]) => !changing || code !== 'reject').map(([code, title, sub]) => (

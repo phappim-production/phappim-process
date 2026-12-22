@@ -126,6 +126,7 @@ async function callRpc(env, fetcher, token, fn, args) {
   if (res.status === 401 || /JWT/i.test(body?.message ?? '')) {
     return { ok: false, status: 401, error: 'หมดเวลาล็อกอิน ให้ออกจากระบบแล้วล็อกอินใหม่' }
   }
+  if (res.status === 429 || res.status >= 500) return { ok: false, status: 503, error: 'ฐานข้อมูลไม่ว่างชั่วคราว รอสักครู่แล้วลองอีกครั้ง' }
   const forbidden = body?.code === '42501'
   return { ok: false, status: forbidden ? 403 : 400, error: body?.message || 'ฐานข้อมูลปฏิเสธคำขอนี้' }
 }

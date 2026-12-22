@@ -2402,3 +2402,19 @@ test('ฟอร์มใบยืนยัน: เหรียญอะคริ
   assert.equal(api.state.p.medal.material, 'อะคริลิค หนา 0.5 ซม. (พิมพ์ UV)')
   assert.equal(api.totalQty(), 10)
 })
+
+test('ฟอร์มใบยืนยัน: แก้แค่ชื่อหัวข้อขนาดหรือชื่อไซซ์ ก็นับเป็นช่องที่แก้', () => {
+  const { api, s, v } = filled('tshirt')
+  Object.assign(v, { size_sets: ['ไซซ์ผู้ใหญ่'], size_chart: 'กำหนดขนาดเอง (ตามตารางด้านล่าง)', measure_cols: [{ id: 'm1', label: 'ต้นแขน' }], measure_rows: [{ size: 'M', chest: '42', m1: '16' }] })
+  s.job_no = s.h.doc_no
+  s.job_base = api.jobSnapshot()
+  assert.deepEqual(api.changedLabels(), [])
+  v.measure_cols[0].label = 'ปลายแขน'
+  assert.deepEqual(api.changedLabels(), ['ขนาดสำเร็จแต่ละไซซ์'])
+  v.measure_cols[0].label = 'ต้นแขน'
+  v.size_names = { M: 'M' }
+  assert.deepEqual(api.changedLabels(), [], 'ชื่อเดิม = ไม่ได้แก้')
+  v.size_names = { M: 'กลาง' }
+  const label = api.allFields().find(f => f.id === 'size_sets').label.replace(/ \(.*\)$/, '')
+  assert.ok(api.changedLabels().includes(label), api.changedLabels().join())
+})

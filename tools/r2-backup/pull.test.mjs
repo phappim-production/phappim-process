@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { canonicalQuery, contentProblem, makeClient, parseList, pullAll, safeLocalPath, signRequest } from './pull.mjs'
 
 const AWS_EXAMPLE = {
@@ -137,4 +139,18 @@ test('กุญแจผิด → หยุดพร้อมข้อควา
   const { fetcher } = fakeR2({})
   const client = makeClient({ endpoint: 'https://acc.r2.cloudflarestorage.com', bucket: 'pp142-files', accessKeyId: 'WRONG', secretAccessKey: 'SECRET', fetcher })
   await assert.rejects(pullAll({ client, dest: await tempDir() }), /R2 ตอบ 403 AccessDenied/)
+})
+
+test('ล้มทั้งรอบ (ต่อ R2 ไม่ได้ / ไม่มีกุญแจ) ยังจด last-run.txt ว่าไม่สำเร็จ', async () => {
+  const run = (dest, extra) => {
+    const env = { ...process.env, ...extra }
+    for (const name of ['R2_ACCOUNT_ID', 'R2_ENDPOINT', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY']) if (!(name in extra)) delete env[name]
+    return spawnSync(process.execPath, [fileURLToPath(new URL('./pull.mjs', import.meta.url)), '--to', dest, '--env', join(dest, 'none.env')], { env, encoding: 'utf8' })
+  }
+  const offline = join(await tempDir(), 'r2')
+  assert.equal(run(offline, { R2_ENDPOINT: 'http://127.0.0.1:9', R2_ACCESS_KEY_ID: 'KEY', R2_SECRET_ACCESS_KEY: 'SECRET' }).status, 1)
+  assert.match(await readFile(join(offline, 'last-run.txt'), 'utf8'), /^\d{4}-[^\t]+\tล้มทั้งรอบ\t[^\n]+\n$/)
+  const noKey = join(await tempDir(), 'r2')
+  assert.equal(run(noKey, {}).status, 2)
+  assert.match(await readFile(join(noKey, 'last-run.txt'), 'utf8'), /ล้มทั้งรอบ\tไม่พบค่า R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY\n$/)
 })

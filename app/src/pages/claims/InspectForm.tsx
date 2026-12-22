@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useUnsaved } from '../../components/unsaved'
 import { Card } from '../../components/ui'
 import { fieldClass, primaryBtn } from '../../components/Dialog'
 import { ROUTES, STATION_NAME, type StationCode } from '../../proto/model'
@@ -23,6 +24,7 @@ export function InspectForm({ claim: c, photos, onDone }: { claim: Claim; photos
   const [request] = useState(requestSlot)
   const [busy, setBusy] = useState<'photos' | 'save' | null>(null)
   const [error, setError] = useState<Word | null>(null)
+  const unsaved = useUnsaved()
   const problem = inspectProblem({ received, defective, advice, station, finding }, c)
   const top = none ? c.qty : received
   const fine = Math.max(0, received - defective)
@@ -54,7 +56,7 @@ export function InspectForm({ claim: c, photos, onDone }: { claim: Claim; photos
   }
 
   return (
-    <div className="grid gap-4">
+    <div {...unsaved} className="grid gap-4">
       <div className="grid items-start gap-4 md:grid-cols-2">
         <Card className="grid gap-3 p-4 sm:p-5">
           <h2 className="text-lg font-bold"><Tr inline th="นับและตรวจ" /></h2>

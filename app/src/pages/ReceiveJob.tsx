@@ -216,12 +216,15 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
     </Dialog>
   )
   return (
-    <Dialog title="รับงานเข้าโรงงาน" icon={IconInbox} onClose={onClose} wider>
+    <Dialog title="รับงานเข้าโรงงาน" icon={IconInbox} busy={!!saving} onClose={onClose} wider>
       <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-4">
         <Step n={1} title="เลือกใบยืนยัน" done={fromForm} note={fromForm || noDrafts ? undefined : 'หรือกรอกเองในข้อ 2'}>
           {noDrafts && <p role={draftsFailed ? 'alert' : undefined} className={draftsFailed ? 'font-medium text-danger' : 'text-muted'}>{draftsFailed ? 'โหลดรายการใบยืนยันไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่' : 'ยังไม่มีใบที่บันทึกเข้าระบบ · เลือกวิธีรับงาน'}</p>}
           {!noDrafts && <label className={label}><span className="sr-only">ใบยืนยันที่บันทึกเข้าระบบแล้ว</span>
-            <select value={picked} onChange={e => pickDraft(drafts?.find(r => r.id === e.target.value))} className={fieldClass} disabled={!drafts}>
+            <select value={picked} onChange={e => {
+              pickDraft(drafts?.find(r => r.id === e.target.value))
+              if (!e.target.value) { setDraft(EMPTY); setJsonNote(null); setError('') }
+            }} className={fieldClass} disabled={!drafts}>
               <option value="">{!drafts ? 'กำลังโหลดใบยืนยัน…' : drafts.length ? `เลือกใบยืนยัน (${drafts.length} ใบรอรับเข้า)` : 'ยังไม่มีใบที่บันทึกเข้าระบบ'}</option>
               {drafts?.map(d => <option key={d.id} value={d.id}>{draftLabel(d)}</option>)}
             </select>
@@ -350,7 +353,7 @@ export function ReceiveJob({ onClose, onDone, now, floor, draftId }: {
             </div>
           )}
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
-            <button type="button" className={secondaryBtn} onClick={onClose}>ยกเลิก</button>
+            <button type="button" className={secondaryBtn} disabled={!!saving} onClick={onClose}>ยกเลิก</button>
             <button type="button" className={primaryBtn} disabled={missing.length > 0 || !!saving} onClick={() => void submit()}
               aria-describedby={missing.length ? 'receive-missing' : undefined}>{saving ?? 'รับงาน'}</button>
           </div>

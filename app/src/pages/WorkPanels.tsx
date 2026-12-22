@@ -332,12 +332,12 @@ function MachineBoard({ jobs, machines, bookings = [], needs = {}, now, onOpen, 
         <ReportDialog machine={reporting} job={reporting.jobId ? byJob.get(reporting.jobId) : undefined} now={now} etaRequired={!!onEta}
           pauses={pausesJob(reporting, machines, reporting.jobId ? byJob.get(reporting.jobId) : undefined, needs)}
           onCancel={() => setReporting(null)}
-          onSubmit={async (status, note, eta) => { if (await change(reporting, status, note, eta)) setReporting(null) }} />
+          onSubmit={async (status, note, eta) => { if (await change(reporting, status, note, eta)) setReporting(cur => cur === reporting ? null : cur) }} />
       )}
       {etaFor && (
         <Modal title={`กำหนดเวลาซ่อม ${etaFor.code}`} tone="warn" onClose={() => setEtaFor(null)}>
           <EtaForm now={now} initial={etaFor.repairEta} submitLabel={etaFor.repairEta ? 'บันทึกเวลาใหม่' : 'บันทึกเวลาซ่อม'}
-            onCancel={() => setEtaFor(null)} onSubmit={async eta => { if (await setEta(etaFor, eta)) setEtaFor(null) }} />
+            onCancel={() => setEtaFor(null)} onSubmit={async eta => { if (await setEta(etaFor, eta)) setEtaFor(cur => cur === etaFor ? null : cur) }} />
         </Modal>
       )}
     </Card>

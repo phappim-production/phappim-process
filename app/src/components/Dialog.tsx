@@ -1,10 +1,12 @@
-import { useEffect, useId, type ComponentType, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, type ComponentType, type ReactNode } from 'react'
 import { IconX } from './icons'
 
-export function Dialog({ title, icon: Icon, onClose, children, wide, wider }: {
+export function Dialog({ title, icon: Icon, onClose: onCloseAsked, busy, children, wide, wider }: {
   title: string; icon?: ComponentType<{ className?: string }>; onClose: () => void; children: ReactNode; wide?: boolean; wider?: boolean
+  busy?: boolean // กำลังบันทึก: ปิดไม่ได้ ไม่อย่างนั้นบันทึกไม่ผ่านแล้วไม่มีใครเห็น
 }) {
   const id = useId()
+  const onClose = useCallback(() => { if (!busy) onCloseAsked() }, [busy, onCloseAsked])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
@@ -18,7 +20,7 @@ export function Dialog({ title, icon: Icon, onClose, children, wide, wider }: {
           <h3 id={id} className="flex min-w-0 items-center gap-2 text-xl font-bold text-brand">
             {Icon && <Icon className="size-6 shrink-0" />}{title}
           </h3>
-          <button type="button" onClick={onClose} aria-label="ปิด" className="ml-auto grid size-12 shrink-0 place-items-center rounded-full hover:bg-paper">
+          <button type="button" onClick={onClose} disabled={busy} aria-label="ปิด" className="ml-auto grid size-12 shrink-0 place-items-center rounded-full hover:bg-paper disabled:opacity-50">
             <IconX className="size-4" />
           </button>
         </div>

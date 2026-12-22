@@ -11,7 +11,7 @@ const num = (v: string) => {
   return Number.isFinite(n) ? n : null
 }
 
-export function StandardEditor({ row, canEdit, onSaved }: { row: StandardRow; canEdit: boolean; onSaved: () => void }) {
+export function StandardEditor({ row, canEdit, onSaved }: { row: StandardRow; canEdit: boolean; onSaved: (saved: StandardRow) => void }) {
   const [std, setStd] = useState<Standard>(row.data)
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -30,11 +30,11 @@ export function StandardEditor({ row, canEdit, onSaved }: { row: StandardRow; ca
     if (!r.ok) { setMsg({ ok: false, text: r.reason }); return }
     setDirty(false)
     setMsg({ ok: true, text: 'บันทึกมาตรฐานโรงงานแล้ว ผังที่สร้างใหม่จะใช้ค่านี้' })
-    onSaved()
+    onSaved({ data: std, version: r.data, saved: true, updatedAt: new Date().toISOString() })
   }
 
   return (
-    <div className="grid gap-4">
+    <fieldset disabled={busy} data-unsaved={dirty || undefined} className="grid min-w-0 gap-4">
       {!row.saved && <p className="rounded-xl bg-warn-soft px-4 py-3 text-warn">ยังไม่เคยบันทึกมาตรฐานโรงงาน ตอนนี้ใช้ค่าเริ่มต้น (รอบอก/ความยาวจากตารางไซซ์ภาพพิมพ์ 142 · กฎวางตามแนวปฏิบัติสากล) ตรวจแล้วกดบันทึก</p>}
       {!canEdit && <p className="rounded-xl bg-paper px-4 py-3 text-muted">ดูได้อย่างเดียว · เจ้าของระบบและแอดมินเป็นผู้แก้มาตรฐาน</p>}
       <div className="grid gap-4 xl:grid-cols-2">
@@ -142,6 +142,6 @@ export function StandardEditor({ row, canEdit, onSaved }: { row: StandardRow; ca
           {!dirty && row.saved && <p className="w-full text-sm text-muted">ปุ่มบันทึกจะกดได้เมื่อมีการแก้ไข</p>}
         </Card>
       )}
-    </div>
+    </fieldset>
   )
 }

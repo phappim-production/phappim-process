@@ -26,7 +26,7 @@ export function ReturnForm({ claim: c, onDone }: { claim: Claim; onDone: (text: 
     onDone(`ส่งคืน ${c.no} แล้ว · ปิดงานเคลมแล้ว`)
   }
   return (
-    <Card className="grid gap-3 p-4 sm:p-5">
+    <Card data-unsaved={!!note.trim() || undefined} className="grid gap-3 p-4 sm:p-5">
       <h2 className="text-lg font-bold">ส่งคืนลูกค้า</h2>
       <dl>
         {c.decision !== 'reject' && <Fact label={c.decision === 'fix' ? 'แก้เสร็จ QC ผ่าน' : 'ผลิตใหม่ QC ผ่าน'}>{qty(n.made)}</Fact>}
@@ -60,7 +60,7 @@ function ReasonPanel({ open: openLabel, hint, placeholder, confirm, tone = 'plai
     if (failed) setError(failed)
   }
   return (
-    <Card className={`grid gap-3 p-4 sm:p-5 ${tone === 'danger' ? 'border-danger/40' : ''}`}>
+    <Card data-unsaved className={`grid gap-3 p-4 sm:p-5 ${tone === 'danger' ? 'border-danger/40' : ''}`}>
       <p className="font-semibold">{hint}</p>
       <fieldset disabled={busy} className="grid gap-3">{children}</fieldset>
       <label className="grid gap-1 font-semibold">เหตุผล

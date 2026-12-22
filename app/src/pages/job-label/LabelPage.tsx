@@ -302,7 +302,7 @@ export default function LabelPage({ jobId }: { jobId: string }) {
       <img className="job-sticker" data-size={size} src={picture.url} alt={`สติกเกอร์งาน ${job.confirmation_no} · ${job.customer_name} · ${split ? `${pack} ${picked + 1}/${boxes.length} · ${boxes[picked]} ${job.unit}` : labelQty(job)}`} />
     )
   return (
-    <div className="mx-auto grid max-w-[680px] grid-cols-[minmax(0,1fr)] gap-3 p-4 sm:p-6">
+    <div data-unsaved={split || undefined} className="mx-auto grid max-w-[680px] grid-cols-[minmax(0,1fr)] gap-3 p-4 sm:p-6">
       <ViewSwitch label={t('ขนาดใบปะงาน')} value={size} onChange={pickSize}
         options={[['a5', 'A5'], ['sticker', t('50 × 70 มม.')], ['large', t('95 × 145 มม.')]]} />
       <p className="text-muted"><Tr th={SIZE_NOTE[size]} /></p>
