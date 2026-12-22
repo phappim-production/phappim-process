@@ -83,7 +83,7 @@ export function PatternEditor({ source, pattern, products, takenNames, onCancel,
   }
 
   return (
-    <div className="grid gap-3">
+    <div data-unsaved className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-xl font-bold">{importing ? 'นำเข้าแพทเทิร์น' : `แก้แพทเทิร์น · ${pattern?.name}`}</h1>
         <button type="button" className={secondaryBtn} onClick={onCancel} disabled={busy}>ยกเลิก</button>

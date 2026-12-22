@@ -4,6 +4,7 @@ import { boardFromOps, pageLabel, type Board, type PatternData, type PdfOpCodes 
 import { jobSizeQty, normalizePatternData, type CutQty, type PatternRow } from '../proto/cutOrder'
 import type { Fabric } from '../proto/patternImport'
 import { rpc, type RpcResult } from './useFactoryData'
+import type { RequestSlot } from './requestId'
 import { thaiError } from './live'
 import { isClaimNo } from './claims'
 
@@ -69,8 +70,9 @@ export async function loadCutOrderPage(jobId: string): Promise<{ job: CutJob | n
   }
 }
 
-export function issueCutOrder(jobId: string, pattern: PatternRow, qty: CutQty, fabrics: Partial<Record<Fabric, string>>, note: string): Promise<RpcResult<number>> {
-  return rpc<number>('issue_cut_order', { p_job: jobId, p_pattern: pattern.id, p_pattern_version: pattern.version, p_qty: qty, p_fabrics: fabrics, p_note: note.trim() || null })
+export function issueCutOrder(jobId: string, pattern: PatternRow, qty: CutQty, fabrics: Partial<Record<Fabric, string>>, note: string, request: RequestSlot): Promise<RpcResult<number>> {
+  const args = { p_job: jobId, p_pattern: pattern.id, p_pattern_version: pattern.version, p_qty: qty, p_fabrics: fabrics, p_note: note.trim() || null }
+  return rpc<number>('issue_cut_order', { ...args, p_request: request.idFor(JSON.stringify(args)) })
 }
 
 export type PatternFile = { boards: Board[]; thumbs: string[] }

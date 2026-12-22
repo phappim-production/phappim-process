@@ -12,7 +12,7 @@ function setup({ start = Date.UTC(2026, 10, 21, 2) } = {}) {
     SUPABASE_ANON_KEY: 'anon', RECORD_SECRET: 'record-secret-0123456789abcdef0123456789', LINK_SECRET: 'link-secret-0123456789abcdef0123456789',
   }
   const users = { admin: { role: 'admin', active: true }, qc: { role: 'qc', active: true }, off: { role: 'admin', active: false }, sup: { role: 'supervisor', active: true } }
-  const db = { records: new Map(), referenced: new Set(), calls: [], down: false, expired: new Set() }
+  const db = { records: new Map(), referenced: new Set(), calls: [], down: false, busy: null, expired: new Set() }
   let clock = start
   const fetcher = async (url, init) => {
     if (db.down) throw new TypeError('fetch failed')
@@ -21,6 +21,7 @@ function setup({ start = Date.UTC(2026, 10, 21, 2) } = {}) {
     const args = JSON.parse(init.body)
     db.calls.push(fn)
     const reply = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status })
+    if (db.busy) return new Response(db.busy.body, { status: db.busy.status })
     if (db.expired.has(token)) return reply(401, { code: 'PGRST301', message: 'JWT expired' })
     const user = users[token]
     if (!user?.active) return reply(400, { code: '42501', message: 'บัญชีนี้ถูกปิดหรือยังไม่ได้ล็อกอิน ให้ล็อกอินใหม่หรือแจ้งเจ้าของระบบ' })
@@ -147,6 +148,23 @@ test('ไฟล์อยู่ในที่เก็บแล้วแต่�
   assert.equal(retry.status, 200)
   assert.equal(db.records.size, 1)
   assert.equal(env.FILES.puts.length, 1)
+})
+
+test('ฐานข้อมูลไม่ว่างชั่วคราว ตอบ 503 ให้หน้าเว็บส่งซ้ำเอง ไม่ใช่ 400', async () => {
+  const { put, sign, env, db } = setup()
+  const bytes = fileBytes('image/jpeg', 300)
+  for (const [status, body] of [[429, '{"message":"rate limit"}'], [500, '{"message":"x"}'], [503, '<html>'], [504, '{"code":"57014","message":"canceling statement due to statement timeout"}']]) {
+    db.busy = { status, body }
+    const res = await put('mockups', JPG, bytes, { type: 'image/jpeg' })
+    assert.equal(res.status, 503, String(status))
+    assert.match((await res.json()).error, /ลองอีกครั้ง/)
+    assert.equal((await sign('mockups', [JPG])).status, 503)
+  }
+  assert.equal(env.FILES.store.size, 0)
+  db.busy = { status: 400, body: '{"code":"23514","message":"ไฟล์ไม่ถูกต้อง"}' }
+  assert.equal((await put('mockups', JPG, bytes, { type: 'image/jpeg' })).status, 400)
+  db.busy = null
+  assert.equal((await put('mockups', JPG, bytes, { type: 'image/jpeg' })).status, 200)
 })
 
 test('ไม่มีโทเคน / โทเคนหมดอายุ / บัญชีปิด / บทบาทไม่มีสิทธิ์ อัปโหลดไม่ได้', async () => {

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useEffect, useRef, useState } from 'react'
+import { useUnsaved } from '../../components/unsaved'
 import { createPortal } from 'react-dom'
 import { Card, CardHeader } from '../../components/ui'
 import { fieldClass, primaryBtn } from '../../components/Dialog'
@@ -118,13 +119,14 @@ function NoteEditor({ job, info, pics, claim }: Loaded) {
   const [note, setNote] = useState('')
   const t = useT()
   const { box, fit } = useOnePageFit()
+  const unsaved = useUnsaved()
   const missing = missingRecipient(to, info.method)
   const sheet: SheetData = { job, info, to, extra: { boxes, note } }
   const set = (key: keyof Recipient) => (e: { target: { value: string } }) => setTo(prev => ({ ...prev, [key]: e.target.value }))
   const warn = 'rounded-xl bg-warn-soft px-3 py-2 font-medium text-warn'
 
   return (
-    <div className="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:p-6">
+    <div {...unsaved} className="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:p-6">
       <Card>
         <CardHeader icon={IconTruck} title={<><Tr inline th="ใบจัดส่ง" /> · {job.no}</>} sub={`${job.customer} · ${info.method || t('ไม่ได้ระบุวิธีรับสินค้า')}`} />
         <div className="grid gap-3 px-5 pb-5">

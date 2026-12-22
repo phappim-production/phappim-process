@@ -10,6 +10,8 @@ import { printWhenFontsReady } from '../../lib/printFonts'
 import { isJobId } from '../../data/useFactoryData'
 import { thaiError } from '../../data/live'
 import { staffNames } from '../../data/lookups'
+import { requestSlot } from '../../data/requestId'
+import { useUnsaved } from '../../components/unsaved'
 import { issueCutOrder, loadCutOrderPage, loadPatterns, type CutJob, type CutOrder } from '../../data/patterns'
 import { cleanQty, patternSizes, qtyFromJob, qtyTotal, sizeRange, sortForJob, usedFabrics, type PatternRow } from '../../proto/cutOrder'
 import { FABRIC_LABEL, type Fabric } from '../../proto/patternImport'
@@ -176,6 +178,8 @@ function IssueForm({ job, patterns, nextSeq, onCancel, onDone }: {
   const sending = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [openedAt] = useState(() => new Date().toISOString())
+  const [request] = useState(requestSlot)
+  const unsaved = useUnsaved()
 
   if (!sorted.length) {
     return (
@@ -201,7 +205,7 @@ function IssueForm({ job, patterns, nextSeq, onCancel, onDone }: {
     sending.current = true
     setBusy(true)
     setError(null)
-    const res = await issueCutOrder(job.id, pattern, qty, Object.fromEntries(Object.entries(fabrics).filter(([, v]) => v?.trim())), note)
+    const res = await issueCutOrder(job.id, pattern, qty, Object.fromEntries(Object.entries(fabrics).filter(([, v]) => v?.trim())), note, request)
     // ออกสำเร็จแล้วคงปุ่มไว้จนหน้าโหลดใบใหม่ ไม่ให้กดซ้ำได้ใบที่ 2
     if (res.ok) { onDone(res.data); return }
     sending.current = false
@@ -210,7 +214,7 @@ function IssueForm({ job, patterns, nextSeq, onCancel, onDone }: {
   }
 
   return (
-    <div className="grid gap-3">
+    <div {...unsaved} className="grid gap-3">
       <Card className="grid gap-4 p-4 sm:p-5">
         <h2 className="text-lg font-bold">ออกใบสั่งตัด ฉบับที่ {nextSeq}</h2>
         <label className="grid gap-1">

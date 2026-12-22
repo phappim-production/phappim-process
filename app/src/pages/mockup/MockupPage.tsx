@@ -407,7 +407,7 @@ function SheetWork({ data, sheet, approved, role, reload }: {
   const submitIssues = submitProblems(draft)
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+    <div data-unsaved={(editable && dirty) || !!upload.file || undefined} className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <Card className="flex flex-wrap items-center gap-2 p-3">
         <Pill tone={SHEET_STATUS[sheet.status].tone} dot>ฉบับ {sheet.rev} · {SHEET_STATUS[sheet.status].text}</Pill>
         {dirty && <Pill tone="warn">ยังไม่ได้บันทึก</Pill>}

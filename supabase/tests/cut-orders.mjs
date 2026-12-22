@@ -106,6 +106,18 @@ export async function cutOrderTests({ db, ok }) {
     const seq2 = await pass('ออกใบสั่งตัดใหม่', U.prod, issue(job, pid, 3, { M: 10 }))
     ok('ใบใหม่เป็นฉบับ 2 และฉบับเดิมยังอยู่', seq2 === 2 && (await one(`select count(*)::int n from public.job_cut_orders where job_id = $1`, [job])).n === 2)
 
+    const retry = '00000000-0000-4000-8000-00000000c7a1'
+    const again = (uid, qty, req) => call(uid, `public.issue_cut_order(p_job => '${job2}', p_pattern => '${pid}', p_pattern_version => 3, p_qty => ${lit(qty)}, p_fabrics => '{}'::jsonb, p_request => '${req}')`)
+    const job2 = await receive('SC-CUT-RETRY')
+    const first = await again(U.prod, { M: 7 }, retry)
+    const second = await again(U.prod, { M: 7 }, retry)
+    const rows2 = async () => (await one(`select count(*)::int n, (select count(*)::int from public.events where job_id = $1 and type = 'cut_order_issued') e from public.job_cut_orders where job_id = $1`, [job2]))
+    ok('ส่งซ้ำด้วยรหัสคำขอเดิม ได้ใบเดิม ไม่ออกใบที่ 2', first === 1 && second === 1 && (await rows2()).n === 1 && (await rows2()).e === 1, JSON.stringify([first, second, await rows2()]))
+    ok('รหัสคำขอใหม่ออกใบใหม่ได้', await again(U.prod, { M: 7 }, retry.replace('a1', 'a2')) === 2)
+    await again(U.admin, { M: 7 }, retry).then(() => ok('คนที่ไม่มีสิทธิ์ใช้รหัสคำขอเดิมไม่ได้', false, 'ควรถูกปฏิเสธแต่ผ่าน'),
+      e => ok('คนที่ไม่มีสิทธิ์ใช้รหัสคำขอเดิมไม่ได้', /บทบาทของคุณ \(admin\)/.test(e.message), e.message))
+    ok('ส่งโดยไม่มีรหัสคำขอ (หน้าเว็บรุ่นเดิม) ยังออกใบได้', await call(U.prod, issue(job2, pid, 3, { M: 7 })) === 3)
+
     await pass('ลบแพทเทิร์นออกจากคลัง', U.prod, `public.archive_pattern('${pid}')`)
     await reject('แพทเทิร์นที่ลบแล้ว ออกใบไม่ได้', U.prod, issue(job, pid, 4, { M: 10 }), /ถูกลบออกจากคลังแล้ว/)
     await reject('แพทเทิร์นที่ลบแล้ว แก้ไม่ได้', U.prod, save(pid, 4, 'เสื้อคอกลม แขนสั้น'), /ถูกลบออกจากคลังแล้ว/)

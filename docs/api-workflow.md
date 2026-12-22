@@ -116,7 +116,7 @@ PDF:        แนบตอน receive_job หรือ attach_confirmation_pdf 
 |---|---|---|---|
 | `save_pattern` | `p_id (null = นำเข้าใหม่), p_version, p_name, p_product, p_source, p_data jsonb {pieces[{key, th, per 1–10, fabric main/rib/other, mirror?}], sizes[{id SS–10XL, w, h, shapes[{piece, d}]}]}` → `{id, version}` | production · admin · owner | นำเข้า/แก้แพทเทิร์น · ปฏิเสธ: ชื่อว่างหรือซ้ำกับแพทเทิร์นที่ใช้อยู่ · ไซซ์ซ้ำหรือนอก SS–10XL · ไซซ์ที่มีชิ้นไม่ครบ · ฉบับไม่ตรง (P0001) · เกิน 600 KB |
 | `archive_pattern` | `p_id` | production · admin · owner | ลบออกจากคลัง (ใบสั่งตัดที่ออกแล้วยังเปิดได้) |
-| `issue_cut_order` | `p_job, p_pattern, p_pattern_version, p_qty jsonb {ไซซ์: จำนวน}, p_fabrics jsonb {main, rib, other}, p_note = null` → ฉบับใบสั่งตัด | production · owner | ออกใบสั่งตัดฉบับใหม่ (เก็บสำเนาชิ้นเฉพาะไซซ์ที่สั่ง) · event `cut_order_issued` · ปฏิเสธ: งานยกเลิก/เสร็จแล้ว · แพทเทิร์นถูกลบหรือฉบับไม่ตรง · ไซซ์ที่แพทเทิร์นไม่มี · จำนวนไม่ใช่จำนวนเต็ม 1–100000 |
+| `issue_cut_order` | `p_job, p_pattern, p_pattern_version, p_qty jsonb {ไซซ์: จำนวน}, p_fabrics jsonb {main, rib, other}, p_note = null, p_request uuid = null` → ฉบับใบสั่งตัด (ส่งซ้ำด้วย `p_request` เดิม = ได้ฉบับเดิม) | production · owner | ออกใบสั่งตัดฉบับใหม่ (เก็บสำเนาชิ้นเฉพาะไซซ์ที่สั่ง) · event `cut_order_issued` · ปฏิเสธ: งานยกเลิก/เสร็จแล้ว · แพทเทิร์นถูกลบหรือฉบับไม่ตรง · ไซซ์ที่แพทเทิร์นไม่มี · จำนวนไม่ใช่จำนวนเต็ม 1–100000 |
 
 อ่าน `patterns` ได้ทุกบัญชีที่ใช้งาน · อ่าน `job_cut_orders` ได้ตามสิทธิ์เห็นงาน (RLS) · เขียนผ่าน RPC เท่านั้น · เส้นชิ้นเก็บเป็นพิกัดตัวเลขในตาราง (ไม่ใช่ไฟล์) · ไฟล์ .ai ต้นฉบับอยู่ที่เครื่องฝ่ายผลิต
 

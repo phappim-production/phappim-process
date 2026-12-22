@@ -40,6 +40,7 @@ export function SewingNow({ jobs, machines, now, onOpen, actions, needs = {}, sh
   const [error, setError] = useState('')
   // รอคำตอบจากฐานข้อมูล = ปิดปุ่มไว้ กันกดซ้ำตอนเน็ตช้า
   const [busy, setBusy] = useState(false)
+  const close = () => { if (!busy) setDialog(null) }
   const list = jobs
     .filter(j => j.station === 'sew' && (j.status === 'doing' || j.status === 'hold'))
     .sort((a, b) => Number(b.status === 'hold') - Number(a.status === 'hold') || a.due.getTime() - b.due.getTime())
@@ -138,17 +139,17 @@ export function SewingNow({ jobs, machines, now, onOpen, actions, needs = {}, sh
       )}
 
       {dialog?.type === 'machines' && actions && (
-        <Dialog title={`จัดการจักร ${dialog.job.no}`} onClose={() => setDialog(null)}>
+        <Dialog title={`จัดการจักร ${dialog.job.no}`} onClose={close}>
           {/* ข้อมูลงานล่าสุด (อีกเครื่องอาจกดไปแล้ว) · งานออกจากเย็บแล้ว = ไม่มีอะไรให้จัด */}
           <MachinePanel job={list.find(j => j.id === dialog.job.id)} jobs={jobs} machines={machines} now={now} bookings={bookings} shared={shared}
-            needs={needs[dialog.job.productCode ?? ''] ?? []} actions={actions} onClose={() => setDialog(null)} />
+            needs={needs[dialog.job.productCode ?? ''] ?? []} actions={actions} busy={busy} setBusy={setBusy} onClose={close} />
         </Dialog>
       )}
 
       {dialog && dialog.type !== 'machines' && actions && (
-        <Dialog title={`${dialog.type === 'finish' ? 'ยืนยันเย็บเสร็จ' : 'รายงานปัญหา'} ${dialog.job.no}`} onClose={() => setDialog(null)}>
+        <Dialog title={`${dialog.type === 'finish' ? 'ยืนยันเย็บเสร็จ' : 'รายงานปัญหา'} ${dialog.job.no}`} onClose={close}>
           {dialog.type === 'report' ? (
-            <ReportForm error={error} busy={busy} onCancel={() => setDialog(null)}
+            <ReportForm error={error} busy={busy} onCancel={close}
               onSave={(reason, pause) => void submit(actions.report(dialog.job.id, reason, pause))} />
           ) : (
             <>
@@ -158,7 +159,7 @@ export function SewingNow({ jobs, machines, now, onOpen, actions, needs = {}, sh
                 <button type="button" className={finishButton} disabled={busy} onClick={() => void submit(actions.finish(dialog.job.id))}>
                   {busy ? 'กำลังบันทึก…' : 'ยืนยันเย็บเสร็จ'}
                 </button>
-                <button type="button" className={secondaryButton} onClick={() => setDialog(null)}>ยกเลิก</button>
+                <button type="button" className={secondaryButton} disabled={busy} onClick={close}>ยกเลิก</button>
               </div>
             </>
           )}
@@ -168,11 +169,10 @@ export function SewingNow({ jobs, machines, now, onOpen, actions, needs = {}, sh
   )
 }
 
-function MachinePanel({ job, jobs, machines, needs, shared, bookings, now, actions, onClose }: {
+function MachinePanel({ job, jobs, machines, needs, shared, bookings, now, actions, busy, setBusy, onClose }: {
   job?: Job; jobs: Job[]; machines: Machine[]; needs: Need[]; shared: readonly MachineType[]; bookings: Booking[]; now: Date
-  actions: SewActions; onClose: () => void
+  actions: SewActions; busy: boolean; setBusy: (busy: boolean) => void; onClose: () => void
 }) {
-  const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   if (!job) {
     return (
@@ -203,7 +203,7 @@ function MachinePanel({ job, jobs, machines, needs, shared, bookings, now, actio
       )}
       <MachinePicker groups={groups} picked={[]} manage disabled={busy} shared={shared}
         jobNo={id => jobs.find(j => j.id === id)?.no ?? 'งานอื่น'} onToggle={(code, tile) => void toggle(code, tile)} />
-      <button type="button" className={secondaryButton} onClick={onClose}>เสร็จ</button>
+      <button type="button" className={secondaryButton} disabled={busy} onClick={onClose}>เสร็จ</button>
     </div>
   )
 }
@@ -227,7 +227,7 @@ function ReportForm({ error, busy, onCancel, onSave }: {
       <button type="submit" disabled={busy} className="min-h-12 rounded-xl bg-brand px-4 font-semibold text-white disabled:opacity-60">
         {busy ? 'กำลังบันทึก…' : pause ? 'บันทึกและพักงาน' : 'บันทึกรายงาน'}
       </button>
-      <button type="button" className={secondaryButton} onClick={onCancel}>ยกเลิก</button>
+      <button type="button" className={secondaryButton} disabled={busy} onClick={onCancel}>ยกเลิก</button>
     </form>
   )
 }

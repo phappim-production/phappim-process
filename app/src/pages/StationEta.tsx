@@ -28,7 +28,7 @@ export function StationEtaForm({ job: j, now, busy, head, confirm, onSave, onCan
     if (await onSave(at.toISOString(), check.needsReason ? reason.trim() || null : null, check.same)) setReason('')
   }
   return (
-    <div data-station-eta="form" className="grid gap-3 rounded-xl border border-line bg-paper p-3">
+    <div data-station-eta="form" data-unsaved className="grid gap-3 rounded-xl border border-line bg-paper p-3">
       <p className="flex items-center gap-2 font-semibold"><IconClock className="size-5 shrink-0 text-brand" /><Tr th={head.th} vars={head.vars} /></p>
       {j.stationEta && (
         <p className="text-sm text-muted"><Tr inline th="เดิม: คาดว่าเสร็จ {at} น." vars={{ at: { at: j.stationEta.finish, time: true } }} /></p>

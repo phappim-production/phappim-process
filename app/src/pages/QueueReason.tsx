@@ -11,7 +11,7 @@ export function QueueReasonPrompt({ head, placeholder, confirm, danger, busy, on
   const [reason, setReason] = useState('')
   const t = useT()
   return (
-    <div className="grid gap-2 rounded-xl bg-warn-soft p-3">
+    <div data-unsaved={!!reason.trim() || undefined} className="grid gap-2 rounded-xl bg-warn-soft p-3">
       <p className="flex items-start gap-2 font-semibold text-warn">
         <IconAlert className="mt-0.5 size-5 shrink-0" />
         <Tr th={head.th} vars={head.vars} />

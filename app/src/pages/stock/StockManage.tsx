@@ -22,7 +22,7 @@ export function KindsDialog({ items, busy, run, onClose }: { items: StockItem[];
   if (editing) return <KindForm kind={editing === 'new' ? null : editing} used={editing === 'new' ? 0 : items.filter(i => i.kind === editing.code).length}
     busy={busy} run={run} onBack={() => setEditing(null)} onClose={onClose} />
   return (
-    <Dialog title="ชนิดของในสต็อก" icon={IconLayers} onClose={onClose}>
+    <Dialog title="ชนิดของในสต็อก" icon={IconLayers} busy={busy} onClose={onClose}>
       <div className="mt-4 grid gap-3">
         <p className="text-sm text-muted">ชนิดใหม่ได้แท็บของตัวเอง · ตั้งหน่วยที่นับ และหน่วยที่รับเข้า (เช่น นับเป็นม้วน รับเป็นลัง) · ชนิดตั้งต้นของระบบแก้ไม่ได้</p>
         <ul className="grid gap-2">
@@ -80,7 +80,7 @@ function KindForm({ kind, used, busy, run, onBack, onClose }: {
   }
 
   return (
-    <Dialog title={kind ? `แก้ไขชนิด ${kind.name}` : 'เพิ่มชนิดของ'} icon={IconLayers} onClose={onClose}>
+    <Dialog title={kind ? `แก้ไขชนิด ${kind.name}` : 'เพิ่มชนิดของ'} icon={IconLayers} busy={busy} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Field label="ชื่อชนิด" hint="ชื่อแท็บในหน้าสต็อก เช่น หมึก เทปกาว ไหมเย็บ">
           {id => <input id={id} value={name} onChange={e => setName(e.target.value)} maxLength={40} className={fieldClass} />}
@@ -159,7 +159,7 @@ export function PriceDialog({ entry, item, suppliers, bills: canAttach, receiver
   }
 
   return (
-    <Dialog title={entry.opening ? 'ใส่ราคายอดตั้งต้น' : 'ใส่ราคารับเข้า'} icon={IconCalculator} onClose={() => { if (!busy && !uploading) onClose() }}>
+    <Dialog title={entry.opening ? 'ใส่ราคายอดตั้งต้น' : 'ใส่ราคารับเข้า'} icon={IconCalculator} busy={busy || uploading} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <p className="rounded-xl bg-paper px-3 py-2">
@@ -207,7 +207,7 @@ export function FixPriceDialog({ move, item, price, busy, run, onClose }: {
   }
 
   return (
-    <Dialog title="แก้ราคา" icon={IconPencil} onClose={() => { if (!busy) onClose() }}>
+    <Dialog title="แก้ราคา" icon={IconPencil} busy={busy} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <p className="rounded-xl bg-paper px-3 py-2">
@@ -244,7 +244,7 @@ export function OrderDialog({ item, today, busy, run, onClose }: { item: StockIt
   }
 
   return (
-    <Dialog title={state ? 'แก้สถานะสั่งซื้อ' : 'บันทึกว่าสั่งซื้อแล้ว'} icon={IconCalendar} onClose={onClose}>
+    <Dialog title={state ? 'แก้สถานะสั่งซื้อ' : 'บันทึกว่าสั่งซื้อแล้ว'} icon={IconCalendar} busy={busy} onClose={onClose}>
       <form onSubmit={e => void save(e)} className="mt-4 grid gap-3">
         <Current item={item} />
         <p className="text-sm text-muted">ทุกคนเห็นว่าสั่งแล้ว ไม่ต้องสั่งซ้ำ · รับของเข้าแล้วสถานะหายเอง</p>

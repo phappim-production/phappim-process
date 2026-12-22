@@ -2477,7 +2477,7 @@ function changedLabels(){
   const base=jobBase(); if(!base) return [];
   const norm=x=>x==null||x===''||(Array.isArray(x)&&!x.length)?null:x;
   const pick=(f,v)=>{ if(!v||!visible(f,v)) return null; if(isNA(f,v)) return 'NA';
-    return JSON.stringify([norm(v[f.id]), norm(v[f.id+'__other']), lenDefault(f)?unitOf(f,v):null, ...(f.parts||[]).map((_,i)=>norm(v[f.id+'_'+i]))]); };
+    return JSON.stringify([norm(v[f.id]), norm(v[f.id+'__other']), lenDefault(f)?unitOf(f,v):null, ...(f.parts||[]).map((_,i)=>norm(v[f.id+'_'+i])), ...(f.colsKey?[norm(v[f.colsKey])]:[]), ...(f.id==='size_sets'?[norm(sizePairs(v).filter(([b,n])=>b!==n))]:[])]); };
   const out=[];
   layout().filter(sec=>sec.fields).forEach(sec=>{ const now=scope(sec.s), was=sec.s==='h'?base.h:base.p;
     sec.fields.forEach(f=>{ if(['doc_no','rev','images'].includes(f.id)) return;

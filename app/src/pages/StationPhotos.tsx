@@ -98,7 +98,7 @@ function PhotoPicker({ kind, jobNo, onSend }: {
   }
 
   return (
-    <div className="grid gap-2">
+    <div data-unsaved={files.length > 0 || undefined} className="grid gap-2">
       {previews.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label={t('รูปที่เลือก')}>
           {previews.map((url, i) => (

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Card, pillGroup, pillItem, pillOff, pillOn } from '../../components/ui'
 import { primaryBtn, secondaryBtn, dangerBtn } from '../../components/Dialog'
@@ -23,7 +23,7 @@ import './placement.css'
 
 type Tab = 'layout' | 'sheet' | 'standard'
 type Work = { type: ShirtType; sleeves: Sleeves; color: string; placements: Placement[]; logos: Record<string, Logo>; std: Standard; refSize: SizeId; pieces: Piece[]; flatLogos: FlatLogo[] }
-type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: PlacementData }
+type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: PlacementData; round: number }
 const uid = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const f1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1)
 const sameStandard = (a: Standard, b: Standard) => JSON.stringify(a) === JSON.stringify(b)
@@ -54,7 +54,7 @@ export default function PlacementPage({ jobId, role }: { jobId: string; role: Em
     void (async () => {
       try {
         const data = await loadPlacement(hasJob ? jobId.toLowerCase() : null)
-        if (live) setLoad({ status: 'ready', data })
+        if (live) setLoad({ status: 'ready', data, round: nonce })
       } catch (e) {
         if (live) setLoad({ status: 'error', message: e instanceof Error ? e.message : thaiError(undefined) })
       }
@@ -93,7 +93,8 @@ export default function PlacementPage({ jobId, role }: { jobId: string; role: Em
       {data.job
         ? <JobPlacement key={data.saved?.version ?? 0} data={data} job={data.job} role={role} tab={tab} onReload={reload} />
         : <p className="text-muted">เปิดผังวางโลโก้ของแต่ละงานได้จากรายละเอียดงาน (ปุ่ม "ผังวางโลโก้ DTF")</p>}
-      {tab === 'standard' && <StandardEditor key={data.standard.version} row={data.standard} canEdit={canEditPlacement(role)} onSaved={reload} />}
+      {tab === 'standard' && <StandardEditor key={load.round} row={data.standard} canEdit={canEditPlacement(role)}
+        onSaved={standard => setLoad(prev => prev.status === 'ready' ? { ...prev, data: { ...prev.data, standard } } : prev)} />}
     </div>
   )
 }
@@ -113,6 +114,7 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
   const [busy, setBusy] = useState<'save' | 'upload' | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [printedOn, setPrintedOn] = useState(() => new Date().toISOString())
+  const edits = useRef(0)
 
   const layout: Layout = useMemo(() => ({ type: work.type, sleeves: work.sleeves, std: work.std, logos: work.logos, placements: work.placements }), [work])
   const p = work.placements.find(x => x.id === sel) ?? null
@@ -132,7 +134,8 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
-  const edit = (next: Partial<Work>) => { setWork(w => ({ ...w, ...next })); setDirty(true); setMsg(null) }
+  const touch = () => { edits.current++; setDirty(true) }
+  const edit = (next: Partial<Work>) => { setWork(w => ({ ...w, ...next })); touch(); setMsg(null) }
   const replace = (q: Placement) => edit({ placements: work.placements.map(x => (x.id === q.id ? q : x)) })
   const add = (preset: Placement['preset']) => {
     const q = newPlacement(preset, uid(), p?.logoId ?? '')
@@ -142,12 +145,14 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
   }
   const save = async () => {
     setBusy('save')
+    const sent = edits.current
     const r = await saveJobPlacement(job.id, version, { ...work, standard: work.std, refSize: size })
     setBusy(null)
     if (!r.ok) { setMsg({ ok: false, text: r.reason }); return }
     setVersion(r.data)
     setSavedRev(job.confirmationRev)
     setSavedAt(new Date().toISOString())
+    if (edits.current !== sent) { setMsg({ ok: true, text: 'บันทึกผังแล้ว · ที่แก้หลังกดบันทึกยังไม่ได้บันทึก กดบันทึกผังอีกครั้ง' }); return }
     setDirty(false)
     setMsg({ ok: true, text: 'บันทึกผังแล้ว ฝ่ายผลิตเปิดดูและพิมพ์ใบสั่งผลิตได้' })
   }
@@ -158,7 +163,7 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
     if (!r.ok) { setMsg({ ok: false, text: r.reason }); return null }
     const id = r.logo.path.split('/').pop()?.split('.')[0] ?? uid()
     setWork(w => ({ ...w, logos: { ...w.logos, [id]: r.logo } }))
-    setDirty(true)
+    touch()
     setMsg({ ok: true, text: r.logo.opaque ? 'ใส่โลโก้แล้ว · ไฟล์นี้มีพื้นหลังทึบ ฟิล์ม DTF จะพิมพ์พื้นหลังออกมาด้วย ควรใช้ PNG พื้นใส' : 'ใส่โลโก้แล้ว ตัดขอบใสออกให้อัตโนมัติ' })
     return id
   }
@@ -212,7 +217,7 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
   )
 
   const head = (
-    <Card className="flex flex-wrap items-center gap-x-5 gap-y-3 p-4">
+    <Card data-unsaved={dirty || undefined} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-4">
       <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
         <p className="font-bold">{job.customer} · {job.jobName}</p>
         <p className="text-sm text-muted">ใบยืนยันฉบับ {job.confirmationRev} · {total.toLocaleString('th-TH')} {flat ? 'ผืน' : 'ตัวตามไซซ์'} · {savedAt ? `บันทึกผังล่าสุด ${new Date(savedAt).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })}` : 'ยังไม่ได้บันทึกผัง'}</p>
@@ -280,7 +285,7 @@ function JobPlacement({ data, job, role, tab, onReload }: { data: PlacementData;
         {head}
         {banners}
         <FlatEditor pieces={work.pieces} list={work.flatLogos} logos={work.logos} urls={urls} color={work.color} canEdit={canEdit} busy={busy === 'upload'}
-          onChange={(pieces, flatLogos) => { setWork(w => ({ ...w, pieces, flatLogos })); setDirty(true) }} onUpload={addLogo}
+          onChange={(pieces, flatLogos) => { setWork(w => ({ ...w, pieces, flatLogos })); touch() }} onUpload={addLogo}
           onAssignLogo={(fid, logoId) => setWork(w => ({ ...w, flatLogos: w.flatLogos.map(l => (l.id === fid ? { ...l, logoId } : l)) }))} />
       </>
     )

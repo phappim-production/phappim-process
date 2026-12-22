@@ -78,7 +78,7 @@ export async function loadReviews(days = 14) {
       db.from('delay_reports').select('id, job_id, station_code, reasons, detail, new_eta, need_help, by, at').gte('at', since)),
     rows<{ id: number; job_id: string; type: string; station_code: string | null; payload: Record<string, unknown> | null; by: string | null; at: string }>(
       db.from('events').select('id, job_id, type, station_code, payload, by, at').in('type', ['queue_insert', 'queue_skip']).gte('at', since)),
-    rows<{ kind: string; ref_id: number }>(db.from('manager_acks').select('kind, ref_id')),
+    rows<{ kind: string; ref_id: number }>(db.from('manager_acks').select('kind, ref_id').gte('at', since).order('at', { ascending: false })),
     rows<{ code: string; name: string }>(db.from('reason_codes').select('code, name')),
     loadNames(),
   ])

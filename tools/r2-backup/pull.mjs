@@ -159,18 +159,24 @@ function readArgs(argv) {
   return args
 }
 
+const logRun = async (dest, ...cells) => {
+  await mkdir(dest, { recursive: true }).catch(() => {})
+  await writeFile(join(dest, 'last-run.txt'), `${[new Date().toISOString(), ...cells].join('\t')}\n`, { flag: 'a' }).catch(() => {})
+}
+
 async function main() {
   const args = readArgs(process.argv.slice(2))
   const envFile = args.env ?? join(homedir(), '.pp142-r2', 'r2-backup.env')
   if (existsSync(envFile)) process.loadEnvFile(envFile)
+  const dest = resolve(args.to ?? join(homedir(), 'pp142-backup', 'r2'))
   const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY } = process.env
   const missing = ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'].filter(n => !process.env[n])
   if (!process.env.R2_ENDPOINT && !R2_ACCOUNT_ID) missing.unshift('R2_ACCOUNT_ID')
   if (missing.length) {
     console.error(`ไม่พบค่า ${missing.join(', ')} · ใส่ในไฟล์ ${envFile} (ดู docs/สำรองและกู้ข้อมูล.md)`)
+    await logRun(dest, 'ล้มทั้งรอบ', `ไม่พบค่า ${missing.join(', ')}`)
     process.exit(2)
   }
-  const dest = resolve(args.to ?? join(homedir(), 'pp142-backup', 'r2'))
   const client = makeClient({
     endpoint: process.env.R2_ENDPOINT ?? `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
     bucket: process.env.R2_BUCKET ?? 'pp142-files',
@@ -178,11 +184,13 @@ async function main() {
     secretAccessKey: R2_SECRET_ACCESS_KEY,
   })
   console.log(`สำรองไฟล์ R2 → ${dest}`)
-  const r = await pullAll({ client, dest, log: line => console.log(line) })
+  const r = await pullAll({ client, dest, log: line => console.log(line) }).catch(async e => {
+    await logRun(dest, 'ล้มทั้งรอบ', (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' '))
+    throw e
+  })
   console.log(`ไฟล์ใน R2 ${r.total} · โหลดใหม่ ${r.downloaded} (${(r.bytes / 1048576).toFixed(1)} MB) · มีแล้ว ${r.skipped} · ไม่สำเร็จ ${r.failed.length}`)
   for (const f of r.failed) console.error(`ไม่สำเร็จ ${f.key}: ${f.why}`)
-  await mkdir(dest, { recursive: true })
-  await writeFile(join(dest, 'last-run.txt'), `${new Date().toISOString()}\t${r.total}\t${r.downloaded}\t${r.failed.length}\n`, { flag: 'a' }).catch(() => {})
+  await logRun(dest, r.total, r.downloaded, r.failed.length)
   process.exit(r.failed.length ? 1 : 0)
 }
 

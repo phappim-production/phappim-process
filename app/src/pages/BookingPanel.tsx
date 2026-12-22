@@ -236,7 +236,7 @@ export function BookingPanel({ jobs, machines, bookings, needs, now, onOpen, onB
   )
 }
 
-function BookDialog({ jobs, machines, bookings, needs, now, defaultDay, defaultStart, onClose, onSubmit }: {
+function BookDialog({ jobs, machines, bookings, needs, now, defaultDay, defaultStart, onClose: onCloseAsked, onSubmit }: {
   jobs: Job[]; machines: Machine[]; bookings: Booking[]; now: Date; defaultDay: string; defaultStart: string
   needs: Record<string, Need[]>
   onClose: () => void; onSubmit: (jobId: string, starts: Date, ends: Date) => Promise<Result>
@@ -255,6 +255,7 @@ function BookDialog({ jobs, machines, bookings, needs, now, defaultDay, defaultS
   const [endTime, setEndTime] = useState('18:00')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const onClose = () => { if (!saving) onCloseAsked() }
   const job = candidates.find(j => j.id === jobId)
   const starts = bookingTime(startDay, startTime)
   const ends = bookingTime(endDay, endTime)
@@ -344,7 +345,7 @@ function BookDialog({ jobs, machines, bookings, needs, now, defaultDay, defaultS
               {saving ? 'กำลังจอง…' : check?.ok ? 'ยืนยันจอง' : job ? 'ช่วงเวลานี้จองไม่ได้' : 'เลือกงานก่อนจอง'}
             </button>
           )}
-          <button type="button" onClick={onClose} className="min-h-12 rounded-xl px-4 font-semibold text-muted hover:bg-paper">ปิด</button>
+          <button type="button" disabled={saving} onClick={onClose} className="min-h-12 rounded-xl px-4 font-semibold text-muted hover:bg-paper disabled:opacity-60">ปิด</button>
         </div>
       </div>
     </div>

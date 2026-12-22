@@ -149,7 +149,7 @@ function ClaimForm({ picked: { job, left, number }, now, onChange }: { picked: P
   }
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
+    <div data-unsaved className="grid items-start gap-4 lg:grid-cols-2">
       <div className="grid gap-4">
         <Card className="grid gap-3 p-4 sm:p-5">
           <h2 className="text-lg font-bold">งานเดิมที่ลูกค้าเคลม</h2>
