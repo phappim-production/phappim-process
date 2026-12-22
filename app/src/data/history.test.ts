@@ -119,6 +119,7 @@ describe('ไทม์ไลน์: เช็ควัตถุดิบก่�
     expect(eventLine(row('material_checked', { name: 'ผ้า', po: 'PO-2612-001' }), names)).toEqual({ title: 'ติ๊กวัตถุดิบ: ผ้า', detail: 'ได้รับตามใบจัดซื้อ PO-2612-001', tone: 'ok' })
     expect(eventLine(row('material_checked', { name: 'ผ้า' }), names).detail).toBeUndefined()
     expect(eventLine(row('goods_moved', { to: 'SC1-2', docs: ['SC1'], items: ['ผ้า'] }), names)).toEqual({ title: 'ย้ายของที่สั่งไปงาน SC1-2', detail: 'SC1, ผ้า', tone: 'neutral' })
+    expect(eventLine(row('outsource_qty', { vendor: 'บ.A', from: 100, to: 80 }), names)).toEqual({ title: 'จำนวนที่ บ.A เปลี่ยน 100 → 80 ชิ้น · แจ้งบริษัท', tone: 'warn' })
     expect(eventLine(row('goods_moved', { from: 'SC1', docs: [], items: ['ผ้า'] }), names).title).toBe('รับของที่สั่งต่อจากงาน SC1')
   })
 

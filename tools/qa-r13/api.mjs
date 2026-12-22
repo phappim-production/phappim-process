@@ -201,7 +201,7 @@ export function fixtureApi() {
       }
       const data = {
         profiles: [profile], staff_stations: links.map(station_code => ({ station_code, user_id: user.id })),
-        stations, jobs, job_live: jobs, events, mockup_sheets: sheets, mockup_acks: acks,
+        stations, jobs, job_live: jobs, events, mockup_sheets: sheets, mockup_acks: acks, job_spec_sheets: sheets.filter(s => s.status === 'approved').map(s => ({ ...s, from_job: s.job_id, from_no: '', from_phase: '' })), job_spec_acks: acks,
         mockup_views: draft.views, mockup_specs: draft.specs, mockup_callouts: draft.callouts,
         confirmation_drafts: confirmation,
         station_visits: scenarioName === 'loaded' ? jobs.filter(job => job.phase === 'done').map(job => ({

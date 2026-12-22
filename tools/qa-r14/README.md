@@ -84,6 +84,10 @@
   ```powershell
   node tools/qa-r14/qa-no-lost-work.mjs
   ```
+- จำนวนไม่คลาดเคลื่อน: QC กดซ้ำตอนเน็ตสะดุด · จำนวนที่บริษัทภายนอก · ม็อคอัพของงานที่แบ่ง · พิมพ์บลูทูธทีละใบ
+  ```powershell
+  node tools/qa-r14/qa-counts.mjs
+  ```
 - ผู้บริหารใส่ราคาใบจัดซื้อ ค่าใช้จ่าย และสต็อก
   ```powershell
   node tools/qa-r14/qa-manager-prices.mjs

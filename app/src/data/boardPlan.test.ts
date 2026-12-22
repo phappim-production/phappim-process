@@ -23,6 +23,8 @@ describe('เลือกส่วนของบอร์ดที่ต้อ�
   it('ตารางที่ไม่มี Realtime รู้จาก events', () => {
     for (const type of ['mockup_approved', 'mockup_revision']) expect(parts(event(type))).toContain('specs')
     expect(parts(event('goods_moved'))).toEqual(['materials'])
+    expect(scope(event('mockup_approved'), 'specs')).toBe('all')
+    expect(scope(event('mockup_revision'), 'specs')).not.toBe('all')
     for (const type of ['spec_revised', 'confirmation_ack', 'job_split', 'job_split_from']) expect(parts(event(type))).toContain('revisions')
     for (const type of ['sewing_issue_reported', 'hold']) expect(parts(event(type))).toContain('sewEvents')
     for (const type of ['first_piece_sent', 'finish_photo', 'delay_report']) expect(parts(event(type))).toEqual(['photos', 'sla'])

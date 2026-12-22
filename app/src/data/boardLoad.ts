@@ -140,8 +140,8 @@ export async function loadRows(wanted: Plan, before: BoardRows | null): Promise<
   const [reworks, sewEvents, sheets, acks, materials, notes, plans, etas] = await Promise.all([
     perJob<ReworkRow>('reworks', old.reworks, ids, part => client.from('qc_results').select('job_id, failed, reasons, at').in('job_id', part).gt('failed', 0)),
     perJob<SewEventRow>('sewEvents', old.sewEvents, ids, part => client.from('events').select('job_id, type, payload, at').in('job_id', part).eq('station_code', 'sew').in('type', ['sewing_issue_reported', 'hold'])),
-    perJob<SpecSheetRow>('specs', old.specs.sheets, ids, part => client.from('mockup_sheets').select('id, job_id, rev').in('job_id', part).eq('status', 'approved')),
-    perJob<SpecAckRow & { job_id: string }>('specs', old.specs.acks, ids, part => client.from('mockup_acks').select('job_id, sheet_id, station_code').in('job_id', part)),
+    perJob<SpecSheetRow>('specs', old.specs.sheets, ids, part => client.from('job_spec_sheets').select('id, job_id, rev').in('job_id', part)),
+    perJob<SpecAckRow & { job_id: string }>('specs', old.specs.acks, ids, part => client.from('job_spec_acks').select('job_id, sheet_id, station_code').in('job_id', part)),
     perJob<MaterialRow>('materials', old.materials, ids, part => client.from('job_materials').select('job_id, name, eta, checked_at').in('job_id', part).order('id')),
     perJob<StationNoteRow>('notes', old.notes, atStation, part => client.from('events').select('job_id, station_code, payload, at').in('job_id', part).eq('type', 'station_note')),
     perJob<PlanRow>('plans', old.plans, ids, part => client.from('job_plans').select(PLAN_COLUMNS).in('job_id', part)),

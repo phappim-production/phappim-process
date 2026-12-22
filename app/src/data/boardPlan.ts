@@ -70,7 +70,9 @@ export function planFor(table: string, change: Change): Plan {
   }
   if (!parts) return 'full'
   const job = changedJob(table, change)
-  const scope: Scope = job === null || job === 'all' ? 'all' : new Set([job])
+  // งานที่แบ่งใช้ม็อคอัพฉบับเดียวกับงานที่แบ่งมา ฉบับใหม่จึงกระทบหลายงาน
+  const sheetApproved = table === 'events' && (change.new as { type?: unknown }).type === 'mockup_approved'
+  const scope: Scope = sheetApproved || job === null || job === 'all' ? 'all' : new Set([job])
   return new Map(parts.map(p => [p, p === 'jobs' || (PER_JOB as readonly string[]).includes(p) ? scope : 'all']))
 }
 

@@ -112,6 +112,12 @@ export default function MockupPage({ jobId, role, myStations }: { jobId: string;
             : <Pill tone="neutral">{t('ยังไม่มีฉบับที่อนุมัติ')}</Pill>}
           {open && <Pill tone={SHEET_STATUS[open.status].tone} dot wrap>{t('ฉบับ {rev}: {status}', { rev: open.rev, status: { th: SHEET_STATUS[open.status].text } })}</Pill>}
         </div>
+        {data.from && (
+          <p className="rounded-xl bg-info-soft px-3 py-2 font-medium text-info">
+            <Tr th="ใช้ม็อคอัพของงาน {no} ที่แบ่งมาจากใบเดียวกัน" vars={{ no: data.from.no }} />
+            {canEditMockup(role) && !data.from.cancelled && <> · <a className="underline" href={`#/mockup?id=${encodeURIComponent(data.from.id)}`}>แก้ที่งาน {data.from.no} ใช้กับทุกส่วน</a></>}
+          </p>
+        )}
         {data.job.phase === 'cancelled' && (
           <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 font-medium text-danger"><Tr th="งานนี้ถูกผู้บริหารยกเลิกแล้ว · แก้ อนุมัติ หรือรับทราบม็อคอัพไม่ได้ ไม่ต้องทำต่อ" /></p>
         )}
@@ -131,7 +137,7 @@ export default function MockupPage({ jobId, role, myStations }: { jobId: string;
       </Card>
 
       {!approved && !open && <StartSheet data={data} role={role} reload={reload} />}
-      {approved && !open && canEditMockup(role) && <StartSheet data={data} role={role} reload={reload} revision={approved.rev} />}
+      {approved && !open && canEditMockup(role) && (!data.from || data.from.cancelled) && <StartSheet data={data} role={role} reload={reload} revision={approved.rev} />}
       {current === 'work' && open && seeOpen && <SheetWork key={`${open.id}:${open.version}`} data={data} sheet={open} approved={approved} role={role} reload={reload} />}
       {current === 'view' && approved && <SheetViewer key={approved.id} data={data} sheet={approved} role={role} myStations={myStations} reload={reload} />}
       {!approved && open && !seeOpen && (

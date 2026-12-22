@@ -10,6 +10,7 @@ import { supabase } from '../../lib/supabase'
 import { qrMatrix, qrSvgPath } from './qr'
 import { sampleText } from './sampleText'
 import { printWhenFontsReady } from '../../lib/printFonts'
+import { usePrinterWorking } from '../../lib/printer/working'
 import { qtyText } from '../../data/cutCount'
 import { claimStations, SYMPTOM_NAME, toJobClaim } from '../../data/claims'
 import { BoxSplit } from './BoxSplit'
@@ -206,6 +207,7 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   const [pages, setPages] = useState<string[] | null>(null)
   const [prepared, setPrepared] = useState<number | null>(null)
   const [printError, setPrintError] = useState('')
+  const printerWorking = usePrinterWorking()
   const label = state.status === 'ready' ? state.label : null
   const spec = size === 'large' ? LARGE_STICKER : STICKER
   const mockup = useMockup(size === 'large' ? label?.mockupUrl : undefined)
@@ -295,7 +297,7 @@ export default function LabelPage({ jobId }: { jobId: string }) {
       <ViewSwitch label={t('ขนาดใบปะงาน')} value={size} onChange={pickSize}
         options={[['a5', 'A5'], ['sticker', t('50 × 70 มม.')], ['large', t('95 × 145 มม.')]]} />
       <p className="text-muted"><Tr th={SIZE_NOTE[size]} /></p>
-      {size !== 'a5' && <BoxSplit total={countPending(job) ? null : job.qty} unit={job.unit} kind={kind} boxes={boxes} picked={picked} busy={busy} onKind={changeKind} onBoxes={changeBoxes} onPick={setPicked} />}
+      {size !== 'a5' && <BoxSplit total={countPending(job) ? null : job.qty} unit={job.unit} kind={kind} boxes={boxes} picked={picked} busy={busy || printerWorking} onKind={changeKind} onBoxes={changeBoxes} onPick={setPicked} />}
       {size === 'sticker' && !pickedEmpty && <DirectPrint key={`${job.id}/${split ? picked : ''}`} picture={picture} />}
       <div className="flex flex-wrap justify-end gap-2">
         {size === 'sticker' && !pickedEmpty && (
