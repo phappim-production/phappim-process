@@ -28,39 +28,94 @@ test('ฟอร์มใบยืนยัน: เปิดแบบใบให
   assert.doesNotMatch(js.slice(call), /^(const|let|class)\s/m)
 })
 
-function newForm({ url, saved, prev }) {
+const keptIn = store => JSON.parse(store.get('pc142.prev') ?? '[]').map(k => k.form)
+
+function newForm({ url, saved, prev, full = false, answer = true }) {
   const js = scripts.join('\n')
   const start = js.indexOf('const formSig =')
   const end = js.indexOf('// หน้าระบบกด "เปิดในฟอร์ม"')
   assert.ok(start > 0 && end > start)
   const store = new Map(Object.entries({ pc142: saved && JSON.stringify(saved), 'pc142.prev': prev && JSON.stringify(prev) }).filter(([, v]) => v))
-  const localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) }
-  const afterSave = { innerHTML: '' }
-  const ctx = { state: saved ?? { h: {}, p: {}, imgs: [] }, replaced: null, toasts: [], rendered: 0, asked: [], startedOver: 0 }
+  const localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => { if (full) throw new Error('QuotaExceededError'); store.set(k, v) }, removeItem: k => store.delete(k) }
+  const afterSave = { innerHTML: '' }, kept = { innerHTML: '' }
+  const ctx = { state: saved ?? { h: {}, p: {}, imgs: [] }, replaced: null, toasts: [], rendered: 0, asked: [], alerts: [], startedOver: 0 }
   const fresh = () => ({ h: { issue_date: '2026-11-25' }, product: 'tshirt', pickOpen: true, p: {}, imgs: [], callouts: [] })
-  const load = key => { const s = JSON.parse(localStorage.getItem(key)); return s && s.h ? s : null }
-  const api = new Function('ctx', 'LS', 'localStorage', 'location', 'history', '$', 'fresh', 'load', 'esc', 'toast', 'rerender', 'scrollTo', 'confirm', 'startOver', 'persistable', 'restoreImgs',
-    'let state=ctx.state, coTab=0, missing=[];\n' + js.slice(start, end) + '\nreturn { takeNew, restorePrev, get state(){ return state } }')(
-    ctx, 'pc142', localStorage, new URL(url), { replaceState: (a, b, u) => { ctx.replaced = u } }, () => afterSave, fresh, load,
-    s => String(s), m => ctx.toasts.push(m), () => { ctx.rendered++ }, () => {}, m => { ctx.asked.push(m); return true }, () => { ctx.startedOver++ }, x => x, () => { ctx.restored = (ctx.restored ?? 0) + 1 })
-  return { api, store, afterSave, ctx }
+  const api = new Function('ctx', 'LS', 'localStorage', 'location', 'history', '$', 'fresh', 'asForm', 'alert', 'reorderBanner', 'esc', 'toast', 'rerender', 'scrollTo', 'confirm', 'startOver', 'persistable', 'restoreImgs',
+    'let state=ctx.state, coTab=0, missing=[];\n' + js.slice(start, end) + '\nreturn { takeNew, restorePrev, dropPrev, renderKept, stashUnsaved, get state(){ return state } }')(
+    ctx, 'pc142', localStorage, new URL(url), { replaceState: (a, b, u) => { ctx.replaced = u } }, sel => sel === '#kept' ? kept : afterSave, fresh, s => s?.h ? s : null, m => ctx.alerts.push(m), () => {},
+    s => String(s), m => ctx.toasts.push(m), () => { ctx.rendered++ }, () => {}, m => { ctx.asked.push(m); return answer }, () => { ctx.startedOver++ }, x => x, () => { ctx.restored = (ctx.restored ?? 0) + 1 })
+  return { api, store, afterSave, kept, ctx }
 }
 
 test('ฟอร์มใบยืนยัน: กด "เปิดฟอร์มใบยืนยัน (ใบใหม่)" ได้ฟอร์มว่าง · ใบที่กรอกค้างเก็บแยกไว้เปิดคืนได้', () => {
   const old = { h: { doc_no: 'SC690101-0001', customer: 'ลูกค้าเก่า' }, product: 'tshirt', p: { qty: 30 }, imgs: [] }
-  const { api, store, afterSave, ctx } = newForm({ url: 'https://pp142.test/confirmation?new=1', saved: old })
+  const { api, store, afterSave, kept, ctx } = newForm({ url: 'https://pp142.test/confirmation?new=1', saved: old })
   api.takeNew()
   assert.equal(ctx.replaced, '/confirmation')
   assert.equal(api.state.h.doc_no, undefined)
-  assert.deepEqual(JSON.parse(store.get('pc142.prev')), old)
+  assert.deepEqual(keptIn(store), [old])
   assert.match(afterSave.innerHTML, /SC690101-0001/)
-  assert.match(afterSave.innerHTML, /data-act="restoreprev"/)
+  assert.match(kept.innerHTML, /data-act="restoreprev"/)
   api.state.p = { tshirt: { sew_mode: 'เย็บตามมาตรฐานโรงงาน' } }
   api.restorePrev()
   assert.deepEqual(ctx.asked, [], 'ฟอร์มใหม่ที่ยังไม่ได้กรอก ไม่ต้องถามก่อนเปิดใบเดิมคืน')
   assert.equal(api.state.h.doc_no, 'SC690101-0001')
   assert.equal(store.has('pc142.prev'), false)
   assert.equal(afterSave.innerHTML, '')
+  assert.equal(kept.innerHTML, '')
+})
+
+const draftOf = (doc_no, extra = {}) => ({ h: { doc_no, customer: 'ร้าน ก' }, product: 'tshirt', p: {}, imgs: [], ...extra })
+
+test('ฟอร์มใบยืนยัน: เก็บใบค้างได้หลายใบ · รีเฟรชแล้วยังเห็นรายการ · เปิดใบเก่ากลับมา ใบที่กรอกอยู่ถูกเก็บแทน', () => {
+  const prev = [{ id: 'a', at: 1, form: draftOf('SC-A') }, { id: 'b', at: 2, form: draftOf('SC-B') }]
+  const { api, store, kept, ctx } = newForm({ url: 'https://pp142.test/confirmation?new=1', saved: draftOf('SC-C'), prev })
+  api.renderKept()
+  assert.match(kept.innerHTML, /2 ใบ/)
+  api.takeNew()
+  assert.deepEqual(keptIn(store).map(f => f.h.doc_no), ['SC-A', 'SC-B', 'SC-C'])
+  api.state.h.doc_no = 'SC-D'
+  api.restorePrev('a')
+  assert.equal(api.state.h.doc_no, 'SC-A')
+  assert.deepEqual(keptIn(store).map(f => f.h.doc_no), ['SC-B', 'SC-C', 'SC-D'])
+  assert.deepEqual(ctx.asked, [])
+})
+
+test('ฟอร์มใบยืนยัน: ใบค้างที่เก็บจากฟอร์มรุ่นก่อน (ใบเดียว) ยังเปิดคืนได้', () => {
+  const { api, kept } = newForm({ url: 'https://pp142.test/confirmation', prev: draftOf('SC-OLD') })
+  api.renderKept()
+  assert.match(kept.innerHTML, /SC-OLD/)
+  api.restorePrev('old')
+  assert.equal(api.state.h.doc_no, 'SC-OLD')
+})
+
+test('ฟอร์มใบยืนยัน: เครื่องเต็ม เก็บใบค้างไม่ได้ → ไม่เริ่มใบใหม่ ใบที่กรอกยังอยู่', () => {
+  const { api, ctx } = newForm({ url: 'https://pp142.test/confirmation?new=1', saved: draftOf('SC-FULL'), full: true })
+  api.takeNew()
+  assert.equal(api.state.h.doc_no, 'SC-FULL')
+  assert.match(ctx.alerts[0], /พื้นที่เต็ม/)
+})
+
+test('ฟอร์มใบยืนยัน: ลบใบค้างต้องยืนยันก่อน และลบเฉพาะใบที่เลือก', () => {
+  const prev = [{ id: 'a', at: 1, form: draftOf('SC-A') }, { id: 'b', at: 2, form: draftOf('SC-B') }]
+  const no = newForm({ url: 'https://pp142.test/confirmation', prev, answer: false })
+  no.api.dropPrev('a')
+  assert.equal(keptIn(no.store).length, 2)
+  const yes = newForm({ url: 'https://pp142.test/confirmation', prev })
+  yes.api.dropPrev('a')
+  assert.match(yes.ctx.asked[0], /SC-A/)
+  assert.deepEqual(keptIn(yes.store).map(f => f.h.doc_no), ['SC-B'])
+})
+
+test('ฟอร์มใบยืนยัน: ใบค้างที่หน้าระบบยืนยันว่าบันทึกแล้วออกจากรายการเอง · ยืนยันใบอื่นไม่เกี่ยว', () => {
+  const prev = [{ id: 'a', at: 1, box: 'x.1', form: draftOf('SC-A', { sent_no: 'SC-A' }) }]
+  const { api, store, kept } = newForm({ url: 'https://pp142.test/confirmation', prev })
+  store.set('pp142.confirmation.saved', JSON.stringify({ no: 'SC-Z', sig: 'x.1' }))
+  api.renderKept()
+  assert.match(kept.innerHTML, /SC-A/)
+  store.set('pp142.confirmation.saved', JSON.stringify({ no: 'SC-A', sig: 'x.1' }))
+  api.renderKept()
+  assert.equal(kept.innerHTML, '')
 })
 
 test('ฟอร์มใบยืนยัน: เปิดแบบใบใหม่ตอนฟอร์มว่างอยู่แล้ว ไม่สร้างใบค้าง · เปิดปกติ (ไม่มี ?new) ได้ใบเดิม', () => {
@@ -296,9 +351,9 @@ test('ฟอร์มใบยืนยัน: กดบันทึกเข้
   lost.store.set('pp142.confirmation.saved', JSON.stringify({ no: 'SC690999', sig: 'old.10', at: 1 }))
   lost.api.takeNew()
   assert.equal(lost.ctx.startedOver, 0)
-  assert.equal(JSON.parse(lost.store.get('pc142.prev')).h.doc_no, 'SC690999')
+  assert.equal(keptIn(lost.store)[0].h.doc_no, 'SC690999')
   assert.match(lost.afterSave.innerHTML, /หน้าระบบยังไม่ยืนยัน/)
-  assert.match(lost.afterSave.innerHTML, /data-act="restoreprev"/)
+  assert.match(lost.kept.innerHTML, /data-act="restoreprev"/)
   assert.match(js, /localStorage\.setItem\(SENT, boxSig\(outbox\)\)/)
   assert.match(js, /act==='next'\|\|act==='clearall'\)\{ const kept=stashUnsaved\(\)/)
 })

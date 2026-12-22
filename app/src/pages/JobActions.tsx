@@ -94,6 +94,9 @@ async function loadDetail(id: string, station: StationCode | undefined, phase: J
   // งานส่วนที่แบ่งไม่มีรายการของตัวเอง · อ่านไม่ได้ก็เปิดงานต่อได้
   const own = (materials.data ?? []) as { key: string | null }[]
   const shared = listed && phase !== 'materials' && !own.some(m => !m.key) ? await supabase.rpc('split_materials', { p_job: id }) : null
+  const linked = phase !== 'materials' && (materials.data ?? []).some(m => (m as { stock_item_id: number | null }).stock_item_id !== null)
+  const taken = linked ? await supabase.from('stock_moves').select('item_id, type, qty').eq('job_id', id) : moves
+  if (taken.error) throw new Error(taken.error.message)
   const subs = await supabase.from('job_substeps').select('substep_key, value').eq('job_id', id).eq('visit', row.visit)
   if (subs.error) throw new Error(subs.error.message)
   return {
@@ -101,7 +104,7 @@ async function loadDetail(id: string, station: StationCode | undefined, phase: J
     materials: ((materials.data ?? []) as Record<string, unknown>[]).map(toMaterialItem),
     photos: photos.data as MaterialPhoto[],
     stock: ((stock.data ?? []) as Record<string, unknown>[]).map(toStockItem),
-    issued: usedByItem(((moves.data ?? []) as Record<string, unknown>[]).map(toStockMove)),
+    issued: usedByItem(((taken.data ?? []) as Record<string, unknown>[]).map(toStockMove)),
     // ไม่มีแถว = ค่าตั้งต้นของ release_job (เปิด)
     checkOn: ((settings.data ?? []) as { materials_check?: boolean }[])[0]?.materials_check !== false,
     fabric: phase === 'materials' ? specFabric(((spec.data ?? []) as { spec?: unknown }[])[0]?.spec) : null,

@@ -69,8 +69,9 @@ export async function materialsAfterReleaseTests({ db, ok }) {
 
     const fabric = (await one(`insert into public.stock_items (kind, name, on_hand) values ('fabric', 'ผ้าสต็อกหลังปล่อย', 100) returning id`)).id
     await db.query(`insert into public.job_materials (job_id, name, dept, stock_item_id, stock_qty, eta) values ($1, 'ผ้าสต็อกหลังปล่อย', 'admin', $2, 10, now() + interval '1 day')`, [a, fabric])
+    await call(U.prod, `public.issue_stock(p_item => ${fabric}, p_qty => 10, p_job => '${a}')`)
     await reject('หลังปล่อย ลบรายการที่ตัดสต็อกแล้วไม่ได้', U.prod,
-      `public.set_job_materials('${a}', array['ผ้าคอตตอน 60 หลา', 'ป้ายคอ', 'ถุงแพ็ค'])`, /ตัดสต็อกไปแล้วตอนปล่อยเข้าไลน์ ลบไม่ได้/)
+      `public.set_job_materials('${a}', array['ผ้าคอตตอน 60 หลา', 'ป้ายคอ', 'ถุงแพ็ค'])`, /ตัดสต็อกไปแล้ว/)
 
     await db.query(`update public.job_materials set eta = now() - interval '1 day' where id = $1`, [await item(a, 'ป้ายคอ')])
     await db.query('select private.inbox_scan_all()')
