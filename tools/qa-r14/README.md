@@ -88,6 +88,10 @@
   ```powershell
   node tools/qa-r14/qa-counts.mjs
   ```
+- งานค้าง: ใบยืนยันที่กรอกค้างหลายใบ · สลับขนาดระหว่างเตรียมพิมพ์ · ลบวัตถุดิบที่ยังไม่ตัดสต็อก · คำขอส่งออกของงานที่ยกเลิก
+  ```powershell
+  node tools/qa-r14/qa-leftovers.mjs
+  ```
 - ผู้บริหารใส่ราคาใบจัดซื้อ ค่าใช้จ่าย และสต็อก
   ```powershell
   node tools/qa-r14/qa-manager-prices.mjs

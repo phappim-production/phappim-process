@@ -49,7 +49,7 @@ try {
       const saved = JSON.parse(JSON.stringify(persistable(state)))
       state.sent_sig = formSig(state); state.h.job_name = 'แก้แล้วยังไม่บันทึก'; save()
       localStorage.setItem(INBOX, JSON.stringify(saved)); takeInbox()
-      return { asked: window.__asked.length, now: state.h.job_name, kept: load(PREV)?.h.job_name ?? null, button: !!document.querySelector('[data-act=restoreprev]') }
+      return { asked: window.__asked.length, now: state.h.job_name, kept: keptForms()[0]?.form.h.job_name ?? null, button: !!document.querySelector('[data-act=restoreprev]') }
     })
     await open(false)
     assert.deepEqual(await run(), { asked: 1, now: 'แก้แล้วยังไม่บันทึก', kept: null, button: false })
@@ -63,7 +63,7 @@ try {
     const got = await h.ev(() => {
       state = fresh(); state.product = 'tshirt'; state.h.job_name = 'ยังไม่มีเลขใบ'; rerender(); save()
       localStorage.setItem(INBOX, JSON.stringify({ product: 'tshirt', h: { doc_no: 'SC-R2', customer: 'ข' }, p: {} })); takeInbox()
-      return { asked: window.__asked.length, no: state.h.doc_no, kept: load(PREV)?.h.job_name }
+      return { asked: window.__asked.length, no: state.h.doc_no, kept: keptForms()[0]?.form.h.job_name }
     })
     assert.deepEqual(got, { asked: 1, no: 'SC-R2', kept: 'ยังไม่มีเลขใบ' })
   })
@@ -72,7 +72,7 @@ try {
     const got = await h.ev(() => {
       const send = no => { localStorage.setItem(INBOX, JSON.stringify({ product: 'tshirt', h: { doc_no: no, customer: 'ข' }, p: {} })); takeInbox() }
       state = fresh(); rerender(); save(); send('SC-R3'); send('SC-R3'); send('SC-R4')
-      return { asked: window.__asked.length, no: state.h.doc_no, kept: load(PREV) }
+      return { asked: window.__asked.length, no: state.h.doc_no, kept: keptForms()[0]?.form ?? null }
     })
     assert.deepEqual(got, { asked: 0, no: 'SC-R4', kept: null })
   })
@@ -82,7 +82,7 @@ try {
       state = fresh(); state.product = 'tshirt'; state.h.doc_no = 'SC-R5'; state.h.customer = 'ง'; rerender()
       state.sent_sig = formSig(state); state.sent_no = 'SC-R5'; localStorage.setItem(SENT, 'x.1'); localStorage.removeItem(SAVED_KEY); save()
       localStorage.setItem(INBOX, JSON.stringify({ product: 'tshirt', h: { doc_no: 'SC-R6', customer: 'จ' }, p: {} })); takeInbox()
-      return { asked: window.__asked.length, no: state.h.doc_no, kept: load(PREV)?.h.doc_no }
+      return { asked: window.__asked.length, no: state.h.doc_no, kept: keptForms()[0]?.form.h.doc_no }
     })
     assert.deepEqual(got, { asked: 1, no: 'SC-R6', kept: 'SC-R5' })
   })

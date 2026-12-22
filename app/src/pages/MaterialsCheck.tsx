@@ -188,7 +188,7 @@ function Checklist({ items, stock, issued, fabric, admin, released, busy, now, a
             const checked = !!m.checked_at
             // ได้รับฟิล์มแล้วหลังปล่อย = รีดฟิล์มเริ่มได้แล้ว ฐานข้อมูลไม่ให้ยกเลิก
             const locked = released && checked && isFilmItem(m)
-            const removable = admin && !isFilmItem(m) && !(released && m.stock_item_id)
+            const removable = admin && !isFilmItem(m) && !(released && m.stock_item_id && (issued.get(m.stock_item_id) ?? 0) > 0)
             return (
               <li key={m.id} className="grid gap-1">
                 <div className="flex items-center gap-2">

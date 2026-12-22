@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Card, ViewSwitch } from '../../components/ui'
 import { IconClipboard, IconImage } from '../../components/icons'
@@ -208,6 +208,7 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   const [prepared, setPrepared] = useState<number | null>(null)
   const [printError, setPrintError] = useState('')
   const printerWorking = usePrinterWorking()
+  const round = useRef(0)
   const label = state.status === 'ready' ? state.label : null
   const spec = size === 'large' ? LARGE_STICKER : STICKER
   const mockup = useMockup(size === 'large' ? label?.mockupUrl : undefined)
@@ -230,8 +231,9 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   }, [jobId])
   useEffect(() => {
     if (!pages) return
-    void printWhenFontsReady(60_000)
-    return () => pages.forEach(url => URL.revokeObjectURL(url))
+    let live = true
+    void printWhenFontsReady(60_000, () => live)
+    return () => { live = false; pages.forEach(url => URL.revokeObjectURL(url)) }
   }, [pages])
 
   if (state.status !== 'ready') {
@@ -248,8 +250,11 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   }
 
   const pickSize = (next: LabelSize) => {
+    if (next === size) return
+    round.current++
     setSize(next)
     setPages(null)
+    setPrepared(null)
     try { localStorage.setItem(SIZE_KEY, next) } catch { /* จำขนาดไม่ได้ก็พิมพ์ได้ */ }
   }
   const changeKind = (next: PackKind) => {
@@ -265,16 +270,19 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   const printBoxes = async () => {
     if (mockup === undefined) return
     setPrintError('')
+    const mine = ++round.current
     const urls: string[] = []
     try {
       for (const [i, qty] of boxes.entries()) {
         setPrepared(i)
         const blob = await renderSticker(stickerContent(state.label, { kind: pack, no: i + 1, of: boxes.length, qty: Number(qty) }), state.label.qr, spec, mockup ?? undefined)
+        if (mine !== round.current) { urls.forEach(url => URL.revokeObjectURL(url)); return }
         urls.push(URL.createObjectURL(blob))
       }
       setPages(urls)
     } catch (e) {
       urls.forEach(url => URL.revokeObjectURL(url))
+      if (mine !== round.current) return
       setPrintError(stickerError(e))
     }
     setPrepared(null)
@@ -282,7 +290,8 @@ export default function LabelPage({ jobId }: { jobId: string }) {
   const print = () => {
     setPrintedOn(day.format(new Date()))
     // ให้ React อัปเดตวันที่บนใบก่อนเปิดกล่องพิมพ์
-    requestAnimationFrame(() => void printWhenFontsReady())
+    const mine = ++round.current
+    requestAnimationFrame(() => void printWhenFontsReady(undefined, () => mine === round.current))
   }
   const { job } = state.label
   const picture = sticker.status === 'ready' ? sticker : null

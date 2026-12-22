@@ -1287,7 +1287,7 @@ test('ฟอร์มใบยืนยัน: เปิดจากงาน R&
   store.set(INBOX, JSON.stringify(seedOf()))
   api.takeInbox()
   assert.equal(api.state.h.customer, undefined)
-  assert.equal(JSON.parse(store.get('phappim-confirm-v1.prev')).h.customer, 'ลูกค้าเดิม')
+  assert.equal(JSON.parse(store.get('phappim-confirm-v1.prev'))[0].form.h.customer, 'ลูกค้าเดิม')
 })
 
 test('ฟอร์มใบยืนยัน: เวลานัดส่งงานเลือกเป็นแบบ 24 ชม. (00–23) ไม่ใช้ช่องเวลาของเบราว์เซอร์ที่ขึ้น AM/PM', () => {
