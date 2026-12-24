@@ -14,9 +14,9 @@
 - **Worker เก็บไฟล์:** ฐานข้อมูลไม่ว่าง (429 / 5xx) ตอบ 503 หน้าเว็บจึงส่งซ้ำเอง · เดิมตอบ 400 เป็นภาษาอังกฤษและไม่ส่งซ้ำ
 - **สำรอง R2:** ล้มทั้งรอบก็จดใน `last-run.txt`
 
-## ก่อน merge
-1. ลง `supabase/migrations/20261231510000_cut_order_retry.sql` ในฐานจริง **ก่อน** เว็บใหม่ขึ้น (เว็บใหม่ส่ง `p_request`)
-2. deploy Worker เก็บไฟล์ใหม่ (`workers/files`) · ทำแยกได้ ไม่ผูกกับเว็บ
+## ขึ้นจริงแล้ว 22 ธ.ค. (PR 424)
+1. ลง `supabase/migrations/20261231510000_cut_order_retry.sql` ในฐานจริงก่อนเว็บใหม่ขึ้น (เว็บใหม่ส่ง `p_request`)
+2. deploy Worker เก็บไฟล์ใหม่ (`workers/files`) รุ่น `e8a85fe9…` · รุ่นก่อน `e5e7de79…` ไว้ย้อนกลับ
 
 ## ทดสอบ
 `tools/qa-r14/qa-typing-kept.mjs` 14 ข้อ · `supabase/tests/cut-orders.mjs` · `workers/files/test/worker.test.mjs` · `tools/r2-backup/pull.test.mjs` · `app/tests/confirmationBehavior.test.mjs`
