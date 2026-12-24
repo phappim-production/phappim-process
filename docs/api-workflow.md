@@ -1,6 +1,6 @@
 # API ของ workflow (ฟังก์ชันในฐานข้อมูล)
 
-> อัปเดต **22 ธ.ค. 2569** · migration ล่าสุด `20261231500000_stuck_requests_materials` · ผังภาพทั้งระบบ: https://claude.ai/artifact/8BX5yhE37UUUWH6GzQgrym
+> อัปเดต **22 ธ.ค. 2569** · migration ล่าสุด `20261231510000_cut_order_retry` · ผังภาพทั้งระบบ: https://claude.ai/artifact/8BX5yhE37UUUWH6GzQgrym
 > หน้าเว็บเรียกด้วย `rpc('ชื่อฟังก์ชัน', { p_...: ... })` (`app/src/data/useFactoryData.ts`) · ข้อมูลงาน**เขียนตรงเข้าตารางไม่ได้** (RLS) ต้องผ่านฟังก์ชันเหล่านี้เท่านั้น
 > ทุกฟังก์ชันตรวจบทบาทด้วย `private.require_role(...)` (owner ผ่านเสมอ · **production ผ่านทุกที่ที่เขียน supervisor**) · ทุกการเปลี่ยนสถานะบันทึก 1 แถวใน `events` (แก้/ลบไม่ได้) · ข้อความ error เป็นภาษาไทย แสดงผู้ใช้ได้ตรงๆ
 > บทบาทที่ใช้จริง: **owner · admin · production · qc · manager · purchasing · staff** (supervisor เลิกใช้แล้ว · ระบบยังรองรับ)
@@ -9,7 +9,7 @@
 ## ลำดับของงาน
 ```
 [ฟอร์ม] save_confirmation_draft (ไม่บังคับ) ─┐
-receive_job → [materials] "รอผลิต" set_job_materials + check_material ครบ + add_material_photos ≥ 1 → release_job ─→ needs_sample?
+receive_job → [materials] "รอผลิต" set_job_materials (รายการ ≥ 1 · ของยังไม่ครบได้) → release_job ─→ needs_sample?
    ├─ ขึ้นตัวอย่าง → [sample] สถานีตามเส้นทาง → [sample_review] record_sample_result
    │                    ไม่ผ่าน → [sample] รอบ +1        ผ่าน → [production] สถานีแรก
    └─ ไม่ขึ้น      → [production] สถานีแรก
